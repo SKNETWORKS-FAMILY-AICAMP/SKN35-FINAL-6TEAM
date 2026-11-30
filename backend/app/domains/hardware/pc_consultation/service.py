@@ -2,6 +2,7 @@
 
 import re
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from itertools import batched, zip_longest
 from time import monotonic
@@ -783,22 +784,36 @@ def chat(question, survey, selected, history):
         question.strip(),
     ):
         return {"text": "새 예산으로 견적을 다시 짜 달라는 요청을 받았습니다.", "sources": []}
-    if designer.enabled():
-        preference = designer.generate(
-            designer.Preference,
-            "고객이 특정 부품의 브랜드나 성능 하한을 변경하라고 명시한 경우만 category와 "
-            "requirement를 반환한다. 단순 질문, 예산이나 색상 변경은 category=null로 둔다. "
-            "요청이 모호하면 clarification으로 한국어 질문을 한다. 없는 모델을 만들어내지 않는다.",
-            {"question": question, "preferences": (survey or {}).get("_preferences", {})},
-        )
-        if preference.clarification.strip():
-            return {"text": preference.clarification, "sources": []}
-        if preference.category and preference.requirement.strip():
-            return {
-                "text": f"{preference.requirement} 조건으로 후보를 다시 확인할게요.",
-                "sources": [],
-                "_preferences": {preference.category: preference.requirement},
-            }
+    if not designer.enabled():
+        return _answer(question, survey, selected, history)
+    judged = {
+        "question": question,
+        "preferences": dict((survey or {}).get("_preferences", {})),
+    }
+    # 바꾸기 판정과 답 생성을 동시에 시작합니다. 결과는 차례로 부를 때와 같습니다.
+    # 판정이 되묻기나 바꾸기면 답 생성은 기다리지 않고 버립니다(그 호출 비용만 더 듭니다).
+    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="consultation-answer")
+    answer = pool.submit(_answer, question, survey, selected, history)
+    pool.shutdown(wait=False)
+    preference = designer.generate(
+        designer.Preference,
+        "고객이 특정 부품의 브랜드나 성능 하한을 변경하라고 명시한 경우만 category와 "
+        "requirement를 반환한다. 단순 질문, 예산이나 색상 변경은 category=null로 둔다. "
+        "요청이 모호하면 clarification으로 한국어 질문을 한다. 없는 모델을 만들어내지 않는다.",
+        judged,
+    )
+    if preference.clarification.strip():
+        return {"text": preference.clarification, "sources": []}
+    if preference.category and preference.requirement.strip():
+        return {
+            "text": f"{preference.requirement} 조건으로 후보를 다시 확인할게요.",
+            "sources": [],
+            "_preferences": {preference.category: preference.requirement},
+        }
+    return answer.result()
+
+
+def _answer(question, survey, selected, history):
     context = {}
     if survey:
         survey = cooling.resolve(survey, selected, _read)
