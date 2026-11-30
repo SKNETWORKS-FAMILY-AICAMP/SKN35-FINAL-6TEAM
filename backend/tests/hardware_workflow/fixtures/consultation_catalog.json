@@ -53,6 +53,7 @@
       "specs": {
         "socket": "M1",
         "form_factor": "mATX",
+        "pcie_x16_slots": 1,
         "ram_type": "DDR5",
         "ram_form_factor": "DIMM",
         "memory_slots": 4,
@@ -88,6 +89,7 @@
       "specs": {
         "socket": "M1",
         "form_factor": "ATX",
+        "pcie_x16_slots": 1,
         "ram_type": "DDR5",
         "ram_form_factor": "DIMM",
         "memory_slots": 4,
@@ -337,6 +339,7 @@
       "tags": [],
       "specs": {
         "wattage_w": 650,
+        "length_mm": 180,
         "form_factor": "ATX"
       }
     },
@@ -351,6 +354,7 @@
       ],
       "specs": {
         "wattage_w": 750,
+        "length_mm": 140,
         "form_factor": "ATX"
       }
     },
@@ -364,6 +368,7 @@
       "specs": {
         "color": "black",
         "max_gpu_length_mm": 320,
+        "max_psu_length_mm": 200,
         "max_cooler_height_mm": 165,
         "board_sizes": [
           "mATX",
@@ -384,6 +389,7 @@
       "specs": {
         "color": "white",
         "max_gpu_length_mm": 320,
+        "max_psu_length_mm": 200,
         "max_cooler_height_mm": 165,
         "board_sizes": [
           "mATX",

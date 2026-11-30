@@ -1,9 +1,81 @@
 import { expect, test, type Page } from "@playwright/test";
+import { fixturePart } from "../src/features/pc-consult/fixtures/demoSnapshot.fixture";
 
 async function enterPersonal(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: /개인.*부품 교체/ }).click();
+  await page.getByRole("button", { name: "개인용", exact: true }).click();
+  await page.getByRole("button", { name: "개인용 시연으로 시작" }).click();
 }
+
+test("GPU 첫 후보는 추가 조회 전부터 선택할 수 있다", async ({ page }) => {
+  // Isolate the UI from catalog/model latency. Backend tests compare real selection logic.
+  const gpu = fixturePart("gpu");
+  const passed = Array.from({ length: 11 }, (_, index) => ({
+    part: {
+      ...gpu,
+      part_id: 1000 + index,
+      source_key: `test-gpu-${index}`,
+      name: `테스트 GPU ${index + 1}`,
+    },
+    validation: { status: "PASS", checks: [], basis: "api" },
+    recommended: index === 0,
+    reason: "테스트 판정",
+  }));
+  let reads = 0;
+  let release = () => {};
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/pc-consult/sessions", (route) =>
+    route.fulfill({ json: { session_id: "gpu-test" } }),
+  );
+  const url = "**/api/pc-consult/sessions/gpu-test/";
+  await page.route(url + "events/stream**", (route) =>
+    route.fulfill({ contentType: "text/event-stream", body: ": test\n\n" }),
+  );
+  await page.route(url + "messages", (route) => route.fulfill({ json: [] }));
+  await page.route(url + "plan", (route) =>
+    route.fulfill({
+      json: { steps: ["gpu"], allocations: { gpu: 1_500_000 }, reasons: {}, criteria: [] },
+    }),
+  );
+  await page.route(url + "candidates", async (route) => {
+    reads++;
+    if (reads === 2) await pending;
+    await route.fulfill({
+      json: {
+        passed: passed.slice(0, reads === 1 ? 10 : 11),
+        needsReview: [],
+        rejectedCount: 0,
+        missingColorCount: 0,
+        sortLabel: "테스트 순서",
+        criteria: [],
+        basis: "api",
+      },
+    });
+  });
+  await enterPersonal(page);
+  await page.locator(".pc-type-new").click();
+  await page.getByRole("checkbox", { name: /고사양 게임/ }).check();
+  await page.locator(".pc-survey button[type=submit]").click();
+  await page.locator(".pc-review .pc-primary").click();
+  const cards = page.getByTestId("pc-candidate");
+  await expect(cards).toHaveCount(10);
+  expect(reads).toBe(1);
+  const more = page.getByRole("button", { name: "GPU 후보 더 확인하기" });
+  await more.click();
+  try {
+    await expect(page.getByRole("button", { name: "추가 GPU 후보 확인 중" })).toBeDisabled();
+    await expect(cards.first().getByRole("button", { name: /선택/ })).toBeEnabled();
+  } finally {
+    release();
+  }
+  await expect(cards).toHaveCount(11);
+  await expect(cards.first()).toContainText("테스트 GPU 1");
+  await more.click();
+  await expect(page.getByText("현재 조건의 GPU 후보를 모두 확인했습니다.")).toBeVisible();
+  expect(reads).toBe(3);
+});
 
 test("기업 계정이 연결되지 않으면 고객과 판매 데이터가 노출되지 않는다", async ({ page }) => {
   await page.goto("/");
@@ -58,6 +130,16 @@ test("신규 조립 여덟 부품을 선택해 DB 가격과 RAG 근거가 있는
     }
     const endpoint = index === 7 ? "/quotes" : "/candidates";
     next = page.waitForResponse((res) => res.url().endsWith(endpoint));
+    if (candidate.part.category === "cooler" && result.passed.length && result.fans.length) {
+      const fan = result.fans[0];
+      const count = page.getByRole("spinbutton", { name: fan.name + " 수량" });
+      const options = page.locator(".pc-fan-options");
+      if ((await options.getAttribute("open")) === null) await options.locator("summary").click();
+      await count.fill("2");
+      await expect(count).toHaveValue("2");
+      selected.push(fan.part_id);
+      total += fan.current_price * 2;
+    }
     const card = page
       .getByTestId("pc-candidate")
       .filter({ has: page.getByRole("heading", { name: candidate.part.name, exact: true }) })
@@ -75,6 +157,13 @@ test("신규 조립 여덟 부품을 선택해 DB 가격과 RAG 근거가 있는
   expect(quote.total_amount).toBe(total);
   expect(quote.validation.citations.length).toBeGreaterThan(0);
   await expect(page.locator(".pc-quote-screen")).toContainText("견적 v1");
+  await page.getByRole("button", { name: "이 견적으로 확정" }).click();
+  if (quote.validation.status !== "PASS")
+    await page.getByRole("dialog").getByRole("checkbox").check();
+  await page.getByRole("button", { name: "확인하고 견적 승인" }).click();
+  await page.getByRole("button", { name: "결제하기", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "결제가 되었습니다." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "어떤 PC가 필요하세요?" })).toBeVisible();
   expect(retired).toEqual([]);
 });
 
@@ -86,9 +175,9 @@ test("보유 CPU를 Ryzen으로 검색하고 교체 부품의 DB 가격으로 �
   await page.locator(".pc-owned summary").filter({ hasText: "CPU" }).click();
   const search = page.waitForResponse((response) => {
     const url = new URL(response.url());
-    return url.pathname.endsWith("/parts") && url.searchParams.get("query") === "Ryzen";
+    return url.pathname.endsWith("/parts") && url.searchParams.get("query") === "Ryzen 5 7600X";
   });
-  await page.locator("#pc-search-cpu").fill("Ryzen");
+  await page.locator("#pc-search-cpu").fill("Ryzen 5 7600X");
   const matches = await search;
   expect(matches.status()).toBe(200);
   const [cpu] = await matches.json();
@@ -99,6 +188,19 @@ test("보유 CPU를 Ryzen으로 검색하고 교체 부품의 DB 가격으로 �
     .getByText(`${cpu.brand} ${cpu.name}`, { exact: true })
     .first()
     .click();
+  // Verify the upgrade against the customer's current capacity and board interface.
+  for (const [category, label, query] of [
+    ["motherboard", "메인보드", "TUF GAMING B850-PLUS WIFI"],
+    ["storage", "저장장치", "Orico Y-20"],
+  ]) {
+    await page.locator(".pc-owned summary").filter({ hasText: label }).click();
+    await page.locator(`#pc-search-${category}`).fill(query);
+    await page
+      .getByRole("list", { name: `${label} 검색 결과` })
+      .getByRole("button", { name: new RegExp(query.replaceAll("+", "\\+"), "i") })
+      .first()
+      .click();
+  }
   await page.getByRole("checkbox", { name: "저장 공간이 부족해요" }).check();
   await page.locator(".pc-survey button[type=submit]").click();
   const candidates = page.waitForResponse((response) => response.url().endsWith("/candidates"));

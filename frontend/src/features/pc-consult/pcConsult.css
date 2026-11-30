@@ -623,6 +623,18 @@
   color: var(--text);
   font-weight: 550;
 }
+.pc-cooling-picker {
+  display: grid;
+  gap: 1rem;
+}
+.pc-fan-options summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: 0.6rem 0;
+}
+.pc-fan-options input[type="number"] {
+  width: 4.5rem;
+}
 .pc-login {
   padding: 44px;
   align-self: center;
