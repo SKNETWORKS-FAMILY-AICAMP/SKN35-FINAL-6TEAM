@@ -128,6 +128,7 @@ describe("recognition interruption", () => {
     expect(callbacks.interrupted).toHaveBeenCalledOnce();
     expect(callbacks.failed).not.toHaveBeenCalled();
     FakeRecognition.latest.onerror?.({ error: "network" });
-    expect(callbacks.failed).toHaveBeenCalledWith(expect.stringContaining("연결"));
+    // 연결 끊김은 일시 오류라 훅이 잠깐 뒤 다시 듣습니다.
+    expect(callbacks.failed).toHaveBeenCalledWith(expect.stringContaining("연결"), true);
   });
 });

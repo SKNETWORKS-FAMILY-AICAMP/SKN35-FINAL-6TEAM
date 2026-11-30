@@ -6,9 +6,20 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { QuickReply, QuickReplyIn } from "../../api/client";
 import type { TeamNote } from "../office/officeNotes";
-import { STATUS_LABELS, TEAM_LABELS, type DisplayStatus } from "../office/officeState";
+import {
+  STATUS_LABELS,
+  TEAM_LABELS,
+  type DisplayStatus,
+  type TeamState,
+} from "../office/officeState";
+import type { Team } from "../../api/client";
 import { currentQuickReplies, type ChatState } from "./chatState";
-import { consoleDisplay, mergeTranscript, type ConsoleDisplay } from "./transcriptDisplay";
+import {
+  consoleDisplay,
+  mergeTranscript,
+  workingTeam,
+  type ConsoleDisplay,
+} from "./transcriptDisplay";
 import { conditionTags, formatMessageTime } from "./transcript";
 import { useVoiceConsultation, type VoiceEngineOptions } from "./useVoiceConsultation";
 import { PAGE_VOICE_FLAGS } from "./voiceFlags";
@@ -23,6 +34,8 @@ interface Props {
   notes?: TeamNote[];
   /** 오피스 실행 상태. 음성이 대기일 때 콘솔 표시 단계를 고르는 데만 씁니다. */
   officeRunStatus?: DisplayStatus;
+  /** 오피스 팀 상태(받은 이벤트). 답을 기다리는 동안 실제로 일하는 팀 이름을 보이는 데만 씁니다. */
+  officeTeams?: Partial<Record<Team, TeamState>>;
   /** 선택형 설문 등 상담 안에서 작성할 화면. 기존 음성·대화 상태는 유지합니다. */
   children?: ReactNode;
   /** 설문을 음성 상담 안에 넓게 펼치는 시작 단계 배치. */
@@ -44,6 +57,8 @@ const NO_NOTES: TeamNote[] = [];
 const PAGE_ENGINE: VoiceEngineOptions = {
   bargeIn: PAGE_VOICE_FLAGS.bargeIn,
   tts: PAGE_VOICE_FLAGS.tts === "browser" ? "browser" : "auto",
+  injectRecognition: PAGE_VOICE_FLAGS.inject,
+  shapeSpeech: PAGE_VOICE_FLAGS.shape,
 };
 // 바닥에서 이만큼 안쪽에 있으면 새 기록이 올 때 따라 내려갑니다.
 const FOLLOW_GAP = 48;
@@ -86,6 +101,14 @@ function displayDetail(display: ConsoleDisplay, micPaused: boolean, bargeIn: boo
     default:
       return "마이크로 말하거나 아래 칸에 적어 주세요";
   }
+}
+
+function EndIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  );
 }
 
 function MicrophoneIcon() {
@@ -166,6 +189,7 @@ export function ChatPanel({
   onSend,
   notes = NO_NOTES,
   officeRunStatus,
+  officeTeams,
   children,
   intakeMode = false,
   compactWelcome = false,
@@ -188,6 +212,9 @@ export function ChatPanel({
     speechEndpoint: speechSession
       ? `/api/pc-consult/sessions/${encodeURIComponent(speechSession)}/speech`
       : undefined,
+    transcriptionEndpoint: speechSession
+      ? `/api/pc-consult/sessions/${encodeURIComponent(speechSession)}/transcription`
+      : undefined,
   });
   const { micEnabled, speechEnabled, finalText, interimText, speakingKind } = voice.state;
   // 즉시 반응을 읽는 동안은 아직 답을 기다리는 중이라 '보내는 중'으로 보여 줍니다.
@@ -199,7 +226,23 @@ export function ChatPanel({
   const hasVoiceText =
     Boolean(finalText || interimText) && phase !== "sending" && phase !== "speaking";
   const display = consoleDisplay(phase, officeRunStatus);
-  const detail = displayDetail(display, micEnabled && !hearing && phase !== "error", voice.bargeIn);
+  // 답을 기다리는 동안에는 받은 이벤트로 지금 일하는 팀을 보여 줍니다(진행률은 만들지 않습니다).
+  const team = display === "sending" || display === "working" ? workingTeam(officeTeams) : null;
+  const label = voice.recording
+    ? "녹음 중"
+    : voice.connecting
+      ? "마이크 연결 중"
+      : team
+        ? `${TEAM_LABELS[team.team]} 작업 중`
+        : DISPLAY_LABEL[display];
+  const detail = voice.recording
+    ? "말씀을 마치면 보내기를 누르세요"
+    : voice.connecting
+      ? "브라우저가 마이크를 여는 중이에요"
+      : team?.message
+        ? team.message
+        : displayDetail(display, micEnabled && !hearing && phase !== "error", voice.bargeIn);
+  const voiceActive = micEnabled || speechEnabled || voice.recording;
   const entries = mergeTranscript(state.messages, notes);
   // 팀 기록은 최근 12개까지라 개수가 그대로여도 새 기록이 올 수 있습니다. 마지막 seq 로 봅니다.
   const lastNoteSeq = notes.at(-1)?.seq ?? 0;
@@ -286,7 +329,7 @@ export function ChatPanel({
           <VoiceCore display={display} />
           <div className="voice-console-copy">
             <p className="voice-indicator" role="status" data-testid="voice-status">
-              {DISPLAY_LABEL[display]}
+              {label}
             </p>
             <p className="voice-console-detail" title={detail}>
               {detail}
@@ -321,6 +364,36 @@ export function ChatPanel({
                 </span>
               </button>
             )}
+            {voice.serverTranscription && phase !== "speaking" && (
+              <button
+                type="button"
+                className="voice-talk-button"
+                data-testid="voice-talk"
+                aria-pressed={voice.recording}
+                onClick={() => void voice.talk()}
+                disabled={voice.talkStarting || (!voice.recording && busy)}
+              >
+                <MicrophoneIcon />
+                <span className="voice-button-text">
+                  {voice.talkStarting
+                    ? "마이크 여는 중"
+                    : voice.recording
+                      ? "보내기"
+                      : "누르고 말하기"}
+                </span>
+              </button>
+            )}
+            {voiceActive && (
+              <button
+                type="button"
+                className="voice-end-button"
+                data-testid="voice-end"
+                onClick={voice.endVoice}
+              >
+                <EndIcon />
+                <span className="voice-button-text">음성 상담 끝내기</span>
+              </button>
+            )}
           </div>
         </div>
         <div className="voice-notes">
@@ -331,6 +404,8 @@ export function ChatPanel({
               않습니다. 음성 답은 AI 가 만든 목소리로 읽습니다.
               {voice.serverVoice &&
                 " 서버 음성이 켜져 있어 답 글을 음성 합성 서비스로 보내 소리로 바꿉니다."}
+              {voice.serverTranscription &&
+                " 누르고 말하기를 쓰면 그동안의 마이크 소리를 상담 서버를 거쳐 받아쓰기 서비스(OpenAI)로 보냅니다. 소리는 글로 바꾼 뒤 저장하지 않습니다."}
               {voice.bargeIn &&
                 " 끼어들기를 켜면 말소리를 알아채려고 마이크가 계속 켜져 있고, 소리 크기만 브라우저 안에서 확인합니다."}
             </p>

@@ -243,9 +243,12 @@
   animation-delay: -450ms;
 }
 
-/* 마이크 · 그만 읽기: 같은 자리, 높이 40 */
+/* 마이크 · 그만 읽기: 같은 자리, 높이 40. 누르고 말하기 · 끝내기는 옆에 둡니다. */
 .voice-controls {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
 }
 .voice-controls button {
   display: inline-flex;
@@ -302,6 +305,27 @@
   width: 14px;
   height: 14px;
   stroke: none;
+}
+.voice-controls .voice-talk-button {
+  border-color: #9fb59a;
+  color: var(--chat-accent);
+  background: #ffffff;
+}
+.voice-controls .voice-talk-button:hover:not(:disabled) {
+  background: #f1f6ee;
+}
+.voice-controls .voice-talk-button[aria-pressed="true"] {
+  border-color: #c96f4a;
+  color: #ffffff;
+  background: #b4553a;
+}
+.voice-controls .voice-end-button {
+  border-color: #d5d9d2;
+  color: #4d5a50;
+  background: #ffffff;
+}
+.voice-controls .voice-end-button:hover:not(:disabled) {
+  background: #f3f5f1;
 }
 @container (max-width: 300px) {
   .voice-controls button {

@@ -12,16 +12,27 @@ export type TurnMark =
   | "requestSent"
   | "firstReply"
   | "firstAudio"
-  | "firstContentAudio";
+  | "firstContentAudio"
+  /** 서버 받아쓰기(누르고 말하기)가 글을 돌려준 시각. */
+  | "transcribed"
+  /** 답의 마지막 문장을 다 읽은 시각. */
+  | "readingDone";
 
 export interface TurnRecord {
   turnId: number;
-  source: "voice" | "text";
+  /** push 는 누르고 말하기(서버 받아쓰기). */
+  source: "voice" | "text" | "push";
   endpointRule: EndpointRule | null;
   endpointDelayMs: number | null;
   marks: Partial<Record<TurnMark, number>>;
   ack: boolean;
   bargeIn: boolean;
+  /** 답을 말하기용으로 줄여 읽고 나머지를 화면에 남겼는지. */
+  shortened: boolean;
+  /** 답이 늦어 진행 안내를 했는지(20초). */
+  progress: boolean;
+  /** 답이 너무 늦어 소리 없이 화면에만 둔 턴(90초). */
+  late: boolean;
   /** 앞 문장이 끝나고 다음 문장 소리가 나기까지(ms). */
   sentenceGapsMs: number[];
   /** 읽은 경로별 문장 수와 서버 음성 받기 시간(ms). fallback 은 서버가 실패해 브라우저로 넘긴 수. */
@@ -37,13 +48,22 @@ export interface IntervalSummary {
 }
 
 export type IntervalKey =
-  "endpointWait" | "firstAudio" | "firstContent" | "server" | "gap" | "speechFetch";
+  | "endpointWait"
+  | "stt"
+  | "firstAudio"
+  | "firstContent"
+  | "server"
+  | "reading"
+  | "gap"
+  | "speechFetch";
 
 const INTERVALS: { key: IntervalKey; label: string; from?: TurnMark; to?: TurnMark }[] = [
   { key: "endpointWait", label: "말 끝 대기", from: "speechEnd", to: "endpoint" },
+  { key: "stt", label: "서버 받아쓰기", from: "speechEnd", to: "transcribed" },
   { key: "firstAudio", label: "첫 소리", from: "endpoint", to: "firstAudio" },
   { key: "firstContent", label: "내용 첫 소리", from: "endpoint", to: "firstContentAudio" },
   { key: "server", label: "서버 응답", from: "requestSent", to: "firstReply" },
+  { key: "reading", label: "답 읽는 시간", from: "firstContentAudio", to: "readingDone" },
   { key: "gap", label: "문장 사이 공백" },
   { key: "speechFetch", label: "서버 음성 받기" },
 ];
@@ -112,6 +132,9 @@ export class TurnTimer {
       marks: { ...marks },
       ack: false,
       bargeIn: false,
+      shortened: false,
+      progress: false,
+      late: false,
       sentenceGapsMs: [],
       reading: { server: 0, browser: 0, fallback: 0, fetchMs: [] },
     });
@@ -127,7 +150,7 @@ export class TurnTimer {
     this.changed();
   }
 
-  flag(turnId: number, flag: "ack" | "bargeIn"): void {
+  flag(turnId: number, flag: "ack" | "bargeIn" | "shortened" | "progress" | "late"): void {
     const record = this.find(turnId);
     if (!record || record[flag]) return;
     record[flag] = true;

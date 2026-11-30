@@ -54,6 +54,8 @@ export interface VoiceState {
   silentReply: boolean;
   /** 상태 줄에 잠깐 보여 줄 안내. 다음 말이나 전송에서 지웁니다. */
   notice: string | null;
+  /** 진행 안내("아직 답을 만들고 있어요")를 이미 한 음성 턴. 한 턴에 한 번만 합니다. */
+  progressFor: number | null;
 }
 
 /** 고정 대기 정책(시험과 예전 동작). 가변 정책은 useVoiceConsultation 이 endpointDelay 로 만듭니다. */
@@ -61,6 +63,13 @@ export const SILENCE_MS = 1000;
 
 export const WAIT_NOTICE =
   "답을 준비하는 동안에는 말씀을 받지 못해요. 답이 나온 뒤 다시 말씀해 주세요.";
+/** 음성 턴의 답이 이만큼 늦으면 한 번 말합니다. 요청은 실제로 처리 중이라 사실만 알립니다. */
+export const PROGRESS_AFTER_MS = 20_000;
+export const PROGRESS_TEXT = "아직 답을 만들고 있어요. 조금만 기다려 주세요.";
+/** 이만큼 늦으면 답을 소리로 읽지 않고 화면에만 둡니다. 상담 요청은 취소하지 않습니다. */
+export const LATE_AFTER_MS = 90_000;
+export const LATE_TEXT = "답이 많이 늦어지고 있어요. 답이 오면 화면에 글로 보여 드릴게요.";
+export const END_NOTICE = "음성 상담을 끝냈어요. 마이크를 누르면 새로 시작해요.";
 
 export interface VoiceReplyBoundary {
   afterId: number;
@@ -115,6 +124,7 @@ export function initialVoiceState(): VoiceState {
     ackFor: null,
     silentReply: false,
     notice: null,
+    progressFor: null,
   };
 }
 
@@ -134,7 +144,16 @@ export type VoiceAction =
   | { type: "barge_in"; speechId: number }
   | { type: "stop_reading" }
   | { type: "failed"; error: string; source: "recognition" | "synthesis" | "send" }
-  | { type: "disabled" };
+  | { type: "disabled" }
+  /** 대화 칸이 잠깐 잠김(설계 수정 중 등). 듣던 말만 비우고 마이크·읽기 설정과 기다리던 답은 그대로 둡니다. */
+  | { type: "hold" }
+  /** 서버 받아쓰기(누르고 말하기)로 받은 글을 한 턴으로 보냅니다. */
+  | { type: "spoken"; text: string; now: number }
+  | { type: "progress_due"; turnId: number }
+  | { type: "reply_late"; turnId: number }
+  | { type: "notice"; text: string | null }
+  /** 음성 상담 끝내기. 마이크·읽기를 끄고 기다리던 답은 화면에만 둡니다. */
+  | { type: "end" };
 
 export function isListening(state: VoiceState): boolean {
   return state.micEnabled && (state.phase === "listening" || state.phase === "transcribing");
@@ -292,7 +311,14 @@ export function createVoiceReducer(policy: EndpointPolicy) {
       }
       case "recognition_retry":
         if (!isListening(state) || action.recognitionId !== state.recognitionId) return state;
-        return { ...state, recognitionId: state.recognitionId + 1, speechActive: false };
+        // 다시 켠 인식은 결과를 처음부터 셉니다. 이미 확정한 말은 앞에 붙여 두고, 확정 못 한 말은 버립니다.
+        return {
+          ...state,
+          recognitionId: state.recognitionId + 1,
+          recognitionBase: state.finalText,
+          interimText: "",
+          speechActive: false,
+        };
       case "silence": {
         if (
           !isListening(state) ||
@@ -453,6 +479,102 @@ export function createVoiceReducer(policy: EndpointPolicy) {
           : afterSpeech(state, true);
       case "failed":
         return fail(state, action.error, action.source);
+      case "hold":
+        if (!isListening(state)) return state;
+        return {
+          ...state,
+          recognitionId: state.recognitionId + 1,
+          recognitionBase: "",
+          finalText: "",
+          interimText: "",
+          speechActive: false,
+          silenceAt: null,
+          endpoint: null,
+        };
+      case "spoken": {
+        const text = action.text.trim();
+        if (!text || state.awaitingReply) return state;
+        if (text.length > 500) {
+          return fail(
+            state,
+            "한 번에 500자까지 보낼 수 있습니다. 짧게 다시 말하거나 글로 나누어 입력해 주세요.",
+            "recognition",
+          );
+        }
+        const turnId = state.turnId + 1;
+        return {
+          ...state,
+          phase: "sending",
+          error: null,
+          notice: null,
+          finalText: text,
+          interimText: "",
+          recognitionBase: "",
+          speechActive: false,
+          silenceAt: null,
+          endpoint: null,
+          turnId,
+          recognitionId: state.recognitionId + 1,
+          speechId: state.speechId + 1,
+          speakingText: "",
+          speechQueue: [],
+          speakingKind: null,
+          speakingTurn: null,
+          awaitingReply: true,
+          request: { id: turnId, text },
+          sentEndpoint: { turnId, at: action.now, rule: "push", delayMs: 0 },
+          ackFor: state.speechEnabled ? turnId : null,
+          silentReply: false,
+        };
+      }
+      case "progress_due": {
+        // 음성으로 보낸 턴만. 글로 보낸 턴은 화면의 '보내는 중'으로 충분합니다.
+        if (
+          !state.awaitingReply ||
+          state.request?.id !== action.turnId ||
+          state.progressFor === action.turnId
+        )
+          return state;
+        const noted: VoiceState = { ...state, progressFor: action.turnId, notice: PROGRESS_TEXT };
+        if (state.phase !== "sending" || !state.speechEnabled || state.silentReply) return noted;
+        return {
+          ...noted,
+          phase: "speaking",
+          ackFor: null,
+          recognitionId: state.recognitionId + 1,
+          speechId: state.speechId + 1,
+          speakingText: PROGRESS_TEXT,
+          speechQueue: [],
+          speakingKind: "ack",
+          speakingTurn: action.turnId,
+        };
+      }
+      case "reply_late": {
+        if (!state.awaitingReply || state.request?.id !== action.turnId || state.silentReply)
+          return state;
+        const late: VoiceState = { ...state, silentReply: true, ackFor: null, notice: LATE_TEXT };
+        if (state.phase !== "sending" || !state.speechEnabled) return late;
+        return {
+          ...late,
+          phase: "speaking",
+          recognitionId: state.recognitionId + 1,
+          speechId: state.speechId + 1,
+          speakingText: LATE_TEXT,
+          speechQueue: [],
+          speakingKind: "ack",
+          speakingTurn: action.turnId,
+        };
+      }
+      case "notice":
+        return state.notice === action.text ? state : { ...state, notice: action.text };
+      case "end":
+        return {
+          ...initialVoiceState(),
+          recognitionId: state.recognitionId + 1,
+          speechId: state.speechId + 1,
+          turnId: state.turnId,
+          notice: END_NOTICE,
+        };
       case "disabled":
         return {
           ...initialVoiceState(),

@@ -33,6 +33,8 @@ declare global {
       speaking: () => boolean;
       setLatency: (ms: number) => void;
       setLength: (length: LabReplyLength) => void;
+      /** 켜면 답을 기다리는 동안 대화 칸을 잠급니다(설계 수정 중 잠김 흉내). */
+      setLock: (on: boolean) => void;
       /** 턴마다 서버·브라우저로 읽은 문장 수. */
       readings: () => TurnRecord["reading"][];
     };
@@ -46,6 +48,9 @@ export default function VoiceLab() {
     settingsRef.current = settings;
   }, [settings]);
   const [, refresh] = useReducer((count: number) => count + 1, 0);
+  // 설계 수정처럼 답을 받는 동안 대화 칸이 잠기는 경우를 흉내 냅니다.
+  const lockDuringReply = useRef(false);
+  const [locked, setLocked] = useState(false);
   const [api] = useState(() => createLabApi(() => settingsRef.current));
   const context = useRef<{ survey: Survey | null; selected: SelectionMap }>({
     survey: null,
@@ -76,6 +81,9 @@ export default function VoiceLab() {
       speaking: () => fakes.speech.speaking(),
       setLatency: (latencyMs) => setSettings((current) => ({ ...current, latencyMs })),
       setLength: (length) => setSettings((current) => ({ ...current, length })),
+      setLock: (on) => {
+        lockDuringReply.current = on;
+      },
       readings: () => engine.timer?.snapshot().map((record) => record.reading) ?? [],
     };
     return () => {
@@ -127,8 +135,15 @@ export default function VoiceLab() {
       </header>
       <ChatPanel
         state={chat}
-        disabled={false}
-        onSend={(text) => void sendChat(text)}
+        disabled={locked}
+        onSend={async (text) => {
+          if (lockDuringReply.current) setLocked(true);
+          try {
+            await sendChat(text);
+          } finally {
+            setLocked(false);
+          }
+        }}
         voiceEngine={engine}
         showTimings
       />

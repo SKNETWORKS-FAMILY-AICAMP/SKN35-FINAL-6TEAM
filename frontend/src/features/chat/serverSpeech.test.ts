@@ -152,7 +152,11 @@ afterEach(() => {
 describe("createServerSpeech", () => {
   it("loads the dictionary and plays the server voice once, start before end", async () => {
     const { speech, context, network, status } = await setup();
-    expect(status).toEqual({ enabled: true, dictionary: [{ text: "RTX", spoken: "알티엑스" }] });
+    expect(status).toEqual({
+      enabled: true,
+      dictionary: [{ text: "RTX", spoken: "알티엑스" }],
+      transcription: false,
+    });
     expect(speech.voiceLocality?.()).toBe("local");
     const { log, infos, callbacks } = events();
     speech.speak("첫 문장이에요.", callbacks);

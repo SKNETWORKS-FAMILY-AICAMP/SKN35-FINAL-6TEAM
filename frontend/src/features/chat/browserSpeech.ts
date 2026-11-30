@@ -16,6 +16,7 @@ interface Recognition {
   onend: (() => void) | null;
   onspeechstart: (() => void) | null;
   onspeechend: (() => void) | null;
+  onaudiostart: (() => void) | null;
   start(): void;
   abort(): void;
 }
@@ -29,7 +30,10 @@ export interface RecognitionCallbacks {
   result: (finalText: string, interimText: string) => void;
   activity: (speaking: boolean) => void;
   ended: () => void;
-  failed: (reason: string) => void;
+  /** retryable 이면 잠깐 뒤 다시 들어 볼 만한 일시 오류(연결 끊김, 시작 실패)입니다. 권한 거부는 아닙니다. */
+  failed: (reason: string, retryable?: boolean) => void;
+  /** 마이크 소리를 받기 시작한 때. 그 전까지 화면에 '연결 중'을 보입니다. */
+  ready?: () => void;
   /** 있으면 브라우저가 인식을 스스로 끊은 경우(aborted)를 실패 대신 여기로 알립니다. 끼어든 직후 다시 켜는 데 씁니다. */
   interrupted?: () => void;
 }
@@ -54,6 +58,8 @@ export interface SpeakCallbacks {
 export interface SpeechStatus {
   enabled: boolean;
   dictionary: ReadingEntry[];
+  /** 서버 받아쓰기(누르고 말하기)를 켜 두었는지. */
+  transcription?: boolean;
 }
 
 export interface SpeechAdapter {
@@ -73,6 +79,23 @@ export interface SpeechAdapter {
   unlock?(): void;
   /** 서버 읽기 설정과 상품 이름 사전을 불러옵니다. 없거나 실패하면 null. */
   load?(): Promise<SpeechStatus | null>;
+  /** 음성 상담을 끝낼 때 오디오 장치와 미리 받은 소리를 놓습니다. 다시 쓰면 새로 엽니다. */
+  release?(): void;
+}
+
+/** 일시 오류로 볼 인식 오류 코드. 잠깐 뒤 다시 들어 봅니다. */
+const RETRYABLE = new Set(["network"]);
+
+/** 마이크 권한 상태. 브라우저가 알려 주지 않으면 null 입니다(그때는 켜 보고 판단합니다). */
+export async function microphonePermission(): Promise<"granted" | "denied" | "prompt" | null> {
+  try {
+    const permissions = typeof navigator === "undefined" ? undefined : navigator.permissions;
+    if (!permissions?.query) return null;
+    const status = await permissions.query({ name: "microphone" as PermissionName });
+    return status.state;
+  } catch {
+    return null;
+  }
 }
 
 /** 시작 신호가 이 안에 없으면 그 문장을 건너뜁니다. */
@@ -121,6 +144,9 @@ export function createBrowserSpeech(): SpeechAdapter {
     reset() {
       if (synthesisSupported) synthesis?.cancel();
     },
+    release() {
+      if (synthesisSupported) synthesis?.cancel();
+    },
     recognitionSupported: !!Constructor,
     synthesisSupported,
     listen(callbacks) {
@@ -155,7 +181,10 @@ export function createBrowserSpeech(): SpeechAdapter {
       recognition.onerror = ({ error }) => {
         if (stopped || error === "no-speech") return;
         if (error === "aborted" && callbacks.interrupted) callbacks.interrupted();
-        else callbacks.failed(recognitionError(error));
+        else callbacks.failed(recognitionError(error), RETRYABLE.has(error));
+      };
+      recognition.onaudiostart = () => {
+        if (!stopped) callbacks.ready?.();
       };
       recognition.onend = () => {
         if (!stopped) callbacks.ended();
@@ -165,6 +194,7 @@ export function createBrowserSpeech(): SpeechAdapter {
       } catch {
         callbacks.failed(
           "마이크를 시작하지 못했습니다. 브라우저 권한을 확인하거나 글로 입력해 주세요.",
+          true,
         );
       }
       return () => {
@@ -174,6 +204,7 @@ export function createBrowserSpeech(): SpeechAdapter {
         recognition.onend = null;
         recognition.onspeechstart = null;
         recognition.onspeechend = null;
+        recognition.onaudiostart = null;
         try {
           recognition.abort();
         } catch {

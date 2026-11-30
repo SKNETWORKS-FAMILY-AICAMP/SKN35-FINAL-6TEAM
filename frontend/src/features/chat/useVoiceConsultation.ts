@@ -1,14 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { QuickReplyIn } from "../../api/client";
-import { createBrowserSpeech, type SpeechAdapter } from "./browserSpeech";
+import { createBrowserSpeech, microphonePermission, recognitionError } from "./browserSpeech";
+import type { SpeechAdapter } from "./browserSpeech";
 import type { ChatState } from "./chatState";
 import { endpointDelay, type EndpointPolicy } from "./endpointPolicy";
 import { createMicActivityDetector, type ActivityDetector } from "./micActivity";
 import { speakable, splitSentences } from "./sentenceSplitter";
 import { createServerSpeech } from "./serverSpeech";
+import {
+  TranscriptionCancelled,
+  createServerTranscriber,
+  type Transcriber,
+} from "./serverTranscription";
+import { shapeForSpeech } from "./speechShaping";
 import { toSpoken, type ReadingEntry } from "./speechText";
 import { TurnTimer, type TurnMark } from "./turnTiming";
+import { withInjectedRecognition } from "./voiceInject";
 import {
+  LATE_AFTER_MS,
+  LATE_TEXT,
+  PROGRESS_AFTER_MS,
+  PROGRESS_TEXT,
   createVoiceReducer,
   findVoiceReply,
   initialVoiceState,
@@ -29,15 +41,26 @@ export interface VoiceEngineOptions {
   ackDelayMs?: number | null;
   /** browser 면 서버 음성이 켜져 있어도 브라우저 음성으로 읽습니다(?tts=browser). */
   tts?: "auto" | "browser";
+  /** 개발 서버 전용 끝단 시험(?voice-inject). 받아쓰기만 시험이 넣는 글로 바꿉니다. */
+  injectRecognition?: boolean;
+  /** 누르고 말하기 녹음기. 시험에서 바꿔 끼웁니다. */
+  transcriber?: Transcriber;
+  /** 말하기용 다듬기(기본 켬). 끄면 답 전체를 읽습니다(전후 비교용). */
+  shapeSpeech?: boolean;
+  /** 진행 안내·늦은 답 기준(ms). 시험에서 줄입니다. */
+  progressAfterMs?: number;
+  lateAfterMs?: number;
 }
 
 interface Options {
   chat: ChatState;
-  onSend: (text: string, quickReply: QuickReplyIn | null) => void | Promise<void>;
+  onSend: (text: string, quickReply: QuickReplyIn | null) => void | Promise<unknown>;
   disabled: boolean;
   engine?: VoiceEngineOptions;
   /** 상담 세션의 음성 경로. 있으면 서버 음성과 상품 이름 사전을 씁니다. */
   speechEndpoint?: string;
+  /** 상담 세션의 받아쓰기 경로. 서버가 켜 두었을 때만 누르고 말하기를 보입니다. */
+  transcriptionEndpoint?: string;
 }
 
 type ActiveTurn = VoiceReplyBoundary & { turnId: number };
@@ -45,16 +68,28 @@ type ActiveTurn = VoiceReplyBoundary & { turnId: number };
 /** 즉시 반응. 짧게(1초 안쪽) 두고 대화 기록에는 남기지 않습니다.
  * 백엔드 app/voice/speech.py 의 ACK_TEXTS 와 같아야 합니다(답 전 세션이 서버 음성으로 읽을 수 있는 문장). */
 export const ACKS = ["네, 잠시만요.", "네, 확인할게요.", "네, 알겠어요.", "좋아요, 잠시만요."];
+/** 미리 받아 두는 고정 문장 전체. 백엔드 ACK_TEXTS 와 같습니다. */
+export const FIXED_PHRASES = [...ACKS, PROGRESS_TEXT, LATE_TEXT];
 export const ACK_DELAY_MS = 350;
 /** 끼어든 직후 브라우저가 인식을 끊으면(aborted) 이 안에서 한 번만 다시 켭니다. */
 const RETRY_WINDOW_MS = 2000;
+/** 받아쓰기 일시 오류(연결 끊김) 뒤 다시 듣기까지 기다리는 시간. 넘으면 실패로 알립니다. */
+export const RECOGNITION_RETRY_MS = [1000, 2000, 4000];
 
 const noop = () => {};
 
-export function useVoiceConsultation({ chat, onSend, disabled, engine, speechEndpoint }: Options) {
+export function useVoiceConsultation({
+  chat,
+  onSend,
+  disabled,
+  engine,
+  speechEndpoint,
+  transcriptionEndpoint,
+}: Options) {
   const [adapter] = useState<SpeechAdapter>(() => {
     if (engine?.speech) return engine.speech;
-    const browser = createBrowserSpeech();
+    const plain = createBrowserSpeech();
+    const browser = engine?.injectRecognition ? withInjectedRecognition(plain) : plain;
     if (!speechEndpoint) return browser;
     return createServerSpeech({
       endpoint: speechEndpoint,
@@ -62,6 +97,11 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine, speechEnd
       forceBrowser: engine?.tts === "browser",
     });
   });
+  const [transcriber] = useState<Transcriber | null>(
+    () =>
+      engine?.transcriber ??
+      (transcriptionEndpoint ? createServerTranscriber({ endpoint: transcriptionEndpoint }) : null),
+  );
   const [detector] = useState<ActivityDetector>(
     () => engine?.detector ?? createMicActivityDetector(),
   );
@@ -69,6 +109,9 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine, speechEnd
   const [reducer] = useState(() => createVoiceReducer(engine?.policy ?? endpointDelay));
   const bargeIn = engine?.bargeIn ?? false;
   const ackDelayOption = engine?.ackDelayMs;
+  const progressAfter = engine?.progressAfterMs ?? PROGRESS_AFTER_MS;
+  const lateAfter = engine?.lateAfterMs ?? LATE_AFTER_MS;
+  const shapeSpeech = engine?.shapeSpeech !== false;
   const [state, setState] = useState(() => initialVoiceState());
   const [bargeInError, setBargeInError] = useState<string | null>(null);
   // Synchronous transitions invalidate old browser callbacks before React commits.
@@ -83,19 +126,31 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine, speechEnd
     new Set(chat.messages.map((message) => `${message.session_id}:${message.id}`)),
   );
   /** 아직 보내지 않은 말의 시작·끝 시각. 보낼 때 시간 기록으로 옮깁니다. */
-  const draft = useRef<{ start?: number; end?: number }>({});
+  const draft = useRef<{ start?: number; end?: number; transcribed?: number }>({});
   const utteranceStartedAt = useRef<number | null>(null);
   const lastContentEnd = useRef<{ turn: number; at: number } | null>(null);
   const bargedInAt = useRef(0);
   const retried = useRef(false);
+  /** 받아쓰기 일시 오류로 다시 들은 횟수. 말을 받으면 0 으로 돌립니다. */
+  const transientRetries = useRef(0);
   /** 상품 이름 사전. 읽는 도중에 바뀌어도 그 문장을 다시 읽지 않게 ref 로 둡니다. */
   const dictionary = useRef<readonly ReadingEntry[]>([]);
   const unlocked = useRef(false);
   const [serverVoice, setServerVoice] = useState(false);
+  const [serverTranscription, setServerTranscription] = useState(false);
+  const [recording, setRecording] = useState(false);
+  /** 누르고 말하기: 마이크를 여는 중(권한 창 포함)이면 true. 그동안 버튼을 막습니다. */
+  const [talkStarting, setTalkStarting] = useState(false);
+  /** 누르고 말하기 회차. 끝내기·새 녹음에서 올려 늦게 끝난 받아쓰기를 버립니다. */
+  const talkGeneration = useRef(0);
+  const finishing = useRef(false);
+  /** 마이크를 켠 뒤 소리를 받기 시작했는지. 그 전까지 화면에 '연결 중'을 보입니다. */
+  const [micReady, setMicReady] = useState(false);
   const spoken = useCallback((text: string) => toSpoken(text, dictionary.current), []);
 
   const prepareAcks = useCallback(() => {
-    for (const ack of ACKS) adapter.prepare?.(toSpoken(ack, dictionary.current), { keep: true });
+    for (const phrase of FIXED_PHRASES)
+      adapter.prepare?.(toSpoken(phrase, dictionary.current), { keep: true });
   }, [adapter]);
 
   /** 읽기를 멈추고 미리 받은 문장도 버립니다(즉시 반응은 남김). */
@@ -168,8 +223,11 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine, speechEnd
       mounted.current = false;
       stopRecognition.current();
       cancelSpeech();
+      transcriber?.cancel();
+      // 화면을 떠나면 오디오 장치도 놓습니다(세션이 바뀌어 다시 마운트될 때 장치가 쌓이지 않게).
+      adapter.release?.();
     };
-  }, [adapter, cancelSpeech]);
+  }, [adapter, cancelSpeech, transcriber]);
 
   // 서버 음성을 쓸 수 있는지와 상품 이름 사전을 받아 둡니다.
   useEffect(() => {
@@ -179,32 +237,38 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine, speechEnd
       if (!live || !status) return;
       dictionary.current = status.dictionary;
       setServerVoice(status.enabled);
+      setServerTranscription(status.transcription === true && transcriber?.supported === true);
       if (status.enabled && unlocked.current) prepareAcks();
     });
     return () => {
       live = false;
     };
-  }, [adapter, prepareAcks]);
+  }, [adapter, prepareAcks, transcriber]);
 
+  // 대화 칸이 잠기면(설계 수정 중 등) 듣기만 멈춥니다. 마이크·읽기 설정과 기다리던 답은 그대로 두고,
+  // 잠김이 풀리면 다시 듣습니다. 잠긴 동안에 온 답도 읽습니다.
   useEffect(() => {
     if (!disabled) return;
-    activeTurn.current = null;
     stopRecognition.current();
-    cancelSpeech();
-    dispatch({ type: "disabled" });
-  }, [cancelSpeech, disabled, dispatch]);
+    // 듣던 말은 버리므로 그 시각도 버립니다. 답을 기다리는 중이면 이미 보낸 턴이라 그대로 둡니다.
+    if (isListening(current.current)) draft.current = {};
+    dispatch({ type: "hold" });
+  }, [disabled, dispatch]);
 
-  const listening = isListening(state) && !disabled && chat.pending === null;
+  const listening = isListening(state) && !disabled && chat.pending === null && !recording;
   useEffect(() => {
     if (!listening) return;
     const recognitionId = state.recognitionId;
     stopSpeech.current();
+    let erred = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const stop = adapter.listen({
       result: (finalText, interimText) => {
         const now = Date.now();
         if (finalText || interimText) {
           draft.current.start ??= now;
           draft.current.end = now;
+          transientRetries.current = 0;
         }
         dispatch({ type: "result", recognitionId, finalText, interimText, now });
       },
@@ -214,11 +278,32 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine, speechEnd
         else if (draft.current.start !== undefined) draft.current.end = now;
         dispatch({ type: "activity", recognitionId, speaking, now });
       },
-      ended: () => dispatch({ type: "recognition_ended", recognitionId, now: Date.now() }),
-      failed: (error) => {
-        if (current.current.recognitionId === recognitionId && isListening(current.current)) {
-          dispatch({ type: "failed", source: "recognition", error });
+      ready: () => {
+        if (current.current.recognitionId === recognitionId) setMicReady(true);
+      },
+      ended: () => {
+        // 일시 오류 뒤의 끝 신호는 무시합니다. 다시 듣기는 아래 타이머가 합니다.
+        if (!erred) dispatch({ type: "recognition_ended", recognitionId, now: Date.now() });
+      },
+      failed: (error, retryable) => {
+        if (current.current.recognitionId !== recognitionId || !isListening(current.current))
+          return;
+        const attempt = transientRetries.current;
+        if (retryable && attempt < RECOGNITION_RETRY_MS.length) {
+          erred = true;
+          transientRetries.current = attempt + 1;
+          dispatch({
+            type: "notice",
+            text: `음성 인식 연결이 끊겨 다시 듣는 중이에요 (${attempt + 1}/${RECOGNITION_RETRY_MS.length}).`,
+          });
+          retryTimer = setTimeout(() => {
+            dispatch({ type: "recognition_retry", recognitionId });
+            dispatch({ type: "notice", text: null });
+          }, RECOGNITION_RETRY_MS[attempt]);
+          return;
         }
+        transientRetries.current = 0;
+        dispatch({ type: "failed", source: "recognition", error });
       },
       interrupted: () => {
         if (current.current.recognitionId !== recognitionId || !isListening(current.current))
@@ -238,6 +323,7 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine, speechEnd
     });
     stopRecognition.current = stop;
     return () => {
+      clearTimeout(retryTimer);
       stop();
       stopRecognition.current = noop;
     };
@@ -261,15 +347,17 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine, speechEnd
     if (!request || request.id <= lastSent.current || disabled) return;
     lastSent.current = request.id;
     const sent = state.sentEndpoint?.turnId === request.id ? state.sentEndpoint : null;
+    const push = sent?.rule === "push";
     const marks: Partial<Record<TurnMark, number>> = {};
     if (draft.current.start !== undefined) marks.speechStart = draft.current.start;
     if (draft.current.end !== undefined) marks.speechEnd = draft.current.end;
+    if (draft.current.transcribed !== undefined) marks.transcribed = draft.current.transcribed;
     if (sent) marks.endpoint = sent.at;
     timer.begin(
       request.id,
-      "voice",
+      push ? "push" : "voice",
       marks,
-      sent ? { rule: sent.rule, delayMs: sent.delayMs } : null,
+      sent && !push ? { rule: sent.rule, delayMs: sent.delayMs } : null,
     );
     draft.current = {};
     transmit(request.text, null, request.id);
@@ -283,24 +371,37 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine, speechEnd
         ? 0
         : ACK_DELAY_MS;
   useEffect(() => {
-    if (state.phase !== "sending" || state.ackFor === null || !state.speechEnabled || disabled)
-      return;
+    if (state.phase !== "sending" || state.ackFor === null || !state.speechEnabled) return;
     if (ackDelay === null) return;
     const turnId = state.ackFor;
     const timeout = setTimeout(() => {
       dispatch({ type: "ack_due", turnId, text: ACKS[turnId % ACKS.length] });
     }, ackDelay);
     return () => clearTimeout(timeout);
-  }, [ackDelay, disabled, dispatch, state.ackFor, state.phase, state.speechEnabled]);
+  }, [ackDelay, dispatch, state.ackFor, state.phase, state.speechEnabled]);
+
+  // 음성으로 보낸 턴의 답이 늦을 때: 20초에 한 번 진행 안내, 90초가 지나면 답을 화면에만 둡니다.
+  const waitingTurn = state.awaitingReply ? (state.request?.id ?? null) : null;
+  useEffect(() => {
+    if (waitingTurn === null) return;
+    const progress = setTimeout(() => {
+      timer.flag(waitingTurn, "progress");
+      dispatch({ type: "progress_due", turnId: waitingTurn });
+    }, progressAfter);
+    const late = setTimeout(() => {
+      timer.flag(waitingTurn, "late");
+      dispatch({ type: "reply_late", turnId: waitingTurn });
+    }, lateAfter);
+    return () => {
+      clearTimeout(progress);
+      clearTimeout(late);
+    };
+  }, [dispatch, lateAfter, progressAfter, timer, waitingTurn]);
 
   useEffect(() => {
     const fresh = chat.messages.filter(
       (message) => !seen.current.has(`${message.session_id}:${message.id}`),
     );
-    if (disabled) {
-      for (const message of fresh) seen.current.add(`${message.session_id}:${message.id}`);
-      return;
-    }
     if (chat.pending !== null) {
       if (activeTurn.current?.text === chat.pending) activeTurn.current.sawPending = true;
       if (!current.current.awaitingReply) {
@@ -329,9 +430,14 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine, speechEnd
       if (reply) {
         activeTurn.current = null;
         timer.mark(turn.turnId, "firstReply", Date.now());
-        const sentences = splitSentences(reply.content).map(speakable).filter(Boolean);
+        // 화면 글은 그대로 두고, 읽을 글만 앞부분으로 줄입니다(되묻기는 첫 질문까지).
+        const shaped = !shapeSpeech
+          ? { text: reply.content, truncated: false }
+          : shapeForSpeech(reply.content);
+        if (shaped.truncated) timer.flag(turn.turnId, "shortened");
+        const sentences = splitSentences(shaped.text).map(speakable).filter(Boolean);
         // 즉시 반응을 읽는 중에도 첫 두 문장은 바로 받기 시작합니다.
-        if (current.current.speechEnabled) {
+        if (current.current.speechEnabled && !current.current.silentReply) {
           for (const sentence of sentences.slice(0, 2)) adapter.prepare?.(spoken(sentence));
         }
         dispatch({ type: "reply", text: reply.content, sentences });
@@ -353,14 +459,14 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine, speechEnd
     chat.messages,
     chat.pending,
     completionRevision,
-    disabled,
     dispatch,
+    shapeSpeech,
     spoken,
     timer,
   ]);
 
   useEffect(() => {
-    if (state.phase !== "speaking" || disabled) return;
+    if (state.phase !== "speaking") return;
     const speechId = state.speechId;
     const kind = state.speakingKind;
     const turn = state.speakingTurn;
@@ -380,7 +486,12 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine, speechEnd
       },
       ended: () => {
         utteranceStartedAt.current = null;
-        if (kind === "content" && turn !== null) lastContentEnd.current = { turn, at: Date.now() };
+        if (kind === "content" && turn !== null) {
+          const at = Date.now();
+          lastContentEnd.current = { turn, at };
+          // 이 턴의 답을 다 읽은 시각. 읽는 데 걸린 시간을 다듬기 전후로 비교합니다.
+          if (current.current.speechQueue.length === 0) timer.mark(turn, "readingDone", at);
+        }
         dispatch({ type: "speech_ended", speechId });
       },
       failed: (error) => {
@@ -400,7 +511,6 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine, speechEnd
     };
   }, [
     adapter,
-    disabled,
     dispatch,
     spoken,
     state.phase,
@@ -413,7 +523,7 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine, speechEnd
 
   // 끼어들기: 읽는 중에 사람 소리가 잡히면 읽기를 멈추고 다시 듣습니다.
   useEffect(() => {
-    if (!bargeIn || !state.micEnabled || disabled || !detector.supported) return;
+    if (!bargeIn || !state.micEnabled || !detector.supported) return;
     return detector.start(
       (speaking, at) => {
         const now = current.current;
@@ -433,7 +543,7 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine, speechEnd
         if (mounted.current) setBargeInError(reason);
       },
     );
-  }, [bargeIn, cancelSpeech, detector, disabled, dispatch, state.micEnabled, timer]);
+  }, [bargeIn, cancelSpeech, detector, dispatch, state.micEnabled, timer]);
 
   function toggleMic() {
     if (disabled) return;
@@ -445,11 +555,25 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine, speechEnd
       });
       return;
     }
-    if (current.current.micEnabled) stopRecognition.current();
-    else unlock();
+    const enabling = !current.current.micEnabled;
+    if (enabling) {
+      unlock();
+      setMicReady(false);
+    } else stopRecognition.current();
     setBargeInError(null);
     draft.current = {};
-    dispatch({ type: "mic", enabled: !current.current.micEnabled });
+    transientRetries.current = 0;
+    dispatch({ type: "mic", enabled: enabling });
+    // 권한이 이미 막혀 있으면 브라우저 오류를 기다리지 않고 바로 안내합니다.
+    if (enabling)
+      void microphonePermission().then((permission) => {
+        if (permission === "denied" && current.current.micEnabled)
+          dispatch({
+            type: "failed",
+            source: "recognition",
+            error: recognitionError("not-allowed"),
+          });
+      });
   }
 
   function toggleSpeech() {
@@ -469,6 +593,101 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine, speechEnd
   function stopReading() {
     cancelSpeech();
     dispatch({ type: "stop_reading" });
+  }
+
+  /** 음성 상담 끝내기: 받아쓰기·녹음·읽기를 모두 멈추고 오디오 장치를 놓습니다. 기다리던 답은 화면에만 옵니다. */
+  function endVoice() {
+    stopRecognition.current();
+    cancelSpeech();
+    talkGeneration.current += 1;
+    transcriber?.cancel();
+    setRecording(false);
+    setTalkStarting(false);
+    setMicReady(false);
+    adapter.release?.();
+    unlocked.current = false;
+    activeTurn.current = null;
+    draft.current = {};
+    transientRetries.current = 0;
+    setBargeInError(null);
+    dispatch({ type: "end" });
+  }
+
+  /** 누르고 말하기: 처음 누르면 녹음, 다시 누르면 멈추고 서버 받아쓰기로 보냅니다. */
+  async function talk() {
+    if (!transcriber || disabled || talkStarting) return;
+    if (!recording) {
+      if (current.current.awaitingReply || chat.pending !== null) return;
+      const mine = ++talkGeneration.current;
+      // Web Speech 와 마이크를 같이 쓰지 않습니다.
+      if (current.current.micEnabled) {
+        stopRecognition.current();
+        dispatch({ type: "mic", enabled: false });
+      }
+      if (current.current.phase === "speaking") stopReading();
+      unlock();
+      if (!current.current.speechEnabled && adapter.synthesisSupported)
+        dispatch({ type: "speech", enabled: true });
+      setTalkStarting(true);
+      dispatch({ type: "notice", text: "마이크를 여는 중이에요." });
+      try {
+        await transcriber.start(() => void finishTalk());
+        setTalkStarting(false);
+        // 마이크를 여는 사이에 끝내기를 눌렀으면 녹음기 쪽이 이미 버렸습니다.
+        if (mine !== talkGeneration.current) return;
+        draft.current = { start: Date.now() };
+        setRecording(true);
+        dispatch({
+          type: "notice",
+          text: "말씀하신 뒤 '보내기'를 누르세요. 30초가 지나면 저절로 보내요.",
+        });
+      } catch (cause) {
+        setTalkStarting(false);
+        setRecording(false);
+        draft.current = {};
+        if (cause instanceof TranscriptionCancelled || mine !== talkGeneration.current) return;
+        dispatch({
+          type: "failed",
+          source: "recognition",
+          error: cause instanceof Error ? cause.message : "마이크를 쓰지 못했습니다.",
+        });
+      }
+      return;
+    }
+    await finishTalk();
+  }
+
+  async function finishTalk() {
+    // 30초 저절로 보내기와 '보내기' 클릭이 겹쳐도 한 번만 보냅니다.
+    if (!transcriber || finishing.current) return;
+    finishing.current = true;
+    const mine = talkGeneration.current;
+    setRecording(false);
+    draft.current.end = Date.now();
+    dispatch({ type: "notice", text: "말씀을 글로 바꾸는 중이에요." });
+    try {
+      const text = await transcriber.stop();
+      // 받는 사이에 끝내기를 눌렀으면 받은 글을 보내지 않습니다.
+      if (mine !== talkGeneration.current) return;
+      const now = Date.now();
+      draft.current.transcribed = now;
+      if (!text) {
+        draft.current = {};
+        dispatch({ type: "notice", text: "말씀을 알아듣지 못했어요. 다시 눌러 말씀해 주세요." });
+        return;
+      }
+      dispatch({ type: "spoken", text, now });
+    } catch (cause) {
+      draft.current = {};
+      if (cause instanceof TranscriptionCancelled || mine !== talkGeneration.current) return;
+      dispatch({
+        type: "failed",
+        source: "recognition",
+        error: cause instanceof Error ? cause.message : "말씀을 글로 바꾸지 못했습니다.",
+      });
+    } finally {
+      finishing.current = false;
+    }
   }
 
   function beforeTextSend() {
@@ -494,12 +713,20 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine, speechEnd
     synthesisSupported: adapter.synthesisSupported,
     /** 서버 음성이 켜져 있는지. 안내 문구에 씁니다. */
     serverVoice,
+    /** 서버 받아쓰기(누르고 말하기)를 쓸 수 있는지. */
+    serverTranscription,
+    recording,
+    talkStarting,
+    /** 마이크를 켠 뒤 아직 소리를 받기 전이면 true(화면의 '연결 중'). 듣기를 다시 시작할 때는 다시 띄우지 않습니다. */
+    connecting: listening && !micReady,
     bargeIn: bargeIn && detector.supported && bargeInError === null,
     bargeInError,
     timer,
     toggleMic,
     toggleSpeech,
     stopReading,
+    endVoice,
+    talk,
     beforeTextSend,
     sendText,
   };

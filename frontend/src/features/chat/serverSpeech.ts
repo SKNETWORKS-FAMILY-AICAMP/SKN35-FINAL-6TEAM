@@ -29,6 +29,7 @@ export interface AudioContextLike {
   resume(): Promise<void>;
   decodeAudioData(data: ArrayBuffer): Promise<AudioBufferLike>;
   createBufferSource(): AudioSourceLike;
+  close?(): Promise<void>;
 }
 
 export interface ServerSpeechOptions {
@@ -55,6 +56,7 @@ export const PROGRESS_MS = 300;
 export const END_SLACK_MS = 2000;
 export const CIRCUIT_OPEN_MS = 60_000;
 const FAILURES_TO_OPEN = 2;
+/** 미리 받는 답 문장 수 상한. 계속 들고 있는 고정 문장(즉시 반응·진행 안내)은 세지 않습니다. */
 const MAX_ENTRIES = 6;
 const MAX_BYTES = 8_000_000;
 
@@ -164,10 +166,13 @@ export function createServerSpeech(options: ServerSpeechOptions): SpeechAdapter 
   }
 
   function evict() {
+    let loose = 0;
+    for (const entry of entries.values()) if (!entry.keep) loose += 1;
     for (const [text, entry] of entries) {
-      if (entries.size <= MAX_ENTRIES && totalBytes() <= MAX_BYTES) return;
+      if (loose <= MAX_ENTRIES && totalBytes() <= MAX_BYTES) return;
       if (entry.keep) continue;
       drop(text, entry);
+      loose -= 1;
     }
   }
 
@@ -410,6 +415,14 @@ export function createServerSpeech(options: ServerSpeechOptions): SpeechAdapter 
       cancelAll();
       fallback.reset?.();
     },
+    release() {
+      // 즉시 반응까지 버리고 오디오 장치를 닫습니다. 다음 unlock 에서 새로 엽니다.
+      for (const [text, entry] of entries) drop(text, entry);
+      const opened = context;
+      context = undefined;
+      if (opened) void opened.close?.().catch(() => undefined);
+      fallback.release?.();
+    },
     unlock() {
       const context = audio();
       if (context && context.state !== "running") void context.resume().catch(() => undefined);
@@ -426,6 +439,7 @@ export function createServerSpeech(options: ServerSpeechOptions): SpeechAdapter 
         return {
           enabled: enabled && !options.forceBrowser && audioSupported,
           dictionary: Array.isArray(status.dictionary) ? status.dictionary : [],
+          transcription: status.transcription === true,
         };
       } catch {
         return null;

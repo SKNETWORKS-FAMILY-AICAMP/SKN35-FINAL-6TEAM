@@ -172,6 +172,7 @@ export function IntegratedWorkspace({
               }}
               notes={notes}
               officeRunStatus={office.runStatus}
+              officeTeams={office.teams}
               intakeMode={intake}
               compactWelcome={intake}
             >

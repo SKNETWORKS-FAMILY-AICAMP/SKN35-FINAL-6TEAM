@@ -6,7 +6,12 @@ import { expect, test, type Page } from "@playwright/test";
  * 백엔드가 필요 없고, 마이크나 스피커도 쓰지 않습니다.
  */
 
-const LONG_SENTENCES = 4;
+// 창 없는 Chrome 도 소리를 스피커로 냅니다. 시험 소리가 사람 귀에 나가지 않게 끕니다(재생 시간 계측은 그대로).
+test.use({ launchOptions: { args: ["--mute-audio"] } });
+
+/** 긴 실험 답(4문장)은 말하기용 다듬기로 앞 두 문장과 화면 안내 한 문장만 읽습니다. */
+const LONG_SENTENCES = 3;
+const MORE_ON_SCREEN = "자세한 내용은 화면에 적어 드렸어요.";
 /** useVoiceConsultation 의 ACKS 와 같은 문장들. */
 const ACK_PATTERN = /^(네, 잠시만요|네, 확인할게요|네, 알겠어요|좋아요, 잠시만요)\.$/;
 
@@ -18,6 +23,7 @@ declare global {
       speaking: () => boolean;
       setLatency: (ms: number) => void;
       setLength: (length: "short" | "long") => void;
+      setLock: (on: boolean) => void;
       readings: () => { server: number; browser: number; fallback: number; fetchMs: number[] }[];
     };
   }
@@ -64,7 +70,7 @@ test("늦은 답에는 즉시 반응을 먼저 읽고, 답은 문장 순서대�
   await expect(page.getByTestId("voice-status")).toHaveText(/보내는 중/);
   await expect(spoken(page)).toHaveCount(1 + LONG_SENTENCES, { timeout: 8000 });
   await expect(spoken(page).nth(1)).toContainText("실험용 답입니다.");
-  await expect(spoken(page).last()).toContainText("판매가를 확인해 주세요.");
+  await expect(spoken(page).last()).toContainText(MORE_ON_SCREEN);
   await expect(page.locator('[data-testid="voice-lab-spoken"] li[data-cancelled]')).toHaveCount(0);
   await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 8000 });
   const firstAudio = page.locator('[data-interval="firstAudio"] td').first();
@@ -116,9 +122,7 @@ test("읽는 중에 글로 보내면 읽기를 멈춘다", async ({ page }) => {
   });
   const texts = await spoken(page).allTextContents();
   const restart = texts.findLastIndex((text) => text.startsWith("실험용 답입니다."));
-  expect(texts.slice(0, restart).some((text) => text.includes("판매가를 확인해 주세요."))).toBe(
-    false,
-  );
+  expect(texts.slice(0, restart).some((text) => text.includes(MORE_ON_SCREEN))).toBe(false);
 });
 
 test("턴 시간 기록을 글 없이 JSON 으로 내보낸다", async ({ page }) => {
@@ -157,6 +161,9 @@ const ACK_TEXTS = new Set([
   "네, 확인할게요.",
   "네, 알겠어요.",
   "좋아요, 잠시만요.",
+  // 답이 늦을 때 읽는 고정 문장. 즉시 반응처럼 미리 받아 둡니다(voiceState.ts).
+  "아직 답을 만들고 있어요. 조금만 기다려 주세요.",
+  "답이 많이 늦어지고 있어요. 답이 오면 화면에 글로 보여 드릴게요.",
 ]);
 
 /** 24kHz 모노 16비트 사인파 WAV. */
@@ -252,7 +259,7 @@ test("서버 음성으로 문장 순서대로 읽고, 다음 문장은 미리 �
   const content = server.content();
   expect(content.map((item) => item.text)).toHaveLength(LONG_SENTENCES);
   expect(content[0].text).toContain("실험용 답입니다.");
-  expect(content.at(-1)?.text).toContain("판매가를 확인해 주세요.");
+  expect(content.at(-1)?.text).toContain(MORE_ON_SCREEN);
   // 답이 오자마자 첫 두 문장을 같이 요청합니다.
   expect(content[1].at - content[0].at).toBeLessThan(150);
   await expect(spoken(page)).toHaveCount(0);
@@ -338,4 +345,44 @@ test("마이크 없이 글만 보내도 서버 음성으로 읽는다", async ({
     .poll(async () => (await readings(page)).server, { timeout: 10_000 })
     .toBe(LONG_SENTENCES);
   await expect(spoken(page)).toHaveCount(0);
+});
+
+test("긴 답은 화면에 전부 두고 소리로는 앞부분과 화면 안내만 읽는다", async ({ page }) => {
+  await open(page, 100);
+  await say(page, "그래픽카드 추천해 주세요");
+  await expect(spoken(page)).toHaveCount(LONG_SENTENCES, { timeout: 8000 });
+  await expect(spoken(page).last()).toHaveText(MORE_ON_SCREEN);
+  const texts = await spoken(page).allTextContents();
+  expect(texts.some((text) => text.includes("판매가를 확인해 주세요."))).toBe(false);
+  await expect(page.locator("#conversation")).toContainText("판매가를 확인해 주세요.");
+});
+
+test("답을 받는 동안 대화 칸이 잠겨도(설계 수정) 마이크를 끄지 않고 답을 읽은 뒤 다시 듣는다", async ({
+  page,
+}) => {
+  await open(page, 1500);
+  await page.evaluate(() => window.__voiceLab?.setLock(true));
+  await say(page, "예산 200만 원으로 바꿔 줘");
+  // 잠긴 동안에는 글 입력칸도 막힙니다(설계 수정 중과 같은 상태).
+  await expect(page.getByPlaceholder("예: 노트북 추천, 예산 300만 원")).toBeDisabled({
+    timeout: 3000,
+  });
+  await expect(spoken(page).first()).toHaveText(ACK_PATTERN, { timeout: 3000 });
+  await expect(spoken(page)).toHaveCount(1 + LONG_SENTENCES, { timeout: 10_000 });
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 10_000 });
+  await expect(page.getByTestId("voice-mic")).toHaveAttribute("aria-pressed", "true");
+  await say(page, "고마워요");
+});
+
+test("음성 상담 끝내기는 마이크와 읽기를 끄고 다시 켜면 새로 듣는다", async ({ page }) => {
+  await open(page, 100);
+  await page.getByTestId("voice-end").click();
+  await expect(page.getByTestId("voice-notice")).toContainText("음성 상담을 끝냈어요");
+  await expect(page.getByTestId("voice-mic")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByTestId("voice-reply")).toHaveAttribute("aria-pressed", "false");
+  await page.getByTestId("voice-reply").click();
+  await page.getByTestId("voice-mic").click();
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+  await say(page, "그래픽카드 추천해 주세요");
+  await expect(spoken(page).last()).toHaveText(MORE_ON_SCREEN, { timeout: 8000 });
 });

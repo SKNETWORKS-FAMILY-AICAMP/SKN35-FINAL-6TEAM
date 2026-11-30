@@ -4,24 +4,32 @@
  * ?voice-debug 턴 시간 기록 표
  * ?tts=browser 서버 음성이 켜져 있어도 브라우저 음성으로 읽기(비교용)
  * ?tts=server  실험 화면에서 서버 음성 경로를 쓰기
+ * ?voice-inject 개발 서버 전용. 받아쓰기 대신 window.__voiceInject.say(글)로 넣은 글을 씁니다(끝단 시험).
+ *               읽기는 실제 경로(서버 음성 또는 브라우저)를 그대로 씁니다. 배포 빌드에서는 꺼집니다.
+ * ?speech-shape=off 개발 서버 전용. 말하기용 다듬기를 끄고 답 전체를 읽습니다(전후 비교용).
  */
 export interface VoiceFlags {
   bargeIn: boolean;
   debug: boolean;
   tts: "auto" | "browser" | "server";
+  inject: boolean;
+  /** 말하기용 다듬기. 기본 켬이고 개발 서버에서만 끌 수 있습니다. */
+  shape: boolean;
 }
 
-export function voiceFlags(search: string): VoiceFlags {
+export function voiceFlags(search: string, dev = import.meta.env.DEV): VoiceFlags {
   const params = new URLSearchParams(search);
   const tts = params.get("tts");
   return {
     bargeIn: params.has("barge-in"),
     debug: params.has("voice-debug"),
     tts: tts === "browser" || tts === "server" ? tts : "auto",
+    inject: dev && params.has("voice-inject"),
+    shape: !(dev && params.get("speech-shape") === "off"),
   };
 }
 
 export const PAGE_VOICE_FLAGS: VoiceFlags =
   typeof window === "undefined"
-    ? { bargeIn: false, debug: false, tts: "auto" }
+    ? { bargeIn: false, debug: false, tts: "auto", inject: false, shape: true }
     : voiceFlags(window.location.search);
