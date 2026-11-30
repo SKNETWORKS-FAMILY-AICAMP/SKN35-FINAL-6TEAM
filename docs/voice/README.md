@@ -12,8 +12,9 @@ flowchart LR
   MIC[마이크] --> WS[브라우저 받아쓰기<br/>Web Speech]
   MIC -. 누르고 말하기 .-> STT["POST .../transcription<br/>(서버 받아쓰기, 기본 꺼짐)"]
   WS --> EP[말 끝 판정<br/>550 · 800 · 1400ms]
-  EP --> MSG["POST .../messages<br/>(기존 상담 서버)"]
-  STT --> MSG
+  EP --> FIX["POST .../transcript-correction<br/>(받아쓴 글 교정, 기본 꺼짐)"]
+  STT --> FIX
+  FIX --> MSG["POST .../messages<br/>(기존 상담 서버)"]
   EP -. 답이 350ms 안에 없으면 .-> ACK[즉시 반응 읽기]
   MSG --> SHAPE[말하기용 다듬기<br/>앞부분만 읽기]
   SHAPE --> TEXT[서버용 글<br/>숫자 · 가격 · 단위만 한글로]
@@ -25,6 +26,12 @@ flowchart LR
   SSE["GET .../events/stream"] --> LINE[상태 한 줄<br/>지금 일하는 팀]
 ```
 
+- 받아쓴 글은 보내기 전에 교정을 거칩니다(켜 둔 경우).
+  - 소리가 비슷해 잘못 받아쓴 낱말만 고칩니다. 예: 보성능을 고성능으로, 플로드를 클로드로.
+  - 숫자가 바뀌거나 길이가 크게 변하면 고친 글을 버리고 받아쓴 글을 씁니다. 2.8초 안에 답이 없을 때도 그렇습니다.
+  - 고치는 동안에도 즉시 반응은 그대로 읽습니다.
+- 말로 상담하는 동안에는 첫 화면 카드와 음성 안내 대신 대화를 챗봇처럼 크게 보입니다.
+  - 받아쓰는 중인 글이 고객 말풍선에 실시간으로 이어지고, 읽고 있는 답에는 '읽는 중'이 붙습니다.
 - 화면 글은 그대로 두고, 소리로 읽을 글만 줄이고 바꿉니다.
   - 되묻기가 여러 개면 첫 질문까지만 읽습니다.
   - 긴 답은 100자 안팎만 읽고 "자세한 내용은 화면에 적어 드렸어요."로 맺습니다.
@@ -50,6 +57,8 @@ flowchart LR
 | `BUILDWISE_TTS_USAGE_DB` | 비움 | 비우면 상한을 메모리에서 셉니다(서버를 다시 켜면 처음부터). 파일 경로를 주면 SQLite 에 남깁니다 |
 | `BUILDWISE_STT_PROVIDER` | `none` | `openai` 면 누르고 말하기 버튼이 보입니다(gpt-4o-mini-transcribe) |
 | `BUILDWISE_STT_DAILY_BYTES` | 60,000,000 | 하루 받는 소리 바이트 상한(Opus 기준 약 5시간) |
+| `BUILDWISE_STT_CORRECTION` | `none` | `openai` 면 받아쓴 글을 보내기 전에 고칩니다 |
+| `BUILDWISE_STT_CORRECTION_MODEL` · `BUILDWISE_STT_CORRECTION_DAILY_CHARS` | `gpt-4.1-mini` · 300,000 | 교정 모델과 하루 글자 상한 |
 
 `openai` 는 저장소 루트 `.env` 의 `OPENAI_API_KEY` 를 씁니다. 키가 없으면 그 기능만 꺼지고 상담은 그대로 됩니다.
 
@@ -69,10 +78,12 @@ flowchart LR
 - 브라우저 받아쓰기는 Chrome 음성 인식 서비스(Google)를 거칩니다. 녹음 파일은 만들지 않습니다.
 - 누르고 말하기를 켜면 그동안의 소리를 상담 서버를 거쳐 OpenAI 로 보냅니다. 서버는 소리를 글로 바꾼 뒤 버리고 저장하지 않습니다.
 - 서버 음성을 켜면 읽을 글을 합성 서비스로 보냅니다. 읽은 소리는 메모리 캐시에만 잠깐 둡니다.
+- 교정을 켜면 받아쓴 글을 상담 서버를 거쳐 OpenAI 로 보냅니다. 상담 답을 만들 때 글이 가는 곳과 같고, 저장하지 않습니다.
 - 턴 시간 기록에는 시각과 숫자만 남고 받아쓴 글·답 글·소리는 없습니다.
 - 비용 상한
   - 합성 글자는 세션이 받은 답 글자의 3배까지입니다.
   - 받아쓰기는 세션당 1분에 12번까지입니다.
+  - 교정은 세션당 1분에 20번까지이고, 넘으면 받아쓴 글을 그대로 씁니다.
   - 둘 다 하루 상한이 있습니다.
 
 ## 확인하는 법 (QA)
@@ -111,15 +122,16 @@ flowchart LR
 | `frontend/src/features/chat/speechText.ts` | 읽기용 글(숫자·단위·모델 번호·사전). `keepNames` 는 서버용으로 영문 이름을 남깁니다 |
 | `frontend/src/features/chat/serverSpeech.ts` · `browserSpeech.ts` | 서버 음성 재생과 실패 시 브라우저 읽기 |
 | `frontend/src/features/chat/serverTranscription.ts` | 누르고 말하기 녹음·전송 |
+| `frontend/src/features/chat/transcriptCorrection.ts` | 받아쓴 글 교정 요청(늦거나 실패하면 원문) |
 | `frontend/src/features/chat/turnTiming.ts` · `VoiceTimingPanel.tsx` | 턴 시간 기록 |
-| `backend/app/api/voice.py` | `/speech` · `/transcription` 경로 |
-| `backend/app/voice/` | 합성·받아쓰기 공급자, 사용량 상한 |
-| `backend/app/domains/hardware/pc_consultation/reading.py` | 부품 이름 읽는 법과 받아쓰기 용어 힌트(하드웨어 도메인) |
+| `backend/app/api/voice.py` | `/speech` · `/transcription` · `/transcript-correction` 경로 |
+| `backend/app/voice/` | 합성·받아쓰기·교정 공급자, 사용량 상한. 교정은 `correction.py`(숫자·길이 검사) |
+| `backend/app/domains/hardware/pc_consultation/reading.py` | 부품 이름 읽는 법, 받아쓰기 용어 힌트, 교정 용어(하드웨어 도메인) |
 
 ## 안 되는 것, 아직 안 한 것
 
 - 상담 답은 통째로 온 뒤에 읽기 시작합니다. 모델 응답 스트리밍은 상담 서버 쪽 변경이라 하지 않았습니다.
-- 답 한 턴의 대부분은 상담 서버의 모델 호출 두 번입니다(RESULTS.md). 음성 쪽에서는 즉시 반응과 안내로 기다림을 메우는 것까지만 합니다.
+- 답 한 턴의 대부분은 상담 서버의 모델 호출 두 번입니다(RESULTS.md). 2026-12-01 부터 두 호출을 동시에 시작합니다. 답 생성 자체의 시간(가운데값 7~8초)은 그대로입니다.
 - 끼어들기는 기본 꺼짐입니다. 스피커로 들을 때 자기 목소리를 사람 말로 잘못 아는 비율을 아직 재지 않았습니다.
 - 브라우저 받아쓰기는 Chrome 에서만 됩니다. 다른 브라우저는 누르고 말하기(켜 둔 경우)나 글 입력을 씁니다.
 - 받아쓰기 정확도와 사람 귀로 듣는 발음 평가는 아직 녹음으로 재지 않았습니다.
