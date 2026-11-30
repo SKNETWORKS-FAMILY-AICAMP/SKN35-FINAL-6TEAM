@@ -1,19 +1,28 @@
-"""상담 답을 서버 음성으로 읽는 경로. 상담 세션 쿠키로 확인하고, 합성량을 그 세션의 답 글자에 묶습니다.
+"""상담 세션의 음성 경로. 상담 세션 쿠키로 확인합니다.
 
-답을 아직 못 받은 세션은 즉시 반응(ACK_TEXTS)만 읽을 수 있습니다. 즉시 반응은 서버 캐시에서 다시 씁니다.
-서버 음성이 꺼져 있거나(기본) 실패하면 프론트는 브라우저 음성으로 읽습니다.
+- 읽기(`/speech`): 합성량을 그 세션의 답 글자에 묶습니다. 답을 아직 못 받은 세션은 고정 문장(ACK_TEXTS)만
+  읽을 수 있고, 고정 문장은 서버 캐시에서 다시 씁니다. 꺼져 있거나(기본) 실패하면 프론트는 브라우저 음성으로 읽습니다.
+- 받아쓰기(`/transcription`, 누르고 말하기): 소리를 메모리에서 공급자로 한 번 보내고 버립니다. 기본은 꺼짐입니다.
 """
 
 from threading import Lock
 
 from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 
 from app.api.pc_sessions import COOKIE, GuestSession, GuestSessions
-from app.contracts.voice import SpeechIn, SpeechStatusOut
+from app.contracts.voice import SpeechIn, SpeechStatusOut, TranscriptionOut
 from app.voice.speech import ACK_TEXTS, SpeechError, SpeechService, load_settings
+from app.voice.transcription import (
+    AUDIO_TYPES,
+    MAX_AUDIO_BYTES,
+    TranscriptionError,
+    TranscriptionService,
+    load_transcription_settings,
+)
 from app.voice.usage import BudgetExceeded, SessionMeter
 
-router = APIRouter(prefix="/api/pc-consult/sessions/{session_id}/speech", tags=["음성 읽기"])
+router = APIRouter(prefix="/api/pc-consult/sessions/{session_id}")
 
 _setup = Lock()
 
@@ -23,6 +32,14 @@ _ERRORS = {
     502: {"description": "음성 합성 실패 또는 잘린 음성"},
     503: {"description": "서버 음성 합성 꺼짐 또는 혼잡"},
 }
+
+
+def transcription_service(request: Request) -> TranscriptionService:
+    state = request.app.state
+    with _setup:
+        if getattr(state, "transcription", None) is None:
+            state.transcription = TranscriptionService.from_settings(load_transcription_settings())
+    return state.transcription
 
 
 def speech_service(request: Request) -> SpeechService:
@@ -48,17 +65,24 @@ def _too_many(exc: BudgetExceeded) -> HTTPException:
     return HTTPException(429, str(exc), headers={"Retry-After": str(exc.retry_after)})
 
 
-@router.get("", response_model=SpeechStatusOut, responses={404: _ERRORS[404]})
+@router.get(
+    "/speech", response_model=SpeechStatusOut, responses={404: _ERRORS[404]}, tags=["음성 읽기"]
+)
 def speech_status(request: Request, session_id: str) -> SpeechStatusOut:
     from app.domains.hardware.pc_consultation.reading import reading_dictionary
 
     _session(request, session_id)
     service = speech_service(request)
-    return SpeechStatusOut(enabled=service.enabled, dictionary=reading_dictionary())
+    return SpeechStatusOut(
+        enabled=service.enabled,
+        dictionary=reading_dictionary(),
+        transcription=transcription_service(request).enabled,
+    )
 
 
 @router.post(
-    "",
+    "/speech",
+    tags=["음성 읽기"],
     response_class=Response,
     responses={
         200: {"content": {"audio/wav": {}}, "description": "문장 하나의 음성(WAV)"},
@@ -85,3 +109,56 @@ def synthesize_speech(request: Request, session_id: str, body: SpeechIn) -> Resp
     except SpeechError as exc:
         raise HTTPException(exc.status, str(exc)) from None
     return Response(audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+
+_AUDIO_BODY = {
+    "required": True,
+    "content": {kind: {"schema": {"type": "string", "format": "binary"}} for kind in AUDIO_TYPES},
+}
+
+
+@router.post(
+    "/transcription",
+    tags=["음성 받아쓰기"],
+    response_model=TranscriptionOut,
+    openapi_extra={"requestBody": _AUDIO_BODY},
+    responses={
+        404: _ERRORS[404],
+        413: {"description": "소리가 너무 김(30초·2MB 넘음)"},
+        415: {"description": "지원하지 않는 소리 형식"},
+        429: {"description": "세션 요청 빈도·하루 한도. Retry-After 초 뒤 다시"},
+        502: {"description": "받아쓰기 실패"},
+        503: {"description": "서버 받아쓰기 꺼짐 또는 혼잡"},
+    },
+)
+async def transcribe_speech(request: Request, session_id: str) -> TranscriptionOut:
+    _session(request, session_id)
+    service = transcription_service(request)
+    if not service.enabled:
+        raise HTTPException(503, "서버 받아쓰기가 꺼져 있습니다.")
+    content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if content_type not in AUDIO_TYPES:
+        raise HTTPException(415, "지원하지 않는 소리 형식입니다.")
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > MAX_AUDIO_BYTES:
+        raise HTTPException(413, "소리가 너무 깁니다. 30초 안으로 나누어 말씀해 주세요.")
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > MAX_AUDIO_BYTES:
+            raise HTTPException(413, "소리가 너무 깁니다. 30초 안으로 나누어 말씀해 주세요.")
+        chunks.append(chunk)
+    if not size:
+        raise HTTPException(422, "받은 소리가 없습니다.")
+    from app.domains.hardware.pc_consultation.reading import transcription_hint
+
+    try:
+        text = await run_in_threadpool(
+            service.transcribe, session_id, b"".join(chunks), content_type, transcription_hint()
+        )
+    except BudgetExceeded as exc:
+        raise _too_many(exc) from None
+    except TranscriptionError as exc:
+        raise HTTPException(exc.status, str(exc)) from None
+    return TranscriptionOut(text=text)

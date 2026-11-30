@@ -27,7 +27,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from dotenv import dotenv_values
 
 from app.core.config import REPO_ROOT
-from app.voice.usage import UsageLedger
+from app.voice.usage import MemoryLedger, UsageLedger
 
 type ProviderName = Literal["none", "openai", "http"]
 
@@ -38,7 +38,18 @@ MAX_AUDIO_BYTES = 3_000_000
 #: 공급자 요청 하나의 전체 시간 상한(초). 조금씩 계속 오는 응답이 합성 자리를 오래 잡지 못하게 합니다.
 TOTAL_DEADLINE_S = 25.0
 #: 답을 아직 못 받은 세션도 읽을 수 있는 즉시 반응. 프론트 useVoiceConsultation.ts 의 ACKS 와 같아야 합니다.
-ACK_TEXTS = frozenset({"네, 잠시만요.", "네, 확인할게요.", "네, 알겠어요.", "좋아요, 잠시만요."})
+# 답 전에도 읽을 수 있는 고정 문장. 프론트 useVoiceConsultation.ts FIXED_PHRASES 와 같아야 합니다.
+# 즉시 반응 4개와, 답이 늦을 때 한 번 읽는 안내 2개(voiceState.ts PROGRESS_TEXT·LATE_TEXT)입니다.
+ACK_TEXTS = frozenset(
+    {
+        "네, 잠시만요.",
+        "네, 확인할게요.",
+        "네, 알겠어요.",
+        "좋아요, 잠시만요.",
+        "아직 답을 만들고 있어요. 조금만 기다려 주세요.",
+        "답이 많이 늦어지고 있어요. 답이 오면 화면에 글로 보여 드릴게요.",
+    }
+)
 DEFAULT_INSTRUCTIONS = "친절하고 차분한 매장 상담원 말투로, 또박또박 자연스러운 속도로 읽어 주세요."
 
 
@@ -61,7 +72,8 @@ class SpeechSettings:
     openai_key: str = ""
     daily_chars: int = 30_000
     total_chars: int = 250_000
-    usage_db: Path = REPO_ROOT / "backend" / ".cache" / "voice-usage.sqlite3"
+    # 비우면 메모리 원장. 파일 원장(SQLite)은 BUILDWISE_TTS_USAGE_DB 를 줄 때만 씁니다.
+    usage_db: Path | None = None
 
     @property
     def version(self) -> str:
@@ -95,7 +107,7 @@ def load_settings() -> SpeechSettings:
         openai_key=text("OPENAI_API_KEY", ""),
         daily_chars=number("BUILDWISE_TTS_DAILY_CHARS", defaults.daily_chars),
         total_chars=number("BUILDWISE_TTS_TOTAL_CHARS", defaults.total_chars),
-        usage_db=Path(text("BUILDWISE_TTS_USAGE_DB", str(defaults.usage_db))),
+        usage_db=Path(path) if (path := text("BUILDWISE_TTS_USAGE_DB", "")) else None,
     )
 
 
@@ -311,7 +323,7 @@ class SpeechService:
         self,
         settings: SpeechSettings,
         provider: Provider | None,
-        ledger: UsageLedger | None,
+        ledger: UsageLedger | MemoryLedger | None,
         *,
         cache: SpeechCache | None = None,
         concurrency: int = 4,
@@ -330,15 +342,14 @@ class SpeechService:
             provider = make_provider(settings)
         except SpeechError:
             provider = None  # 설정이 모자라면 꺼 둡니다. 상담은 브라우저 읽기로 계속됩니다.
-        ledger = (
-            UsageLedger(
-                settings.usage_db,
-                daily_chars=settings.daily_chars,
-                total_chars=settings.total_chars,
+        limits = {"daily_chars": settings.daily_chars, "total_chars": settings.total_chars}
+        ledger: UsageLedger | MemoryLedger | None = None
+        if provider is not None:
+            ledger = (
+                UsageLedger(settings.usage_db, **limits)
+                if settings.usage_db is not None
+                else MemoryLedger(**limits)
             )
-            if provider is not None
-            else None
-        )
         return cls(settings, provider, ledger)
 
     @property

@@ -1212,6 +1212,12 @@
             "description": "서버 음성 합성을 쓸 수 있는지. 아니면 브라우저 음성으로 읽습니다.",
             "title": "Enabled",
             "type": "boolean"
+          },
+          "transcription": {
+            "default": false,
+            "description": "서버 받아쓰기(누르고 말하기)를 쓸 수 있는지. 아니면 브라우저 받아쓰기만 씁니다.",
+            "title": "Transcription",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1330,6 +1336,20 @@
       "Text": {
         "maxLength": 300,
         "type": "string"
+      },
+      "TranscriptionOut": {
+        "properties": {
+          "text": {
+            "description": "받아쓴 글. 알아듣지 못했으면 빈 글입니다.",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "TranscriptionOut",
+        "type": "object"
       },
       "ValidationCheck": {
         "properties": {
@@ -2200,6 +2220,107 @@
         "summary": "Synthesize Speech",
         "tags": [
           "음성 읽기"
+        ]
+      }
+    },
+    "/api/pc-consult/sessions/{session_id}/transcription": {
+      "post": {
+        "operationId": "transcribe_speech_api_pc_consult_sessions__session_id__transcription_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "audio/mp4": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "audio/mpeg": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "audio/ogg": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "audio/wav": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "audio/webm": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "audio/x-wav": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "상담 세션이 없거나 만료됨"
+          },
+          "413": {
+            "description": "소리가 너무 김(30초·2MB 넘음)"
+          },
+          "415": {
+            "description": "지원하지 않는 소리 형식"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "세션 요청 빈도·하루 한도. Retry-After 초 뒤 다시"
+          },
+          "502": {
+            "description": "받아쓰기 실패"
+          },
+          "503": {
+            "description": "서버 받아쓰기 꺼짐 또는 혼잡"
+          }
+        },
+        "summary": "Transcribe Speech",
+        "tags": [
+          "음성 받아쓰기"
         ]
       }
     },

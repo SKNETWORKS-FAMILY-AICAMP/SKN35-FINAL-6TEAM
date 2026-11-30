@@ -210,6 +210,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pc-consult/sessions/{session_id}/transcription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transcribe Speech */
+        post: operations["transcribe_speech_api_pc_consult_sessions__session_id__transcription_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pc-consult/sessions/{session_id}/validations": {
         parameters: {
             query?: never;
@@ -639,6 +656,12 @@ export interface components {
              * @description 서버 음성 합성을 쓸 수 있는지. 아니면 브라우저 음성으로 읽습니다.
              */
             enabled: boolean;
+            /**
+             * Transcription
+             * @description 서버 받아쓰기(누르고 말하기)를 쓸 수 있는지. 아니면 브라우저 받아쓰기만 씁니다.
+             * @default false
+             */
+            transcription: boolean;
         };
         /** Survey */
         Survey: {
@@ -682,6 +705,14 @@ export interface components {
          */
         Team: "consultation" | "design" | "validation" | "quotation";
         Text: string;
+        /** TranscriptionOut */
+        TranscriptionOut: {
+            /**
+             * Text
+             * @description 받아쓴 글. 알아듣지 못했으면 빈 글입니다.
+             */
+            text: string;
+        };
         /** ValidationCheck */
         ValidationCheck: {
             /** Code */
@@ -1224,6 +1255,88 @@ export interface operations {
                 content?: never;
             };
             /** @description 서버 음성 합성 꺼짐 또는 혼잡 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    transcribe_speech_api_pc_consult_sessions__session_id__transcription_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "audio/mp4": string;
+                "audio/mpeg": string;
+                "audio/ogg": string;
+                "audio/wav": string;
+                "audio/webm": string;
+                "audio/x-wav": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscriptionOut"];
+                };
+            };
+            /** @description 상담 세션이 없거나 만료됨 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 소리가 너무 김(30초·2MB 넘음) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 지원하지 않는 소리 형식 */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 세션 요청 빈도·하루 한도. Retry-After 초 뒤 다시 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 받아쓰기 실패 */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 서버 받아쓰기 꺼짐 또는 혼잡 */
             503: {
                 headers: {
                     [name: string]: unknown;

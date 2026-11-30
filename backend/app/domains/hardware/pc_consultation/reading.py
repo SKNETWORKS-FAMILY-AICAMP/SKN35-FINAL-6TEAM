@@ -87,3 +87,15 @@ _READINGS: tuple[tuple[str, str, bool], ...] = (
 
 def reading_dictionary() -> list[ReadingEntry]:
     return [ReadingEntry(text=t, spoken=s, prefix=p) for t, s, p in _READINGS]
+
+
+# 서버 받아쓰기(누르고 말하기)에 주는 용어 힌트. 상품 이름의 영문·숫자 표기를 맞추는 데 씁니다.
+# 공급자 안내 길이 한도를 생각해 짧게 둡니다. 실제 상품 목록이 아니라 표기 예시입니다.
+_TRANSCRIPTION_HINT = (
+    "PC 부품 상담입니다. 표기 예: RTX 5070 Ti, RX 9070 XT, 라이젠 7 9800X3D, "
+    "인텔 코어 i5-14600K, DDR5 32GB, NVMe SSD 1TB, 850W 파워, B650 메인보드, 쿨러, 케이스."
+)
+
+
+def transcription_hint() -> str:
+    return _TRANSCRIPTION_HINT

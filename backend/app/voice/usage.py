@@ -1,4 +1,8 @@
-"""읽기 합성 글자 수 원장. 공급자를 부르기 전에 예약하고, 서버를 다시 켜도 남습니다."""
+"""읽기 합성 글자 수 원장. 공급자를 부르기 전에 예약합니다.
+
+기본은 메모리 원장(MemoryLedger)이라 서버를 다시 켜면 하루·누적 셈이 처음부터입니다.
+BUILDWISE_TTS_USAGE_DB 로 파일 경로를 주면 SQLite 원장(UsageLedger)을 써서 다시 켜도 남깁니다.
+"""
 
 import sqlite3
 from collections import OrderedDict, deque
@@ -17,6 +21,48 @@ class BudgetExceeded(Exception):
     def __init__(self, message: str, retry_after: int):
         super().__init__(message)
         self.retry_after = retry_after
+
+
+class MemoryLedger:
+    """UsageLedger 와 같은 규칙을 프로세스 메모리에서 셉니다. 로컬 DB 파일을 만들지 않습니다."""
+
+    def __init__(
+        self,
+        *,
+        daily_chars: int,
+        total_chars: int,
+        now: Callable[[], datetime] = lambda: datetime.now(KST),
+    ):
+        self.daily_chars = daily_chars
+        self.total_chars = total_chars
+        self._now = now
+        self._days: dict[str, int] = {}
+        self._lock = Lock()
+
+    def reserve(self, chars: int) -> None:
+        now = self._now().astimezone(KST)
+        day = now.date().isoformat()
+        with self._lock:
+            today = self._days.get(day, 0)
+            if sum(self._days.values()) + chars > self.total_chars:
+                raise BudgetExceeded(
+                    "음성 합성 누적 한도에 도달했습니다. 브라우저 음성으로 읽습니다.", 24 * 3600
+                )
+            if today + chars > self.daily_chars:
+                tomorrow = datetime.combine(
+                    now.date() + timedelta(days=1), datetime.min.time(), KST
+                )
+                raise BudgetExceeded(
+                    "오늘 음성 합성 한도에 도달했습니다. 브라우저 음성으로 읽습니다.",
+                    max(1, int((tomorrow - now).total_seconds())),
+                )
+            self._days[day] = today + chars
+
+    def used(self) -> tuple[int, int]:
+        """(오늘, 누적) 글자 수."""
+        day = self._now().astimezone(KST).date().isoformat()
+        with self._lock:
+            return self._days.get(day, 0), sum(self._days.values())
 
 
 class UsageLedger:

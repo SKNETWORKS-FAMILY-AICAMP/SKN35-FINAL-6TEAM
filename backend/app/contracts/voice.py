@@ -18,6 +18,10 @@ class SpeechStatusOut(BaseModel):
         description="서버 음성 합성을 쓸 수 있는지. 아니면 브라우저 음성으로 읽습니다."
     )
     dictionary: list[ReadingEntry] = Field(description="이 매장 상품 이름을 읽는 법")
+    transcription: bool = Field(
+        default=False,
+        description="서버 받아쓰기(누르고 말하기)를 쓸 수 있는지. 아니면 브라우저 받아쓰기만 씁니다.",
+    )
 
 
 class SpeechIn(BaseModel):
@@ -34,3 +38,7 @@ class SpeechIn(BaseModel):
         if not value:
             raise ValueError("읽을 글이 비어 있습니다.")
         return value
+
+
+class TranscriptionOut(BaseModel):
+    text: str = Field(description="받아쓴 글. 알아듣지 못했으면 빈 글입니다.")
