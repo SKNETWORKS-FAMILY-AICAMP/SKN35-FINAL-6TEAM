@@ -156,6 +156,7 @@ describe("createServerSpeech", () => {
       enabled: true,
       dictionary: [{ text: "RTX", spoken: "알티엑스" }],
       transcription: false,
+      correction: false,
     });
     expect(speech.voiceLocality?.()).toBe("local");
     const { log, infos, callbacks } = events();

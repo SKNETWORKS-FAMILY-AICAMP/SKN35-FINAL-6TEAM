@@ -441,6 +441,7 @@ export function createServerSpeech(options: ServerSpeechOptions): SpeechAdapter 
           enabled: enabled && !options.forceBrowser && audioSupported,
           dictionary: Array.isArray(status.dictionary) ? status.dictionary : [],
           transcription: status.transcription === true,
+          correction: status.correction === true,
         };
       } catch {
         return null;

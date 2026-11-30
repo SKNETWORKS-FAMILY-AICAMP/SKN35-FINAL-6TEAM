@@ -210,6 +210,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pc-consult/sessions/{session_id}/transcript-correction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Correct Transcript */
+        post: operations["correct_transcript_api_pc_consult_sessions__session_id__transcript_correction_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pc-consult/sessions/{session_id}/transcription": {
         parameters: {
             query?: never;
@@ -647,6 +664,12 @@ export interface components {
         /** SpeechStatusOut */
         SpeechStatusOut: {
             /**
+             * Correction
+             * @description 받아쓴 글 교정을 쓸 수 있는지. 꺼져 있어도 교정 경로는 원문을 그대로 돌려줍니다.
+             * @default false
+             */
+            correction: boolean;
+            /**
              * Dictionary
              * @description 이 매장 상품 이름을 읽는 법
              */
@@ -705,6 +728,27 @@ export interface components {
          */
         Team: "consultation" | "design" | "validation" | "quotation";
         Text: string;
+        /** TranscriptCorrectionIn */
+        TranscriptCorrectionIn: {
+            /**
+             * Text
+             * @description 받아쓴 글
+             */
+            text: string;
+        };
+        /** TranscriptCorrectionOut */
+        TranscriptCorrectionOut: {
+            /**
+             * Corrected
+             * @description 받은 글과 다르게 고쳤는지
+             */
+            corrected: boolean;
+            /**
+             * Text
+             * @description 고친 글. 고치지 않았으면 받은 글 그대로입니다.
+             */
+            text: string;
+        };
         /** TranscriptionOut */
         TranscriptionOut: {
             /**
@@ -1260,6 +1304,48 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    correct_transcript_api_pc_consult_sessions__session_id__transcript_correction_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranscriptCorrectionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscriptCorrectionOut"];
+                };
+            };
+            /** @description 상담 세션이 없거나 만료됨 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

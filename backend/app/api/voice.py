@@ -3,6 +3,8 @@
 - 읽기(`/speech`): 합성량을 그 세션의 답 글자에 묶습니다. 답을 아직 못 받은 세션은 고정 문장(ACK_TEXTS)만
   읽을 수 있고, 고정 문장은 서버 캐시에서 다시 씁니다. 꺼져 있거나(기본) 실패하면 프론트는 브라우저 음성으로 읽습니다.
 - 받아쓰기(`/transcription`, 누르고 말하기): 소리를 메모리에서 공급자로 한 번 보내고 버립니다. 기본은 꺼짐입니다.
+- 받아쓴 글 교정(`/transcript-correction`): 소리가 비슷해 잘못 받아쓴 낱말을 고칩니다. 꺼져 있거나 실패하면
+  받은 글을 그대로 돌려줍니다. 글은 저장하지 않습니다.
 """
 
 from threading import Lock
@@ -11,7 +13,14 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 
 from app.api.pc_sessions import COOKIE, GuestSession, GuestSessions
-from app.contracts.voice import SpeechIn, SpeechStatusOut, TranscriptionOut
+from app.contracts.voice import (
+    SpeechIn,
+    SpeechStatusOut,
+    TranscriptCorrectionIn,
+    TranscriptCorrectionOut,
+    TranscriptionOut,
+)
+from app.voice.correction import CorrectionService, load_correction_settings
 from app.voice.speech import ACK_TEXTS, SpeechError, SpeechService, load_settings
 from app.voice.transcription import (
     AUDIO_TYPES,
@@ -40,6 +49,14 @@ def transcription_service(request: Request) -> TranscriptionService:
         if getattr(state, "transcription", None) is None:
             state.transcription = TranscriptionService.from_settings(load_transcription_settings())
     return state.transcription
+
+
+def correction_service(request: Request) -> CorrectionService:
+    state = request.app.state
+    with _setup:
+        if getattr(state, "correction", None) is None:
+            state.correction = CorrectionService.from_settings(load_correction_settings())
+    return state.correction
 
 
 def speech_service(request: Request) -> SpeechService:
@@ -77,6 +94,7 @@ def speech_status(request: Request, session_id: str) -> SpeechStatusOut:
         enabled=service.enabled,
         dictionary=reading_dictionary(),
         transcription=transcription_service(request).enabled,
+        correction=correction_service(request).enabled,
     )
 
 
@@ -162,3 +180,19 @@ async def transcribe_speech(request: Request, session_id: str) -> TranscriptionO
     except TranscriptionError as exc:
         raise HTTPException(exc.status, str(exc)) from None
     return TranscriptionOut(text=text)
+
+
+@router.post(
+    "/transcript-correction",
+    tags=["음성 받아쓰기"],
+    response_model=TranscriptCorrectionOut,
+    responses={404: _ERRORS[404]},
+)
+def correct_transcript(
+    request: Request, session_id: str, body: TranscriptCorrectionIn
+) -> TranscriptCorrectionOut:
+    from app.domains.hardware.pc_consultation.reading import correction_terms
+
+    _session(request, session_id)
+    result = correction_service(request).correct(session_id, body.text, correction_terms())
+    return TranscriptCorrectionOut(text=result.text, corrected=result.corrected)

@@ -22,6 +22,14 @@ import {
 
 const FAKE = new URLSearchParams(window.location.search).has("fake-speech");
 const SERVER_TTS = new URLSearchParams(window.location.search).get("tts") === "server";
+/** 받아쓴 글 교정을 가짜로 끼웁니다(보성능 → 고성능, 1초). 끝단 시험용. */
+const FAKE_CORRECTION = new URLSearchParams(window.location.search).has("fake-correction");
+
+function fakeCorrector(text: string): Promise<string> {
+  return new Promise((resolve) => {
+    setTimeout(() => resolve(text.replaceAll("보성능", "고성능")), 1000);
+  });
+}
 export const LAB_SPEECH_ENDPOINT = "/api/pc-consult/sessions/voice-lab/speech";
 const LATENCIES = [200, 1000, 2000, 4000];
 
@@ -70,6 +78,7 @@ export default function VoiceLab() {
       timer: new TurnTimer(),
       ...(speech ? { speech } : {}),
       ...(fakes ? { detector: fakes.detector } : {}),
+      ...(FAKE_CORRECTION ? { corrector: fakeCorrector } : {}),
     };
   }, [fakes]);
 

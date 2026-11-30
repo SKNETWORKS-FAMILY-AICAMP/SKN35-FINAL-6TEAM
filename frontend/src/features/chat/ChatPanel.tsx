@@ -197,7 +197,6 @@ export function ChatPanel({
   showTimings = PAGE_VOICE_FLAGS.debug,
   speechSession,
 }: Props) {
-  const History = compactWelcome ? "details" : "div";
   const [text, setText] = useState("");
   const [draftAt, setDraftAt] = useState<string | null>(null);
   const [pendingAt, setPendingAt] = useState<string | null>(null);
@@ -214,6 +213,9 @@ export function ChatPanel({
       : undefined,
     transcriptionEndpoint: speechSession
       ? `/api/pc-consult/sessions/${encodeURIComponent(speechSession)}/transcription`
+      : undefined,
+    correctionEndpoint: speechSession
+      ? `/api/pc-consult/sessions/${encodeURIComponent(speechSession)}/transcript-correction`
       : undefined,
   });
   const { micEnabled, speechEnabled, finalText, interimText, speakingKind } = voice.state;
@@ -243,6 +245,19 @@ export function ChatPanel({
         ? team.message
         : displayDetail(display, micEnabled && !hearing && phase !== "error", voice.bargeIn);
   const voiceActive = micEnabled || speechEnabled || voice.recording;
+  // 말로 상담하는 동안에는 첫 화면 카드·안내 대신 대화를 챗봇처럼 크게 보여 줍니다.
+  const voiceChat =
+    micEnabled ||
+    voice.recording ||
+    voice.correcting !== null ||
+    phase === "sending" ||
+    phase === "speaking";
+  const History = compactWelcome && !voiceChat ? "details" : "div";
+  // 지금 읽고 있는 답. 즉시 반응을 읽는 동안은 표시하지 않습니다.
+  const readingId =
+    voice.state.phase === "speaking" && speakingKind === "content"
+      ? (state.messages.findLast((message) => message.role === "assistant")?.id ?? null)
+      : null;
   const entries = mergeTranscript(state.messages, notes);
   // 팀 기록은 최근 12개까지라 개수가 그대로여도 새 기록이 올 수 있습니다. 마지막 seq 로 봅니다.
   const lastNoteSeq = notes.at(-1)?.seq ?? 0;
@@ -307,6 +322,7 @@ export function ChatPanel({
       aria-label="음성 상담"
       data-mode="live"
       data-intake={intakeMode || undefined}
+      data-voice-chat={voiceChat || undefined}
     >
       <header className="transcript-header">
         <div className="transcript-title">
@@ -396,7 +412,7 @@ export function ChatPanel({
             )}
           </div>
         </div>
-        <div className="voice-notes">
+        <div className="voice-notes" data-voice-chat={voiceChat || undefined}>
           <details className="voice-privacy">
             <summary>음성 처리 안내</summary>
             <p>
@@ -406,6 +422,8 @@ export function ChatPanel({
                 " 서버 음성이 켜져 있어 답 글을 음성 합성 서비스로 보내 소리로 바꿉니다."}
               {voice.serverTranscription &&
                 " 누르고 말하기를 쓰면 그동안의 마이크 소리를 상담 서버를 거쳐 받아쓰기 서비스(OpenAI)로 보냅니다. 소리는 글로 바꾼 뒤 저장하지 않습니다."}
+              {voice.serverCorrection &&
+                " 받아쓴 글은 보내기 전에 상담 서버를 거쳐 OpenAI 로 보내 잘못 받아쓴 낱말을 고칩니다. 상담 답을 만들 때와 같은 곳이고, 글은 저장하지 않습니다."}
               {voice.bargeIn &&
                 " 끼어들기를 켜면 말소리를 알아채려고 마이크가 계속 켜져 있고, 소리 크기만 브라우저 안에서 확인합니다."}
             </p>
@@ -432,12 +450,11 @@ export function ChatPanel({
             {voice.state.error}
           </p>
         )}
-        {showTimings && <VoiceTimingPanel timer={voice.timer} />}
       </div>
-      {children}
+      {!voiceChat && children}
       <div className="transcript-conversation">
         <History className="transcript-history">
-          {compactWelcome ? (
+          {compactWelcome && !voiceChat ? (
             <summary className="transcript-log-heading">대화 기록 펼쳐 보기</summary>
           ) : (
             <h3 className="transcript-log-heading">대화 기록</h3>
@@ -486,11 +503,18 @@ export function ChatPanel({
                 ) : (
                   <li
                     key={`message-${entry.message.id}`}
-                    className={`chat-msg chat-${entry.message.role}`}
+                    className={`chat-msg chat-${entry.message.role}${
+                      entry.message.id === readingId ? " chat-reading" : ""
+                    }`}
                     data-testid={`chat-${entry.message.role}`}
                   >
                     <div className="transcript-meta">
                       <strong>{entry.message.role === "user" ? "고객" : "AI 상담 직원"}</strong>
+                      {entry.message.id === readingId && (
+                        <span className="transcript-reading" data-testid="voice-reading-mark">
+                          읽는 중
+                        </span>
+                      )}
                       <time dateTime={entry.message.created_at}>
                         {formatMessageTime(entry.message.created_at)}
                       </time>
@@ -532,6 +556,15 @@ export function ChatPanel({
                     {pendingAt && <time dateTime={pendingAt}>{formatMessageTime(pendingAt)}</time>}
                   </div>
                   <p className="transcript-content">{state.pending}</p>
+                </li>
+              )}
+              {voice.correcting !== null && state.pending === null && (
+                <li className="chat-msg chat-user transcript-draft" data-testid="voice-correcting">
+                  <div className="transcript-meta">
+                    <strong>고객</strong>
+                    <span>받아쓴 글 다듬는 중</span>
+                  </div>
+                  <p className="transcript-content">{voice.correcting}</p>
                 </li>
               )}
               {hasVoiceText && (
@@ -593,6 +626,7 @@ export function ChatPanel({
           </p>
         )}
       </div>
+      {showTimings && <VoiceTimingPanel timer={voice.timer} />}
     </section>
   );
 }

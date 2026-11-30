@@ -14,6 +14,7 @@ import {
 } from "./serverTranscription";
 import { shapeForSpeech } from "./speechShaping";
 import { toSpoken, type ReadingEntry } from "./speechText";
+import { createTranscriptCorrector, type TranscriptCorrector } from "./transcriptCorrection";
 import { TurnTimer, type TurnMark } from "./turnTiming";
 import { withInjectedRecognition } from "./voiceInject";
 import {
@@ -45,6 +46,8 @@ export interface VoiceEngineOptions {
   injectRecognition?: boolean;
   /** 누르고 말하기 녹음기. 시험에서 바꿔 끼웁니다. */
   transcriber?: Transcriber;
+  /** 받아쓴 글 교정기. 넣으면 서버 설정과 상관없이 씁니다(시험·실험 화면). */
+  corrector?: TranscriptCorrector;
   /** 말하기용 다듬기(기본 켬). 끄면 답 전체를 읽습니다(전후 비교용). */
   shapeSpeech?: boolean;
   /** 진행 안내·늦은 답 기준(ms). 시험에서 줄입니다. */
@@ -61,6 +64,8 @@ interface Options {
   speechEndpoint?: string;
   /** 상담 세션의 받아쓰기 경로. 서버가 켜 두었을 때만 누르고 말하기를 보입니다. */
   transcriptionEndpoint?: string;
+  /** 받아쓴 글 교정 경로. 서버가 켜 두었을 때만 음성 턴을 보내기 전에 거칩니다. */
+  correctionEndpoint?: string;
 }
 
 type ActiveTurn = VoiceReplyBoundary & { turnId: number };
@@ -85,6 +90,7 @@ export function useVoiceConsultation({
   engine,
   speechEndpoint,
   transcriptionEndpoint,
+  correctionEndpoint,
 }: Options) {
   const [adapter] = useState<SpeechAdapter>(() => {
     if (engine?.speech) return engine.speech;
@@ -102,6 +108,16 @@ export function useVoiceConsultation({
       engine?.transcriber ??
       (transcriptionEndpoint ? createServerTranscriber({ endpoint: transcriptionEndpoint }) : null),
   );
+  const [corrector] = useState<TranscriptCorrector | null>(
+    () =>
+      engine?.corrector ??
+      (correctionEndpoint ? createTranscriptCorrector({ endpoint: correctionEndpoint }) : null),
+  );
+  /** 교정을 쓸지. 서버가 켜 두었거나 시험이 교정기를 넣었을 때만 켭니다. */
+  const correctionOn = useRef(engine?.corrector !== undefined);
+  const [serverCorrection, setServerCorrection] = useState(engine?.corrector !== undefined);
+  /** 고치는 중인 받아쓴 글. 화면에 '다듬는 중' 말풍선으로 보입니다. */
+  const [correcting, setCorrecting] = useState<string | null>(null);
   const [detector] = useState<ActivityDetector>(
     () => engine?.detector ?? createMicActivityDetector(),
   );
@@ -183,7 +199,7 @@ export function useVoiceConsultation({
   );
 
   const transmit = useCallback(
-    (text: string, quickReply: QuickReplyIn | null, turnId: number) => {
+    (text: string, quickReply: QuickReplyIn | null, turnId: number, correct = false) => {
       const turn: ActiveTurn = {
         afterId: chat.messages.reduce((id, message) => Math.max(id, message.id), 0),
         text,
@@ -194,7 +210,6 @@ export function useVoiceConsultation({
       activeTurn.current = turn;
       stopRecognition.current();
       cancelSpeech();
-      timer.mark(turnId, "requestSent", Date.now());
       const failed = () => {
         if (activeTurn.current !== turn) return;
         activeTurn.current = null;
@@ -204,20 +219,38 @@ export function useVoiceConsultation({
           error: "메시지를 보내지 못했습니다. 연결을 확인하고 글로 다시 보내 주세요.",
         });
       };
-      try {
-        void Promise.resolve(onSend(text, quickReply))
-          .then(() => {
-            if (!mounted.current || activeTurn.current !== turn) return;
-            turn.completed = true;
-            // Also observe a fast response whose pending state React batched away.
-            setCompletionRevision((revision) => revision + 1);
-          })
-          .catch(failed);
-      } catch {
-        failed();
+      const send = (finalText: string) => {
+        if (!mounted.current || activeTurn.current !== turn) return;
+        turn.text = finalText;
+        timer.mark(turnId, "requestSent", Date.now());
+        try {
+          void Promise.resolve(onSend(finalText, quickReply))
+            .then(() => {
+              if (!mounted.current || activeTurn.current !== turn) return;
+              turn.completed = true;
+              // Also observe a fast response whose pending state React batched away.
+              setCompletionRevision((revision) => revision + 1);
+            })
+            .catch(failed);
+        } catch {
+          failed();
+        }
+      };
+      if (!correct || !corrector || !correctionOn.current) {
+        send(text);
+        return;
       }
+      // 받아쓴 글을 고친 뒤 보냅니다. 그동안 즉시 반응은 그대로 읽습니다(여기서 읽기를 다시 끊지 않습니다).
+      timer.mark(turnId, "correctionStart", Date.now());
+      setCorrecting(text);
+      void corrector(text).then((fixed) => {
+        if (mounted.current) setCorrecting((shown) => (shown === text ? null : shown));
+        if (activeTurn.current !== turn) return;
+        timer.mark(turnId, "corrected", Date.now());
+        send(fixed);
+      });
     },
-    [cancelSpeech, chat.messages, dispatch, onSend, timer],
+    [cancelSpeech, chat.messages, corrector, dispatch, onSend, timer],
   );
 
   useEffect(() => {
@@ -243,12 +276,16 @@ export function useVoiceConsultation({
       dictionary.current = status.dictionary;
       setServerVoice(status.enabled);
       setServerTranscription(status.transcription === true && transcriber?.supported === true);
+      if (status.correction === true && corrector) {
+        correctionOn.current = true;
+        setServerCorrection(true);
+      }
       if (status.enabled && unlocked.current) prepareAcks();
     });
     return () => {
       live = false;
     };
-  }, [adapter, prepareAcks, transcriber]);
+  }, [adapter, corrector, prepareAcks, transcriber]);
 
   // 대화 칸이 잠기면(설계 수정 중 등) 듣기만 멈춥니다. 마이크·읽기 설정과 기다리던 답은 그대로 두고,
   // 잠김이 풀리면 다시 듣습니다. 잠긴 동안에 온 답도 읽습니다.
@@ -365,7 +402,7 @@ export function useVoiceConsultation({
       sent && !push ? { rule: sent.rule, delayMs: sent.delayMs } : null,
     );
     draft.current = {};
-    transmit(request.text, null, request.id);
+    transmit(request.text, null, request.id, true);
   }, [disabled, transmit, state.request, state.sentEndpoint, timer]);
 
   // 즉시 반응: 음성으로 보낸 턴의 답이 늦으면 짧은 말을 먼저 읽습니다.
@@ -617,6 +654,7 @@ export function useVoiceConsultation({
     adapter.release?.();
     unlocked.current = false;
     activeTurn.current = null;
+    setCorrecting(null);
     draft.current = {};
     transientRetries.current = 0;
     setBargeInError(null);
@@ -725,6 +763,10 @@ export function useVoiceConsultation({
     serverVoice,
     /** 서버 받아쓰기(누르고 말하기)를 쓸 수 있는지. */
     serverTranscription,
+    /** 받아쓴 글 교정을 쓰는지. 안내 문구에 씁니다. */
+    serverCorrection,
+    /** 고치는 중인 받아쓴 글. 없으면 null. */
+    correcting,
     recording,
     talkStarting,
     /** 마이크를 켠 뒤 아직 소리를 받기 전이면 true(화면의 '연결 중'). 듣기를 다시 시작할 때는 다시 띄우지 않습니다. */

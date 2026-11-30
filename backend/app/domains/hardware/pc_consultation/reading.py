@@ -99,3 +99,17 @@ _TRANSCRIPTION_HINT = (
 
 def transcription_hint() -> str:
     return _TRANSCRIPTION_HINT
+
+
+# 받아쓴 글 교정에 주는 용어. 소리가 비슷한 말을 고를 후보입니다. 상품 목록이 아니라 상담에서 자주 나오는 말입니다.
+_CORRECTION_WORDS = (
+    "고성능, 저전력, 가성비, 게이밍, 사무용, 영상 편집, 렌더링, 방송, 코딩, 개발, 딥러닝, 인공지능, "
+    "로컬 LLM, 클로드, 챗GPT, 스테이블 디퓨전, 배틀그라운드, 리그 오브 레전드, 발로란트, 오버워치, "
+    "메인보드, 그래픽카드, 파워, 쿨러, 공랭, 수랭, 케이스, 모니터, 램, 메모리, 저장장치, "
+    "견적, 예산, 조립, 업그레이드, 호환, 소음, 발열"
+)
+
+
+def correction_terms() -> str:
+    names = ", ".join(f"{spoken}({text})" for text, spoken, _ in _READINGS if spoken != text)
+    return f"{_CORRECTION_WORDS}, {names}"

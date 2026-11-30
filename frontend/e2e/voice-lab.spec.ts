@@ -29,8 +29,8 @@ declare global {
   }
 }
 
-async function open(page: Page, latencyMs: number) {
-  await page.goto("/?voice-lab&fake-speech");
+async function open(page: Page, latencyMs: number, extra = "") {
+  await page.goto(`/?voice-lab&fake-speech${extra}`);
   await expect(page.getByRole("heading", { name: "음성 엔진 실험실" })).toBeVisible();
   await page.waitForFunction(() => window.__voiceLab !== undefined);
   await page.evaluate((ms) => window.__voiceLab?.setLatency(ms), latencyMs);
@@ -385,4 +385,27 @@ test("음성 상담 끝내기는 마이크와 읽기를 끄고 다시 켜면 새
   await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
   await say(page, "그래픽카드 추천해 주세요");
   await expect(spoken(page).last()).toHaveText(MORE_ON_SCREEN, { timeout: 8000 });
+});
+
+test("받아쓴 글을 고친 뒤 보내고, 말로 상담하는 동안 대화를 크게 보인다", async ({ page }) => {
+  await open(page, 1000, "&fake-correction");
+  const panel = page.locator("#conversation");
+  await expect(panel).toHaveAttribute("data-voice-chat", "true");
+  await expect(page.locator(".voice-notes")).toBeHidden();
+  await say(page, "보성능 컴퓨터 추천해 주세요");
+  await expect(page.getByTestId("voice-correcting")).toContainText("보성능 컴퓨터 추천해 주세요");
+  await expect(page.getByTestId("chat-user").last()).toContainText("고성능 컴퓨터 추천해 주세요", {
+    timeout: 5000,
+  });
+  await expect(page.getByTestId("voice-correcting")).toHaveCount(0);
+  await expect(page.getByTestId("chat-assistant")).toHaveCount(1, { timeout: 8000 });
+  await page.getByTestId("voice-end").click();
+  await expect(panel).not.toHaveAttribute("data-voice-chat", "true");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByTestId("voice-timing-export").click(),
+  ]);
+  const parsed = JSON.parse(await readFile((await download.path()) as string, "utf-8"));
+  expect(parsed.turns[0].marks).toHaveProperty("correctionStart");
+  expect(parsed.turns[0].marks).toHaveProperty("corrected");
 });

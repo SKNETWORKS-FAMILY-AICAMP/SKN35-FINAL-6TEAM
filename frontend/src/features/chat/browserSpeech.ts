@@ -65,6 +65,8 @@ export interface SpeechStatus {
   dictionary: ReadingEntry[];
   /** 서버 받아쓰기(누르고 말하기)를 켜 두었는지. */
   transcription?: boolean;
+  /** 받아쓴 글 교정을 켜 두었는지. */
+  correction?: boolean;
 }
 
 export interface SpeechAdapter {

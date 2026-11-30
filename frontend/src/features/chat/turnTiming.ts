@@ -15,6 +15,9 @@ export type TurnMark =
   | "firstContentAudio"
   /** 서버 받아쓰기(누르고 말하기)가 글을 돌려준 시각. */
   | "transcribed"
+  /** 받아쓴 글 교정을 보낸 시각과 받은 시각. */
+  | "correctionStart"
+  | "corrected"
   /** 답의 마지막 문장을 다 읽은 시각. */
   | "readingDone";
 
@@ -50,6 +53,7 @@ export interface IntervalSummary {
 export type IntervalKey =
   | "endpointWait"
   | "stt"
+  | "correction"
   | "firstAudio"
   | "firstContent"
   | "server"
@@ -60,6 +64,7 @@ export type IntervalKey =
 const INTERVALS: { key: IntervalKey; label: string; from?: TurnMark; to?: TurnMark }[] = [
   { key: "endpointWait", label: "말 끝 대기", from: "speechEnd", to: "endpoint" },
   { key: "stt", label: "서버 받아쓰기", from: "speechEnd", to: "transcribed" },
+  { key: "correction", label: "받아쓰기 교정", from: "correctionStart", to: "corrected" },
   { key: "firstAudio", label: "첫 소리", from: "endpoint", to: "firstAudio" },
   { key: "firstContent", label: "내용 첫 소리", from: "endpoint", to: "firstContentAudio" },
   { key: "server", label: "서버 응답", from: "requestSent", to: "firstReply" },

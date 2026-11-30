@@ -22,6 +22,10 @@ class SpeechStatusOut(BaseModel):
         default=False,
         description="서버 받아쓰기(누르고 말하기)를 쓸 수 있는지. 아니면 브라우저 받아쓰기만 씁니다.",
     )
+    correction: bool = Field(
+        default=False,
+        description="받아쓴 글 교정을 쓸 수 있는지. 꺼져 있어도 교정 경로는 원문을 그대로 돌려줍니다.",
+    )
 
 
 class SpeechIn(BaseModel):
@@ -42,3 +46,22 @@ class SpeechIn(BaseModel):
 
 class TranscriptionOut(BaseModel):
     text: str = Field(description="받아쓴 글. 알아듣지 못했으면 빈 글입니다.")
+
+
+class TranscriptCorrectionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(min_length=1, max_length=MAX_SPEECH_CHARS, description="받아쓴 글")
+
+    @field_validator("text")
+    @classmethod
+    def not_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("고칠 글이 비어 있습니다.")
+        return value
+
+
+class TranscriptCorrectionOut(BaseModel):
+    text: str = Field(description="고친 글. 고치지 않았으면 받은 글 그대로입니다.")
+    corrected: bool = Field(description="받은 글과 다르게 고쳤는지")

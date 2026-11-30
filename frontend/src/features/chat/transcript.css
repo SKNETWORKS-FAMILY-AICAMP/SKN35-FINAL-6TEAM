@@ -843,3 +843,46 @@
 .voice-lab-spoken li[data-cancelled] {
   text-decoration: line-through;
 }
+
+/* 말로 상담하는 동안: 첫 화면 카드 대신 대화를 챗봇처럼 크게 보입니다. 고객은 오른쪽, 상담 직원은 왼쪽입니다. */
+.chat.consultation-transcript[data-voice-chat] .transcript-log {
+  min-height: 320px;
+  max-height: min(62vh, 640px);
+  gap: 10px;
+  overflow: auto;
+}
+.chat.consultation-transcript[data-voice-chat] .transcript-conversation .chat-msg {
+  max-width: min(86%, 620px);
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 16px;
+  font-size: var(--fs-15);
+  line-height: 1.65;
+}
+.chat.consultation-transcript[data-voice-chat] .transcript-conversation .chat-user {
+  align-self: flex-end;
+  border-bottom-right-radius: 4px;
+  background: #e6f0e1;
+}
+.chat.consultation-transcript[data-voice-chat] .transcript-conversation .chat-assistant {
+  align-self: flex-start;
+  border-bottom-left-radius: 4px;
+  background: #f3f5f1;
+}
+.chat.consultation-transcript[data-voice-chat] .transcript-conversation .transcript-draft {
+  border: 1px dashed #a9c098;
+  background: #f6faf0;
+}
+.chat.consultation-transcript[data-voice-chat] .transcript-note-group {
+  align-self: stretch;
+}
+.consultation-transcript .chat-reading {
+  box-shadow: inset 3px 0 0 var(--chat-accent);
+}
+.transcript-reading {
+  color: var(--chat-accent);
+  font-weight: 700;
+}
+.voice-notes[data-voice-chat] {
+  display: none;
+}
