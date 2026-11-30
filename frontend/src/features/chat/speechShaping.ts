@@ -71,10 +71,11 @@ export function cleanForSpeech(text: string): string {
       )
       .replace(/[‘’“”"]/gu, "")
       .replace(/\s+[—–]\s+/gu, ", ")
-      // 빗금은 날짜·분수(2026/11/30, 12/03, 1/2)만 남기고 쉼표로 바꿉니다. 1080/1440 같은 나열도 쉼표입니다.
+      // 빗금은 날짜·분수(2026/11/30, 12/03, 1/2)와 단위(7,000MB/s)만 남기고 쉼표로 바꿉니다. 1080/1440 같은 나열도 쉼표입니다.
       .replace(/(\S*?)\s*\/\s*(?=(\S*))/gu, (_match, left: string, right: string) =>
         (/^\d{1,2}$/u.test(left) && /^\d{1,2}(?!\d)/u.test(right)) ||
-        (/^\d{4}$/u.test(left) && /^\d{1,2}\/\d{1,2}(?!\d)/u.test(right))
+        (/^\d{4}$/u.test(left) && /^\d{1,2}\/\d{1,2}(?!\d)/u.test(right)) ||
+        (/\d[A-Za-z]{1,3}$/u.test(left) && /^[a-z]{1,3}(?![A-Za-z])/u.test(right))
           ? `${left}/`
           : `${left}, `,
       )

@@ -8,7 +8,7 @@
  * - 문장 하나의 stop 은 재생만 멈춥니다. 미리 받은 것은 cancelAll 이 버립니다.
  * - started 는 소리를 예약한 시각입니다. 실제 스피커 출력은 장치 지연만큼 늦습니다.
  */
-import type { SpeakCallbacks, SpeechAdapter, SpeechStatus } from "./browserSpeech";
+import type { SpeakCallbacks, SpeakOptions, SpeechAdapter, SpeechStatus } from "./browserSpeech";
 
 export interface AudioBufferLike {
   duration: number;
@@ -270,10 +270,11 @@ export function createServerSpeech(options: ServerSpeechOptions): SpeechAdapter 
     });
   }
 
-  function speak(text: string, callbacks: SpeakCallbacks): () => void {
+  function speak(text: string, callbacks: SpeakCallbacks, speakOptions?: SpeakOptions): () => void {
+    const browserText = speakOptions?.browserText ?? text;
     const cached = entries.get(text);
     if (!cached && (text.length > MAX_SERVER_CHARS || !available())) {
-      return speakWithBrowser(text, callbacks, false);
+      return speakWithBrowser(browserText, callbacks, false);
     }
     const entry = cached ?? start(text, false);
     let stopped = false;
@@ -309,7 +310,7 @@ export function createServerSpeech(options: ServerSpeechOptions): SpeechAdapter 
       clearTimers();
       silence();
       stopBrowser = speakWithBrowser(
-        text,
+        browserText,
         {
           started: callbacks.started,
           ended: () => finish(callbacks.ended),
@@ -446,5 +447,6 @@ export function createServerSpeech(options: ServerSpeechOptions): SpeechAdapter 
       }
     },
     usingServer: () => available(),
+    keepsNames: () => available(),
   };
 }

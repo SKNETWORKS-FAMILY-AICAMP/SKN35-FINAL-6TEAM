@@ -388,6 +388,28 @@ describe("createServerSpeech", () => {
     expect(browser.spoken).toHaveLength(1);
   });
 
+  it("영문 이름을 원문대로 받는 것은 서버 음성을 쓸 때뿐이다", async () => {
+    expect((await setup()).speech.keepsNames?.()).toBe(true);
+    for (const options of [{ enabled: false }, { forceBrowser: true }]) {
+      expect((await setup(options)).speech.keepsNames?.()).toBe(false);
+    }
+  });
+
+  it("브라우저로 넘길 때는 브라우저용 글을 읽는다", async () => {
+    const { speech, context, network, browser } = await setup();
+    const { callbacks } = events();
+    speech.speak("RTX 오공칠공", callbacks, { browserText: "알티엑스 오공칠공" });
+    expect(network.calls).toHaveLength(1);
+    network.calls[0].respond(200, 2000);
+    await flush();
+    await play(context, 1500, 0.5); // 0.5초에서 시계가 멈춤
+    expect(browser.spoken.map((item) => item.text)).toEqual(["알티엑스 오공칠공"]);
+
+    const off = await setup({ enabled: false });
+    off.speech.speak("RTX 오공칠공", events().callbacks, { browserText: "알티엑스 오공칠공" });
+    expect(off.browser.spoken.map((item) => item.text)).toEqual(["알티엑스 오공칠공"]);
+  });
+
   it("unlock resumes a suspended context inside the user gesture", async () => {
     const { speech, context } = await setup();
     context.state = "suspended";

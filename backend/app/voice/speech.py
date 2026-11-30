@@ -50,7 +50,13 @@ ACK_TEXTS = frozenset(
         "답이 많이 늦어지고 있어요. 답이 오면 화면에 글로 보여 드릴게요.",
     }
 )
-DEFAULT_INSTRUCTIONS = "친절하고 차분한 매장 상담원 말투로, 또박또박 자연스러운 속도로 읽어 주세요."
+# 낭독보다 대화에 가깝게 읽게 합니다. 숫자는 프론트가 한글로 바꿔 보내고 영문 제품명은 원문대로 옵니다.
+DEFAULT_INSTRUCTIONS = (
+    "한국 매장 직원이 손님과 편하게 이야기하듯 자연스러운 서울말로 말한다. "
+    "밝고 따뜻하지만 과장하지 않고 문장 끝을 부드럽게 내린다. "
+    "낭독하듯 또박또박 끊지 말고 대화 속도로 이어서 말한다. "
+    "영어 제품명과 숫자는 한국 매장에서 흔히 부르는 대로 읽는다."
+)
 
 
 class SpeechError(Exception):
@@ -65,7 +71,7 @@ class SpeechError(Exception):
 class SpeechSettings:
     provider: ProviderName = "none"
     model: str = "gpt-4o-mini-tts"
-    voice: str = "coral"
+    voice: str = "marin"
     instructions: str = DEFAULT_INSTRUCTIONS
     url: str = ""
     token: str = ""

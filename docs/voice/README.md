@@ -16,9 +16,10 @@ flowchart LR
   STT --> MSG
   EP -. 답이 350ms 안에 없으면 .-> ACK[즉시 반응 읽기]
   MSG --> SHAPE[말하기용 다듬기<br/>앞부분만 읽기]
-  SHAPE --> TEXT[읽기용 글<br/>부품 이름 · 숫자 · 단위]
-  TEXT --> TTS["POST .../speech<br/>(서버 음성, 기본 꺼짐)"]
-  TEXT -. 꺼짐 · 실패 .-> BR[브라우저 읽기]
+  SHAPE --> TEXT[서버용 글<br/>숫자 · 가격 · 단위만 한글로]
+  SHAPE --> BTEXT[브라우저용 글<br/>영문 이름까지 한글로]
+  TEXT --> TTS["POST .../speech<br/>(서버 음성 marin, 기본 꺼짐)"]
+  BTEXT -. 서버 음성 꺼짐 · 실패 .-> BR[브라우저 읽기]
   TTS --> OUT[스피커]
   BR --> OUT
   SSE["GET .../events/stream"] --> LINE[상태 한 줄<br/>지금 일하는 팀]
@@ -27,6 +28,9 @@ flowchart LR
 - 화면 글은 그대로 두고, 소리로 읽을 글만 줄이고 바꿉니다.
   - 되묻기가 여러 개면 첫 질문까지만 읽습니다.
   - 긴 답은 100자 안팎만 읽고 "자세한 내용은 화면에 적어 드렸어요."로 맺습니다.
+- 서버 음성에는 영문 제품명(RTX, Ti, DDR5, NVMe)을 원문대로 보내고, 숫자·가격·단위만 한글로 바꿔 보냅니다.
+  - 원문을 그대로 넣으면 쉼표가 든 가격을 자주 틀리게 읽었습니다(RESULTS.md 6절).
+  - 브라우저 읽기로 넘어가면 영문 이름까지 한글로 바꾼 글을 읽습니다.
 - 답을 기다리는 동안 상태 줄에는 상담 서버 이벤트로 실제로 일하는 팀만 보입니다. 진행률은 만들지 않습니다.
 - 음성 턴의 답이 20초 넘게 안 오면 "아직 답을 만들고 있어요"를 한 번 읽습니다.
   - 90초가 지나면 늦은 답은 화면에만 둡니다.
@@ -41,7 +45,7 @@ flowchart LR
 | 환경변수 | 기본 | 뜻 |
 |---|---|---|
 | `BUILDWISE_TTS_PROVIDER` | `none` | `openai`(gpt-4o-mini-tts) 또는 `http`(직접 띄운 모델 서버) |
-| `BUILDWISE_TTS_VOICE` · `BUILDWISE_TTS_INSTRUCTIONS` | `coral` · 상담원 말투 | 읽기 목소리와 말투 지시 |
+| `BUILDWISE_TTS_VOICE` · `BUILDWISE_TTS_INSTRUCTIONS` | `marin` · 대화하듯 말하는 지시 | 읽기 목소리와 말투 지시 |
 | `BUILDWISE_TTS_DAILY_CHARS` · `BUILDWISE_TTS_TOTAL_CHARS` | 30,000 · 250,000 | 하루·누적 합성 글자 상한 |
 | `BUILDWISE_TTS_USAGE_DB` | 비움 | 비우면 상한을 메모리에서 셉니다(서버를 다시 켜면 처음부터). 파일 경로를 주면 SQLite 에 남깁니다 |
 | `BUILDWISE_STT_PROVIDER` | `none` | `openai` 면 누르고 말하기 버튼이 보입니다(gpt-4o-mini-transcribe) |
@@ -104,7 +108,7 @@ flowchart LR
 | `frontend/src/features/chat/voiceState.ts` | 음성 상태 기계 |
 | `frontend/src/features/chat/endpointPolicy.ts` | 말 끝 판정(마지막 어절 기준 대기 시간) |
 | `frontend/src/features/chat/speechShaping.ts` | 말하기용 다듬기(도메인 무관 규칙) |
-| `frontend/src/features/chat/speechText.ts` | 읽기용 글(숫자·단위·모델 번호·사전) |
+| `frontend/src/features/chat/speechText.ts` | 읽기용 글(숫자·단위·모델 번호·사전). `keepNames` 는 서버용으로 영문 이름을 남깁니다 |
 | `frontend/src/features/chat/serverSpeech.ts` · `browserSpeech.ts` | 서버 음성 재생과 실패 시 브라우저 읽기 |
 | `frontend/src/features/chat/serverTranscription.ts` | 누르고 말하기 녹음·전송 |
 | `frontend/src/features/chat/turnTiming.ts` · `VoiceTimingPanel.tsx` | 턴 시간 기록 |

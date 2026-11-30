@@ -146,12 +146,17 @@ export function useVoiceConsultation({
   const finishing = useRef(false);
   /** 마이크를 켠 뒤 소리를 받기 시작했는지. 그 전까지 화면에 '연결 중'을 보입니다. */
   const [micReady, setMicReady] = useState(false);
-  const spoken = useCallback((text: string) => toSpoken(text, dictionary.current), []);
+  /** 서버 음성은 영문 이름을 원문대로 받고(숫자만 말로), 브라우저 음성은 전부 말로 바꾼 글을 받습니다. */
+  const spoken = useCallback(
+    (text: string) =>
+      toSpoken(text, dictionary.current, { keepNames: adapter.keepsNames?.() === true }),
+    [adapter],
+  );
+  const browserSpoken = useCallback((text: string) => toSpoken(text, dictionary.current), []);
 
   const prepareAcks = useCallback(() => {
-    for (const phrase of FIXED_PHRASES)
-      adapter.prepare?.(toSpoken(phrase, dictionary.current), { keep: true });
-  }, [adapter]);
+    for (const phrase of FIXED_PHRASES) adapter.prepare?.(spoken(phrase), { keep: true });
+  }, [adapter, spoken]);
 
   /** 읽기를 멈추고 미리 받은 문장도 버립니다(즉시 반응은 남김). */
   const cancelSpeech = useCallback(() => {
@@ -471,36 +476,40 @@ export function useVoiceConsultation({
     const kind = state.speakingKind;
     const turn = state.speakingTurn;
     stopRecognition.current();
-    const stop = adapter.speak(spoken(state.speakingText), {
-      started: (info) => {
-        const now = Date.now();
-        utteranceStartedAt.current = now;
-        if (turn === null) return;
-        timer.read(turn, info);
-        timer.mark(turn, "firstAudio", now);
-        if (kind === "ack") timer.flag(turn, "ack");
-        if (kind !== "content") return;
-        timer.mark(turn, "firstContentAudio", now);
-        const last = lastContentEnd.current;
-        if (last?.turn === turn) timer.gap(turn, now - last.at);
+    const stop = adapter.speak(
+      spoken(state.speakingText),
+      {
+        started: (info) => {
+          const now = Date.now();
+          utteranceStartedAt.current = now;
+          if (turn === null) return;
+          timer.read(turn, info);
+          timer.mark(turn, "firstAudio", now);
+          if (kind === "ack") timer.flag(turn, "ack");
+          if (kind !== "content") return;
+          timer.mark(turn, "firstContentAudio", now);
+          const last = lastContentEnd.current;
+          if (last?.turn === turn) timer.gap(turn, now - last.at);
+        },
+        ended: () => {
+          utteranceStartedAt.current = null;
+          if (kind === "content" && turn !== null) {
+            const at = Date.now();
+            lastContentEnd.current = { turn, at };
+            // 이 턴의 답을 다 읽은 시각. 읽는 데 걸린 시간을 다듬기 전후로 비교합니다.
+            if (current.current.speechQueue.length === 0) timer.mark(turn, "readingDone", at);
+          }
+          dispatch({ type: "speech_ended", speechId });
+        },
+        failed: (error) => {
+          utteranceStartedAt.current = null;
+          if (current.current.phase === "speaking" && current.current.speechId === speechId) {
+            dispatch({ type: "failed", source: "synthesis", error });
+          }
+        },
       },
-      ended: () => {
-        utteranceStartedAt.current = null;
-        if (kind === "content" && turn !== null) {
-          const at = Date.now();
-          lastContentEnd.current = { turn, at };
-          // 이 턴의 답을 다 읽은 시각. 읽는 데 걸린 시간을 다듬기 전후로 비교합니다.
-          if (current.current.speechQueue.length === 0) timer.mark(turn, "readingDone", at);
-        }
-        dispatch({ type: "speech_ended", speechId });
-      },
-      failed: (error) => {
-        utteranceStartedAt.current = null;
-        if (current.current.phase === "speaking" && current.current.speechId === speechId) {
-          dispatch({ type: "failed", source: "synthesis", error });
-        }
-      },
-    });
+      { browserText: browserSpoken(state.speakingText) },
+    );
     stopSpeech.current = stop;
     // 다음 문장을 지금 받기 시작해 문장 사이 공백을 줄입니다.
     const next = current.current.speechQueue[0];
@@ -511,6 +520,7 @@ export function useVoiceConsultation({
     };
   }, [
     adapter,
+    browserSpoken,
     dispatch,
     spoken,
     state.phase,

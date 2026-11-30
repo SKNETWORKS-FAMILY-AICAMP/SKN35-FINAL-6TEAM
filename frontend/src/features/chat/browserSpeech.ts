@@ -54,6 +54,11 @@ export interface SpeakCallbacks {
   failed: (reason: string) => void;
 }
 
+export interface SpeakOptions {
+  /** 서버 음성이 실패해 브라우저로 넘길 때 읽을 글. 없으면 같은 글을 읽습니다. */
+  browserText?: string;
+}
+
 /** 서버가 내려 주는 읽기 설정. */
 export interface SpeechStatus {
   enabled: boolean;
@@ -66,7 +71,9 @@ export interface SpeechAdapter {
   recognitionSupported: boolean;
   synthesisSupported: boolean;
   listen(callbacks: RecognitionCallbacks): () => void;
-  speak(text: string, callbacks: SpeakCallbacks): () => void;
+  speak(text: string, callbacks: SpeakCallbacks, options?: SpeakOptions): () => void;
+  /** 영문 이름을 원문대로 받아 읽는 경로인지(서버 음성). 그러면 숫자만 말로 바꿔 보냅니다. */
+  keepsNames?(): boolean;
   /** 고를 한국어 목소리가 기기 안 음성인지. 모르면 null. 원격 음성이면 즉시 반응을 기다리지 않고 바로 읽습니다. */
   voiceLocality?(): "local" | "remote" | null;
   /** 화면을 열 때 지난 페이지에서 남은 읽기 큐를 비웁니다. */

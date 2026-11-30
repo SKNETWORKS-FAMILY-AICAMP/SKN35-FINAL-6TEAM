@@ -26,6 +26,11 @@ describe("cleanForSpeech", () => {
   it("숫자가 든 괄호는 내용을 읽고 빗금은 쉼표로 바꾼다", () => {
     expect(cleanForSpeech("RTX 5070(12GB) 이에요.")).toBe("RTX 5070 12GB 이에요.");
     expect(cleanForSpeech("1080/1440/4K 중 무엇인가요?")).toBe("1080, 1440, 4K 중 무엇인가요?");
+    // 단위 속 빗금은 남깁니다.
+    expect(cleanForSpeech("읽기 속도는 7,000MB/s 정도예요.")).toBe(
+      "읽기 속도는 7,000MB/s 정도예요.",
+    );
+    expect(cleanForSpeech("1080p/1440p 중 어느 쪽인가요?")).toBe("1080p, 1440p 중 어느 쪽인가요?");
     expect(cleanForSpeech("최고/중간 설정")).toBe("최고, 중간 설정.");
     expect(cleanForSpeech("12/03 에 도착해요.")).toBe("12/03 에 도착해요.");
   });

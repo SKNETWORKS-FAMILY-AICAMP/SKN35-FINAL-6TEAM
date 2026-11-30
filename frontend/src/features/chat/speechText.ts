@@ -2,7 +2,15 @@
  * 읽기용 글. 화면 글은 그대로 두고, 소리 내어 읽을 문장만 말로 바꿉니다.
  * 순서: 상품 이름 사전(서버가 내려 줌) → 범위 → 월·고유어 수사 → 단위·큰 수 → 영문+숫자 모델 번호 → 남은 수 → 짧은 약어 → 기호.
  * 사전에 없는 상품 단어는 여기 두지 않습니다(상품 지식은 백엔드 domains/ 에 있습니다).
+ *
+ * keepNames(서버 음성용)는 영문 이름을 원문대로 두고 숫자만 말로 바꿉니다.
+ * 서버 합성기는 영문 제품명은 자연스럽게 읽지만, 쉼표가 든 가격("1,089,000원")은 자주 틀리게 읽었습니다.
  */
+
+export interface SpokenOptions {
+  /** 영문 이름·약어는 그대로 두고 수·가격·단위·모델 번호의 숫자만 말로 바꿉니다. */
+  keepNames?: boolean;
+}
 
 export interface ReadingEntry {
   text: string;
@@ -60,6 +68,8 @@ const LETTERS: Record<string, string> = {
 };
 /** 숫자 뒤 단위. 긴 것부터 맞춥니다. */
 const UNITS: [string, string][] = [
+  ["GB/s", "기가바이트 퍼 세컨드"],
+  ["MB/s", "메가바이트 퍼 세컨드"],
   ["Gbps", "기가비피에스"],
   ["Mbps", "메가비피에스"],
   ["GbE", "기가비트 이더넷"],
@@ -172,7 +182,13 @@ function padded(spoken: string, whole: string, start: number, end: number): stri
   return before + spoken + after;
 }
 
-function applyDictionary(text: string, entries: readonly ReadingEntry[]): string {
+/** keepNames 면 이름은 원문대로 두고, prefix 이름 뒤 숫자만 한 자리씩 읽습니다("RTX 5070" → "RTX 오공칠공"). */
+function applyDictionary(
+  text: string,
+  dictionary: readonly ReadingEntry[],
+  keepNames = false,
+): string {
+  const entries = keepNames ? dictionary.filter((entry) => entry.prefix) : dictionary;
   if (!entries.length) return text;
   const byKey = new Map(entries.map((entry) => [entry.text.toLowerCase(), entry]));
   const pattern = new RegExp(
@@ -191,12 +207,35 @@ function applyDictionary(text: string, entries: readonly ReadingEntry[]): string
       const entry = byKey.get(name.toLowerCase());
       if (!entry) return match;
       const end = offset + match.length;
+      if (keepNames) {
+        if (digits === undefined) return match;
+        return padded(`${name} ${modelDigits(digits)}`, text, offset, end);
+      }
       if (digits === undefined) return padded(entry.spoken, text, offset, end);
       if (entry.prefix) {
         return padded(`${entry.spoken} ${modelDigits(digits)}`, text, offset, end);
       }
       return padded(entry.spoken, text, offset, offset) + ` ${space ?? ""}${digits}`;
     },
+  );
+}
+
+/**
+ * 짧은 영문 사전 이름 바로 앞의 네 자리 수는 모델 번호로 한 자리씩 읽습니다("5070 Ti" → "오공칠공 Ti").
+ * 앞에 RTX 같은 이름이 없어도 "오천칠십"으로 읽지 않게 합니다. 사전보다 먼저 봅니다.
+ */
+function readNumbersBeforeNames(text: string, entries: readonly ReadingEntry[]): string {
+  const names = entries
+    .filter((entry) => /^[A-Za-z]{2,5}$/.test(entry.text))
+    .map((entry) => escape(entry.text));
+  if (!names.length) return text;
+  return text.replace(
+    new RegExp(
+      String.raw`(?<![A-Za-z0-9.,])(\d{4})(?=\s?(?:${names.join("|")})(?![A-Za-z]))`,
+      "gi",
+    ),
+    (_match, digits: string, at: number, whole: string) =>
+      modelDigits(digits) + (/[A-Za-z]/.test(whole[at + digits.length] ?? "") ? " " : ""),
   );
 }
 
@@ -263,12 +302,25 @@ function readScaledAndUnits(text: string): string {
   return out;
 }
 
-/** 영문과 붙은 숫자("14600K", "9800X3D", "B650"): 세 자리 이상 숫자는 한 자리씩, 영문은 사전이나 글자 이름으로. */
-function readModelTokens(text: string, entries: readonly ReadingEntry[]): string {
+/**
+ * 영문과 붙은 숫자("14600K", "9800X3D", "B650"): 세 자리 이상 숫자는 한 자리씩, 영문은 사전이나 글자 이름으로.
+ * keepNames 면 영문과 짧은 숫자는 그대로 둡니다("9800X3D" → "구팔공공 X3D", "DDR5" 는 그대로).
+ */
+function readModelTokens(
+  text: string,
+  entries: readonly ReadingEntry[],
+  keepNames = false,
+): string {
   const pieces = entries.filter((entry) => /^[A-Za-z0-9]+$/.test(entry.text));
   return text.replace(
     /(?<![A-Za-z0-9])(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]+(?![A-Za-z0-9])/g,
     (token) => {
+      if (keepNames) {
+        return token
+          .replace(/\d{3,}/g, (digits) => ` ${modelDigits(digits)} `)
+          .replace(/\s+/g, " ")
+          .trim();
+      }
       const parts: string[] = [];
       let index = 0;
       while (index < token.length) {
@@ -296,17 +348,26 @@ function readModelTokens(text: string, entries: readonly ReadingEntry[]): string
   );
 }
 
-function readPlainNumbers(text: string): string {
-  // 바로 뒤에 한글이 붙으면 띄웁니다("2번" 이 "이번" 으로 들리지 않게).
+/** 수 뒤에 붙여 읽는 조사. 띄우면 "5.3이" 가 "오 점 삼 이"(5.32)로 들립니다. */
+const PARTICLE = /[이가은는을를와과의에로]/;
+
+function readPlainNumbers(text: string, keepNames = false): string {
+  // 바로 뒤에 한글이 붙으면 띄웁니다("2번" 이 "이번" 으로 들리지 않게). 조사는 붙입니다.
+  // keepNames 면 영문이 바로 붙은 수("6E", "4K")는 이름으로 보고 그대로 둡니다.
+  const tail = keepNames ? "(?![0-9A-Za-z])" : "(?![0-9])";
   return text.replace(
-    new RegExp(String.raw`${START}${SIGN}(${NUM})(?![0-9])(?=([가-힣])?)`, "g"),
+    new RegExp(String.raw`${START}${SIGN}(${NUM})${tail}(?=([가-힣])?)`, "g"),
     (_match, sign: string | undefined, raw: string, next?: string) =>
-      `${sign ? "마이너스 " : ""}${readNumber(raw)}${next ? " " : ""}`,
+      `${sign ? "마이너스 " : ""}${readNumber(raw)}${next && !PARTICLE.test(next) ? " " : ""}`,
   );
 }
 
-/** 영문이 낀 단어 사이 하이픈은 띄어 읽습니다("i5-14600K", "DDR5-6000"). 숫자끼리는 범위로 남깁니다. */
-function splitHyphens(text: string): string {
+/**
+ * 영문이 낀 단어 사이 하이픈은 띄어 읽습니다("i5-14600K", "DDR5-6000"). 숫자끼리는 범위로 남깁니다.
+ * keepNames 면 숫자 앞 하이픈만 띄웁니다("Wi-Fi", "Micro-ATX" 는 이름이라 그대로).
+ */
+function splitHyphens(text: string, keepNames = false): string {
+  if (keepNames) return text.replace(/(?<=[A-Za-z][A-Za-z0-9]*)-(?=\d)/g, " ");
   return text
     .replace(/(?<=[A-Za-z][A-Za-z0-9]*)-(?=[A-Za-z0-9])/g, " ")
     .replace(/(?<=[A-Za-z0-9])-(?=[0-9]*[A-Za-z])/g, " ");
@@ -316,10 +377,12 @@ function readAcronyms(text: string): string {
   return text.replace(/(?<![A-Za-z0-9])[A-Z]{2,3}(?![A-Za-z0-9])/g, (word) => letters(word));
 }
 
-function cleanSymbols(text: string): string {
+function cleanSymbols(text: string, keepNames = false): string {
   return text
     .replace(/[~∼]/g, " 에서 ")
-    .replace(/(?<=\S)-(?=\S)/g, " ")
+    .replace(/(?<=\S)-(?=\S)/g, (hyphen, at: number, whole: string) =>
+      keepNames && /[A-Za-z]/.test(whole[at - 1]) && /[A-Za-z]/.test(whole[at + 1]) ? hyphen : " ",
+    )
     .replace(/\s-\s/g, " ")
     .replace(/[/|]/g, " ")
     .replace(/·/g, ", ")
@@ -331,20 +394,26 @@ function cleanSymbols(text: string): string {
 }
 
 /** 화면 글 한 문장을 소리 내어 읽을 글로 바꿉니다. 같은 입력에는 늘 같은 글을 돌려줍니다. */
-export function toSpoken(text: string, dictionary: readonly ReadingEntry[] = []): string {
+export function toSpoken(
+  text: string,
+  dictionary: readonly ReadingEntry[] = [],
+  options: SpokenOptions = {},
+): string {
+  const keepNames = options.keepNames === true;
   const entries = sorted(dictionary);
+  let out = readNumbersBeforeNames(text.normalize("NFC"), entries);
   // 사전을 먼저 봐서 "Micro-ATX", "Wi-Fi" 처럼 하이픈이 든 이름을 살립니다.
-  let out = applyDictionary(text.normalize("NFC"), entries);
-  out = splitHyphens(out);
+  out = applyDictionary(out, entries, keepNames);
+  out = splitHyphens(out, keepNames);
   out = expandRanges(out);
   out = readMonthsAndCounters(out);
   out = readScaledAndUnits(out);
-  out = readModelTokens(out, entries);
+  out = readModelTokens(out, entries, keepNames);
   // 숫자와 붙어 있어 처음에 못 본 이름("4060Ti" 의 Ti)을 한 번 더 봅니다.
-  out = applyDictionary(out, entries);
-  out = readPlainNumbers(out);
-  out = readAcronyms(out);
-  out = cleanSymbols(out);
+  out = applyDictionary(out, entries, keepNames);
+  out = readPlainNumbers(out, keepNames);
+  if (!keepNames) out = readAcronyms(out);
+  out = cleanSymbols(out, keepNames);
   return out
     .replace(/\s+([,.!?])/g, "$1")
     .replace(/\s+/g, " ")
