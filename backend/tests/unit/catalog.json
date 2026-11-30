@@ -169,7 +169,7 @@
     {
       "testPath": "backend/tests/hardware_data/test_mysql.py",
       "testType": "module",
-      "reason": "실제 MySQL 제약과 롤백 검증"
+      "reason": "이전 실제 DB 제약·쓰기 검사는 범위 제외. 모듈의 기존 자료 읽기 시나리오는 module/db_flow.py에서 관리."
     },
     {
       "testPath": "backend/tests/rag/test_qdrant.py",
@@ -180,6 +180,21 @@
       "testPath": "backend/tests/hardware_workflow/test_graph.py",
       "testType": "module",
       "reason": "전체 LangGraph 워크플로 호출 검증"
+    },
+    {
+      "testPath": "backend/tests/hardware_workflow/test_consultation_advisor.py",
+      "testType": "module",
+      "reason": "검색 근거 → AI 요청 / AI 응답 → 답변·출처"
+    },
+    {
+      "testPath": "backend/tests/hardware_workflow/test_consultation_parts_db.py",
+      "testType": "module",
+      "reason": "조회 조건 → SQL 인수 / DB 행 → 카탈로그 (Mock DB)"
+    },
+    {
+      "testPath": "backend/tests/hardware_workflow/test_consultation_service.py",
+      "testType": "module",
+      "reason": "설문 → 설계 / 선택 → 검증·견적 / 로컬 답변"
     }
   ]
 }

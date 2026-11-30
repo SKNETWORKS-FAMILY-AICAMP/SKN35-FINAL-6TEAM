@@ -179,7 +179,7 @@ def write_xml(results: dict, path: Path, title: str, prefix: str) -> None:
 
 
 def main() -> int:
-    from config import PROJECT_PATH, PROJECT_PYTHON
+    from config import PROJECT_PATH
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", default="http://127.0.0.1:5173")
@@ -196,7 +196,9 @@ def main() -> int:
     )
     args = parser.parse_args()
     project = Path(PROJECT_PATH).resolve()
-    python = Path(PROJECT_PYTHON).resolve()
+    from common.runtime import get_test_python
+
+    python = get_test_python()
     if Path(sys.executable).resolve() != python:
         return subprocess.run(
             [str(python), "-X", "utf8", "-B", str(__file__), *sys.argv[1:]], check=False
