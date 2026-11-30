@@ -1,0 +1,122 @@
+# 음성 상담
+
+상담 화면에서 말로 묻고 답을 소리로 듣는 기능입니다. 받아쓰기, 말 끝 판정, 상담 답 받기, 말하기용 다듬기, 읽기를 묶은 것입니다.
+상담 판단(근거 검색, 호환성, 견적)은 기존 상담 서버가 하고, 음성 쪽은 그 결과를 빨리, 듣기 좋게 전하는 일만 합니다.
+
+측정 결과와 못 잰 것은 [RESULTS.md](./RESULTS.md)에 있습니다.
+
+## 한 턴의 흐름
+
+```mermaid
+flowchart LR
+  MIC[마이크] --> WS[브라우저 받아쓰기<br/>Web Speech]
+  MIC -. 누르고 말하기 .-> STT["POST .../transcription<br/>(서버 받아쓰기, 기본 꺼짐)"]
+  WS --> EP[말 끝 판정<br/>550 · 800 · 1400ms]
+  EP --> MSG["POST .../messages<br/>(기존 상담 서버)"]
+  STT --> MSG
+  EP -. 답이 350ms 안에 없으면 .-> ACK[즉시 반응 읽기]
+  MSG --> SHAPE[말하기용 다듬기<br/>앞부분만 읽기]
+  SHAPE --> TEXT[읽기용 글<br/>부품 이름 · 숫자 · 단위]
+  TEXT --> TTS["POST .../speech<br/>(서버 음성, 기본 꺼짐)"]
+  TEXT -. 꺼짐 · 실패 .-> BR[브라우저 읽기]
+  TTS --> OUT[스피커]
+  BR --> OUT
+  SSE["GET .../events/stream"] --> LINE[상태 한 줄<br/>지금 일하는 팀]
+```
+
+- 화면 글은 그대로 두고, 소리로 읽을 글만 줄이고 바꿉니다.
+  - 되묻기가 여러 개면 첫 질문까지만 읽습니다.
+  - 긴 답은 100자 안팎만 읽고 "자세한 내용은 화면에 적어 드렸어요."로 맺습니다.
+- 답을 기다리는 동안 상태 줄에는 상담 서버 이벤트로 실제로 일하는 팀만 보입니다. 진행률은 만들지 않습니다.
+- 음성 턴의 답이 20초 넘게 안 오면 "아직 답을 만들고 있어요"를 한 번 읽습니다.
+  - 90초가 지나면 늦은 답은 화면에만 둡니다.
+  - 어느 경우에도 상담 요청은 취소하지 않습니다.
+- 읽는 동안에는 마이크를 쉽니다(반이중). 끼어들기는 `?barge-in` 에서만 켜집니다.
+- 대화 칸이 잠기는 동안에도 마이크·읽기 설정은 그대로이고, 그 사이에 온 답도 읽습니다. 설계 수정 중이 그런 경우입니다.
+
+## 켜는 법
+
+기본 설정에서는 브라우저 받아쓰기와 브라우저 읽기만 씁니다. 서버 음성과 서버 받아쓰기는 환경변수로 켭니다.
+
+| 환경변수 | 기본 | 뜻 |
+|---|---|---|
+| `BUILDWISE_TTS_PROVIDER` | `none` | `openai`(gpt-4o-mini-tts) 또는 `http`(직접 띄운 모델 서버) |
+| `BUILDWISE_TTS_VOICE` · `BUILDWISE_TTS_INSTRUCTIONS` | `coral` · 상담원 말투 | 읽기 목소리와 말투 지시 |
+| `BUILDWISE_TTS_DAILY_CHARS` · `BUILDWISE_TTS_TOTAL_CHARS` | 30,000 · 250,000 | 하루·누적 합성 글자 상한 |
+| `BUILDWISE_TTS_USAGE_DB` | 비움 | 비우면 상한을 메모리에서 셉니다(서버를 다시 켜면 처음부터). 파일 경로를 주면 SQLite 에 남깁니다 |
+| `BUILDWISE_STT_PROVIDER` | `none` | `openai` 면 누르고 말하기 버튼이 보입니다(gpt-4o-mini-transcribe) |
+| `BUILDWISE_STT_DAILY_BYTES` | 60,000,000 | 하루 받는 소리 바이트 상한(Opus 기준 약 5시간) |
+
+`openai` 는 저장소 루트 `.env` 의 `OPENAI_API_KEY` 를 씁니다. 키가 없으면 그 기능만 꺼지고 상담은 그대로 됩니다.
+
+주소에 붙이는 표지:
+
+| 표지 | 어디서 | 하는 일 |
+|---|---|---|
+| `?voice-debug` | 어디서나 | 턴 시간 표와 JSON 내보내기 |
+| `?barge-in` | 어디서나 | 읽는 중에 말하면 읽기를 멈춤(자기 목소리 오인율을 재기 전이라 기본 꺼짐) |
+| `?tts=browser` | 어디서나 | 서버 음성이 켜져 있어도 브라우저로 읽기 |
+| `?voice-lab` | 개발 서버만 | 가짜 상담 서버로 음성 엔진만 돌려 보는 화면 |
+| `?voice-inject` | 개발 서버만 | 받아쓰기 대신 시험이 넣는 글을 씀(끝단 시험용) |
+| `?speech-shape=off` | 개발 서버만 | 말하기용 다듬기를 끄고 답 전체를 읽음(전후 비교용) |
+
+## 개인정보와 비용
+
+- 브라우저 받아쓰기는 Chrome 음성 인식 서비스(Google)를 거칩니다. 녹음 파일은 만들지 않습니다.
+- 누르고 말하기를 켜면 그동안의 소리를 상담 서버를 거쳐 OpenAI 로 보냅니다. 서버는 소리를 글로 바꾼 뒤 버리고 저장하지 않습니다.
+- 서버 음성을 켜면 읽을 글을 합성 서비스로 보냅니다. 읽은 소리는 메모리 캐시에만 잠깐 둡니다.
+- 턴 시간 기록에는 시각과 숫자만 남고 받아쓴 글·답 글·소리는 없습니다.
+- 비용 상한
+  - 합성 글자는 세션이 받은 답 글자의 3배까지입니다.
+  - 받아쓰기는 세션당 1분에 12번까지입니다.
+  - 둘 다 하루 상한이 있습니다.
+
+## 확인하는 법 (QA)
+
+1. 백엔드를 서버 음성을 켜고 띄웁니다.
+   - 저장소 루트에서 `BUILDWISE_TTS_PROVIDER=openai uv run --directory backend --frozen uvicorn app.main:app --port 8000`
+   - 검색 색인이 없으면 먼저 `uv run --directory backend --frozen python -m app.rag index`
+2. 화면을 띄웁니다: `npm --prefix frontend run dev`
+3. Chrome 으로 `http://localhost:5173/?voice-debug` 를 엽니다.
+4. 개인용 시연으로 들어가 **음성 답**과 **마이크 켜기**를 누르고 말합니다. 끝나면 턴 시간 표의 **JSON 내보내기**로 기록을 받습니다.
+5. 사람 없이 도는 시험
+
+| 무엇 | 명령(frontend/) | 필요 |
+|---|---|---|
+| 단위 시험 | `npm test` | 없음 |
+| 음성 엔진 흐름 16건 | `PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-lab.spec.ts` | 개발 서버 |
+| 실서버 10턴 | `VOICE_LIVE=1 PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-live.spec.ts` | 개발 서버 + 백엔드 + 공용 DB + OpenAI 키(비용 있음) |
+| 백엔드 음성 경로 | `uv run --directory backend --frozen pytest tests/unit/consultation -q` | 없음 |
+
+실서버 10턴 시험은 받아쓰기만 넣은 글로 바꿉니다. 그래서 받아쓰기가 확정될 때까지의 시간과 스피커 출력 지연이 빠진 값입니다. 실제 마이크 값은 4번 방법으로만 잽니다.
+
+지연 측정 도구(저장소 루트 `scripts/voice/`):
+
+- `bench_backend.py`: 상담 한 턴의 단계별 시간(모델 호출, 근거 검색, DB). 팀 코드는 고치지 않고 실행 중에만 시간을 잽니다.
+- `bench_tts.py`: 읽기 첫 소리 조각과 문장 전체 시간
+- `summarize.py`: 위 결과와 화면 턴 기록을 n · 가운데값 · 최댓값 표로 줄입니다.
+
+## 파일
+
+| 파일 | 하는 일 |
+|---|---|
+| `frontend/src/features/chat/useVoiceConsultation.ts` | 음성 턴을 묶는 훅(듣기·보내기·읽기·늦은 답·끝내기·누르고 말하기) |
+| `frontend/src/features/chat/voiceState.ts` | 음성 상태 기계 |
+| `frontend/src/features/chat/endpointPolicy.ts` | 말 끝 판정(마지막 어절 기준 대기 시간) |
+| `frontend/src/features/chat/speechShaping.ts` | 말하기용 다듬기(도메인 무관 규칙) |
+| `frontend/src/features/chat/speechText.ts` | 읽기용 글(숫자·단위·모델 번호·사전) |
+| `frontend/src/features/chat/serverSpeech.ts` · `browserSpeech.ts` | 서버 음성 재생과 실패 시 브라우저 읽기 |
+| `frontend/src/features/chat/serverTranscription.ts` | 누르고 말하기 녹음·전송 |
+| `frontend/src/features/chat/turnTiming.ts` · `VoiceTimingPanel.tsx` | 턴 시간 기록 |
+| `backend/app/api/voice.py` | `/speech` · `/transcription` 경로 |
+| `backend/app/voice/` | 합성·받아쓰기 공급자, 사용량 상한 |
+| `backend/app/domains/hardware/pc_consultation/reading.py` | 부품 이름 읽는 법과 받아쓰기 용어 힌트(하드웨어 도메인) |
+
+## 안 되는 것, 아직 안 한 것
+
+- 상담 답은 통째로 온 뒤에 읽기 시작합니다. 모델 응답 스트리밍은 상담 서버 쪽 변경이라 하지 않았습니다.
+- 답 한 턴의 대부분은 상담 서버의 모델 호출 두 번입니다(RESULTS.md). 음성 쪽에서는 즉시 반응과 안내로 기다림을 메우는 것까지만 합니다.
+- 끼어들기는 기본 꺼짐입니다. 스피커로 들을 때 자기 목소리를 사람 말로 잘못 아는 비율을 아직 재지 않았습니다.
+- 브라우저 받아쓰기는 Chrome 에서만 됩니다. 다른 브라우저는 누르고 말하기(켜 둔 경우)나 글 입력을 씁니다.
+- 받아쓰기 정확도와 사람 귀로 듣는 발음 평가는 아직 녹음으로 재지 않았습니다.
+- 도메인별 음성 설정은 지금 하드웨어 하나입니다. 읽기 사전과 받아쓰기 힌트만 도메인 폴더에 있습니다. 단위 읽기 같은 공통 규칙은 프론트 `speechText.ts` 에 있습니다.
