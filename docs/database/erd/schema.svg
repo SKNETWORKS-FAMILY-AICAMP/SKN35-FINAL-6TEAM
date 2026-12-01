@@ -266,14 +266,10 @@
 <text xml:space="preserve" text-anchor="start" x="594.25" y="-153.75" font-family="Malgun Gothic" font-size="14.00">DECIMAL(15,2) ?</text>
 <polygon fill="none" stroke="#cbd5e1" points="430.5,-106.5 430.5,-142 463,-142 463,-106.5 430.5,-106.5"/>
 <polygon fill="none" stroke="#cbd5e1" points="463,-106.5 463,-142 586.25,-142 586.25,-106.5 463,-106.5"/>
-<text xml:space="preserve" text-anchor="start" x="471" y="-118.25" font-family="Malgun Gothic" font-size="14.00">currency</text>
+<text xml:space="preserve" text-anchor="start" x="471" y="-118.25" font-family="Malgun Gothic" font-size="14.00">stock_quantity</text>
 <polygon fill="none" stroke="#cbd5e1" points="586.25,-106.5 586.25,-142 708,-142 708,-106.5 586.25,-106.5"/>
-<text xml:space="preserve" text-anchor="start" x="594.25" y="-118.25" font-family="Malgun Gothic" font-size="14.00">CHAR(3)</text>
-<polygon fill="none" stroke="#cbd5e1" points="430.5,-71 430.5,-106.5 463,-106.5 463,-71 430.5,-71"/>
-<polygon fill="none" stroke="#cbd5e1" points="463,-71 463,-106.5 586.25,-106.5 586.25,-71 463,-71"/>
-<text xml:space="preserve" text-anchor="start" x="471" y="-82.75" font-family="Malgun Gothic" font-size="14.00">price_checked_at</text>
-<polygon fill="none" stroke="#cbd5e1" points="586.25,-71 586.25,-106.5 708,-106.5 708,-71 586.25,-71"/>
-<text xml:space="preserve" text-anchor="start" x="594.25" y="-82.75" font-family="Malgun Gothic" font-size="14.00">DATETIME(6) ?</text>
+<text xml:space="preserve" text-anchor="start" x="594.25" y="-118.25" font-family="Malgun Gothic" font-size="14.00">INT ?</text>
+<g transform="translate(0 -35.5)">
 <polygon fill="none" stroke="#cbd5e1" points="430.5,-35.5 430.5,-71 463,-71 463,-35.5 430.5,-35.5"/>
 <polygon fill="none" stroke="#cbd5e1" points="463,-35.5 463,-71 586.25,-71 586.25,-35.5 463,-35.5"/>
 <text xml:space="preserve" text-anchor="start" x="471" y="-47.25" font-family="Malgun Gothic" font-size="14.00">power_draw_w</text>
@@ -284,6 +280,7 @@
 <text xml:space="preserve" text-anchor="start" x="471" y="-11.75" font-family="Malgun Gothic" font-size="14.00">image_url</text>
 <polygon fill="none" stroke="#cbd5e1" points="586.25,0 586.25,-35.5 708,-35.5 708,0 586.25,0"/>
 <text xml:space="preserve" text-anchor="start" x="594.25" y="-11.75" font-family="Malgun Gothic" font-size="14.00">TEXT ?</text>
+</g>
 </g>
 <!-- quote_items -->
 <g id="node6" class="node">

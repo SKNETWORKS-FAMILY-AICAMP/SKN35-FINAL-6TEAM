@@ -31,7 +31,6 @@ def case_record(part_id, color):
         "specs": json.dumps(specs),
         "power_draw_w": None,
         "current_price": Decimal("37500.00"),
-        "currency": "KRW",
         "price_checked_at": datetime(2026, 11, 1, 0, 0),
     }
 
@@ -39,7 +38,9 @@ def case_record(part_id, color):
 def test_reads_shop_rows_and_only_their_pairwise_evidence(monkeypatch):
     db = MagicMock()
     catalog_cursor = db.cursor.return_value.__enter__.return_value
-    catalog_cursor.fetchall.return_value = [case_record(171, "Black"), case_record(196, "White")]
+    white_record = case_record(196, "White")
+    del white_record["price_checked_at"]
+    catalog_cursor.fetchall.return_value = [case_record(171, "Black"), white_record]
     evidence = [{"compatibility_id": 1}]
     lookup = MagicMock(return_value=evidence)
     monkeypatch.setattr(parts_db, "get_connection", lambda: db)
@@ -49,6 +50,8 @@ def test_reads_shop_rows_and_only_their_pairwise_evidence(monkeypatch):
 
     statement, parameters = catalog_cursor.execute.call_args.args
     assert "shop.company_id=%s" in statement and "source'=shop.source" in statement
+    assert "currency" not in statement
+    assert "price_checked_at" not in statement
     assert parameters[:3] == (1, "docyx", 1)
     assert "LIMIT %s" in statement and parameters[-1] == parts_db.CANDIDATE_LIMIT
     lookup.assert_called_once_with(db, part_ids=[171, 196])
@@ -60,6 +63,7 @@ def test_reads_shop_rows_and_only_their_pairwise_evidence(monkeypatch):
     )
     assert black["id"] == 171 and black["price"] == 37500 and black["company_id"] == 1
     assert black["price_checked_at"] == "2026-11-01T00:00:00+00:00"
+    assert white["price_checked_at"] is None
     assert black["data_status"] == "unverified" and black["price_status"] == "test"
     assert black["price_basis"] == "USD_FX_REFERENCE" and black["currency"] == "KRW"
     assert black["power_draw_w"] is None
@@ -80,6 +84,8 @@ def test_platform_query_scopes_all_three_products_and_binds_the_selected_cpu():
         "board.part_id", 1, rows, "motherboard", {"cpu": 8, "ram": 32}
     )
     assert params == [1, parts_db.SHOP_SOURCE, 1, 11, 8, 32]
+    assert "currency" not in sql
+    assert "price_checked_at" not in sql
     for alias in ("cpu", "board", "kit"):
         assert f"{alias}.specs->>'$._provenance.source'=shop.source" in sql
         assert f"{alias}.current_price>0" in sql

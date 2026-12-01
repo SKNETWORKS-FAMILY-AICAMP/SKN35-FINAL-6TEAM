@@ -31,6 +31,12 @@ PART_VERIFIED_AT_MIGRATION_PATH = (
 COMPATIBILITY_SOURCE_PUBLISHER_MIGRATION_PATH = (
     SCHEMA_PATH.parent / "migrations" / "011_remove_compatibility_source_publisher.sql"
 )
+PART_STOCK_QUANTITY_MIGRATION_PATH = (
+    SCHEMA_PATH.parent / "migrations" / "014_store_part_stock_quantity.sql"
+)
+PART_PRICE_CHECKED_AT_MIGRATION_PATH = (
+    SCHEMA_PATH.parent / "migrations" / "015_remove_parts_price_checked_at.sql"
+)
 LEGACY_QUOTE_COLUMNS = {
     "quotes": [
         "quote_id",
@@ -136,6 +142,16 @@ def main() -> int:
         action="store_true",
         help="part_compatibility의 중복 출처 발행자 컬럼 제거",
     )
+    action.add_argument(
+        "--migrate-part-stock-quantity",
+        action="store_true",
+        help="parts의 고정 통화 컬럼을 재고 수량으로 전환",
+    )
+    action.add_argument(
+        "--migrate-part-price-checked-at",
+        action="store_true",
+        help="parts의 가격 확인 시각 컬럼 제거",
+    )
     args = parser.parse_args()
     try:
         database, version = check_connection()
@@ -157,6 +173,10 @@ def main() -> int:
             migrated = migrate_part_verified_at()
         if args.migrate_compatibility_source_publisher:
             migrated = migrate_compatibility_source_publisher()
+        if args.migrate_part_stock_quantity:
+            migrated = migrate_part_stock_quantity()
+        if args.migrate_part_price_checked_at:
+            migrated = migrate_part_price_checked_at()
     except (OSError, ValueError) as error:
         print(f"설정 확인: {error}", file=sys.stderr)
         return 1
@@ -211,6 +231,16 @@ def main() -> int:
             if migrated
             else "호환성 출처 발행자 컬럼이 이미 없습니다."
         )
+    if args.migrate_part_stock_quantity:
+        print(
+            "부품 재고 수량 컬럼 전환 완료" if migrated else "부품 재고 수량 컬럼이 이미 있습니다."
+        )
+    if args.migrate_part_price_checked_at:
+        print(
+            "부품 가격 확인 시각 컬럼 제거 완료"
+            if migrated
+            else "부품 가격 확인 시각 컬럼이 이미 없습니다."
+        )
     return 0
 
 
@@ -262,18 +292,25 @@ def migrate_paid_quotes() -> bool:
         return True
 
 
-def _parts_price_checks(cursor) -> tuple[bool, bool]:
+def _parts_checks(cursor) -> set[str]:
     cursor.execute("SHOW CREATE TABLE parts")
     _, ddl = cursor.fetchone()
-    checks = set(re.findall(r"CONSTRAINT `?(\w+)`?\s+CHECK\b[^\n]*", ddl, re.IGNORECASE))
+    return set(re.findall(r"CONSTRAINT `?(\w+)`?\s+CHECK\b", ddl, re.IGNORECASE))
+
+
+def _parts_price_checks(cursor) -> tuple[bool, bool]:
+    checks = _parts_checks(cursor)
     return "ck_parts_price_source" in checks, "ck_parts_price_checked_at" in checks
 
 
 def _parts_columns_by_revision() -> dict[int, list[str]]:
     current = _schema_columns(SCHEMA_PATH.read_text(encoding="utf-8"))["parts"]
-    after_006 = current.copy()
+    after_014 = current.copy()
+    after_014.insert(after_014.index("stock_quantity") + 1, "price_checked_at")
+    after_010 = ["currency" if column == "stock_quantity" else column for column in after_014]
+    after_006 = after_010.copy()
     after_006.insert(after_006.index("specs") + 1, "verified_at")
-    return {6: after_006, 10: current}
+    return {6: after_006, 10: after_010, 14: after_014, 15: current}
 
 
 def migrate_part_source_urls() -> bool:
@@ -290,7 +327,9 @@ def migrate_part_source_urls() -> bool:
             raise ValueError("부품 적재 잠금을 얻지 못했습니다.")
 
         columns = _current_columns(cursor, "parts")
-        if columns == layouts[10] and _parts_price_checks(cursor) == (False, True):
+        if columns == layouts[15]:
+            return False
+        if columns in (layouts[10], layouts[14]) and _parts_price_checks(cursor) == (False, True):
             return False
         source_urls = {"source_url", "price_source_url"}
         if [col for col in columns if col not in source_urls] != expected or (
@@ -433,7 +472,7 @@ def migrate_part_verified_at() -> bool:
             raise ValueError("부품 적재 잠금을 얻지 못했습니다.")
 
         columns = _current_columns(cursor, "parts")
-        if columns == layouts[10]:
+        if columns in (layouts[10], layouts[14], layouts[15]):
             return False
         if columns != layouts[6] or _parts_price_checks(cursor) != (False, True):
             raise ValueError("parts: 먼저 006 출처 URL 마이그레이션 적용 상태를 확인하세요.")
@@ -445,6 +484,66 @@ def migrate_part_verified_at() -> bool:
         cursor.execute(sql)
         if _current_columns(cursor, "parts") != layouts[10]:
             raise ValueError("부품 확인 시각 마이그레이션 결과가 예상한 구조와 다릅니다.")
+        return True
+
+
+def migrate_part_stock_quantity() -> bool:
+    """Apply 014 under the catalog import lock; only fixed KRW has no stock value."""
+    layouts = _parts_columns_by_revision()
+    sql = PART_STOCK_QUANTITY_MIGRATION_PATH.read_text(encoding="utf-8")
+    drop_check, allow_null, clear_currency, rename = [
+        statement.strip()
+        for statement in re.sub(r"^--[^\n]*\n", "", sql, flags=re.M).split(";")
+        if statement.strip()
+    ]
+    with closing(get_connection()) as connection, closing(connection.cursor()) as cursor:
+        cursor.execute("SELECT GET_LOCK(CONCAT(DATABASE(), ':catalog_import'), 10)")
+        if cursor.fetchone()[0] != 1:
+            raise ValueError("부품 적재 잠금을 얻지 못했습니다.")
+
+        columns = _current_columns(cursor, "parts")
+        if columns in (layouts[14], layouts[15]):
+            return False
+        if columns != layouts[10]:
+            raise ValueError("parts: 먼저 010 부품 확인 시각 마이그레이션 적용 상태를 확인하세요.")
+
+        cursor.execute("SELECT EXISTS (SELECT 1 FROM parts WHERE currency <> 'KRW')")
+        if cursor.fetchone()[0]:
+            raise ValueError("부품에 KRW 이외의 통화 값이 있어 마이그레이션을 중단했습니다.")
+
+        if "ck_parts_currency" in _parts_checks(cursor):
+            cursor.execute(drop_check)
+        cursor.execute(allow_null)
+        cursor.execute(clear_currency)
+        cursor.execute(rename)
+
+        if _current_columns(cursor, "parts") != layouts[14]:
+            raise ValueError("부품 재고 수량 마이그레이션 결과가 예상한 구조와 다릅니다.")
+        return True
+
+
+def migrate_part_price_checked_at() -> bool:
+    """Apply 015 under the catalog import lock, including retries after dropping the check."""
+    layouts = _parts_columns_by_revision()
+    sql = PART_PRICE_CHECKED_AT_MIGRATION_PATH.read_text(encoding="utf-8")
+    drop_check, drop_column = re.findall(r"ALTER TABLE parts\s+[^;]+", sql)
+    with closing(get_connection()) as connection, closing(connection.cursor()) as cursor:
+        cursor.execute("SELECT GET_LOCK(CONCAT(DATABASE(), ':catalog_import'), 10)")
+        if cursor.fetchone()[0] != 1:
+            raise ValueError("부품 적재 잠금을 얻지 못했습니다.")
+
+        columns = _current_columns(cursor, "parts")
+        if columns == layouts[15]:
+            return False
+        if columns != layouts[14]:
+            raise ValueError("parts: 먼저 014 부품 재고 수량 마이그레이션 적용 상태를 확인하세요.")
+
+        if "ck_parts_price_checked_at" in _parts_checks(cursor):
+            cursor.execute(drop_check)
+        cursor.execute(drop_column)
+
+        if _current_columns(cursor, "parts") != layouts[15]:
+            raise ValueError("부품 가격 확인 시각 마이그레이션 결과가 예상한 구조와 다릅니다.")
         return True
 
 
