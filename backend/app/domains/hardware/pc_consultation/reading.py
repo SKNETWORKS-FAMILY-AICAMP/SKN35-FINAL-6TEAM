@@ -2,6 +2,7 @@
 
 prefix=True 인 이름 바로 뒤의 숫자는 한 자리씩 읽습니다("RTX 5070" → "알티엑스 오공칠공").
 영문과 붙은 숫자("14700K", "9800X3D")는 프론트 규칙이 따로 한 자리씩 읽습니다.
+하드웨어에서만 쓰는 단위(_UNITS)도 여기서 내려 줍니다. 기가·와트·헤르츠 같은 공통 단위는 프론트 엔진에 있습니다.
 """
 
 from app.contracts.voice import ReadingEntry
@@ -85,8 +86,22 @@ _READINGS: tuple[tuple[str, str, bool], ...] = (
 )
 
 
+# 수 바로 뒤에 오는 하드웨어 단위. 긴 것과 짧은 것의 순서는 프론트가 길이로 맞춥니다.
+_UNITS: tuple[tuple[str, str], ...] = (
+    ("GB/s", "기가바이트 퍼 세컨드"),
+    ("MB/s", "메가바이트 퍼 세컨드"),
+    ("Gbps", "기가비피에스"),
+    ("Mbps", "메가비피에스"),
+    ("GbE", "기가비트 이더넷"),
+    ("fps", "프레임"),
+    ("RPM", "알피엠"),
+    ("nm", "나노"),
+)
+
+
 def reading_dictionary() -> list[ReadingEntry]:
-    return [ReadingEntry(text=t, spoken=s, prefix=p) for t, s, p in _READINGS]
+    names = [ReadingEntry(text=t, spoken=s, prefix=p) for t, s, p in _READINGS]
+    return names + [ReadingEntry(text=t, spoken=s, unit=True) for t, s in _UNITS]
 
 
 # 서버 받아쓰기(누르고 말하기)에 주는 용어 힌트. 상품 이름의 영문·숫자 표기를 맞추는 데 씁니다.

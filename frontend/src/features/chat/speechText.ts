@@ -2,6 +2,8 @@
  * 읽기용 글. 화면 글은 그대로 두고, 소리 내어 읽을 문장만 말로 바꿉니다.
  * 순서: 상품 이름 사전(서버가 내려 줌) → 범위 → 월·고유어 수사 → 단위·큰 수 → 영문+숫자 모델 번호 → 남은 수 → 짧은 약어 → 기호.
  * 사전에 없는 상품 단어는 여기 두지 않습니다(상품 지식은 백엔드 domains/ 에 있습니다).
+ * 단위도 같습니다. 여기에는 여러 도메인이 같이 쓰는 단위만 두고, 도메인 단위("GB/s", "평")는
+ * 사전에 unit 항목으로 받아 공통 표에 더합니다. 새 도메인은 이 파일을 고치지 않고 사전만 내려 주면 됩니다.
  *
  * keepNames(서버 음성용)는 영문 이름을 원문대로 두고 숫자만 말로 바꿉니다.
  * 서버 합성기는 영문 제품명은 자연스럽게 읽지만, 쉼표가 든 가격("1,089,000원")은 자주 틀리게 읽었습니다.
@@ -17,6 +19,8 @@ export interface ReadingEntry {
   spoken: string;
   /** 바로 뒤 숫자를 한 자리씩 읽는 이름("RTX 5070" → "알티엑스 오공칠공"). */
   prefix?: boolean;
+  /** 이름이 아니라 수 바로 뒤의 단위("7,000MB/s" → "칠천 메가바이트 퍼 세컨드"). 공통 단위 표에 더합니다. */
+  unit?: boolean;
 }
 
 const SINO = ["영", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구"];
@@ -66,13 +70,11 @@ const LETTERS: Record<string, string> = {
   Y: "와이",
   Z: "제트",
 };
-/** 숫자 뒤 단위. 긴 것부터 맞춥니다. */
-const UNITS: [string, string][] = [
-  ["GB/s", "기가바이트 퍼 세컨드"],
-  ["MB/s", "메가바이트 퍼 세컨드"],
-  ["Gbps", "기가비피에스"],
-  ["Mbps", "메가비피에스"],
-  ["GbE", "기가비트 이더넷"],
+/**
+ * 여러 도메인이 같이 쓰는 숫자 뒤 단위. 도메인 단위는 사전의 unit 항목으로 받아 더합니다(unitTable).
+ * "m", "kg" 처럼 영문 낱말과 헷갈리기 쉬운 짧은 단위는 그 단위를 쓰는 도메인만 더합니다.
+ */
+const BASE_UNITS: [string, string][] = [
   ["GHz", "기가헤르츠"],
   ["MHz", "메가헤르츠"],
   ["Hz", "헤르츠"],
@@ -84,10 +86,7 @@ const UNITS: [string, string][] = [
   ["mm", "밀리"],
   ["cm", "센티"],
   ["ms", "밀리초"],
-  ["fps", "프레임"],
-  ["RPM", "알피엠"],
   ["dB", "데시벨"],
-  ["nm", "나노"],
   ["°C", "도"],
   ["℃", "도"],
   ["%", "퍼센트"],
@@ -117,6 +116,16 @@ const START = String.raw`(?<![A-Za-z0-9.,])`;
 const SIGN = String.raw`(?:(?<=^|[\s(])(-))?`;
 
 const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+type UnitTable = readonly (readonly [string, string])[];
+
+/** 공통 단위에 도메인 단위를 더합니다. 같은 단위면 도메인 읽기가 이깁니다. 긴 것부터 맞추도록 정렬합니다. */
+function unitTable(domainUnits: readonly ReadingEntry[]): UnitTable {
+  const table = new Map<string, readonly [string, string]>();
+  for (const [unit, spoken] of BASE_UNITS) table.set(unit.toLowerCase(), [unit, spoken]);
+  for (const entry of domainUnits) table.set(entry.text.toLowerCase(), [entry.text, entry.spoken]);
+  return [...table.values()].sort((a, b) => b[0].length - a[0].length);
+}
 
 function group(value: number): string {
   const units = ["", "십", "백", "천"];
@@ -171,7 +180,7 @@ function letters(word: string): string {
 
 function sorted(dictionary: readonly ReadingEntry[]): ReadingEntry[] {
   return [...dictionary]
-    .filter((entry) => entry.text.trim() && entry.spoken.trim())
+    .filter((entry) => !entry.unit && entry.text.trim() && entry.spoken.trim())
     .sort((a, b) => b.text.length - a.text.length);
 }
 
@@ -239,17 +248,17 @@ function readNumbersBeforeNames(text: string, entries: readonly ReadingEntry[]):
   );
 }
 
-const RANGE_TAIL = [
-  ...Object.keys(SCALE),
-  "원",
-  ...UNITS.map(([unit]) => escape(unit)),
-  ...COUNTERS.map(([counter]) => counter),
-];
-
 /** "5~10만 원" → "5만 원에서 10만 원". 단위를 양쪽에 붙여 "오에서 십만 원"으로 들리지 않게 합니다. */
-function expandRanges(text: string): string {
+function expandRanges(text: string, units: UnitTable): string {
+  const tail = [
+    ...Object.keys(SCALE),
+    // 돈 '원'만. 다음 말의 첫 글자("원룸", "원하시면")는 단위로 가져가지 않습니다.
+    "원(?=$|[^가-힣]|[이은을의도대])",
+    ...units.map(([unit]) => escape(unit)),
+    ...COUNTERS.map(([counter]) => counter),
+  ];
   const pattern = new RegExp(
-    String.raw`${START}(${NUM})\s*[~∼-]\s*(${NUM})((?:\s?(?:${RANGE_TAIL.join("|")}))+)?`,
+    String.raw`${START}(${NUM})\s*[~∼-]\s*(${NUM})((?:\s?(?:${tail.join("|")}))+)?`,
     "g",
   );
   return text.replace(pattern, (match, from: string, to: string, tail?: string) => {
@@ -276,7 +285,7 @@ function readMonthsAndCounters(text: string): string {
   return out;
 }
 
-function readScaledAndUnits(text: string): string {
+function readScaledAndUnits(text: string, table: UnitTable): string {
   // "180만", "2천만", "1.2만", "1억" 처럼 한글 큰 수 단위가 붙은 수.
   let out = text.replace(
     new RegExp(String.raw`${START}${SIGN}(${NUM})\s?((?:십|백|천)?(?:조|억|만)|천|백)`, "g"),
@@ -289,8 +298,8 @@ function readScaledAndUnits(text: string): string {
       return `${sign ? "마이너스 " : ""}${spoken}`;
     },
   );
-  const units = UNITS.map(([unit]) => escape(unit)).join("|");
-  const spokenUnit = new Map(UNITS.map(([unit, spoken]) => [unit.toLowerCase(), spoken]));
+  const units = table.map(([unit]) => escape(unit)).join("|");
+  const spokenUnit = new Map(table.map(([unit, spoken]) => [unit.toLowerCase(), spoken]));
   out = out.replace(
     new RegExp(String.raw`${START}${SIGN}(${NUM})\s?(${units})(?![A-Za-z])`, "gi"),
     (match, sign: string | undefined, raw: string, unit: string) => {
@@ -401,13 +410,16 @@ export function toSpoken(
 ): string {
   const keepNames = options.keepNames === true;
   const entries = sorted(dictionary);
+  const units = unitTable(
+    dictionary.filter((entry) => entry.unit && entry.text.trim() && entry.spoken.trim()),
+  );
   let out = readNumbersBeforeNames(text.normalize("NFC"), entries);
   // 사전을 먼저 봐서 "Micro-ATX", "Wi-Fi" 처럼 하이픈이 든 이름을 살립니다.
   out = applyDictionary(out, entries, keepNames);
   out = splitHyphens(out, keepNames);
-  out = expandRanges(out);
+  out = expandRanges(out, units);
   out = readMonthsAndCounters(out);
-  out = readScaledAndUnits(out);
+  out = readScaledAndUnits(out, units);
   out = readModelTokens(out, entries, keepNames);
   // 숫자와 붙어 있어 처음에 못 본 이름("4060Ti" 의 Ti)을 한 번 더 봅니다.
   out = applyDictionary(out, entries, keepNames);

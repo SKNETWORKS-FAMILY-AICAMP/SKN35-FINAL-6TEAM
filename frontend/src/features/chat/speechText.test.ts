@@ -30,6 +30,11 @@ const DICT: ReadingEntry[] = [
   { text: "Wi-Fi", spoken: "와이파이" },
   { text: "HDMI", spoken: "에이치디엠아이" },
   { text: "SUPER", spoken: "슈퍼" },
+  // 하드웨어 단위도 같은 사전으로 받습니다(reading.py _UNITS).
+  { text: "GB/s", spoken: "기가바이트 퍼 세컨드", unit: true },
+  { text: "MB/s", spoken: "메가바이트 퍼 세컨드", unit: true },
+  { text: "GbE", spoken: "기가비트 이더넷", unit: true },
+  { text: "fps", spoken: "프레임", unit: true },
 ];
 
 const say = (text: string) => toSpoken(text, DICT);
@@ -88,6 +93,9 @@ describe("toSpoken", () => {
     ["2~3개 정도", "두 개에서 세 개 정도"],
     ["60~144Hz", "육십 헤르츠에서 백사십사 헤르츠"],
     ["10-20만 원", "십만 원에서 이십만 원"],
+    // 다음 말의 첫 글자 '원'은 돈 단위가 아닙니다.
+    ["2~3개 원하시면", "두 개에서 세 개 원하시면"],
+    ["5~10만 원이에요.", "오만 원에서 십만 원이에요."],
     // 고유어 수사와 그 경계
     ["2개 있어요.", "두 개 있어요."],
     ["1개만", "한 개만"],
@@ -160,6 +168,53 @@ describe("toSpoken: 모델 번호와 조사", () => {
     ["850 Gold 파워", "팔백오십 골드 파워"],
   ])("%s", (text, spoken) => {
     expect(say(text)).toBe(spoken);
+  });
+});
+
+describe("toSpoken: 도메인 단위", () => {
+  // 인테리어 시험용 프로필. 실제 상품 데이터가 아니라, 엔진을 고치지 않고 사전만으로 도메인을 더할 수 있는지 보는 값입니다.
+  const INTERIOR: ReadingEntry[] = [
+    { text: "m", spoken: "미터", unit: true },
+    { text: "㎡", spoken: "제곱미터", unit: true },
+    { text: "평", spoken: "평", unit: true },
+    { text: "kg", spoken: "킬로그램", unit: true },
+    { text: "L", spoken: "리터", unit: true },
+    { text: "MDF", spoken: "엠디에프" },
+  ];
+  const interior = (text: string, keepNames = false) => toSpoken(text, INTERIOR, { keepNames });
+
+  it.each([
+    ["폭 1.5m 소파", "폭 일 점 오 미터 소파"],
+    ["120×60cm 책상", "백이십 곱하기 육십 센티 책상"],
+    ["거실 3평, 침실 12㎡", "거실 삼 평, 침실 십이 제곱미터"],
+    ["2~3평 원룸", "이 평에서 삼 평 원룸"],
+    ["25kg까지 버텨요.", "이십오 킬로그램까지 버텨요."],
+    ["MDF 상판, 수납 40L", "엠디에프 상판, 수납 사십 리터"],
+    // 공통 단위는 도메인과 상관없이 읽습니다.
+    ["예산 150만 원, 조명 12W", "예산 백오십만 원, 조명 십이 와트"],
+  ])("%s", (text, spoken) => {
+    expect(interior(text)).toBe(spoken);
+  });
+
+  it("서버 음성(keepNames)에서도 도메인 단위를 읽는다", () => {
+    expect(interior("폭 1.5m, 수납 40L", true)).toBe("폭 일 점 오 미터, 수납 사십 리터");
+  });
+
+  it("도메인 단위는 그 도메인 사전이 있을 때만 읽는다", () => {
+    expect(say("폭 1.5m")).not.toContain("미터");
+    expect(toSpoken("읽기 7,000MB/s")).not.toContain("퍼 세컨드");
+  });
+
+  it("같은 단위면 도메인 읽기가 공통 읽기보다 먼저다", () => {
+    expect(toSpoken("120mm", [{ text: "mm", spoken: "밀리미터", unit: true }])).toBe(
+      "백이십 밀리미터",
+    );
+  });
+
+  it("단위 항목은 이름 읽기에 쓰지 않는다", () => {
+    expect(toSpoken("fps 가 뭐예요?", [{ text: "fps", spoken: "프레임", unit: true }])).toBe(
+      "fps 가 뭐예요?",
+    );
   });
 });
 

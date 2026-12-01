@@ -74,8 +74,21 @@ def test_status_without_provider_reports_disabled_and_dictionary(tmp_path):
     client, url, _ = _client(SpeechService(SpeechSettings(), None, None))
     data = client.get(url).json()
     assert data["enabled"] is False
-    assert {"text": "RTX", "spoken": "알티엑스", "prefix": True} in data["dictionary"]
+    assert {"text": "RTX", "spoken": "알티엑스", "prefix": True, "unit": False} in data[
+        "dictionary"
+    ]
     assert client.post(url, json={"text": "안녕하세요"}).status_code == 503
+
+
+def test_dictionary_carries_hardware_units_apart_from_names(tmp_path):
+    client, url, _ = _client(SpeechService(SpeechSettings(), None, None))
+    entries = client.get(url).json()["dictionary"]
+    units = {e["text"]: e["spoken"] for e in entries if e["unit"]}
+    assert units["MB/s"] == "메가바이트 퍼 세컨드"
+    assert units["GbE"] == "기가비트 이더넷"
+    # 단위는 이름 읽기에 섞이지 않고, 한 항목이 단위이면서 prefix 이름일 수는 없다.
+    assert not any(e["unit"] and e["prefix"] for e in entries)
+    assert not {e["text"] for e in entries if not e["unit"]} & set(units)
 
 
 def test_unknown_session_or_missing_cookie_is_404(tmp_path):

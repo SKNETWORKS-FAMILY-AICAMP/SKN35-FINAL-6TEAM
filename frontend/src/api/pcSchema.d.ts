@@ -570,6 +570,9 @@ export interface components {
         /**
          * ReadingEntry
          * @description 화면 글 `text` 를 읽을 때 `spoken` 으로 바꿉니다. prefix 면 바로 뒤 숫자를 한 자리씩 읽습니다.
+         *
+         *     unit 이면 이름이 아니라 수 바로 뒤에 오는 단위입니다("7,000MB/s" → "칠천 메가바이트 퍼 세컨드").
+         *     도메인이 프론트 공통 단위 표에 더하는 값입니다.
          */
         ReadingEntry: {
             /**
@@ -581,6 +584,11 @@ export interface components {
             spoken: string;
             /** Text */
             text: string;
+            /**
+             * Unit
+             * @default false
+             */
+            unit: boolean;
         };
         /** RebalanceIn */
         RebalanceIn: {
