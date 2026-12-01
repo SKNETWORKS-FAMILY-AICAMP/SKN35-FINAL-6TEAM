@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from threading import Lock
 from typing import TYPE_CHECKING, Any
@@ -41,6 +42,8 @@ class SessionEventLog:
     current_requirement_version: int = 0
     events: list[AgentEventOut] = field(default_factory=list)
     lock: Lock = field(default_factory=Lock)
+    # Optional copy to the consultation recorder (app.recorder). Called inside `lock`.
+    sink: Callable[[AgentEventOut], None] | None = None
 
     def after(self, cursor: int) -> list[AgentEventOut]:
         with self.lock:
@@ -101,6 +104,8 @@ def append_event(
         with session_row.lock:
             event = AgentEventOut(seq=len(session_row.events) + 1, **fields)
             session_row.events.append(event)
+            if session_row.sink is not None:
+                session_row.sink(event)
             return event
 
     from app.db.models import AgentEvent

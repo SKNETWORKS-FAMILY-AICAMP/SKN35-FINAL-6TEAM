@@ -10,6 +10,7 @@ from uuid import uuid4
 from fastapi import APIRouter, HTTPException, Path, Query, Request, Response
 from fastapi.responses import StreamingResponse
 
+from app import recorder
 from app.api.pc_sessions import COOKIE, SESSION_TTL, GuestSession, GuestSessions
 from app.contracts import pc_consult as c
 from app.contracts.schemas import AgentEventOut, Team
@@ -47,6 +48,7 @@ def _operation(request, session_id, team, label, *, survey=None):
 @router.post("/sessions", response_model=c.SessionOut, status_code=201)
 def create_session(request: Request, response: Response):
     session = _sessions(request).create()
+    recorder.attach(session.log, traffic_header=request.headers.get("X-Buildwise-Traffic"))
     response.set_cookie(
         COOKIE,
         session.token,
@@ -88,6 +90,7 @@ def plan(request: Request, session_id: str, body: c.PlanIn):
             session.candidate_explanations.clear()
             session.draft = session.draft_input = None
             session.survey = body.survey
+            recorder.requirements(session.log, body.survey)
             return result
 
 
@@ -128,9 +131,11 @@ def validate(request: Request, session_id: str, body: c.SelectionIn):
     with _operation(
         request, session_id, Team.validation, "선택 부품 호환성 검사", survey=body.survey
     ) as (session, _):
-        return c.ValidationOut.model_validate(
+        result = c.ValidationOut.model_validate(
             _call(service.validate, session.survey_inputs(body.survey, body.cooling), body.selected)
         )
+        recorder.validation(session.log, result)
+        return result
 
 
 @router.post("/sessions/{session_id}/rebalance", response_model=c.RebalanceOut)
@@ -201,6 +206,7 @@ def create_quote(request: Request, session_id: str, body: c.QuoteIn):
             draft = _quote(body, session, str(uuid4()), datetime.now(UTC), stage)
             session.draft, session.draft_input = draft, body
             session.draft_preferences = session.candidate_preferences.copy()
+            recorder.quote(session.log, draft)
             return draft
 
 
@@ -232,6 +238,7 @@ def confirm_quote(
                     raise HTTPException(422, "조건부·미확인 호환 항목을 확인한 후 승인해 주세요.")
                 draft = draft.model_copy(update={"status": "CONFIRMED"})
                 session.draft = draft
+                recorder.quote(session.log, draft)
         return c.ReceiptOut(quote=draft, message="현재 상담 세션에서 견적을 승인했습니다.")
 
 
@@ -271,6 +278,7 @@ def send_message(request: Request, session_id: str, body: c.MessageIn):
             role="assistant",
         )
         session.messages.extend([question, reply])
+        recorder.messages(session.log, [question, reply])
         session.candidate_preferences.update(answer.get("_preferences", ()))
         if answer.get("_preferences"):
             session.candidate_explanations.clear()
