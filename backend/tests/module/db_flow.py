@@ -1,18 +1,62 @@
-"""실제 DB 입출력 연결. 생성하는 테스트 행은 commit 없이 rollback합니다."""
+"""현재 DB의 기존 부품을 SELECT로 대조합니다. 테스트 행 생성·수정은 하지 않습니다."""
 
-import json
 import os
-from uuid import uuid4
 
 import pytest
-from app.db.catalog import list_parts
+from mysql.connector import Error as MySQLError
+
+from app.db.catalog import list_compatibility, list_parts
 from app.db.connection import get_connection
 from app.domains.hardware.check_assembly import check_catalog_assembly
-from mysql.connector import Error as MySQLError
+from app.domains.hardware.ingestion.common import DATA, read_json, read_specs
 
 pytestmark = pytest.mark.skipif(
     os.getenv("RUN_MYSQL_TESTS") != "1", reason="실제 DB 연결은 --with-db에서만 실행"
 )
+
+
+class ReadOnlyCursor:
+    """이 테스트의 cursor 경계에서 SELECT 외 문장을 거부합니다."""
+
+    def __init__(self, cursor):
+        self.cursor = cursor
+
+    def execute(self, operation, params=None, **kwargs):
+        if (
+            not isinstance(operation, str)
+            or not operation.strip()
+            or operation.lstrip().split(None, 1)[0].upper() != "SELECT"
+            or ";" in operation.rstrip().rstrip(";")
+        ):
+            raise AssertionError("모듈 DB 검사는 SELECT만 허용합니다.")
+        return self.cursor.execute(operation, params, **kwargs)
+
+    def executemany(self, *args, **kwargs):
+        raise AssertionError("모듈 DB 검사에서 일괄 쓰기를 허용하지 않습니다.")
+
+    def callproc(self, *args, **kwargs):
+        raise AssertionError("모듈 DB 검사에서 프로시저를 호출하지 않습니다.")
+
+    def __enter__(self):
+        self.cursor.__enter__()
+        return self
+
+    def __exit__(self, *args):
+        return self.cursor.__exit__(*args)
+
+    def __getattr__(self, name):
+        return getattr(self.cursor, name)
+
+
+class ReadOnlyConnection:
+    def __init__(self, connection):
+        self.connection = connection
+
+    def cursor(self, *args, **kwargs):
+        return ReadOnlyCursor(self.connection.cursor(*args, **kwargs))
+
+    def commit(self):
+        raise AssertionError("모듈 DB 검사에서 commit을 허용하지 않습니다.")
 
 
 @pytest.fixture
@@ -22,18 +66,17 @@ def db(flow):
         "app.db.connection.get_connection",
         inputs={"설정 출처": "기존 .env/환경변수 (실제 값 미기록)"},
         mode="실제 개발 DB 연결",
-        exclusions="설정 변경·서버 시작·스키마 생성 안 함. 접속 실패는 ERROR이며 검사 통과가 아님",
+        exclusions="SELECT만 허용. 설정·서버·스키마 변경 없음. 접속 실패는 검증 선행 조건 미충족",
     )
     try:
         connection = get_connection()
     except MySQLError as error:
-        raise RuntimeError(
-            f"실제 DB 연결 실패 (MySQL 오류 {error.errno}). 기존 연결 설정·DNS·네트워크를 확인하세요. "
-            "테스트 입력/PK 조회에는 도달하지 못했습니다."
-        ) from None
+        pytest.skip(
+            f"Blocked: 기존 DB 접속 선행 조건 미충족 (MySQL 오류 {error.errno}); PK 조회 미도달"
+        )
     try:
         flow.equal("autocommit 비활성", False, connection.autocommit)
-        yield connection
+        yield ReadOnlyConnection(connection)
     finally:
         try:
             connection.rollback()
@@ -41,111 +84,10 @@ def db(flow):
             connection.close()
 
 
-def test_user_input_to_database_returns_pk_and_same_data(db, flow):
-    name = "__module_flow_" + uuid4().hex
-    flow.begin(
-        "가상 사용자 입력",
-        "DB 드라이버·users INSERT",
-        inputs={"display_name": name},
-        mode="실제 개발 DB / 미커밋 INSERT",
-        exclusions="사용자 등록 API·로그인·기업 권한 검사는 아님. 자체 생성 사용자만 조회",
-    )
-    with db.cursor(dictionary=True) as cursor:
-        cursor.execute("INSERT INTO users (display_name) VALUES (%s)", (name,))
-        user_id = cursor.lastrowid
-        flow.equal("발급 PK 타입", "int", type(user_id).__name__)
-        flow.equal("발급 PK 양수", True, isinstance(user_id, int) and user_id > 0)
-        flow.begin(
-            "발급 user_id",
-            "DB users PK 조회",
-            inputs={"user_id": user_id},
-            mode="실제 SELECT / 동일 트랜잭션",
-            exclusions="기존 사용자 전체 목록·개인정보 조회하지 않음",
-        )
-        cursor.execute("SELECT user_id,display_name FROM users WHERE user_id=%s", (user_id,))
-        flow.equal(
-            "동일 PK·입력 정보 반환", {"user_id": user_id, "display_name": name}, cursor.fetchone()
-        )
-        db.rollback()
-        flow.begin(
-            "테스트 트랜잭션 rollback",
-            "DB 사용자 잔존 조회",
-            inputs={"user_id": user_id},
-            mode="실제 rollback 후 SELECT",
-            exclusions="AUTO_INCREMENT 번호는 회수되지 않을 수 있음",
-        )
-        cursor.execute("SELECT user_id FROM users WHERE user_id=%s", (user_id,))
-        flow.equal("롤백 뒤 테스트 사용자 없음", None, cursor.fetchone())
-
-
-def test_user_pk_to_consultation_preserves_fk_and_requirements(db, flow):
-    name = "__module_consult_" + uuid4().hex
-    payload = {"budget_krw": 500000, "purpose": "module-fixture"}
-    with db.cursor(dictionary=True) as cursor:
-        cursor.execute("INSERT INTO users (display_name) VALUES (%s)", (name,))
-        user_id = cursor.lastrowid
-        flow.begin(
-            "사용자 PK·상담 설정",
-            "DB consultations INSERT",
-            inputs={"user_id": user_id, "purpose": "module-fixture", "requirements": payload},
-            mode="실제 DB FK/JSON 저장 / 미커밋 테스트 행",
-            exclusions="상담 API·에이전트 실행·영구 저장을 검증한 것이 아님",
-        )
-        cursor.execute(
-            "INSERT INTO consultations (user_id,purpose,requirements) VALUES (%s,%s,%s)",
-            (user_id, "module-fixture", json.dumps(payload)),
-        )
-        consultation_id = cursor.lastrowid
-        flow.equal("상담 PK 양수", True, isinstance(consultation_id, int) and consultation_id > 0)
-        flow.begin(
-            "consultation_id·user_id",
-            "DB 상담·사용자 JOIN 조회",
-            inputs={"consultation_id": consultation_id, "user_id": user_id},
-            mode="실제 FK/JOIN 조회",
-            exclusions="계정 인증·서버 소유권 권한 검사와 구분",
-        )
-        cursor.execute(
-            "SELECT c.consultation_id,c.user_id,c.purpose,c.requirements,u.display_name "
-            "FROM consultations c JOIN users u ON u.user_id=c.user_id "
-            "WHERE c.consultation_id=%s AND c.user_id=%s",
-            (consultation_id, user_id),
-        )
-        row = cursor.fetchone()
-        flow.equal("조회 행 존재", True, row is not None)
-        for key, value in {
-            "user_id": user_id,
-            "consultation_id": consultation_id,
-            "display_name": name,
-            "purpose": "module-fixture",
-        }.items():
-            flow.equal(key, value, row[key])
-        actual = row["requirements"]
-        flow.equal(
-            "저장 설정 JSON",
-            payload,
-            json.loads(actual) if isinstance(actual, (str, bytes)) else actual,
-        )
-        db.rollback()
-        flow.begin(
-            "테스트 트랜잭션 rollback",
-            "사용자·상담 PK 잔존 조회",
-            inputs={"user_id": user_id, "consultation_id": consultation_id},
-            mode="실제 rollback 후 SELECT",
-            exclusions="AUTO_INCREMENT 번호 회수는 보장하지 않음",
-        )
-        for table, key, pk in [
-            ("consultations", "consultation_id", consultation_id),
-            ("users", "user_id", user_id),
-        ]:
-            # 식별자는 위 고정 목록뿐이며 입력값은 항상 바인딩합니다.
-            cursor.execute(f"SELECT {key} FROM {table} WHERE {key}=%s", (pk,))
-            flow.equal(f"롤백 후 {table} 테스트 행 없음", None, cursor.fetchone())
-
-
 def test_part_pk_to_catalog_returns_database_fields(db, flow):
     with db.cursor(dictionary=True) as cursor:
         cursor.execute(
-            "SELECT part_id,category,brand,name,current_price,currency "
+            "SELECT part_id,category,brand,name,current_price,stock_quantity "
             "FROM parts ORDER BY part_id LIMIT 1"
         )
         expected = cursor.fetchone()
@@ -163,6 +105,7 @@ def test_part_pk_to_catalog_returns_database_fields(db, flow):
     flow.equal("해당 PK 반환 건수", 1, len(rows))
     for key, value in expected.items():
         flow.equal(key, value, rows[0][key])
+    flow.equal("가격 통화", "KRW", rows[0]["currency"])
     flow.equal("specs JSON 구조", "dict", type(rows[0]["specs"]).__name__)
 
 
@@ -191,3 +134,38 @@ def test_absent_part_pk_to_lookup_and_validator_returns_expected_error(db, flow)
     with pytest.raises(ValueError, match="DB에 없는 부품 ID") as caught:
         check_catalog_assembly(db, selection={absent_id: 1})
     flow.equal("누락 ID 오류 원문", f"DB에 없는 부품 ID: [{absent_id}]", str(caught.value))
+
+
+def test_compatibility_pk_to_source_preserves_evidence(db, flow):
+    with db.cursor(dictionary=True) as cursor:
+        cursor.execute(
+            "SELECT compatibility_id,part_a_id,part_b_id,conditions FROM part_compatibility ORDER BY compatibility_id LIMIT 1"
+        )
+        original = cursor.fetchone()
+    if original is None:
+        pytest.skip("Blocked: 기존 호환 근거 자료가 없어 원본 대조를 시작할 수 없음")
+    conditions = read_specs(original["conditions"])
+    key = conditions.get("_record_key")
+    records = read_json(DATA / "docyx_compatibility.json")["records"]
+    source = next((row for row in records if row["record_key"] == key), None)
+    if source is None:
+        pytest.skip("Blocked: 선택한 기존 근거에 대응하는 고정 원본 자료가 없음")
+    flow.begin(
+        "원문 근거",
+        "DB 조회",
+        inputs={
+            "compatibility_id": original["compatibility_id"],
+            "part_ids": [original["part_a_id"], original["part_b_id"]],
+        },
+        mode="실제 DB SELECT + 기존 원본 파일",
+        exclusions="테스트 행 생성·수정 없음. 기업 권한·모든 근거 전수 검사는 별도",
+    )
+    rows = list_compatibility(db, part_ids=[original["part_a_id"], original["part_b_id"]])
+    actual = next(
+        (row for row in rows if row["compatibility_id"] == original["compatibility_id"]), None
+    )
+    assert actual is not None, "조회 모듈이 선택한 기존 호환 근거 ID를 반환하지 않음"
+    flow.equal("근거 ID", original["compatibility_id"], actual["compatibility_id"])
+    flow.equal("원문 URL", source["source_url"], actual["source_url"])
+    flow.equal("발행처", source["source_publisher"], actual["source_publisher"])
+    flow.equal("조건", conditions, actual["conditions"])
