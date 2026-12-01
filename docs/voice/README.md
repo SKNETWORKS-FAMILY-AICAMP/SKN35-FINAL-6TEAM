@@ -99,9 +99,11 @@ flowchart LR
 | 무엇 | 명령(frontend/) | 필요 |
 |---|---|---|
 | 단위 시험 | `npm test` | 없음 |
-| 음성 엔진 흐름 16건 | `PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-lab.spec.ts` | 개발 서버 |
+| 음성 엔진 흐름 17건 | `PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-lab.spec.ts` | 개발 서버 |
 | 실서버 10턴 | `VOICE_LIVE=1 PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-live.spec.ts` | 개발 서버 + 백엔드 + 공용 DB + OpenAI 키(비용 있음) |
 | 백엔드 음성 경로 | `uv run --directory backend --frozen pytest tests/unit/consultation -q` | 없음 |
+
+상황별 시험 시나리오와 시연 순서는 [QA.md](./QA.md) 에 있습니다.
 
 실서버 10턴 시험은 받아쓰기만 넣은 글로 바꿉니다. 그래서 받아쓰기가 확정될 때까지의 시간과 스피커 출력 지연이 빠진 값입니다. 실제 마이크 값은 4번 방법으로만 잽니다.
 
