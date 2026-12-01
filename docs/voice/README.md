@@ -3,7 +3,7 @@
 상담 화면에서 말로 묻고 답을 소리로 듣는 기능입니다. 받아쓰기, 말 끝 판정, 상담 답 받기, 말하기용 다듬기, 읽기를 묶은 것입니다.
 상담 판단(근거 검색, 호환성, 견적)은 기존 상담 서버가 하고, 음성 쪽은 그 결과를 빨리, 듣기 좋게 전하는 일만 합니다.
 
-측정 결과와 못 잰 것은 [RESULTS.md](./RESULTS.md)에 있습니다.
+측정 결과와 못 잰 것은 [RESULTS.md](./RESULTS.md), 재는 법은 [EVAL.md](./EVAL.md), 정한 것과 근거는 [DECISIONS.md](./DECISIONS.md), 12-01 감사 기록은 [AUDIT.md](./AUDIT.md)에 있습니다.
 
 ## 한 턴의 흐름
 
@@ -12,9 +12,12 @@ flowchart LR
   MIC[마이크] --> WS[브라우저 받아쓰기<br/>Web Speech]
   MIC -. 누르고 말하기 .-> STT["POST .../transcription<br/>(서버 받아쓰기, 기본 꺼짐)"]
   WS --> EP[말 끝 판정<br/>550 · 800 · 1400ms]
-  EP --> FIX["POST .../transcript-correction<br/>(받아쓴 글 교정, 기본 꺼짐)"]
-  STT --> FIX
-  FIX --> MSG["POST .../messages<br/>(기존 상담 서버)"]
+  EP --> CHK["POST .../transcript-check<br/>(상품 이름 정규화와 카탈로그 연결)"]
+  STT --> CHK
+  CHK -. 못 푼 언급만 .-> FIX["LLM 교정<br/>(켜 둔 경우)"]
+  CHK -->|카탈로그에 없는 번호| ASK[확인 카드와 질문]
+  ASK --> MSG
+  CHK --> MSG["POST .../messages<br/>(기존 상담 서버)"]
   EP -. 답이 350ms 안에 없으면 .-> ACK[즉시 반응 읽기]
   MSG --> SHAPE[말하기용 다듬기<br/>앞부분만 읽기]
   SHAPE --> TEXT[서버용 글<br/>숫자 · 가격 · 단위만 한글로]
@@ -26,7 +29,13 @@ flowchart LR
   SSE["GET .../events/stream"] --> LINE[상태 한 줄<br/>지금 일하는 팀]
 ```
 
-- 받아쓴 글은 보내기 전에 교정을 거칩니다(켜 둔 경우).
+- 받아쓴 글은 보내기 전에 확인을 거칩니다(`/transcript-check`).
+  - 상품 이름을 표준 표기로 바꿉니다. 예: "알티엑스 오공칠공 티아이"를 "RTX 5070 Ti"로, "구팔공공 엑스쓰리디"를 "9800X3D"로.
+  - 매장 카탈로그(GPU와 CPU 상품군)에 정확히 하나로 맞으면 그 표기로 보냅니다. 숫자는 비슷하다고 고치지 않습니다.
+  - 카탈로그에 없는 번호면 상담 서버로 보내지 않고 묻습니다. 대화 칸의 확인 카드에서 후보를 누르거나, "두 번째", 상품 이름, 번호를 다시 말해 고릅니다. '직접 고치기'는 입력칸에 글을 채웁니다.
+  - 같은 번호의 변형(RTX 3060 12GB, 8GB)은 묻지 않고 그대로 보냅니다.
+  - 확인이 거듭 실패하면 글 입력을 권합니다. 확인이 2.8초 안에 안 오면 받아쓴 글을 그대로 보냅니다.
+- LLM 교정은 확인 단계 안에서, 규칙으로 못 푼 언급이 있을 때만 부릅니다(켜 둔 경우).
   - 소리가 비슷해 잘못 받아쓴 낱말만 고칩니다. 예: 보성능을 고성능으로, 플로드를 클로드로.
   - 숫자가 바뀌거나 길이가 크게 변하면 고친 글을 버리고 받아쓴 글을 씁니다. 2.8초 안에 답이 없을 때도 그렇습니다.
   - 고치는 동안에도 즉시 반응은 그대로 읽습니다.
@@ -59,6 +68,7 @@ flowchart LR
 | `BUILDWISE_STT_DAILY_BYTES` | 60,000,000 | 하루 받는 소리 바이트 상한(Opus 기준 약 5시간) |
 | `BUILDWISE_STT_CORRECTION` | `none` | `openai` 면 받아쓴 글을 보내기 전에 고칩니다 |
 | `BUILDWISE_STT_CORRECTION_MODEL` · `BUILDWISE_STT_CORRECTION_DAILY_CHARS` | `gpt-4.1-mini` · 300,000 | 교정 모델과 하루 글자 상한 |
+| `BUILDWISE_STT_CORRECTION_MODE` | `gated` | `gated` 는 확인이 필요한 언급이 있을 때만 교정, `always` 는 매번 교정(비교용) |
 
 `openai` 는 저장소 루트 `.env` 의 `OPENAI_API_KEY` 를 씁니다. 키가 없으면 그 기능만 꺼지고 상담은 그대로 됩니다.
 
@@ -69,7 +79,8 @@ flowchart LR
 | `?voice-debug` | 어디서나 | 턴 시간 표와 JSON 내보내기 |
 | `?barge-in` | 어디서나 | 읽는 중에 말하면 읽기를 멈춤(자기 목소리 오인율을 재기 전이라 기본 꺼짐) |
 | `?tts=browser` | 어디서나 | 서버 음성이 켜져 있어도 브라우저로 읽기 |
-| `?voice-lab` | 개발 서버만 | 가짜 상담 서버로 음성 엔진만 돌려 보는 화면 |
+| `?voice-lab` | 개발 서버만 | 가짜 상담 서버로 음성 엔진만 돌려 보는 화면. `&fake-check` 를 붙이면 상품 이름 확인도 가짜로 |
+| `?voice-eval` | 개발 서버만 | 측정 화면. 시험 문장을 실제 마이크로 읽고 받아쓴 글, 확인 결과, 시간을 내보냄. `&bias` 는 Chrome 어휘 힌트 |
 | `?voice-inject` | 개발 서버만 | 받아쓰기 대신 시험이 넣는 글을 씀(끝단 시험용) |
 | `?speech-shape=off` | 개발 서버만 | 말하기용 다듬기를 끄고 답 전체를 읽음(전후 비교용) |
 
@@ -99,7 +110,7 @@ flowchart LR
 | 무엇 | 명령(frontend/) | 필요 |
 |---|---|---|
 | 단위 시험 | `npm test` | 없음 |
-| 음성 엔진 흐름 17건 | `PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-lab.spec.ts` | 개발 서버 |
+| 음성 엔진 흐름 21건 | `PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-lab.spec.ts` | 개발 서버 |
 | 실서버 10턴 | `VOICE_LIVE=1 PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-live.spec.ts` | 개발 서버 + 백엔드 + 공용 DB + OpenAI 키(비용 있음) |
 | 백엔드 음성 경로 | `uv run --directory backend --frozen pytest tests/unit/consultation -q` | 없음 |
 
@@ -112,6 +123,8 @@ flowchart LR
 - `bench_backend.py`: 상담 한 턴의 단계별 시간(모델 호출, 근거 검색, DB). 팀 코드는 고치지 않고 실행 중에만 시간을 잽니다.
 - `bench_tts.py`: 읽기 첫 소리 조각과 문장 전체 시간
 - `summarize.py`: 위 결과와 화면 턴 기록을 n · 가운데값 · 최댓값 표로 줄입니다.
+- `eval_transcripts.py`: 받아쓴 글 처리 방식(A1~A4)을 평가 문장(`data/voice_eval/`)으로 비교합니다.
+- `synth_stt.py`: 평가 문장을 합성음으로 만들어 서버 받아쓰기로 다시 받아씁니다.
 
 ## 파일
 
@@ -124,23 +137,30 @@ flowchart LR
 | `frontend/src/features/chat/speechText.ts` | 읽기용 글(숫자·단위·모델 번호·사전). `keepNames` 는 서버용으로 영문 이름을 남깁니다 |
 | `frontend/src/features/chat/serverSpeech.ts` · `browserSpeech.ts` | 서버 음성 재생과 실패 시 브라우저 읽기 |
 | `frontend/src/features/chat/serverTranscription.ts` | 누르고 말하기 녹음·전송 |
-| `frontend/src/features/chat/transcriptCorrection.ts` | 받아쓴 글 교정 요청(늦거나 실패하면 원문) |
+| `frontend/src/features/chat/transcriptCorrection.ts` | 받아쓴 글 교정 요청(확인 경로가 없을 때만, 늦거나 실패하면 원문) |
+| `frontend/src/features/chat/transcriptCheck.ts` | 받아쓴 글 확인 요청, 확인 질문에 말로 한 답 풀기 |
+| `frontend/src/features/chat/VoiceEval.tsx` | 측정 화면(`?voice-eval`) |
 | `frontend/src/features/chat/turnTiming.ts` · `VoiceTimingPanel.tsx` | 턴 시간 기록 |
 | `backend/app/api/voice.py` | `/speech` · `/transcription` · `/transcript-correction` 경로 |
-| `backend/app/voice/` | 합성·받아쓰기·교정 공급자, 사용량 상한. 교정은 `correction.py`(숫자·길이 검사) |
+| `backend/app/voice/` | 합성·받아쓰기·교정 공급자, 사용량 상한. 교정은 `correction.py`(숫자·길이 검사, 한글로 읽은 수 포함) |
+| `backend/app/voice/normalize.py`, `linking.py`, `check.py` | 받아쓴 글 정규화, 카탈로그 연결, 확인 질문(도메인 무관 엔진) |
+| `backend/app/voice/profile.py` | 도메인 음성 프로필 등록부 |
+| `backend/app/domains/hardware/pc_consultation/voice_lexicon.py` | 하드웨어 별칭, 상품 언급 패턴, 공용 DB 에서 만드는 GPU와 CPU 상품군 색인(10분 캐시) |
+| `backend/app/voice/profiles/interior.py` | 인테리어 실험 프로필(IKEA 시연 카탈로그) |
 | `backend/app/domains/hardware/pc_consultation/reading.py` | 부품 이름 읽는 법, 하드웨어 단위(`_UNITS`), 받아쓰기 용어 힌트, 교정 용어(하드웨어 도메인) |
 
 ## 도메인을 더할 때
 
-음성 엔진 파일은 고치지 않습니다. 도메인 폴더에서 아래 세 가지를 내려 주면 됩니다.
+음성 엔진 파일은 고치지 않습니다. `backend/app/voice/profile.py` 의 등록부에 프로필 하나를 더하고, 아래를 내려 주면 됩니다.
 
 - 읽기 사전: `ReadingEntry` 목록. 이름은 `text`·`spoken`, 모델 번호처럼 뒤 숫자를 한 자리씩 읽을 이름은 `prefix`, 수 바로 뒤 단위는 `unit` 입니다.
   - 엔진(`speechText.ts`)에는 여러 도메인이 같이 쓰는 단위만 있습니다(기가, 테라, 헤르츠, 와트, 볼트, 밀리, 센티, 퍼센트, 도 등).
   - 하드웨어 단위(GB/s, Gbps, GbE, fps, RPM, nm)는 `reading.py` 의 `_UNITS` 로 내려 줍니다.
   - 같은 단위를 도메인이 다르게 읽게 하면 도메인 쪽이 이깁니다. "m", "kg" 처럼 영문 낱말과 헷갈리는 짧은 단위는 쓰는 도메인만 더합니다.
 - 받아쓰기 용어 힌트(`transcription_hint`)와 교정 용어(`correction_terms`)
+- 받아쓴 글 확인용 별칭(한글 읽기를 표준 표기로), 상품 언급 패턴, 카탈로그 색인. 하드웨어는 `voice_lexicon.py`, 인테리어 예는 `profiles/interior.py` 입니다.
 - 인테리어 예: 시험 파일(`speechText.test.ts` 의 '도메인 단위')에 상품 데이터 없는 시험용 프로필로만 있습니다. m, ㎡, 평, kg, L 을 사전으로 더해 "폭 1.5m" 를 "폭 일 점 오 미터" 로 읽는지 봅니다.
-- 아직 없는 것: 도메인을 고르는 등록부. 지금 `/speech` 는 하드웨어 사전을 바로 부릅니다(`backend/app/api/voice.py`). 두 번째 도메인 백엔드가 생길 때 세션의 도메인으로 고르게 바꿔야 합니다.
+- 아직 없는 것: 세션의 도메인으로 프로필을 고르는 일. 지금 상담 세션은 하드웨어 매장 하나라 `backend/app/api/voice.py` 의 `_DOMAIN` 이 하드웨어로 고정입니다.
 
 ## 안 되는 것, 아직 안 한 것
 
@@ -150,4 +170,6 @@ flowchart LR
 - 브라우저 받아쓰기는 Chrome 에서만 됩니다. 다른 브라우저는 누르고 말하기(켜 둔 경우)나 글 입력을 씁니다.
 - 받아쓰기 정확도와 사람 귀로 듣는 발음 평가는 아직 녹음으로 재지 않았습니다.
 - 도메인별 음성 설정은 지금 하드웨어 하나입니다. 읽기 사전(이름과 하드웨어 단위)과 받아쓰기 힌트가 도메인 폴더에 있고, 공통 단위와 숫자 읽기는 프론트 `speechText.ts` 에 있습니다. 즉시 반응·진행 안내 문구와 목소리 지시는 아직 공통 값 하나입니다.
+- 받아쓴 글 확인은 GPU 와 CPU 만 카탈로그에 잇습니다. 저장장치, 쿨러, 케이스 이름(990 Pro, 4000D)은 잇지 않습니다.
+- 받아쓰기가 다른 실제 모델 번호로 적으면(5070 을 3070 으로) 카탈로그에 있는 상품이라 묻지 못합니다(RESULTS 8절).
 - 서버 읽기 상태(`GET .../speech`)를 못 받으면 사전이 비어서 하드웨어 단위도 공통 규칙으로만 읽습니다("7,000MB/s" 의 "/s" 를 못 읽음). 이때는 부품 이름도 같은 이유로 글자 이름으로 읽습니다.
