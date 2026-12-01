@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   END_NOTICE,
   LATE_TEXT,
+  PROGRESS_AFTER_MS,
+  PROGRESS_SENTENCES,
   PROGRESS_TEXT,
   initialVoiceState,
   isListening,
@@ -83,17 +85,64 @@ describe("누르고 말하기(spoken)", () => {
 });
 
 describe("늦은 답", () => {
-  it("20초 안내는 음성 턴에 한 번만 읽는다", () => {
+  it("진행 안내는 10초에, 음성 턴마다 한 번 두 문장으로 읽는다", () => {
+    expect(PROGRESS_AFTER_MS).toBe(10_000);
     const state = sentVoiceTurn();
     const turnId = state.request?.id ?? -1;
     const progress = voiceReducer(state, { type: "progress_due", turnId });
     expect(progress.phase).toBe("speaking");
     expect(progress.speakingKind).toBe("ack");
-    expect(progress.speakingText).toBe(PROGRESS_TEXT);
+    expect(progress.speakingText).toBe(PROGRESS_SENTENCES[0]);
     expect(progress.notice).toBe(PROGRESS_TEXT);
-    const ended = voiceReducer(progress, { type: "speech_ended", speechId: progress.speechId });
+    const tail = voiceReducer(progress, { type: "speech_ended", speechId: progress.speechId });
+    expect(tail.phase).toBe("speaking");
+    expect(tail.speakingKind).toBe("ack");
+    expect(tail.speakingText).toBe(PROGRESS_SENTENCES[1]);
+    const ended = voiceReducer(tail, { type: "speech_ended", speechId: tail.speechId });
     expect(ended.phase).toBe("sending");
     expect(voiceReducer(ended, { type: "progress_due", turnId })).toBe(ended);
+  });
+
+  it("안내 첫 문장을 읽는 사이 답이 오면 둘째 문장 없이 답을 읽는다", () => {
+    const state = sentVoiceTurn();
+    const turnId = state.request?.id ?? -1;
+    const progress = voiceReducer(state, { type: "progress_due", turnId });
+    const replied = voiceReducer(progress, {
+      type: "reply",
+      text: "예산을 200만 원으로 바꿨어요. 그래픽카드도 다시 볼게요.",
+      sentences: ["예산을 200만 원으로 바꿨어요.", "그래픽카드도 다시 볼게요."],
+    });
+    expect(replied.speakingText).toBe(PROGRESS_SENTENCES[0]);
+    const answer = voiceReducer(replied, { type: "speech_ended", speechId: replied.speechId });
+    expect(answer.speakingKind).toBe("content");
+    expect(answer.speakingText).toBe("예산을 200만 원으로 바꿨어요.");
+    expect(answer.speechQueue).toEqual(["그래픽카드도 다시 볼게요."]);
+  });
+
+  it("안내 둘째 문장을 읽는 중에 온 답은 그 문장을 마친 뒤 읽는다", () => {
+    const state = sentVoiceTurn();
+    const turnId = state.request?.id ?? -1;
+    const progress = voiceReducer(state, { type: "progress_due", turnId });
+    const tail = voiceReducer(progress, { type: "speech_ended", speechId: progress.speechId });
+    const replied = voiceReducer(tail, {
+      type: "reply",
+      text: "예산을 200만 원으로 바꿨어요.",
+      sentences: ["예산을 200만 원으로 바꿨어요."],
+    });
+    expect(replied.speakingText).toBe(PROGRESS_SENTENCES[1]);
+    const answer = voiceReducer(replied, { type: "speech_ended", speechId: replied.speechId });
+    expect(answer.speakingKind).toBe("content");
+    expect(answer.speakingText).toBe("예산을 200만 원으로 바꿨어요.");
+  });
+
+  it("안내 첫 문장에 끼어들면 둘째 문장을 읽지 않고 답은 화면에만 둔다", () => {
+    const state = sentVoiceTurn();
+    const turnId = state.request?.id ?? -1;
+    const progress = voiceReducer(state, { type: "progress_due", turnId });
+    const cut = voiceReducer(progress, { type: "barge_in", speechId: progress.speechId });
+    expect(cut.phase).toBe("sending");
+    expect(cut.silentReply).toBe(true);
+    expect(voiceReducer(cut, { type: "speech_ended", speechId: progress.speechId })).toBe(cut);
   });
 
   it("글로 보낸 턴에는 진행 안내를 읽지 않는다", () => {

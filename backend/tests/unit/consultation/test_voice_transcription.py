@@ -83,7 +83,9 @@ def test_transcribes_audio_once_without_keeping_it():
 def test_requires_the_session_cookie():
     client, base, _ = _client(_service(FakeTranscriber()))
     client.cookies.clear()
-    response = client.post(base + "/transcription", content=AUDIO, headers={"Content-Type": "audio/webm"})
+    response = client.post(
+        base + "/transcription", content=AUDIO, headers={"Content-Type": "audio/webm"}
+    )
     assert response.status_code == 404
 
 
@@ -202,5 +204,7 @@ def test_service_uses_memory_ledger_without_a_file(tmp_path, monkeypatch):
 
 
 def test_waiting_phrases_are_fixed_texts_for_sessions_without_answers():
-    assert "아직 답을 만들고 있어요. 조금만 기다려 주세요." in ACK_TEXTS
+    # 진행 안내는 두 문장을 따로 읽습니다. 첫 문장 사이에 답이 오면 둘째 문장은 읽지 않습니다.
+    assert "아직 답을 만들고 있어요." in ACK_TEXTS
+    assert "조금만 기다려 주세요." in ACK_TEXTS
     assert "답이 많이 늦어지고 있어요. 답이 오면 화면에 글로 보여 드릴게요." in ACK_TEXTS

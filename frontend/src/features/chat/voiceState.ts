@@ -64,8 +64,14 @@ export const SILENCE_MS = 1000;
 export const WAIT_NOTICE =
   "답을 준비하는 동안에는 말씀을 받지 못해요. 답이 나온 뒤 다시 말씀해 주세요.";
 /** 음성 턴의 답이 이만큼 늦으면 한 번 말합니다. 요청은 실제로 처리 중이라 사실만 알립니다. */
-export const PROGRESS_AFTER_MS = 20_000;
-export const PROGRESS_TEXT = "아직 답을 만들고 있어요. 조금만 기다려 주세요.";
+export const PROGRESS_AFTER_MS = 10_000;
+/**
+ * 진행 안내는 두 문장으로 읽습니다. 첫 문장을 읽는 사이 답이 오면 둘째 문장은 건너뛰고 답을 읽습니다.
+ * 10초를 넘긴 답은 대개 그 뒤 몇 초 안에 와서, 안내를 끝까지 읽으면 답이 그만큼 늦어집니다.
+ */
+export const PROGRESS_SENTENCES = ["아직 답을 만들고 있어요.", "조금만 기다려 주세요."] as const;
+/** 상태 줄에 보이는 진행 안내 전체. */
+export const PROGRESS_TEXT = PROGRESS_SENTENCES.join(" ");
 /** 이만큼 늦으면 답을 소리로 읽지 않고 화면에만 둡니다. 상담 요청은 취소하지 않습니다. */
 export const LATE_AFTER_MS = 90_000;
 export const LATE_TEXT = "답이 많이 늦어지고 있어요. 답이 오면 화면에 글로 보여 드릴게요.";
@@ -453,6 +459,15 @@ export function createVoiceReducer(policy: EndpointPolicy) {
       }
       case "speech_ended": {
         if (state.phase !== "speaking" || action.speechId !== state.speechId) return state;
+        // 진행 안내 첫 문장을 다 읽고도 답이 없을 때만 둘째 문장을 이어 읽습니다. 답을 기다리는 중이라 즉시 반응으로 둡니다.
+        if (
+          state.speakingKind === "ack" &&
+          state.speakingText === PROGRESS_SENTENCES[0] &&
+          state.awaitingReply &&
+          !state.silentReply &&
+          state.speechQueue.length === 0
+        )
+          return { ...state, speakingText: PROGRESS_SENTENCES[1], speechId: state.speechId + 1 };
         const [nextText, ...queue] = state.speechQueue;
         return nextText
           ? {
@@ -543,7 +558,7 @@ export function createVoiceReducer(policy: EndpointPolicy) {
           ackFor: null,
           recognitionId: state.recognitionId + 1,
           speechId: state.speechId + 1,
-          speakingText: PROGRESS_TEXT,
+          speakingText: PROGRESS_SENTENCES[0],
           speechQueue: [],
           speakingKind: "ack",
           speakingTurn: action.turnId,

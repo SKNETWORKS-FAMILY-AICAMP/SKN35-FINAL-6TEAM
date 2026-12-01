@@ -44,7 +44,7 @@ export interface TurnRecord {
   bargeIn: boolean;
   /** 답을 말하기용으로 줄여 읽고 나머지를 화면에 남겼는지. */
   shortened: boolean;
-  /** 답이 늦어 진행 안내를 했는지(20초). */
+  /** 답이 늦어 진행 안내를 했는지(10초). */
   progress: boolean;
   /** 답이 너무 늦어 소리 없이 화면에만 둔 턴(90초). */
   late: boolean;

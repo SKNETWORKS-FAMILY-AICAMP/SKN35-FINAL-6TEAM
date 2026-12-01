@@ -29,7 +29,7 @@ import {
   LATE_AFTER_MS,
   LATE_TEXT,
   PROGRESS_AFTER_MS,
-  PROGRESS_TEXT,
+  PROGRESS_SENTENCES,
   createVoiceReducer,
   findVoiceReply,
   initialVoiceState,
@@ -90,7 +90,7 @@ type ActiveTurn = VoiceReplyBoundary & { turnId: number };
  * 백엔드 app/voice/speech.py 의 ACK_TEXTS 와 같아야 합니다(답 전 세션이 서버 음성으로 읽을 수 있는 문장). */
 export const ACKS = ["네, 잠시만요.", "네, 확인할게요.", "네, 알겠어요.", "좋아요, 잠시만요."];
 /** 미리 받아 두는 고정 문장 전체. 백엔드 ACK_TEXTS 와 같습니다. */
-export const FIXED_PHRASES = [...ACKS, PROGRESS_TEXT, LATE_TEXT];
+export const FIXED_PHRASES = [...ACKS, ...PROGRESS_SENTENCES, LATE_TEXT];
 export const ACK_DELAY_MS = 350;
 /** 끼어든 직후 브라우저가 인식을 끊으면(aborted) 이 안에서 한 번만 다시 켭니다. */
 const RETRY_WINDOW_MS = 2000;
@@ -515,7 +515,7 @@ export function useVoiceConsultation({
     return () => clearTimeout(timeout);
   }, [ackDelay, dispatch, state.ackFor, state.phase, state.speechEnabled]);
 
-  // 음성으로 보낸 턴의 답이 늦을 때: 20초에 한 번 진행 안내, 90초가 지나면 답을 화면에만 둡니다.
+  // 음성으로 보낸 턴의 답이 늦을 때: 10초에 한 번 진행 안내, 90초가 지나면 답을 화면에만 둡니다.
   const waitingTurn = state.awaitingReply ? (state.request?.id ?? null) : null;
   useEffect(() => {
     if (waitingTurn === null) return;

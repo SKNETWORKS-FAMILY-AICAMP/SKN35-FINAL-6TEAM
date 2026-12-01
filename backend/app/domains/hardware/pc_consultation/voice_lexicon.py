@@ -63,7 +63,11 @@ def aliases() -> tuple[Alias, ...]:
     for text, spoken, _prefix in _READINGS:
         if text in _KEEP or spoken == text:
             continue
-        if text.startswith(("Ryzen ", "Core Ultra ")) or re.fullmatch(r"i[3579]", text) or text in _PREFIXES:
+        if (
+            text.startswith(("Ryzen ", "Core Ultra "))
+            or re.fullmatch(r"i[3579]", text)
+            or text in _PREFIXES
+        ):
             role = "prefix"
         elif text in _SUFFIXES:
             role = "suffix"

@@ -91,7 +91,13 @@ def test_mixed_and_split_numbers_from_real_transcripts(heard, expected):
 
 @pytest.mark.parametrize(
     "plain",
-    ["5천 원 차이면", "3천 원 더 내면", "오천 원 차이", "케이스는 4천디 에어플로우로요", "50 70대 손님"],
+    [
+        "5천 원 차이면",
+        "3천 원 더 내면",
+        "오천 원 차이",
+        "케이스는 4천디 에어플로우로요",
+        "50 70대 손님",
+    ],
 )
 def test_round_thousands_and_money_are_not_model_numbers(plain):
     assert norm(plain) == plain

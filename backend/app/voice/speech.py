@@ -39,14 +39,15 @@ MAX_AUDIO_BYTES = 3_000_000
 TOTAL_DEADLINE_S = 25.0
 #: 답을 아직 못 받은 세션도 읽을 수 있는 즉시 반응. 프론트 useVoiceConsultation.ts 의 ACKS 와 같아야 합니다.
 # 답 전에도 읽을 수 있는 고정 문장. 프론트 useVoiceConsultation.ts FIXED_PHRASES 와 같아야 합니다.
-# 즉시 반응 4개와, 답이 늦을 때 한 번 읽는 안내 2개(voiceState.ts PROGRESS_TEXT·LATE_TEXT)입니다.
+# 즉시 반응 4개와, 답이 늦을 때 읽는 안내(voiceState.ts PROGRESS_SENTENCES 두 문장, LATE_TEXT)입니다.
 ACK_TEXTS = frozenset(
     {
         "네, 잠시만요.",
         "네, 확인할게요.",
         "네, 알겠어요.",
         "좋아요, 잠시만요.",
-        "아직 답을 만들고 있어요. 조금만 기다려 주세요.",
+        "아직 답을 만들고 있어요.",
+        "조금만 기다려 주세요.",
         "답이 많이 늦어지고 있어요. 답이 오면 화면에 글로 보여 드릴게요.",
     }
 )

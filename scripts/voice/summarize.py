@@ -96,7 +96,7 @@ def turns(paths: list[Path]) -> list[str]:
     }
     out.append(
         f"\n턴 {len(records)}개 · 즉시 반응 {flags['ack']} · 줄여 읽음 {flags['shortened']} · "
-        f"20초 안내 {flags['progress']} · 90초 넘김 {flags['late']} · 끼어들기 {flags['bargeIn']}"
+        f"진행 안내 {flags['progress']} · 90초 넘김 {flags['late']} · 끼어들기 {flags['bargeIn']}"
     )
     return out
 
