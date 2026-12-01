@@ -523,3 +523,116 @@
 .adm-detail-body > h4:first-of-type {
   margin-top: 4px;
 }
+
+/* 홈 흐름: 고객 상담에서 업무팀을 거쳐 확정까지 */
+.adm-flow {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 0;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.adm-flow-step {
+  position: relative;
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 4px;
+  min-height: 92px;
+  padding: 12px 18px 12px 14px;
+  border: 1px solid var(--adm-line);
+  border-left: 0;
+  background: var(--adm-panel);
+}
+.adm-flow-step:first-child {
+  border-left: 1px solid var(--adm-line);
+  border-radius: var(--adm-radius) 0 0 var(--adm-radius);
+}
+.adm-flow-step:last-child {
+  border-radius: 0 var(--adm-radius) var(--adm-radius) 0;
+}
+.adm-flow-step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: -7px;
+  z-index: 1;
+  width: 12px;
+  height: 12px;
+  border-top: 1px solid var(--adm-line-strong);
+  border-right: 1px solid var(--adm-line-strong);
+  background: var(--adm-panel);
+  transform: translateY(-50%) rotate(45deg);
+}
+.adm-flow-edge {
+  background: #f6f8f6;
+}
+.adm-flow-edge:not(:last-child)::after {
+  background: #f6f8f6;
+}
+.adm-flow-name {
+  font-weight: 700;
+}
+.adm-flow-step strong {
+  font-size: var(--fs-18);
+}
+.adm-flow-step small {
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+.adm-flow-exits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-13);
+}
+.adm-flow-exits li {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.adm-flow-exits li > span:last-child {
+  color: var(--muted);
+}
+.adm-flow-teams summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: var(--fs-13);
+  font-weight: 700;
+}
+.adm-flow-teams[open] summary {
+  margin-bottom: 8px;
+}
+
+@media (max-width: 760px) {
+  .adm-flow {
+    grid-auto-flow: row;
+  }
+  .adm-flow-step {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    min-height: 0;
+    padding: 10px 12px;
+    border-left: 1px solid var(--adm-line);
+    border-top: 0;
+  }
+  .adm-flow-step:first-child {
+    border-top: 1px solid var(--adm-line);
+    border-radius: var(--adm-radius) var(--adm-radius) 0 0;
+  }
+  .adm-flow-step:last-child {
+    border-radius: 0 0 var(--adm-radius) var(--adm-radius);
+  }
+  .adm-flow-step:not(:last-child)::after {
+    top: auto;
+    right: 50%;
+    bottom: -7px;
+    transform: translateX(50%) rotate(135deg);
+  }
+}

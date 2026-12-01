@@ -6,7 +6,8 @@ import { ActorMark, Panel, ResourceView, StatusText } from "../components/AdminP
 import type { AdminDomainConfig } from "../domain/adminDomains";
 import { formatClock, formatCount, formatDateTime, shortId } from "../format";
 import type { AdminPage } from "./adminMenu";
-import { ISSUE_STATUS } from "./statusText";
+import { APPROVAL_KIND, ISSUE_STATUS } from "./statusText";
+import type { ApprovalItem } from "../contracts";
 import { countOf, provenanceText, type CatalogHealth } from "./catalogText";
 
 type Summary = components["schemas"]["ConsultationSummaryOut"];
@@ -68,7 +69,17 @@ export function TodayPage({
     "catalog_item_count" in session && typeof session.catalog_item_count === "number"
       ? session.catalog_item_count
       : null;
+  const approvals = useAdminResource<{ items: ApprovalItem[] }>(domain, "/approvals", {
+    onAccessLost,
+    pollMs: 30_000,
+  });
+  const pendingApprovals =
+    approvals.state.status === "ready"
+      ? approvals.state.data.items.filter((item) => item.status === "pending")
+      : [];
   const data = summary.state.status === "ready" ? summary.state.data : null;
+  const queueCount =
+    (data ? data.open_issues.length + systemFailures(data) : 0) + pendingApprovals.length;
   const recording = data?.recorder.enabled ?? false;
 
   return (
@@ -94,8 +105,11 @@ export function TodayPage({
           <Panel
             title="지금 사람이 처리할 일"
             className="adm-queue"
-            meta={data ? `${data.open_issues.length + systemFailures(data)}건` : undefined}
+            meta={data || pendingApprovals.length ? `${queueCount}건` : undefined}
           >
+            {pendingApprovals.length > 0 && (
+              <ApprovalRows items={pendingApprovals} onOpen={() => onOpen("approvals")} />
+            )}
             {!config.connected.consultations ? (
               <p className="adm-state adm-state-pending">
                 이 업종은 아직 AI 상담이 연결되지 않아 사람에게 넘어오는 일이 생기지 않습니다.
@@ -127,7 +141,7 @@ export function TodayPage({
               </p>
             ) : (
               <ResourceView state={summary.state} onRetry={summary.reload} unavailable={null}>
-                {(summaryData) => <AiWork data={summaryData} config={config} />}
+                {(summaryData) => <AiWork data={summaryData} config={config} onOpen={onOpen} />}
               </ResourceView>
             )}
           </Panel>
@@ -173,7 +187,19 @@ export function TodayPage({
               </li>
               <li>
                 <span>승인 처리</span>
-                <StatusText tone="idle">연결 전</StatusText>
+                {approvals.state.status === "ready" ? (
+                  <StatusText tone={pendingApprovals.length ? "attn" : "ok"}>
+                    {pendingApprovals.length
+                      ? `대기 ${formatCount(pendingApprovals.length)}건`
+                      : "연결됨"}
+                  </StatusText>
+                ) : approvals.state.status === "loading" ? (
+                  <StatusText tone="run">확인 중</StatusText>
+                ) : approvals.state.status === "unavailable" ? (
+                  <StatusText tone="idle">연결 전</StatusText>
+                ) : (
+                  <StatusText tone="fail">읽지 못함</StatusText>
+                )}
               </li>
             </ul>
           </Panel>
@@ -235,6 +261,30 @@ export function TodayPage({
 
 function systemFailures(data: Summary) {
   return data.failed_runs.filter((run) => run.system).length;
+}
+
+function ApprovalRows({ items, onOpen }: { items: ApprovalItem[]; onOpen: () => void }) {
+  return (
+    <ul className="adm-rows" aria-label="승인 대기">
+      {items.map((item) => (
+        <li key={`approval-${item.approval_id}`}>
+          <button type="button" onClick={onOpen}>
+            <span className="adm-row-top">
+              <StatusText tone="attn">
+                승인 대기 · {APPROVAL_KIND[item.kind] ?? item.kind}
+              </StatusText>
+              <span className="adm-row-time">{formatDateTime(item.created_at)}</span>
+            </span>
+            <span className="adm-row-main">{item.title}</span>
+            <span className="adm-row-sub">
+              <ActorMark actor={item.requested_by.actor} /> {item.requested_by.label} 요청 ·{" "}
+              {item.reason}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function WorkQueue({
@@ -308,9 +358,18 @@ function WorkQueue({
   );
 }
 
-function AiWork({ data, config }: { data: Summary; config: AdminDomainConfig }) {
+function AiWork({
+  data,
+  config,
+  onOpen,
+}: {
+  data: Summary;
+  config: AdminDomainConfig;
+  onOpen: (page: AdminPage) => void;
+}) {
   const runs = Object.values(data.runs_today).reduce((sum, value) => sum + value, 0);
   const teams = Object.entries(config.teams);
+  const handedOver = data.open_issues.length;
   if (!data.recorder.enabled && data.sessions_total === 0)
     return (
       <p className="adm-state adm-state-pending">
@@ -326,41 +385,60 @@ function AiWork({ data, config }: { data: Summary; config: AdminDomainConfig }) 
           기록 기준입니다.
         </p>
       )}
-      <dl className="adm-counters">
-        <div>
-          <dt>상담</dt>
-          <dd className="adm-num">{formatCount(data.sessions_today)}</dd>
-        </div>
-        <div>
-          <dt>처리한 실행</dt>
-          <dd className="adm-num">{formatCount(runs)}</dd>
-        </div>
-        <div>
-          <dt>견적 초안</dt>
-          <dd className="adm-num">{formatCount(data.quotes_today.drafted)}</dd>
-        </div>
-        <div>
-          <dt>견적 확정</dt>
-          <dd className="adm-num">{formatCount(data.quotes_today.confirmed)}</dd>
-        </div>
-        <div>
-          <dt>실패</dt>
-          <dd className="adm-num">
-            {formatCount(data.failed_runs_today)}
-            <small>서버 {formatCount(data.system_failures_today)}</small>
-          </dd>
-        </div>
-      </dl>
+      <ol className="adm-flow" aria-label="오늘 상담이 지나간 단계">
+        <li className="adm-flow-step adm-flow-edge">
+          <span className="adm-flow-name">고객 상담</span>
+          <strong className="adm-num">{formatCount(data.sessions_today)}건</strong>
+          <small>오늘 시작</small>
+        </li>
+        {teams.map(([code, team], index) => (
+          <li key={code} className="adm-flow-step">
+            <span className="adm-flow-name">{team.label}</span>
+            <ActorMark actor={team.actor} />
+            {index === teams.length - 1 && (
+              <small className="adm-num">초안 {formatCount(data.quotes_today.drafted)}건</small>
+            )}
+          </li>
+        ))}
+        <li className="adm-flow-step adm-flow-edge">
+          <span className="adm-flow-name">고객 확정</span>
+          <strong className="adm-num">{formatCount(data.quotes_today.confirmed)}건</strong>
+          <small>결제 아님</small>
+        </li>
+      </ol>
+      <ul className="adm-flow-exits" aria-label="흐름에서 빠진 일">
+        <li>
+          <StatusText tone={handedOver > 0 ? "attn" : "idle"}>
+            사람에게 넘어간 일 {formatCount(handedOver)}건
+          </StatusText>
+          <span>위 목록에서 처리합니다.</span>
+        </li>
+        <li>
+          <StatusText tone={data.failed_runs_today > 0 ? "fail" : "idle"}>
+            멈춘 실행 {formatCount(data.failed_runs_today)}건
+          </StatusText>
+          <span>서버 오류 {formatCount(data.system_failures_today)}건</span>
+        </li>
+        <li>
+          <span>오늘 처리한 실행 {formatCount(runs)}건</span>
+          <button type="button" className="adm-link" onClick={() => onOpen("runs")}>
+            실행 기록
+          </button>
+        </li>
+      </ul>
       {teams.length > 0 && (
-        <ul className="adm-teams" aria-label="업무팀과 처리 방식">
-          {teams.map(([code, team]) => (
-            <li key={code}>
-              <strong>{team.label}</strong>
-              <ActorMark actor={team.actor} />
-              <span>{team.does}</span>
-            </li>
-          ))}
-        </ul>
+        <details className="adm-flow-teams">
+          <summary>업무팀이 하는 일</summary>
+          <ul className="adm-teams" aria-label="업무팀과 처리 방식">
+            {teams.map(([code, team]) => (
+              <li key={code}>
+                <strong>{team.label}</strong>
+                <ActorMark actor={team.actor} />
+                <span>{team.does}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </>
   );

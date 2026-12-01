@@ -226,10 +226,16 @@ test("오늘 화면은 시험 기록을 기본으로 빼고, 켜면 다시 읽�
   await expect(queue.getByRole("button")).toHaveCount(2);
   await expect(queue).toContainText("서버 오류로 멈춤");
   expect(calls.at(-1)).toBe(true);
+  const flow = page.getByRole("list", { name: "오늘 상담이 지나간 단계" });
+  await expect(flow.locator("li", { hasText: "검증팀" })).toContainText("규칙");
+  await expect(flow.locator("li", { hasText: "상담팀" })).toContainText("AI 호출");
+  await expect(flow.locator("li", { hasText: "고객 확정" })).toContainText("결제 아님");
+  await expect(page.getByRole("list", { name: "흐름에서 빠진 일" })).toContainText(
+    "사람에게 넘어간 일",
+  );
+  await page.getByText("업무팀이 하는 일").click();
   const teams = page.getByRole("list", { name: "업무팀과 처리 방식" });
-  await expect(teams.getByText("검증팀")).toBeVisible();
-  await expect(teams.locator("li", { hasText: "검증팀" })).toContainText("규칙");
-  await expect(teams.locator("li", { hasText: "상담팀" })).toContainText("AI 호출");
+  await expect(teams.locator("li", { hasText: "검증팀" })).toContainText("AI 를 부르지 않습니다");
 
   await queue.getByRole("button").first().click();
   await expect(page).toHaveURL(new RegExp(`#admin-pc/consultations/${SESSION_ID}$`));
@@ -349,4 +355,17 @@ test("화면 견본: 반려는 사유가 있어야 하고 정책 저장은 범�
   );
   await page.getByRole("button", { name: "저장 확정" }).click();
   await expect(page.getByText("v4", { exact: false }).first()).toBeVisible();
+});
+
+test("화면 견본: 홈의 처리할 일에 승인 대기가 함께 모이고 누르면 승인함으로 간다", async ({
+  page,
+}) => {
+  await page.goto("/?admin-preview#admin-pc");
+  const approvals = page.getByRole("list", { name: "승인 대기" });
+  await expect(approvals.getByRole("button")).toHaveCount(3);
+  await expect(approvals).toContainText("그래픽카드 5개 발주");
+  await expect(page.locator(".adm-checks")).toContainText("대기 3건");
+  await approvals.getByRole("button").first().click();
+  await expect(page).toHaveURL(/#admin-pc\/approvals$/);
+  await expect(page.getByRole("heading", { name: "승인함" })).toBeVisible();
 });
