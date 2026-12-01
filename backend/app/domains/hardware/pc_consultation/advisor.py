@@ -160,21 +160,19 @@ def _matches_quote_or_question(passage, question, context):
     )
 
 
-def _retrieve(question: str, context: dict) -> tuple[str, list[dict]]:
-    limit = 12 if context.get("check_documents") else 3
+def search_passages(question: str, filters: dict, *, limit: int) -> tuple[str, list[dict]]:
     with _SEARCH_LOCK:
         points, encoder, store = _index()
         if store is None:
-            mode = "keyword"
-            passages = [
-                h.point.payload for h in search(points, question, filters=_VERIFIED, limit=limit)
-            ]
-        else:
-            mode = "hybrid"
-            hits = store.search(
-                question, encoder.embed_query(question), filters=_VERIFIED, limit=limit
-            )
-            passages = [hit.payload for hit in hits]
+            hits = search(points, question, filters=filters, limit=limit)
+            return "keyword", [hit.point.payload for hit in hits]
+        hits = store.search(question, encoder.embed_query(question), filters=filters, limit=limit)
+        return "hybrid", [hit.payload for hit in hits]
+
+
+def _retrieve(question: str, context: dict) -> tuple[str, list[dict]]:
+    limit = 12 if context.get("check_documents") else 3
+    mode, passages = search_passages(question, _VERIFIED, limit=limit)
     sources = [
         {
             "chunk_key": p["chunk_key"],

@@ -9,12 +9,13 @@ from re import sub
 import mysql.connector
 
 from app.db.catalog import list_compatibility
-from app.db.connection import get_connection
+from app.db.connection import get_pooled_connection as get_connection
 from app.domains.hardware.ingestion.common import read_specs
 from app.domains.hardware.ingestion.fit_specs import fit_updates, load_fit_reviews
 from app.domains.hardware.power_planning import ESTIMATE_FIELD
 
-from .catalog import CATEGORY_ORDER
+from . import cooling
+from .catalog import CATEGORY_ORDER, SCREEN_FIELDS
 
 
 class PartsCatalogError(RuntimeError):
@@ -33,6 +34,7 @@ class CatalogSnapshot:
 SHOP_COMPANY_ID = 1
 SHOP_SOURCE = "docyx"
 CANDIDATE_LIMIT = 64
+_PLATFORM_ALIASES = {"cpu": "cpu", "motherboard": "board", "ram": "kit"}
 _SCOPED = """
     SELECT p.part_id, p.category, p.brand, p.name, p.model_number, p.specs,
            p.current_price, p.power_draw_w, p.image_url
@@ -151,9 +153,8 @@ def _platform_filters(category, rows):
         )
 
 
-def _platform_query(columns, company_id, rows, category, minima):
+def _platform_query(columns, company_id, rows, category, minima, *, budget=None):
     """Limit a new build to saleable CPU/board/kit paths recorded by this shop."""
-    aliases = {"cpu": "cpu", "motherboard": "board", "ram": "kit"}
     query = f"""SELECT {columns}
           FROM part_compatibility c
           JOIN parts cpu ON cpu.part_id=c.part_b_id AND cpu.category='cpu'
@@ -171,19 +172,37 @@ def _platform_query(columns, company_id, rows, category, minima):
     """
     selected = {r["category"]: r["part_id"] for r in rows.values()}
     params = [SHOP_COMPANY_ID, SHOP_SOURCE, company_id]
-    for role, alias in aliases.items():
+    for role, alias in _PLATFORM_ALIASES.items():
         query += (
             f" AND {alias}.specs->>'$._provenance.source'=shop.source AND {alias}.current_price>0"
+            f" AND {alias}.current_price=FLOOR({alias}.current_price)"
         )
         if role != category and role in selected:
             query += f" AND {alias}.part_id=%s"
             params.append(selected[role])
     for role, field in (("cpu", "cores"), ("ram", "capacity_gb")):
         if minima.get(role):
-            column = f"{aliases[role]}.specs->>'$.{field}'"
+            column = f"{_PLATFORM_ALIASES[role]}.specs->>'$.{field}'"
             query += f" AND ({column} IS NULL OR CAST({column} AS DECIMAL(12,2))>=%s)"
             params.append(minima[role])
+    if budget is not None:
+        query += " AND cpu.current_price + board.current_price + kit.current_price<=%s"
+        params.append(budget)
     return query, params
+
+
+def _market_design_filters(design):
+    """Keep known below-minimum products out of the initial budget estimate."""
+    for role, field in SCREEN_FIELDS.items():
+        if minimum := design.get("minimum_specs", {}).get(role):
+            spec = f"JSON_EXTRACT(p.specs,'$.{field}')"
+            yield (
+                f"(p.category<>%s OR CASE WHEN JSON_TYPE({spec}) IN ('INTEGER','DOUBLE','DECIMAL') "
+                f"THEN CAST(JSON_UNQUOTE({spec}) AS DECIMAL(12,2))>=%s ELSE TRUE END)",
+                (role, minimum),
+            )
+    if design.get("requires_ssd"):
+        yield "(p.category<>'storage' OR UPPER(COALESCE(p.specs->>'$.type',''))='SSD')", ()
 
 
 def load_catalog(
@@ -209,7 +228,8 @@ def load_catalog(
     scoped = (SHOP_COMPANY_ID, SHOP_SOURCE, company_id)
     rows = {}
     platform_prices = None
-    minima = (survey or {}).get("_design", {}).get("minimum_specs", {})
+    design = (survey or {}).get("_design", {})
+    minima = design.get("minimum_specs", {})
     missing_color_count = 0
     ids = tuple(dict.fromkeys(part_ids))
     try:
@@ -229,16 +249,37 @@ def load_catalog(
                         all_candidates
                         and survey
                         and survey["mode"] == "new"
-                        and category in {"cpu", "motherboard", "ram"}
+                        and category in _PLATFORM_ALIASES
                     ):
-                        alias = {"cpu": "cpu", "motherboard": "board", "ram": "kit"}[category]
+                        # A part must leave room in the total budget for at least one compatible
+                        # platform and the expected cost of the other categories.
+                        prices = design.get("minimum_prices", {}) | {
+                            row["category"]: 0
+                            if row["part_id"] == survey.get("_free_cooler")
+                            else int(row["current_price"])
+                            for row in rows.values()
+                        }
+                        reserve = cooling.fan_cost(survey) + sum(
+                            prices.get(role, 0)
+                            for role in CATEGORY_ORDER
+                            if role not in _PLATFORM_ALIASES
+                        )
                         clause, platform_params = _platform_query(
-                            f"{alias}.part_id", company_id, rows, category, minima
+                            f"{_PLATFORM_ALIASES[category]}.part_id",
+                            company_id,
+                            rows,
+                            category,
+                            minima,
+                            budget=survey["budget"] - reserve,
                         )
                         where.append("p.part_id IN (" + clause + ")")
                         params.extend(platform_params)
                     if include_market or (category == "cooler" and not all_candidates):
                         where.append("COALESCE(p.specs->>'$.cooling_type','') <> 'case_fan'")
+                    if include_market:
+                        for clause, args in _market_design_filters(design):
+                            where.append(clause)
+                            params.extend(args)
                     if query:
                         # The name, model number and JSON key have different MySQL collations.
                         where.append(
