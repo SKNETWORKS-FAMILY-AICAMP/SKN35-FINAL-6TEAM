@@ -159,6 +159,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pc-admin/feedback/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Feedback Summary */
+        get: operations["feedback_summary_api_pc_admin_feedback_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pc-admin/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Issue List */
+        get: operations["issue_list_api_pc_admin_issues_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pc-admin/issues/{issue_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Issue Update */
+        patch: operations["issue_update_api_pc_admin_issues__issue_id__patch"];
+        trace?: never;
+    };
     "/api/pc-admin/parts": {
         parameters: {
             query?: never;
@@ -193,6 +244,40 @@ export interface paths {
         patch: operations["update_stock_api_pc_admin_parts__part_id__stock_patch"];
         trace?: never;
     };
+    "/api/pc-admin/quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quote List */
+        get: operations["quote_list_api_pc_admin_quotes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pc-admin/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Run List */
+        get: operations["run_list_api_pc_admin_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pc-admin/session": {
         parameters: {
             query?: never;
@@ -207,6 +292,23 @@ export interface paths {
         post: operations["login_api_pc_admin_session_post"];
         /** Logout */
         delete: operations["logout_api_pc_admin_session_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pc-admin/teams/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Team Stats */
+        get: operations["team_stats_api_pc_admin_teams_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -776,6 +878,38 @@ export interface components {
             /** Quantity */
             quantity: number;
         };
+        /** FeedbackSummaryOut */
+        FeedbackSummaryOut: {
+            /** Budget Bands */
+            budget_bands: components["schemas"]["ValueCount"][];
+            /** Confirmed */
+            confirmed: number;
+            /** Include Test */
+            include_test: boolean;
+            /** Issue Kinds */
+            issue_kinds: components["schemas"]["ValueCount"][];
+            /** Modes */
+            modes: components["schemas"]["ValueCount"][];
+            /** Purposes */
+            purposes: components["schemas"]["ValueCount"][];
+            /** Quoted Not Confirmed */
+            quoted_not_confirmed: number;
+            /** Recorded Since */
+            recorded_since: string | null;
+            /**
+             * Satisfaction
+             * @description 고객이 직접 남긴 평가. 아직 받지 않아 null
+             */
+            satisfaction: number | null;
+            /** Sessions */
+            sessions: number;
+            /** Stopped At */
+            stopped_at: components["schemas"]["ValueCount"][];
+            /** Uncollected */
+            uncollected: string[];
+            /** Without Survey */
+            without_survey: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -821,6 +955,50 @@ export interface components {
              * @enum {string}
              */
             status: "received" | "classified" | "working" | "done";
+        };
+        /** IssueRow */
+        IssueRow: {
+            /** Assignee Id */
+            assignee_id: number | null;
+            /** Assignee Label */
+            assignee_label: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Issue Id */
+            issue_id: number;
+            /** Kind */
+            kind: string;
+            /** Reason */
+            reason: string;
+            /** Session Id */
+            session_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "received" | "classified" | "working" | "done";
+            /** Traffic */
+            traffic: string;
+        };
+        /**
+         * IssueUpdateIn
+         * @description 화면이 본 상태와 담당자를 함께 보낸다. 그 사이 다른 관리자가 바꿨으면 409.
+         */
+        IssueUpdateIn: {
+            /** Assign */
+            assign?: ("self" | "release") | null;
+            /** Expected Assignee Id */
+            expected_assignee_id: number | null;
+            /**
+             * Expected Status
+             * @enum {string}
+             */
+            expected_status: "received" | "classified" | "working" | "done";
+            /** Status */
+            status?: ("received" | "classified" | "working" | "done") | null;
         };
         /** MessageIn */
         MessageIn: {
@@ -1061,6 +1239,34 @@ export interface components {
             validation: components["schemas"]["ValidationOut"];
             version: components["schemas"]["PositiveId"];
         };
+        /** QuoteRow */
+        QuoteRow: {
+            /** Fees Applied */
+            fees_applied: boolean;
+            /** Items */
+            items: number;
+            /** Quote Id */
+            quote_id: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Run Id */
+            run_id: string | null;
+            /** Session Id */
+            session_id: string;
+            /** Status */
+            status: string;
+            /** Total Amount */
+            total_amount: number;
+            /** Validation Status */
+            validation_status: string | null;
+            /** Version */
+            version: number;
+            /** Workflow Status */
+            workflow_status: string | null;
+        };
         /** QuoteSnapshot */
         QuoteSnapshot: {
             /**
@@ -1188,6 +1394,32 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** RunListRow */
+        RunListRow: {
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Failure */
+            failure: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Label */
+            label: string;
+            /** Run Id */
+            run_id: string;
+            /** Session Id */
+            session_id: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Status */
+            status: string;
+            /** System Failure */
+            system_failure: boolean;
+            /** Team */
+            team: string | null;
+        };
         /** RunRow */
         RunRow: {
             /** Finished At */
@@ -1274,6 +1506,33 @@ export interface components {
          * @enum {string}
          */
         Team: "consultation" | "design" | "validation" | "quotation";
+        /** TeamStat */
+        TeamStat: {
+            /** Failed */
+            failed: number;
+            /** Finished */
+            finished: number;
+            /** P50 Ms */
+            p50_ms: number | null;
+            /** P95 Ms */
+            p95_ms: number | null;
+            /** Tasks */
+            tasks: number;
+            /** Team */
+            team: string;
+        };
+        /** TeamStatsOut */
+        TeamStatsOut: {
+            /** Include Test */
+            include_test: boolean;
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Teams */
+            teams: components["schemas"]["TeamStat"][];
+        };
         Text: string;
         /** ValidationCheck */
         ValidationCheck: {
@@ -1917,6 +2176,183 @@ export interface operations {
             };
         };
     };
+    feedback_summary_api_pc_admin_feedback_summary_get: {
+        parameters: {
+            query?: {
+                /** @description 시험 상담도 포함 */
+                include_test?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackSummaryOut"];
+                };
+            };
+            /** @description 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    issue_list_api_pc_admin_issues_get: {
+        parameters: {
+            query?: {
+                /** @description 시험 상담도 포함 */
+                include_test?: boolean;
+                open_only?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueRow"][];
+                };
+            };
+            /** @description 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    issue_update_api_pc_admin_issues__issue_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-PC-Admin-Request"?: string | null;
+            };
+            path: {
+                issue_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueRow"];
+                };
+            };
+            /** @description 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 이 기업의 이슈 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 다른 관리자가 먼저 바꿈 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 허용되지 않는 상태 변경 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     parts_api_pc_admin_parts_get: {
         parameters: {
             query?: {
@@ -2020,6 +2456,115 @@ export interface operations {
             };
             /** @description 저장 전 재고가 변경됨 */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quote_list_api_pc_admin_quotes_get: {
+        parameters: {
+            query?: {
+                /** @description 시험 상담도 포함 */
+                include_test?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteRow"][];
+                };
+            };
+            /** @description 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    run_list_api_pc_admin_runs_get: {
+        parameters: {
+            query?: {
+                /** @description 시험 상담도 포함 */
+                include_test?: boolean;
+                status?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunListRow"][];
+                };
+            };
+            /** @description 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2173,6 +2718,59 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    team_stats_api_pc_admin_teams_stats_get: {
+        parameters: {
+            query?: {
+                /** @description 시험 상담도 포함 */
+                include_test?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamStatsOut"];
+                };
+            };
+            /** @description 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

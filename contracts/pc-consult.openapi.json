@@ -1058,6 +1058,113 @@
         "title": "FanLine",
         "type": "object"
       },
+      "FeedbackSummaryOut": {
+        "properties": {
+          "budget_bands": {
+            "items": {
+              "$ref": "#/components/schemas/ValueCount"
+            },
+            "title": "Budget Bands",
+            "type": "array"
+          },
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "integer"
+          },
+          "include_test": {
+            "title": "Include Test",
+            "type": "boolean"
+          },
+          "issue_kinds": {
+            "items": {
+              "$ref": "#/components/schemas/ValueCount"
+            },
+            "title": "Issue Kinds",
+            "type": "array"
+          },
+          "modes": {
+            "items": {
+              "$ref": "#/components/schemas/ValueCount"
+            },
+            "title": "Modes",
+            "type": "array"
+          },
+          "purposes": {
+            "items": {
+              "$ref": "#/components/schemas/ValueCount"
+            },
+            "title": "Purposes",
+            "type": "array"
+          },
+          "quoted_not_confirmed": {
+            "title": "Quoted Not Confirmed",
+            "type": "integer"
+          },
+          "recorded_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded Since"
+          },
+          "satisfaction": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "고객이 직접 남긴 평가. 아직 받지 않아 null",
+            "title": "Satisfaction"
+          },
+          "sessions": {
+            "title": "Sessions",
+            "type": "integer"
+          },
+          "stopped_at": {
+            "items": {
+              "$ref": "#/components/schemas/ValueCount"
+            },
+            "title": "Stopped At",
+            "type": "array"
+          },
+          "uncollected": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Uncollected",
+            "type": "array"
+          },
+          "without_survey": {
+            "title": "Without Survey",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "include_test",
+          "sessions",
+          "recorded_since",
+          "without_survey",
+          "purposes",
+          "modes",
+          "budget_bands",
+          "quoted_not_confirmed",
+          "confirmed",
+          "stopped_at",
+          "issue_kinds",
+          "satisfaction",
+          "uncollected"
+        ],
+        "title": "FeedbackSummaryOut",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1172,6 +1279,145 @@
           "created_at"
         ],
         "title": "IssueOut",
+        "type": "object"
+      },
+      "IssueRow": {
+        "properties": {
+          "assignee_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee Id"
+          },
+          "assignee_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee Label"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "issue_id": {
+            "title": "Issue Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "received",
+              "classified",
+              "working",
+              "done"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "traffic": {
+            "title": "Traffic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue_id",
+          "session_id",
+          "kind",
+          "status",
+          "reason",
+          "assignee_id",
+          "assignee_label",
+          "created_at",
+          "traffic"
+        ],
+        "title": "IssueRow",
+        "type": "object"
+      },
+      "IssueUpdateIn": {
+        "additionalProperties": false,
+        "description": "화면이 본 상태와 담당자를 함께 보낸다. 그 사이 다른 관리자가 바꿨으면 409.",
+        "properties": {
+          "assign": {
+            "anyOf": [
+              {
+                "enum": [
+                  "self",
+                  "release"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assign"
+          },
+          "expected_assignee_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Assignee Id"
+          },
+          "expected_status": {
+            "enum": [
+              "received",
+              "classified",
+              "working",
+              "done"
+            ],
+            "title": "Expected Status",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "received",
+                  "classified",
+                  "working",
+                  "done"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "expected_status",
+          "expected_assignee_id"
+        ],
+        "title": "IssueUpdateIn",
         "type": "object"
       },
       "MessageIn": {
@@ -1992,6 +2238,91 @@
         "title": "QuoteOut",
         "type": "object"
       },
+      "QuoteRow": {
+        "properties": {
+          "fees_applied": {
+            "title": "Fees Applied",
+            "type": "boolean"
+          },
+          "items": {
+            "title": "Items",
+            "type": "integer"
+          },
+          "quote_id": {
+            "title": "Quote Id",
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "total_amount": {
+            "title": "Total Amount",
+            "type": "integer"
+          },
+          "validation_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validation Status"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "workflow_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Status"
+          }
+        },
+        "required": [
+          "quote_id",
+          "session_id",
+          "run_id",
+          "version",
+          "status",
+          "total_amount",
+          "items",
+          "validation_status",
+          "workflow_status",
+          "fees_applied",
+          "recorded_at"
+        ],
+        "title": "QuoteRow",
+        "type": "object"
+      },
       "QuoteSnapshot": {
         "properties": {
           "created_at": {
@@ -2299,6 +2630,94 @@
         "title": "ReplyOut",
         "type": "object"
       },
+      "RunListRow": {
+        "properties": {
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "system_failure": {
+            "title": "System Failure",
+            "type": "boolean"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          }
+        },
+        "required": [
+          "run_id",
+          "session_id",
+          "status",
+          "label",
+          "team",
+          "started_at",
+          "finished_at",
+          "duration_ms",
+          "failure",
+          "system_failure"
+        ],
+        "title": "RunListRow",
+        "type": "object"
+      },
       "RunRow": {
         "properties": {
           "finished_at": {
@@ -2553,6 +2972,85 @@
         ],
         "title": "Team",
         "type": "string"
+      },
+      "TeamStat": {
+        "properties": {
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "finished": {
+            "title": "Finished",
+            "type": "integer"
+          },
+          "p50_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Ms"
+          },
+          "p95_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Ms"
+          },
+          "tasks": {
+            "title": "Tasks",
+            "type": "integer"
+          },
+          "team": {
+            "title": "Team",
+            "type": "string"
+          }
+        },
+        "required": [
+          "team",
+          "tasks",
+          "failed",
+          "finished",
+          "p50_ms",
+          "p95_ms"
+        ],
+        "title": "TeamStat",
+        "type": "object"
+      },
+      "TeamStatsOut": {
+        "properties": {
+          "include_test": {
+            "title": "Include Test",
+            "type": "boolean"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
+          "teams": {
+            "items": {
+              "$ref": "#/components/schemas/TeamStat"
+            },
+            "title": "Teams",
+            "type": "array"
+          }
+        },
+        "required": [
+          "since",
+          "include_test",
+          "teams"
+        ],
+        "title": "TeamStatsOut",
+        "type": "object"
       },
       "Text": {
         "maxLength": 300,
@@ -3488,6 +3986,220 @@
         ]
       }
     },
+    "/api/pc-admin/feedback/summary": {
+      "get": {
+        "operationId": "feedback_summary_api_pc_admin_feedback_summary_get",
+        "parameters": [
+          {
+            "description": "시험 상담도 포함",
+            "in": "query",
+            "name": "include_test",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "시험 상담도 포함",
+              "title": "Include Test",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackSummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "관리자 로그인 필요 또는 세션 만료"
+          },
+          "403": {
+            "description": "관리자 권한 없음 또는 쓰기 요청 헤더 누락"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "관리자 DB 연결 실패"
+          }
+        },
+        "security": [
+          {
+            "PcAdminCookie": []
+          }
+        ],
+        "summary": "Feedback Summary",
+        "tags": [
+          "PC 관리자 운영"
+        ]
+      }
+    },
+    "/api/pc-admin/issues": {
+      "get": {
+        "operationId": "issue_list_api_pc_admin_issues_get",
+        "parameters": [
+          {
+            "description": "시험 상담도 포함",
+            "in": "query",
+            "name": "include_test",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "시험 상담도 포함",
+              "title": "Include Test",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "open_only",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Open Only",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IssueRow"
+                  },
+                  "title": "Response Issue List Api Pc Admin Issues Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "관리자 로그인 필요 또는 세션 만료"
+          },
+          "403": {
+            "description": "관리자 권한 없음 또는 쓰기 요청 헤더 누락"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "관리자 DB 연결 실패"
+          }
+        },
+        "security": [
+          {
+            "PcAdminCookie": []
+          }
+        ],
+        "summary": "Issue List",
+        "tags": [
+          "PC 관리자 운영"
+        ]
+      }
+    },
+    "/api/pc-admin/issues/{issue_id}": {
+      "patch": {
+        "operationId": "issue_update_api_pc_admin_issues__issue_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "issue_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Issue Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-PC-Admin-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Pc-Admin-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueRow"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "관리자 로그인 필요 또는 세션 만료"
+          },
+          "403": {
+            "description": "관리자 권한 없음 또는 쓰기 요청 헤더 누락"
+          },
+          "404": {
+            "description": "이 기업의 이슈 없음"
+          },
+          "409": {
+            "description": "다른 관리자가 먼저 바꿈"
+          },
+          "422": {
+            "description": "허용되지 않는 상태 변경"
+          },
+          "503": {
+            "description": "관리자 DB 연결 실패"
+          }
+        },
+        "security": [
+          {
+            "PcAdminCookie": []
+          }
+        ],
+        "summary": "Issue Update",
+        "tags": [
+          "PC 관리자 운영"
+        ]
+      }
+    },
     "/api/pc-admin/parts": {
       "get": {
         "operationId": "parts_api_pc_admin_parts_get",
@@ -3664,6 +4376,174 @@
         ]
       }
     },
+    "/api/pc-admin/quotes": {
+      "get": {
+        "operationId": "quote_list_api_pc_admin_quotes_get",
+        "parameters": [
+          {
+            "description": "시험 상담도 포함",
+            "in": "query",
+            "name": "include_test",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "시험 상담도 포함",
+              "title": "Include Test",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/QuoteRow"
+                  },
+                  "title": "Response Quote List Api Pc Admin Quotes Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "관리자 로그인 필요 또는 세션 만료"
+          },
+          "403": {
+            "description": "관리자 권한 없음 또는 쓰기 요청 헤더 누락"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "관리자 DB 연결 실패"
+          }
+        },
+        "security": [
+          {
+            "PcAdminCookie": []
+          }
+        ],
+        "summary": "Quote List",
+        "tags": [
+          "PC 관리자 운영"
+        ]
+      }
+    },
+    "/api/pc-admin/runs": {
+      "get": {
+        "operationId": "run_list_api_pc_admin_runs_get",
+        "parameters": [
+          {
+            "description": "시험 상담도 포함",
+            "in": "query",
+            "name": "include_test",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "시험 상담도 포함",
+              "title": "Include Test",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 24,
+                  "pattern": "^[a-z_]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RunListRow"
+                  },
+                  "title": "Response Run List Api Pc Admin Runs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "관리자 로그인 필요 또는 세션 만료"
+          },
+          "403": {
+            "description": "관리자 권한 없음 또는 쓰기 요청 헤더 누락"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "관리자 DB 연결 실패"
+          }
+        },
+        "security": [
+          {
+            "PcAdminCookie": []
+          }
+        ],
+        "summary": "Run List",
+        "tags": [
+          "PC 관리자 운영"
+        ]
+      }
+    },
     "/api/pc-admin/session": {
       "delete": {
         "operationId": "logout_api_pc_admin_session_delete",
@@ -3810,6 +4690,65 @@
         "summary": "Login",
         "tags": [
           "PC 재고 관리"
+        ]
+      }
+    },
+    "/api/pc-admin/teams/stats": {
+      "get": {
+        "operationId": "team_stats_api_pc_admin_teams_stats_get",
+        "parameters": [
+          {
+            "description": "시험 상담도 포함",
+            "in": "query",
+            "name": "include_test",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "시험 상담도 포함",
+              "title": "Include Test",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamStatsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "관리자 로그인 필요 또는 세션 만료"
+          },
+          "403": {
+            "description": "관리자 권한 없음 또는 쓰기 요청 헤더 누락"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "관리자 DB 연결 실패"
+          }
+        },
+        "security": [
+          {
+            "PcAdminCookie": []
+          }
+        ],
+        "summary": "Team Stats",
+        "tags": [
+          "PC 관리자 운영"
         ]
       }
     },

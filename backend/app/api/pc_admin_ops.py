@@ -10,11 +10,18 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 
 from app import recorder
-from app.api.pc_admin import _ADMIN_ERRORS, PREFIX, _AdminRoute, _db_call, _require_admin
+from app.api.pc_admin import (
+    _ADMIN_ERRORS,
+    PREFIX,
+    _AdminRoute,
+    _check_write_request,
+    _db_call,
+    _require_admin,
+)
 from app.contracts import pc_admin_ops as c
 from app.domains.hardware.pc_consultation import catalog_health
 from app.domains.hardware.pc_consultation.parts_db import SHOP_COMPANY_ID, SHOP_SOURCE
-from app.recorder import reads
+from app.recorder import ops, reads
 
 router = APIRouter(prefix=PREFIX, tags=["PC 관리자 운영"], route_class=_AdminRoute)
 NO_STORE = {"Cache-Control": "no-store"}
@@ -107,3 +114,93 @@ def consultation_events(
     if events is None:
         raise HTTPException(404, "기록된 상담을 찾을 수 없습니다.", headers=NO_STORE)
     return events
+
+
+# ── 운영: 인계·실행·팀·견적·고객 반응 ───────────────────────────────────
+
+
+@router.get("/issues", response_model=list[c.IssueRow], responses=_ADMIN_ERRORS)
+def issue_list(
+    admin: Annotated[tuple, Depends(_require_admin)],
+    include_test: IncludeTest = False,
+    open_only: Annotated[bool, Query()] = True,
+):
+    identity, _ = admin
+    return _db_call(
+        ops.list_issues, identity.company_id, include_test=include_test, open_only=open_only
+    )
+
+
+@router.patch(
+    "/issues/{issue_id}",
+    response_model=c.IssueRow,
+    dependencies=[Depends(_check_write_request)],
+    responses={
+        **_ADMIN_ERRORS,
+        404: {"description": "이 기업의 이슈 없음"},
+        409: {"description": "다른 관리자가 먼저 바꿈"},
+        422: {"description": "허용되지 않는 상태 변경"},
+    },
+)
+def issue_update(
+    issue_id: Annotated[int, Path(gt=0)],
+    body: c.IssueUpdateIn,
+    admin: Annotated[tuple, Depends(_require_admin)],
+):
+    identity, _ = admin
+    try:
+        return _db_call(
+            ops.update_issue,
+            identity.company_id,
+            identity.account_id,
+            issue_id,
+            expected_status=body.expected_status,
+            expected_assignee_id=body.expected_assignee_id,
+            status=body.status,
+            assign=body.assign,
+        )
+    except ops.IssueTransitionError as error:
+        raise HTTPException(422, str(error), headers=NO_STORE) from error
+    except ops.IssueNotFound as error:
+        raise HTTPException(404, "이슈를 찾을 수 없습니다.", headers=NO_STORE) from error
+    except ops.IssueConflict as error:
+        raise HTTPException(
+            409, "다른 관리자가 먼저 이 이슈를 바꿨습니다. 다시 읽어 주세요.", headers=NO_STORE
+        ) from error
+
+
+@router.get("/runs", response_model=list[c.RunListRow], responses=_ADMIN_ERRORS)
+def run_list(
+    admin: Annotated[tuple, Depends(_require_admin)],
+    include_test: IncludeTest = False,
+    status: Annotated[str | None, Query(max_length=24, pattern=r"^[a-z_]+$")] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+):
+    identity, _ = admin
+    return _db_call(
+        ops.list_runs, identity.company_id, include_test=include_test, status=status, limit=limit
+    )
+
+
+@router.get("/teams/stats", response_model=c.TeamStatsOut, responses=_ADMIN_ERRORS)
+def team_stats(admin: Annotated[tuple, Depends(_require_admin)], include_test: IncludeTest = False):
+    identity, _ = admin
+    return _db_call(ops.team_stats, identity.company_id, include_test=include_test)
+
+
+@router.get("/quotes", response_model=list[c.QuoteRow], responses=_ADMIN_ERRORS)
+def quote_list(
+    admin: Annotated[tuple, Depends(_require_admin)],
+    include_test: IncludeTest = False,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+):
+    identity, _ = admin
+    return _db_call(ops.list_quotes, identity.company_id, include_test=include_test, limit=limit)
+
+
+@router.get("/feedback/summary", response_model=c.FeedbackSummaryOut, responses=_ADMIN_ERRORS)
+def feedback_summary(
+    admin: Annotated[tuple, Depends(_require_admin)], include_test: IncludeTest = False
+):
+    identity, _ = admin
+    return _db_call(ops.feedback_summary, identity.company_id, include_test=include_test)

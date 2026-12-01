@@ -5,6 +5,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from app.contracts.pc_consult import Input
+
 
 class ValueCount(BaseModel):
     value: str | None
@@ -201,3 +203,87 @@ class ConsultationDetailOut(ConsultationRow):
     validations: list[ValidationRow]
     issues: list[IssueOut]
     recorder_gap: bool = Field(description="이 서버가 이 상담의 기록을 일부 버렸으면 true")
+
+
+# ── 운영: 인계·실행·팀·견적·고객 반응 ───────────────────────────────────
+
+IssueStatus = Literal["received", "classified", "working", "done"]
+
+
+class IssueRow(BaseModel):
+    issue_id: int
+    session_id: str
+    kind: str
+    status: IssueStatus
+    reason: str
+    assignee_id: int | None
+    assignee_label: str | None
+    created_at: datetime
+    traffic: str
+
+
+class IssueUpdateIn(Input):
+    """화면이 본 상태와 담당자를 함께 보낸다. 그 사이 다른 관리자가 바꿨으면 409."""
+
+    expected_status: IssueStatus
+    expected_assignee_id: int | None
+    status: IssueStatus | None = None
+    assign: Literal["self", "release"] | None = None
+
+
+class RunListRow(BaseModel):
+    run_id: str
+    session_id: str
+    status: str
+    label: str
+    team: str | None
+    started_at: datetime
+    finished_at: datetime | None
+    duration_ms: int | None
+    failure: str | None
+    system_failure: bool
+
+
+class TeamStat(BaseModel):
+    team: str
+    tasks: int
+    failed: int
+    finished: int
+    p50_ms: int | None
+    p95_ms: int | None
+
+
+class TeamStatsOut(BaseModel):
+    since: datetime
+    include_test: bool
+    teams: list[TeamStat]
+
+
+class QuoteRow(BaseModel):
+    quote_id: str
+    session_id: str
+    run_id: str | None
+    version: int
+    status: str
+    total_amount: int
+    items: int
+    validation_status: str | None
+    workflow_status: str | None
+    fees_applied: bool
+    recorded_at: datetime
+
+
+class FeedbackSummaryOut(BaseModel):
+    include_test: bool
+    sessions: int
+    recorded_since: datetime | None
+    without_survey: int
+    purposes: list[ValueCount]
+    modes: list[ValueCount]
+    budget_bands: list[ValueCount]
+    quoted_not_confirmed: int
+    confirmed: int
+    stopped_at: list[ValueCount]
+    issue_kinds: list[ValueCount]
+    satisfaction: float | None = Field(description="고객이 직접 남긴 평가. 아직 받지 않아 null")
+    uncollected: list[str]
