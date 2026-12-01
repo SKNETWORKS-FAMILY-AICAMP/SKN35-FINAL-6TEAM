@@ -75,7 +75,7 @@ PYTHONPATH=. uv run --frozen python ../scripts/voice/eval_transcripts.py \
 
 결과 원본(JSON)에는 받아쓴 글이 들어 있어 저장소 밖에 둡니다. 표에는 숫자만 옮깁니다.
 
-## 실험 B: 말 끝 판정 (설계만)
+## 실험 B: 말 끝 판정 (대리 지표만 잼, RESULTS 9절)
 
 | 방식 | 내용 |
 |---|---|
@@ -83,7 +83,7 @@ PYTHONPATH=. uv run --frozen python ../scripts/voice/eval_transcripts.py \
 | B2 | B1 에 모델명이 끝나지 않은 경우를 더함. "알티엑스 오공"이나 "라이젠"에서 끝나면 길게 기다림 |
 | B3 | 맥락으로 문장이 끝났는지 LLM 이 판단 |
 
-- 대리 지표: 시험 문장을 어절마다 잘라, 끝나지 않은 앞부분에서 짧게(550ms) 기다리는 비율. `endpointPolicy.ts` 를 그대로 부르는 스크립트로 잽니다.
+- 대리 지표: 시험 문장을 어절마다 잘라, 끝나지 않은 앞부분에서 짧게(550ms) 기다리는 비율. `endpointPolicy.ts` 를 그대로 부르는 `scripts/voice/eval_endpoint.ts` 로 잽니다(`node scripts/voice/eval_endpoint.ts <합성음 JSONL>`).
 - 실제 말 끝 오판은 사람 목소리로만 잴 수 있습니다(실측 절차 2).
 - B3 는 판단 한 번에 LLM 이 1초 안팎 걸려(RESULTS 7, 8절) 기다리는 시간(0.55~1.4초) 안에 끝나지 않을 수 있습니다. 대리 지표에서 B2 로 충분하면 B3 는 재지 않습니다.
 
