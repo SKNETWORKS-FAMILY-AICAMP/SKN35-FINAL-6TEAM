@@ -217,6 +217,9 @@ export function ChatPanel({
     correctionEndpoint: speechSession
       ? `/api/pc-consult/sessions/${encodeURIComponent(speechSession)}/transcript-correction`
       : undefined,
+    checkEndpoint: speechSession
+      ? `/api/pc-consult/sessions/${encodeURIComponent(speechSession)}/transcript-check`
+      : undefined,
   });
   const { micEnabled, speechEnabled, finalText, interimText, speakingKind } = voice.state;
   // 즉시 반응을 읽는 동안은 아직 답을 기다리는 중이라 '보내는 중'으로 보여 줍니다.
@@ -445,6 +448,11 @@ export function ChatPanel({
           </p>
         )}
         {voice.bargeInError && <p className="voice-help">{voice.bargeInError}</p>}
+        {voice.textSuggested && (
+          <p className="voice-help" data-testid="voice-text-suggest">
+            말로는 상품 이름이 잘 전달되지 않고 있어요. 아래 입력칸에 적어 주시면 더 정확해요.
+          </p>
+        )}
         {voice.state.error && (
           <p className="voice-error" role="alert">
             {voice.state.error}
@@ -565,6 +573,40 @@ export function ChatPanel({
                     <span>받아쓴 글 다듬는 중</span>
                   </div>
                   <p className="transcript-content">{voice.correcting}</p>
+                </li>
+              )}
+              {voice.confirming !== null && state.pending === null && (
+                <li className="chat-msg chat-assistant voice-confirm" data-testid="voice-confirm">
+                  <div className="transcript-meta">
+                    <strong>상품 이름 확인</strong>
+                    <span>보내기 전에 확인해 주세요</span>
+                  </div>
+                  <p className="transcript-content">{voice.confirming.question}</p>
+                  <div className="chips" role="group" aria-label="상품 이름 후보">
+                    {voice.confirming.options.map((option) => (
+                      <button
+                        type="button"
+                        key={option.label}
+                        className="chip"
+                        disabled={busy}
+                        data-testid="voice-confirm-option"
+                        onClick={() => voice.chooseConfirm(option)}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className="chip"
+                      data-testid="voice-confirm-edit"
+                      onClick={() => {
+                        const base = voice.dismissConfirm();
+                        if (base) setText(base);
+                      }}
+                    >
+                      직접 고치기
+                    </button>
+                  </div>
                 </li>
               )}
               {hasVoiceText && (

@@ -135,6 +135,14 @@ def test_acceptable_rules():
     assert not acceptable("보성능", "고성능\n추천")
 
 
+def test_spoken_numbers_count_as_numbers():
+    # 실제로 있었던 교정 결과(2026-12-01 평가): 한글로 읽은 모델 번호를 지우거나 바꿨습니다.
+    assert not acceptable("알티엑스 오공팔공 티아이 나왔어요", "알티엑스 오팔공 티아이 나왔어요")
+    assert not acceptable("이백만 원으로 오공칠공 티아이", "이백만 원으로 알티엑스 티아이")
+    assert not acceptable("예산 백오십만 원", "예산 150만 원")
+    assert acceptable("알티엑스 오공칠공 보성능", "알티엑스 오공칠공 고성능")
+
+
 def test_settings_default_off_and_read_env(monkeypatch):
     monkeypatch.delenv("BUILDWISE_STT_CORRECTION", raising=False)
     monkeypatch.setattr("app.voice.correction.dotenv_values", lambda *_, **__: {})

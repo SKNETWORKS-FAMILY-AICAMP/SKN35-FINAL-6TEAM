@@ -98,8 +98,12 @@ def load_correction_settings() -> CorrectionSettings:
     )
 
 
+# 한 자리씩·자리로 읽은 수("오공팔공", "백오십만")도 숫자로 봅니다. 두 글자 이상 이어질 때만 셉니다.
+_SPOKEN_NUMBER = re.compile(r"[공영일이삼사오육칠팔구십백천만]{2,}")
+
+
 def _digits(text: str) -> Counter[str]:
-    return Counter(re.findall(r"\d+", text))
+    return Counter(re.findall(r"\d+", text) + _SPOKEN_NUMBER.findall(text))
 
 
 def acceptable(original: str, corrected: str) -> bool:

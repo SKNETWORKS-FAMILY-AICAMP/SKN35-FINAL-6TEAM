@@ -14,6 +14,14 @@ import {
 } from "./serverTranscription";
 import { shapeForSpeech } from "./speechShaping";
 import { toSpoken, type ReadingEntry } from "./speechText";
+import {
+  createTranscriptChecker,
+  pickConfirmReply,
+  resolveWithOutcome,
+  type CheckOption,
+  type PendingConfirm,
+  type TranscriptChecker,
+} from "./transcriptCheck";
 import { createTranscriptCorrector, type TranscriptCorrector } from "./transcriptCorrection";
 import { TurnTimer, type TurnMark } from "./turnTiming";
 import { withInjectedRecognition } from "./voiceInject";
@@ -48,6 +56,8 @@ export interface VoiceEngineOptions {
   transcriber?: Transcriber;
   /** 받아쓴 글 교정기. 넣으면 서버 설정과 상관없이 씁니다(시험·실험 화면). */
   corrector?: TranscriptCorrector;
+  /** 받아쓴 글 확인기(상품 이름 정규화·카탈로그 연결). 있으면 교정기 대신 씁니다. */
+  checker?: TranscriptChecker;
   /** 말하기용 다듬기(기본 켬). 끄면 답 전체를 읽습니다(전후 비교용). */
   shapeSpeech?: boolean;
   /** 진행 안내·늦은 답 기준(ms). 시험에서 줄입니다. */
@@ -66,7 +76,13 @@ interface Options {
   transcriptionEndpoint?: string;
   /** 받아쓴 글 교정 경로. 서버가 켜 두었을 때만 음성 턴을 보내기 전에 거칩니다. */
   correctionEndpoint?: string;
+  /** 받아쓴 글 확인 경로. 있으면 음성 턴마다 상품 이름을 확인하고, 교정도 서버가 필요할 때 거칩니다. */
+  checkEndpoint?: string;
 }
+
+/** 확인이 이보다 오래 걸릴 때만 '다듬는 중' 말풍선을 띄웁니다(보통 수십 ms 라 깜빡이지 않게). */
+const CHECK_BUBBLE_MS = 300;
+const CONFIRM_RETRY_TEXT = "그럼 모델 이름을 한 번 더 말씀해 주시거나, 아래 입력칸에 적어 주세요.";
 
 type ActiveTurn = VoiceReplyBoundary & { turnId: number };
 
@@ -91,6 +107,7 @@ export function useVoiceConsultation({
   speechEndpoint,
   transcriptionEndpoint,
   correctionEndpoint,
+  checkEndpoint,
 }: Options) {
   const [adapter] = useState<SpeechAdapter>(() => {
     if (engine?.speech) return engine.speech;
@@ -118,6 +135,16 @@ export function useVoiceConsultation({
   const [serverCorrection, setServerCorrection] = useState(engine?.corrector !== undefined);
   /** 고치는 중인 받아쓴 글. 화면에 '다듬는 중' 말풍선으로 보입니다. */
   const [correcting, setCorrecting] = useState<string | null>(null);
+  const [checker] = useState<TranscriptChecker | null>(
+    () =>
+      engine?.checker ??
+      (checkEndpoint ? createTranscriptChecker({ endpoint: checkEndpoint }) : null),
+  );
+  /** 보내기 전에 고객에게 확인 중인 상품 이름. 다음 음성 턴은 이 질문의 답으로 받습니다. */
+  const confirmRef = useRef<PendingConfirm | null>(null);
+  const [confirming, setConfirming] = useState<PendingConfirm | null>(null);
+  /** 확인이 거듭 실패하면 글 입력을 권합니다. 보내면 지웁니다. */
+  const [textSuggested, setTextSuggested] = useState(false);
   const [detector] = useState<ActivityDetector>(
     () => engine?.detector ?? createMicActivityDetector(),
   );
@@ -236,7 +263,73 @@ export function useVoiceConsultation({
           failed();
         }
       };
-      if (!correct || !corrector || !correctionOn.current) {
+      const ask = (pending: PendingConfirm, question: string) => {
+        activeTurn.current = null;
+        confirmRef.current = pending;
+        setConfirming(pending);
+        if (pending.retries > 0) setTextSuggested(true);
+        timer.mark(turnId, "confirmAsked", Date.now());
+        // 질문은 답처럼 읽고, 읽은 뒤 다시 듣습니다. 상담 서버로는 아무것도 보내지 않습니다.
+        dispatch({ type: "reply", text: question });
+      };
+      const settle = (finalText: string) => {
+        confirmRef.current = null;
+        setConfirming(null);
+        setTextSuggested(false);
+        send(finalText);
+      };
+      if (!correct) {
+        if (confirmRef.current) {
+          confirmRef.current = null;
+          setConfirming(null);
+        }
+        setTextSuggested(false);
+        send(text);
+        return;
+      }
+      if (checker) {
+        const pending = confirmRef.current;
+        if (pending) {
+          const reply = pickConfirmReply(text, pending);
+          if (reply?.kind === "option") {
+            settle(reply.option.text);
+            return;
+          }
+          if (reply?.kind === "no") {
+            ask({ ...pending, retries: pending.retries + 1 }, CONFIRM_RETRY_TEXT);
+            return;
+          }
+        }
+        timer.mark(turnId, "correctionStart", Date.now());
+        const bubble = setTimeout(() => {
+          if (mounted.current && activeTurn.current === turn) setCorrecting(text);
+        }, CHECK_BUBBLE_MS);
+        void checker(text).then((outcome) => {
+          clearTimeout(bubble);
+          if (mounted.current) setCorrecting((shown) => (shown === text ? null : shown));
+          if (activeTurn.current !== turn) return;
+          timer.mark(turnId, "corrected", Date.now());
+          timer.check(turnId, { ...outcome, confirm: outcome.confirm !== null });
+          if (pending) {
+            const resolved = resolveWithOutcome(pending, outcome);
+            if (resolved) {
+              settle(resolved);
+              return;
+            }
+          }
+          if (outcome.confirm) {
+            const retries = pending ? pending.retries + 1 : 0;
+            ask(
+              { ...outcome.confirm, base: outcome.normalized, retries },
+              outcome.confirm.question,
+            );
+            return;
+          }
+          settle(outcome.text);
+        });
+        return;
+      }
+      if (!corrector || !correctionOn.current) {
         send(text);
         return;
       }
@@ -250,7 +343,7 @@ export function useVoiceConsultation({
         send(fixed);
       });
     },
-    [cancelSpeech, chat.messages, corrector, dispatch, onSend, timer],
+    [cancelSpeech, chat.messages, checker, corrector, dispatch, onSend, timer],
   );
 
   useEffect(() => {
@@ -655,6 +748,9 @@ export function useVoiceConsultation({
     unlocked.current = false;
     activeTurn.current = null;
     setCorrecting(null);
+    confirmRef.current = null;
+    setConfirming(null);
+    setTextSuggested(false);
     draft.current = {};
     transientRetries.current = 0;
     setBargeInError(null);
@@ -745,6 +841,19 @@ export function useVoiceConsultation({
     dispatch({ type: "manual_send" });
   }
 
+  /** 확인 카드에서 후보를 고르면 그 글을 보냅니다(다시 확인하지 않습니다). */
+  function chooseConfirm(option: CheckOption) {
+    sendText(option.text, null);
+  }
+
+  /** '직접 고치기': 질문을 거두고, 고칠 글을 돌려줍니다(화면이 입력칸에 채웁니다). */
+  function dismissConfirm(): string | null {
+    const pending = confirmRef.current;
+    confirmRef.current = null;
+    setConfirming(null);
+    return pending?.base ?? null;
+  }
+
   function sendText(text: string, quickReply: QuickReplyIn | null) {
     if (disabled || chat.pending !== null || !text.trim()) return;
     // 전송 클릭·Enter 안에서 소리 재생을 허용받아 둡니다(마이크 없이 글만 쓰는 경우).
@@ -767,6 +876,12 @@ export function useVoiceConsultation({
     serverCorrection,
     /** 고치는 중인 받아쓴 글. 없으면 null. */
     correcting,
+    /** 보내기 전에 확인 중인 상품 이름 질문. 없으면 null. */
+    confirming,
+    /** 말로 상품 이름이 잘 전달되지 않아 글 입력을 권하는지. */
+    textSuggested,
+    chooseConfirm,
+    dismissConfirm,
     recording,
     talkStarting,
     /** 마이크를 켠 뒤 아직 소리를 받기 전이면 true(화면의 '연결 중'). 듣기를 다시 시작할 때는 다시 띄우지 않습니다. */

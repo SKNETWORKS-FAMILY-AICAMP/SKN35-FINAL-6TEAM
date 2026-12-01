@@ -19,7 +19,19 @@ export type TurnMark =
   | "correctionStart"
   | "corrected"
   /** 답의 마지막 문장을 다 읽은 시각. */
-  | "readingDone";
+  | "readingDone"
+  /** 상품 이름을 보내기 전에 고객에게 묻기 시작한 시각. 이 턴은 상담 서버로 보내지 않습니다. */
+  | "confirmAsked";
+
+/** 받아쓴 글 확인 결과. 글은 남기지 않고 상태와 시간만 남깁니다. */
+export interface CheckInfo {
+  confirm: boolean;
+  llm: string;
+  catalog: string;
+  serverMs: number | null;
+  failed: boolean;
+  mentions: { status: string; kind: string | null }[];
+}
 
 export interface TurnRecord {
   turnId: number;
@@ -40,6 +52,8 @@ export interface TurnRecord {
   sentenceGapsMs: number[];
   /** 읽은 경로별 문장 수와 서버 음성 받기 시간(ms). fallback 은 서버가 실패해 브라우저로 넘긴 수. */
   reading: { server: number; browser: number; fallback: number; fetchMs: number[] };
+  /** 받아쓴 글 확인(상품 이름). 음성 턴에서 확인을 거친 경우만 있습니다. */
+  check?: CheckInfo;
 }
 
 export interface IntervalSummary {
@@ -169,6 +183,26 @@ export class TurnTimer {
     this.changed();
   }
 
+  /** 받아쓴 글 확인 결과(글 없이). */
+  check(
+    turnId: number,
+    outcome: Omit<CheckInfo, "mentions"> & {
+      mentions: readonly { status: string; kind: string | null }[];
+    },
+  ): void {
+    const record = this.find(turnId);
+    if (!record) return;
+    record.check = {
+      confirm: outcome.confirm,
+      llm: outcome.llm,
+      catalog: outcome.catalog,
+      serverMs: outcome.serverMs,
+      failed: outcome.failed,
+      mentions: outcome.mentions.map(({ status, kind }) => ({ status, kind })),
+    };
+    this.changed();
+  }
+
   /** 문장 하나를 어느 경로로 읽기 시작했는지. */
   read(turnId: number, info: SpeakInfo | undefined): void {
     const record = this.find(turnId);
@@ -199,6 +233,9 @@ export class TurnTimer {
           marks: { ...record.marks },
           sentenceGapsMs: [...record.sentenceGapsMs],
           reading: { ...record.reading, fetchMs: [...record.reading.fetchMs] },
+          check: record.check
+            ? { ...record.check, mentions: record.check.mentions.map((m) => ({ ...m })) }
+            : undefined,
         })),
       };
     }

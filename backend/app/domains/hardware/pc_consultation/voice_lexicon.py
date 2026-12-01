@@ -177,7 +177,8 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "incomplete",
         re.compile(
             _L
-            + r"(?P<pre>RTX|GTX|RX|Ryzen\s?[3579]?|i[3579]|GeForce|Radeon)\s+(?P<word>[가-힣]{2,})",
+            + r"(?P<pre>RTX|GTX|RX|Ryzen\s?[3579]?|i[3579]|GeForce|Radeon)\s+(?P<word>[가-힣]{2,})"
+            + r"(?P<tail>\s(?:티아이|슈퍼|엑스티엑스|엑스티|Ti|SUPER|XTX|XT)(?=[^A-Za-z0-9]|$))?",
             re.I,
         ),
     ),

@@ -409,3 +409,50 @@ test("받아쓴 글을 고친 뒤 보내고, 말로 상담하는 동안 대화�
   expect(parsed.turns[0].marks).toHaveProperty("correctionStart");
   expect(parsed.turns[0].marks).toHaveProperty("corrected");
 });
+
+test("카탈로그에 없는 번호는 보내기 전에 묻고, 고른 후보를 보낸다", async ({ page }) => {
+  await open(page, 1000, "&fake-check");
+  const sent = page.getByTestId("chat-user");
+  await say(page, "알티엑스 오공팔공 티아이 가격 알려 주세요");
+  const card = page.getByTestId("voice-confirm");
+  await expect(card).toContainText("RTX 5080 Ti 는 찾지 못했어요");
+  await expect(spoken(page).last()).toContainText("어느 쪽인가요", { timeout: 5000 });
+  await expect(sent).toHaveCount(0);
+  await page.getByTestId("voice-confirm-option").filter({ hasText: "RTX 5070 Ti" }).click();
+  await expect(sent.last()).toContainText("RTX 5070 Ti 가격 알려 주세요");
+  await expect(card).toHaveCount(0);
+  await expect(page.getByTestId("chat-assistant")).toHaveCount(1, { timeout: 8000 });
+});
+
+test("확인 질문에 말로 답하면 그 후보를 보낸다", async ({ page }) => {
+  await open(page, 200, "&fake-check");
+  await say(page, "알티엑스 오공팔공 티아이 가격 알려 주세요");
+  await expect(spoken(page).last()).toContainText("어느 쪽인가요", { timeout: 5000 });
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 5000 });
+  await say(page, "두 번째 거요");
+  await expect(page.getByTestId("chat-user").last()).toContainText("RTX 5070 Ti 가격 알려 주세요");
+  await expect(page.getByTestId("voice-confirm")).toHaveCount(0);
+});
+
+test("확인 질문에 번호를 다시 말하면 처음 문장에 넣어 보낸다", async ({ page }) => {
+  await open(page, 200, "&fake-check");
+  await say(page, "알티엑스 오공팔공 티아이 가격 알려 주세요");
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 5000 });
+  await expect(page.getByTestId("voice-confirm")).toBeVisible();
+  await say(page, "오공칠공 티아이요");
+  await expect(page.getByTestId("chat-user").last()).toContainText("RTX 5070 Ti 가격 알려 주세요");
+});
+
+test("직접 고치기는 질문을 거두고 입력칸에 글을 채우며, 아니라고 거듭하면 글 입력을 권한다", async ({
+  page,
+}) => {
+  await open(page, 200, "&fake-check");
+  await say(page, "알티엑스 오공팔공 티아이 가격 알려 주세요");
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 5000 });
+  await say(page, "아니요");
+  await expect(page.getByTestId("voice-text-suggest")).toBeVisible({ timeout: 5000 });
+  await expect(page.getByTestId("chat-user")).toHaveCount(0);
+  await page.getByTestId("voice-confirm-edit").click();
+  await expect(page.getByTestId("voice-confirm")).toHaveCount(0);
+  await expect(page.getByTestId("chat-input")).toHaveValue("RTX 5080 Ti 가격 알려 주세요");
+});
