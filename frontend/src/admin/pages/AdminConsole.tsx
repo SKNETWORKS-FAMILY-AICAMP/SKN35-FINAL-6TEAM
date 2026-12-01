@@ -11,9 +11,36 @@ import "../../features/pc-consult/seller/stockWorkspace.css";
 import { ADMIN_DOMAINS } from "../domain/adminDomains";
 import "../components/admin.css";
 import { CatalogPage } from "./CatalogPage";
+import { ConsultationsPage } from "./ConsultationsPage";
+import { HandoffsPage } from "./HandoffsPage";
 import { PendingPage } from "./PendingPage";
 import { TodayPage } from "./TodayPage";
-import { MENU_GROUPS, isConnected, pageFromHash, type AdminPage } from "./adminMenu";
+import {
+  MENU_GROUPS,
+  detailFromHash,
+  isConnected,
+  pageFromHash,
+  type AdminPage,
+} from "./adminMenu";
+
+const INCLUDE_TEST_KEY = "bw-admin-include-test";
+
+/** 보는 사람 브라우저에만 남기는 편의 설정. 막혀 있으면 기본값(꺼짐)으로 둔다. */
+function readIncludeTest() {
+  try {
+    return window.localStorage.getItem(INCLUDE_TEST_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function saveIncludeTest(value: boolean) {
+  try {
+    window.localStorage.setItem(INCLUDE_TEST_KEY, value ? "1" : "0");
+  } catch {
+    // 저장하지 못해도 이번 화면에서는 그대로 쓴다.
+  }
+}
 
 interface AdminConsoleProps {
   domain: AdminDomain;
@@ -34,6 +61,10 @@ export function AdminConsole({
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [accessLost, setAccessLost] = useState(false);
   const [page, setPage] = useState<AdminPage>(() => pageFromHash(window.location.hash));
+  const [detailId, setDetailId] = useState<string | null>(() =>
+    detailFromHash(window.location.hash),
+  );
+  const [includeTest, setIncludeTest] = useState(readIncludeTest);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -52,7 +83,10 @@ export function AdminConsole({
   );
 
   useEffect(() => {
-    const sync = () => setPage(pageFromHash(window.location.hash));
+    const sync = () => {
+      setPage(pageFromHash(window.location.hash));
+      setDetailId(detailFromHash(window.location.hash));
+    };
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
   }, []);
@@ -78,12 +112,21 @@ export function AdminConsole({
     return () => controller.abort();
   }, [domain, initialSession, loseAccess, onLoginRequired, restoreAttempt]);
 
-  function open(next: AdminPage) {
+  function go(next: AdminPage, id: string | null) {
     setMenuOpen(false);
     setPage(next);
+    setDetailId(id);
     const base = window.location.hash.split("/")[0] || `#admin-${domain}`;
-    const target = next === "today" ? base : `${base}/${next}`;
+    const target = next === "today" ? base : `${base}/${next}${id ? `/${id}` : ""}`;
     if (window.location.hash !== target) window.history.pushState(null, "", target);
+  }
+
+  function open(next: AdminPage) {
+    go(next, null);
+  }
+
+  function openConsultation(id: string | null) {
+    go("consultations", id);
   }
 
   async function logout() {
@@ -144,6 +187,19 @@ export function AdminConsole({
           <strong>{session.company_name}</strong>
           <span>{config.label}</span>
         </div>
+        {config.connected.consultations && (
+          <button
+            type="button"
+            className="adm-toggle"
+            aria-pressed={includeTest}
+            onClick={() => {
+              setIncludeTest(!includeTest);
+              saveIncludeTest(!includeTest);
+            }}
+          >
+            시험 기록 보기
+          </button>
+        )}
         <button
           type="button"
           className="adm-menu-toggle"
@@ -202,11 +258,29 @@ export function AdminConsole({
               domain={domain}
               config={config}
               session={session}
+              includeTest={includeTest}
               onAccessLost={loseAccess}
               onOpen={open}
+              onOpenConsultation={openConsultation}
             />
           ) : !isConnected(page, config) ? (
             <PendingPage page={page} />
+          ) : page === "consultations" ? (
+            <ConsultationsPage
+              domain={domain}
+              config={config}
+              includeTest={includeTest}
+              selectedId={detailId}
+              onSelect={openConsultation}
+              onAccessLost={loseAccess}
+            />
+          ) : page === "handoffs" ? (
+            <HandoffsPage
+              domain={domain}
+              includeTest={includeTest}
+              onOpenConsultation={openConsultation}
+              onAccessLost={loseAccess}
+            />
           ) : page === "catalog" ? (
             <CatalogPage domain={domain} config={config} onAccessLost={loseAccess} />
           ) : page === "stock" ? (

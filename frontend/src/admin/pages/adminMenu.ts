@@ -73,6 +73,12 @@ export function pageFromHash(hash: string): AdminPage {
   return page && PAGE_IDS.includes(page) ? page : "today";
 }
 
+/** `#admin-pc/consultations/<상담 ID>` 의 상담 ID. 형식이 아니면 null. */
+export function detailFromHash(hash: string): string | null {
+  const id = hash.split("/")[2] ?? "";
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id) ? id : null;
+}
+
 export function pageLabel(page: AdminPage) {
   return MENU_GROUPS.flatMap((group) => group.items).find((item) => item.id === page)?.label ?? "";
 }
@@ -82,6 +88,7 @@ export function isConnected(page: AdminPage, domain: AdminDomainConfig) {
   if (page === "today") return true;
   if (page === "stock") return domain.connected.stock;
   if (page === "catalog") return domain.connected.catalogHealth;
+  if (page === "consultations" || page === "handoffs") return domain.connected.consultations;
   return false;
 }
 

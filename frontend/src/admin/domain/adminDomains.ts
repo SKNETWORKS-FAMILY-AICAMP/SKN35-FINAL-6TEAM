@@ -17,7 +17,40 @@ export interface AdminDomainConfig {
     consultations: boolean;
     stock: boolean;
   };
+  /** 상담 엔진의 업무팀. 처리 방식은 지금 서버 코드 기준이다 */
+  teams: Record<string, TeamInfo>;
+  /** 상담 설문 값 → 화면 말 (상담 방식·목적) */
+  surveyLabels: Record<string, string>;
 }
+
+export interface TeamInfo {
+  label: string;
+  actor: "ai" | "rule" | "tool" | "human";
+  does: string;
+}
+
+const PC_TEAMS: Record<string, TeamInfo> = {
+  consultation: {
+    label: "상담팀",
+    actor: "ai",
+    does: "고객 질문에 답하고 조건을 정리합니다. gpt-5-mini 호출, 후보에 대한 질문은 규칙으로 답합니다.",
+  },
+  design: {
+    label: "설계팀",
+    actor: "ai",
+    does: "분류별 후보를 고르고 평가합니다. gpt-5-mini 평가와 예산 배분 규칙을 함께 씁니다.",
+  },
+  validation: {
+    label: "검증팀",
+    actor: "rule",
+    does: "호환성, 전력, 크기를 규칙과 제조사 근거로 검사합니다. AI 를 부르지 않습니다.",
+  },
+  quotation: {
+    label: "견적팀",
+    actor: "rule",
+    does: "지금 가격으로 합계를 계산하고 승인 전에 다시 검증합니다. AI 를 부르지 않습니다.",
+  },
+};
 
 export const ADMIN_DOMAINS: Record<AdminDomain, AdminDomainConfig> = {
   pc: {
@@ -36,6 +69,15 @@ export const ADMIN_DOMAINS: Record<AdminDomain, AdminDomainConfig> = {
     ],
     searchHint: "부품명 또는 브랜드",
     connected: { catalogHealth: true, consultations: true, stock: true },
+    teams: PC_TEAMS,
+    surveyLabels: {
+      new: "신규 조립",
+      replacement: "부품 교체",
+      gaming: "게임",
+      image: "이미지 작업",
+      video: "영상 편집",
+      other: "기타 용도",
+    },
   },
   interior: {
     id: "interior",
@@ -44,6 +86,8 @@ export const ADMIN_DOMAINS: Record<AdminDomain, AdminDomainConfig> = {
     categories: [],
     searchHint: "상품명, 색상, SKU",
     connected: { catalogHealth: false, consultations: false, stock: true },
+    teams: {},
+    surveyLabels: {},
   },
 };
 
@@ -54,4 +98,22 @@ export function categoryLabel(config: AdminDomainConfig, code: string) {
 export function categoryOrder(config: AdminDomainConfig, code: string) {
   const index = config.categories.findIndex((item) => item.code === code);
   return index === -1 ? config.categories.length : index;
+}
+
+export function teamInfo(config: AdminDomainConfig, team: string | null): TeamInfo | null {
+  if (!team) return null;
+  return config.teams[team] ?? { label: team, actor: "tool", does: "" };
+}
+
+export function surveyText(
+  config: AdminDomainConfig,
+  survey: { mode?: string | null; budget?: number | null; purposes?: string[] } | null,
+) {
+  if (!survey) return "설문 전";
+  const parts = [
+    survey.mode ? (config.surveyLabels[survey.mode] ?? survey.mode) : null,
+    survey.budget ? `예산 ${survey.budget.toLocaleString("ko-KR")}원` : null,
+    (survey.purposes ?? []).map((value) => config.surveyLabels[value] ?? value).join("·") || null,
+  ];
+  return parts.filter(Boolean).join(" · ");
 }

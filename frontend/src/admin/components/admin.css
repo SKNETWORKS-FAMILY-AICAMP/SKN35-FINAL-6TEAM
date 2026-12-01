@@ -475,6 +475,360 @@
   box-shadow: none;
 }
 
+/* 위 띠: 시험 기록 보기 */
+.adm-toggle {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--adm-line-strong);
+  border-radius: 999px;
+  background: var(--adm-panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-13);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.adm-toggle::before {
+  content: "○ ";
+}
+.adm-toggle[aria-pressed="true"] {
+  border-color: var(--st-rev);
+  background: var(--st-rev-bg);
+  color: var(--st-rev);
+  font-weight: 700;
+}
+.adm-toggle[aria-pressed="true"]::before {
+  content: "● ";
+}
+
+/* 상담 데스크: 목록 · 본문 · 근거 */
+.adm-page-wide {
+  max-width: 1600px;
+}
+.adm-desk3 {
+  display: grid;
+  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr) minmax(280px, 340px);
+  gap: var(--adm-gap);
+  align-items: start;
+}
+.adm-list-panel .adm-panel-body {
+  padding: 0;
+  max-height: calc(100vh - 220px);
+  overflow-y: auto;
+}
+.adm-list-panel .adm-state {
+  padding: 14px 16px;
+}
+.adm-detail-empty {
+  grid-column: 2 / 4;
+  padding: 40px 24px;
+  text-align: center;
+}
+.adm-evidence {
+  display: grid;
+  gap: var(--adm-gap);
+  min-width: 0;
+}
+.adm-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.adm-rows li + li {
+  border-top: 1px solid var(--adm-line);
+}
+.adm-rows button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 16px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.adm-rows button:hover {
+  background: var(--adm-hover);
+}
+.adm-rows button[aria-current="true"] {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.adm-row-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.adm-row-time,
+.adm-row-sub {
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
+.adm-row-main {
+  font-weight: 700;
+}
+.adm-row-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.adm-pager {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--adm-line);
+}
+.adm-tag {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--adm-line-strong);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: var(--fs-12);
+  white-space: nowrap;
+}
+.adm-detail-body {
+  display: grid;
+  gap: 10px;
+}
+.adm-detail-body h4 {
+  margin: 8px 0 0;
+  font-size: var(--fs-15);
+}
+.adm-detail-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0;
+  color: var(--muted);
+}
+
+/* 대화: 고객 원문과 AI 답을 글자로 구분 */
+.adm-thread {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.adm-msg {
+  padding: 10px 12px;
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-radius);
+}
+.adm-msg-customer {
+  border-left: 3px solid var(--st-rev);
+  background: #fffdf8;
+}
+.adm-msg-ai {
+  border-left: 3px solid var(--team-design, #75629e);
+  background: #fbfafd;
+}
+.adm-msg-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
+.adm-msg p {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}
+
+/* 실행 단계 막대 */
+.adm-runs {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.adm-run summary {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1.4fr) minmax(60px, 1fr) 52px 96px;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: var(--adm-radius);
+  cursor: pointer;
+  list-style: none;
+}
+.adm-run summary::-webkit-details-marker {
+  display: none;
+}
+.adm-run summary:hover {
+  background: var(--adm-hover);
+}
+.adm-run-time {
+  color: var(--muted);
+  font-size: var(--fs-13);
+  font-variant-numeric: tabular-nums;
+}
+.adm-run-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.adm-run-bar {
+  height: 8px;
+  border-radius: 4px;
+  background: #eef2ef;
+}
+.adm-run-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--st-idle);
+}
+.adm-run-ok .adm-run-bar span {
+  background: var(--st-done);
+}
+.adm-run-fail .adm-run-bar span {
+  background: var(--st-fail);
+}
+.adm-run-run .adm-run-bar span {
+  background: var(--st-run);
+}
+.adm-run-attn .adm-run-bar span {
+  background: var(--st-rev);
+}
+.adm-run-took {
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
+.adm-run-status {
+  font-size: var(--fs-13);
+  font-weight: 700;
+  text-align: right;
+}
+.adm-run-error {
+  margin: 4px 8px;
+  color: var(--st-fail);
+}
+.adm-run-events {
+  display: grid;
+  gap: 2px;
+  margin: 2px 0 8px 62px;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
+.adm-run-events li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 근거 판 */
+.adm-note {
+  display: grid;
+  gap: 2px;
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  background: #f6f8f6;
+  border-radius: var(--adm-radius);
+}
+.adm-note span {
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+.adm-verdicts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0 0 8px;
+}
+.adm-reasons {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--fs-13);
+}
+.adm-table-compact th,
+.adm-table-compact td {
+  padding: 6px 8px;
+}
+.adm-total {
+  display: flex;
+  justify-content: space-between;
+  margin: 10px 0 4px;
+}
+.adm-small {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
+
+/* 오늘: 계수기와 업무팀 */
+.adm-counters {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0;
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-radius);
+}
+.adm-counters div {
+  padding: 10px 12px;
+  border-right: 1px solid var(--adm-line);
+}
+.adm-counters div:last-child {
+  border-right: 0;
+}
+.adm-counters dt {
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
+.adm-counters dd {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 2px 0 0;
+  font-size: var(--fs-24);
+  font-weight: 700;
+  text-align: left;
+}
+.adm-counters small {
+  color: var(--muted);
+  font-size: var(--fs-12);
+  font-weight: 400;
+}
+.adm-teams {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.adm-teams li {
+  display: grid;
+  grid-template-columns: 64px 84px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--fs-13);
+}
+.adm-teams span:last-child {
+  color: var(--muted);
+}
+
+@media (max-width: 1380px) {
+  .adm-desk3 {
+    grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+  }
+  .adm-evidence,
+  .adm-detail-empty {
+    grid-column: 2;
+  }
+}
 @media (max-width: 1180px) {
   .adm-desk {
     grid-template-columns: minmax(0, 1fr);
@@ -504,23 +858,66 @@
   .adm-nav-open {
     display: block;
   }
-  .adm-two {
+  .adm-two,
+  .adm-desk3 {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .adm-evidence,
+  .adm-detail-empty {
+    grid-column: auto;
+  }
+  .adm-list-panel .adm-panel-body {
+    max-height: 360px;
+  }
+  .adm-counters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .adm-counters div {
+    border-bottom: 1px solid var(--adm-line);
+  }
+  .adm-run summary {
+    grid-template-columns: 44px minmax(0, 1fr) 48px;
+  }
+  .adm-run-bar,
+  .adm-run-status {
+    display: none;
+  }
+  .adm-teams li {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+  .adm-teams li span:last-child {
+    grid-column: 1 / -1;
   }
 }
 @media (max-width: 560px) {
+  /* 좁은 화면: 위 띠를 두 줄로. 첫 줄은 제목과 단추, 둘째 줄은 기업 이름 */
   .adm-top {
-    gap: 10px;
-    padding: 0 12px;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    height: auto;
+    min-height: 56px;
+    padding: 8px 12px;
+  }
+  .adm-brand h1 {
+    white-space: nowrap;
   }
   .adm-wordmark,
   .adm-top-company span {
     display: none;
   }
   .adm-top-company {
+    order: 5;
+    flex-basis: 100%;
     min-width: 0;
+    margin-left: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .adm-toggle {
+    margin-left: auto;
+  }
+  .adm-nav {
+    top: auto;
   }
   .adm-main {
     padding: 14px 12px 40px;
