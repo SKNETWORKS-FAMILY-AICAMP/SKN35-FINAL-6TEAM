@@ -10,7 +10,8 @@ from dataclasses import dataclass, field
 from threading import BoundedSemaphore, Lock
 from time import monotonic
 
-from app.db.connection import get_connection
+from app.db.accounts import reserved_login
+from app.db.connection import get_pooled_connection as get_connection
 from app.domains.hardware.pc_consultation.parts_db import SHOP_COMPANY_ID
 
 MAX_LOGIN_ID_LENGTH = 191
@@ -47,6 +48,7 @@ def valid_login_id(login_id: str) -> bool:
         1 <= len(login_id) <= MAX_LOGIN_ID_LENGTH
         and login_id == login_id.strip()
         and login_id.isprintable()
+        and not reserved_login(login_id)
     )
 
 

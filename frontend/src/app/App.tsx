@@ -15,7 +15,7 @@ import {
   normalizeSellerMenu,
 } from "../features/pc-consult/seller/SellerNavigation";
 import { SellerWorkspace } from "../features/pc-consult/seller/SellerWorkspace";
-import { StockWorkspace } from "../features/pc-consult/seller/StockWorkspace";
+import { AdminConsole } from "../admin/pages/AdminConsole";
 import type { AdminDomain, AdminSession } from "../features/pc-consult/seller/adminSession";
 import type { SellerMenu, SellerSession } from "../features/pc-consult/seller/types";
 import { mockIntervalFromSearch } from "./mockPace";
@@ -44,8 +44,10 @@ interface ShellStatus {
 }
 
 function adminDomainFor(section: string): AdminDomain | null {
-  if (section === "#admin-pc" || section === "#inventory") return "pc";
-  if (section === "#admin-interior" || section === "#interior-admin") return "interior";
+  // 관리자 화면 안의 메뉴는 `#admin-pc/catalog` 처럼 뒤에 붙는다.
+  const base = section.split("/")[0];
+  if (base === "#admin-pc" || base === "#inventory") return "pc";
+  if (base === "#admin-interior" || base === "#interior-admin") return "interior";
   return null;
 }
 
@@ -166,7 +168,7 @@ function Shell() {
 
   if (adminDomain) {
     return (
-      <StockWorkspace
+      <AdminConsole
         key={adminDomain}
         domain={adminDomain}
         initialSession={adminEntry?.domain === adminDomain ? adminEntry.session : undefined}
