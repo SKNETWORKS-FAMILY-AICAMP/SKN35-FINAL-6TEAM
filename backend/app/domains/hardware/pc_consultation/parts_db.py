@@ -35,11 +35,11 @@ SHOP_SOURCE = "docyx"
 CANDIDATE_LIMIT = 64
 _SCOPED = """
     SELECT p.part_id, p.category, p.brand, p.name, p.model_number, p.specs,
-           p.current_price, p.currency, p.price_checked_at, p.power_draw_w, p.image_url
+           p.current_price, p.power_draw_w, p.image_url
     FROM parts p JOIN (SELECT %s AS company_id, %s AS source) shop
       ON p.specs->>'$._provenance.source'=shop.source
-    WHERE shop.company_id=%s AND p.currency='KRW' AND p.current_price>0
-      AND p.current_price=FLOOR(p.current_price) AND p.price_checked_at IS NOT NULL
+    WHERE shop.company_id=%s AND p.current_price>0
+      AND p.current_price=FLOOR(p.current_price)
 """
 
 
@@ -86,6 +86,7 @@ def _part(row, company_id):
             updates = {}
         specs = specs | {k: v for k, v in updates.items() if specs.get(k) is None}
     watts = row["power_draw_w"]
+    checked_at = row.get("price_checked_at")
     return {
         "id": row["part_id"],
         "company_id": company_id,
@@ -99,8 +100,8 @@ def _part(row, company_id):
         "power_draw_w": float(watts) if watts is not None else None,
         "price": int(row["current_price"]),
         "sold_units": int(row.get("sold_units") or 0),
-        "currency": row["currency"],
-        "price_checked_at": row["price_checked_at"].replace(tzinfo=UTC).isoformat(),
+        "currency": "KRW",
+        "price_checked_at": checked_at.replace(tzinfo=UTC).isoformat() if checked_at else None,
         "price_basis": source.get("price_basis"),
         "price_status": source.get("price_status", "unconfirmed"),
         "data_status": source.get("data_status", "unverified"),
@@ -172,9 +173,7 @@ def _platform_query(columns, company_id, rows, category, minima):
     params = [SHOP_COMPANY_ID, SHOP_SOURCE, company_id]
     for role, alias in aliases.items():
         query += (
-            f" AND {alias}.specs->>'$._provenance.source'=shop.source"
-            f" AND {alias}.current_price>0 AND {alias}.currency='KRW'"
-            f" AND {alias}.price_checked_at IS NOT NULL"
+            f" AND {alias}.specs->>'$._provenance.source'=shop.source AND {alias}.current_price>0"
         )
         if role != category and role in selected:
             query += f" AND {alias}.part_id=%s"

@@ -74,7 +74,6 @@ class MySQLTests(unittest.TestCase):
             row = cursor.fetchone()
         self.assertIsNotNone(row, "Run the docyx importer before the integration tests")
         row["specs"] = read_specs(row["specs"])
-        row["price_checked_at"] = row["price_checked_at"].isoformat() + "Z"
         return row
 
     def test_repeated_import_keeps_ids_and_rows(self):
@@ -128,11 +127,27 @@ class MySQLTests(unittest.TestCase):
             "VALUES (%s,%s,%s,1,80,'https://example.com/old','2026-11-10 06:00:00',JSON_OBJECT(),JSON_OBJECT('reason','test'))",
             (quotes[0], row["part_id"], row["name"]),
         )
-        row.update(current_price="120", price_checked_at="2026-11-16T07:00:00Z")
+        row["current_price"] = "120"
         upsert_parts(self.connection, [row])
         self.assertEqual(self.docyx_part()["current_price"], 120)
         self.cursor.execute("SELECT unit_price FROM quote_items WHERE quote_id=%s", (quotes[0],))
         self.assertEqual(self.cursor.fetchone()[0], 80)
+
+    def test_part_import_preserves_stock_quantity(self):
+        part = self.docyx_part()
+        part["name"] = "__rollback_test_" + uuid.uuid4().hex
+        upsert_parts(self.connection, [part])
+        self.cursor.execute(
+            "SELECT part_id, stock_quantity FROM parts WHERE category=%s AND brand=%s AND name=%s",
+            (part["category"], part["brand"], part["name"]),
+        )
+        part_id, stock_quantity = self.cursor.fetchone()
+        self.assertIsNone(stock_quantity)
+
+        self.cursor.execute("UPDATE parts SET stock_quantity=7 WHERE part_id=%s", (part_id,))
+        upsert_parts(self.connection, [part])
+        self.cursor.execute("SELECT stock_quantity FROM parts WHERE part_id=%s", (part_id,))
+        self.assertEqual(self.cursor.fetchone()[0], 7)
 
     def test_stored_quote_uses_real_catalog_specs_and_item_quantity(self):
         quotes, _ = self.make_quotes()

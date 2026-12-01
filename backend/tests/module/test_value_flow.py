@@ -5,6 +5,7 @@ from decimal import Decimal
 from unittest.mock import Mock
 
 import pytest
+
 from app.domains.hardware.quote_graph import build_graph, nodes
 from app.domains.hardware.quote_graph.adapters import ServiceUnavailable
 
