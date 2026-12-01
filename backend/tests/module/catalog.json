@@ -13,7 +13,9 @@
       "mode": "실제 DB SELECT",
       "testNodes": [
         "test_part_pk_to_catalog_returns_database_fields",
-        "test_absent_part_pk_to_lookup_and_validator_returns_expected_error"
+        "test_absent_part_pk_to_lookup_and_validator_returns_expected_error",
+        "test_existing_category_and_pk_filters_preserve_database_rows",
+        "test_existing_pk_selection_deduplicates_and_rejects_wrong_category"
       ]
     },
     {
@@ -33,7 +35,8 @@
       "label": "기존 호환 근거 → DB 조회 → 원본 URL·발행처·조건 대조 (SELECT 전용)",
       "testPath": "backend/tests/module/db_flow.py",
       "testNodes": [
-        "test_compatibility_pk_to_source_preserves_evidence"
+        "test_compatibility_pk_to_source_preserves_evidence",
+        "test_existing_compatibility_pair_filter_matches_database_ids"
       ],
       "mode": "실제 DB SELECT"
     },

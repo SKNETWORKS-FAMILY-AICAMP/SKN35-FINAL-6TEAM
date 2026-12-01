@@ -87,7 +87,8 @@ def db(flow):
 def test_part_pk_to_catalog_returns_database_fields(db, flow):
     with db.cursor(dictionary=True) as cursor:
         cursor.execute(
-            "SELECT part_id,category,brand,name,current_price,stock_quantity "
+            "SELECT part_id,category,brand,name,model_number,specs,current_price,"
+            "stock_quantity,power_draw_w,image_url "
             "FROM parts ORDER BY part_id LIMIT 1"
         )
         expected = cursor.fetchone()
@@ -104,9 +105,76 @@ def test_part_pk_to_catalog_returns_database_fields(db, flow):
     rows = list_parts(db, part_ids=[part_id], category=expected["category"])
     flow.equal("해당 PK 반환 건수", 1, len(rows))
     for key, value in expected.items():
+        if key == "specs":
+            value = read_specs(value)
         flow.equal(key, value, rows[0][key])
     flow.equal("가격 통화", "KRW", rows[0]["currency"])
     flow.equal("specs JSON 구조", "dict", type(rows[0]["specs"]).__name__)
+
+
+@pytest.mark.parametrize(
+    "category", ["cpu", "motherboard", "ram", "gpu", "storage", "psu", "case", "cooler"]
+)
+def test_existing_category_and_pk_filters_preserve_database_rows(db, flow, category):
+    with db.cursor(dictionary=True) as cursor:
+        cursor.execute(
+            "SELECT part_id,category,brand,name,current_price,stock_quantity "
+            "FROM parts WHERE category=%s ORDER BY part_id LIMIT 3",
+            (category,),
+        )
+        expected = cursor.fetchall()
+    if not expected:
+        pytest.skip(f"Blocked: 기존 {category} 자료가 없어 분류 필터 대조 불가")
+    ids = [row["part_id"] for row in expected]
+    flow.begin(
+        "기존 분류별 PK 선택",
+        "app.db.catalog.list_parts",
+        inputs={"category": category, "part_ids": ids},
+        mode="실제 조회 함수 + 기존 DB SELECT",
+        exclusions="분류별 최대3개 표본. 전체 상품 검증·최신 가격 보장은 별도",
+    )
+    actual = list_parts(db, category=category, part_ids=list(reversed(ids)))
+    flow.equal("반환 PK와 정렬", ids, [row["part_id"] for row in actual])
+    for original, returned in zip(expected, actual, strict=True):
+        for field, value in original.items():
+            flow.equal(f"PK {original['part_id']} / {field}", value, returned[field])
+
+
+def test_existing_pk_selection_deduplicates_and_rejects_wrong_category(db, flow):
+    with db.cursor(dictionary=True) as cursor:
+        cursor.execute("SELECT part_id,category FROM parts ORDER BY part_id LIMIT 1")
+        original = cursor.fetchone()
+        cursor.execute("SELECT COALESCE(MAX(part_id),0) AS maximum FROM parts")
+        absent_id = int(cursor.fetchone()["maximum"]) + 1
+        cursor.execute(
+            "SELECT category FROM parts WHERE category<>%s ORDER BY part_id LIMIT 1",
+            (original["category"],) if original else ("",),
+        )
+        other = cursor.fetchone()
+    if original is None or other is None:
+        pytest.skip("Blocked: 기존 부품과 다른 분류 자료가 필요함")
+    if absent_id > 2**64 - 1:
+        pytest.skip("Blocked: 부재 PK를 표현할 수 없음")
+    part_id = original["part_id"]
+    flow.begin(
+        "중복·없는 PK·불일치 분류 입력",
+        "app.db.catalog.list_parts",
+        inputs={
+            "existing_id": part_id,
+            "absent_id": absent_id,
+            "wrong_category": other["category"],
+        },
+        mode="실제 조회 함수 + 기존 DB SELECT",
+        exclusions="신규 PK 발급·저장 검증 아님. 기존 자료 변경 없음",
+    )
+    rows = list_parts(db, part_ids=[part_id, part_id, absent_id])
+    flow.equal("중복 제거·부재 PK 제외", [part_id], [row["part_id"] for row in rows])
+    flow.equal("빈 PK 선택", [], list_parts(db, part_ids=[]))
+    flow.equal(
+        "분류와 PK 교차 필터",
+        [],
+        list_parts(db, category=other["category"], part_ids=[part_id]),
+    )
 
 
 def test_absent_part_pk_to_lookup_and_validator_returns_expected_error(db, flow):
@@ -139,7 +207,9 @@ def test_absent_part_pk_to_lookup_and_validator_returns_expected_error(db, flow)
 def test_compatibility_pk_to_source_preserves_evidence(db, flow):
     with db.cursor(dictionary=True) as cursor:
         cursor.execute(
-            "SELECT compatibility_id,part_a_id,part_b_id,conditions FROM part_compatibility ORDER BY compatibility_id LIMIT 1"
+            "SELECT compatibility_id,part_a_id,part_b_id,check_type,support_status,"
+            "bios_scope,min_bios_version,conditions FROM part_compatibility "
+            "ORDER BY compatibility_id LIMIT 1"
         )
         original = cursor.fetchone()
     if original is None:
@@ -169,3 +239,43 @@ def test_compatibility_pk_to_source_preserves_evidence(db, flow):
     flow.equal("원문 URL", source["source_url"], actual["source_url"])
     flow.equal("발행처", source["source_publisher"], actual["source_publisher"])
     flow.equal("조건", conditions, actual["conditions"])
+    for field in (
+        "part_a_id",
+        "part_b_id",
+        "check_type",
+        "support_status",
+        "bios_scope",
+        "min_bios_version",
+    ):
+        flow.equal(field, original[field], actual[field])
+
+
+def test_existing_compatibility_pair_filter_matches_database_ids(db, flow):
+    with db.cursor(dictionary=True) as cursor:
+        cursor.execute(
+            "SELECT part_a_id,part_b_id FROM part_compatibility ORDER BY compatibility_id LIMIT 1"
+        )
+        pair = cursor.fetchone()
+        if pair is None:
+            pytest.skip("Blocked: 기존 호환 근거 없음")
+        ids = list(dict.fromkeys([pair["part_a_id"], pair["part_b_id"]]))
+        if len(ids) != 2:
+            pytest.skip("Blocked: 서로 다른 두 부품의 기존 근거가 필요함")
+        cursor.execute(
+            "SELECT compatibility_id FROM part_compatibility "
+            "WHERE part_a_id IN (%s,%s) AND part_b_id IN (%s,%s) "
+            "ORDER BY compatibility_id",
+            (*ids, *ids),
+        )
+        expected = [row["compatibility_id"] for row in cursor.fetchall()]
+    flow.begin(
+        "기존 부품 쌍·중복 PK 입력",
+        "app.db.catalog.list_compatibility",
+        inputs={"part_ids": ids},
+        mode="실제 조회 함수 + 기존 DB SELECT",
+        exclusions="선택한 쌍의 필터·정렬 검사. 모든 조합의 호환 정확성 평가는 별도",
+    )
+    actual = list_compatibility(db, part_ids=[ids[1], ids[0], ids[0]])
+    flow.equal("선택 쌍의 근거 ID·정렬", expected, [r["compatibility_id"] for r in actual])
+    flow.equal("빈 부품 선택", [], list_compatibility(db, part_ids=[]))
+    flow.equal("한 부품 선택", [], list_compatibility(db, part_ids=[ids[0]]))
