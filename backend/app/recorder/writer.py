@@ -124,8 +124,13 @@ class Writer:
             return
         with self._thread_lock:
             if self._thread is None:
-                self._thread = Thread(target=self._loop, name="consultation-recorder", daemon=True)
-                self._thread.start()
+                thread = Thread(target=self._loop, name="consultation-recorder", daemon=True)
+                try:
+                    thread.start()
+                except RuntimeError:
+                    self.count_failure()
+                    return
+                self._thread = thread
                 atexit.register(self.close, 3.0)
 
     def _loop(self) -> None:
@@ -201,16 +206,12 @@ class Writer:
                 self._drop_connection()
                 time.sleep(delay)
                 delay = min(delay * 2, 30.0)
-            except mysql_errors.Error as error:
+            except Exception as error:
                 self._note_error(error)
                 self._rollback()
                 self._isolate(key, ops)
                 return
-            except Exception as error:
-                self._note_error(error)
-                self._rollback()
-                self._dead_letter(key, len(ops))
-                return
+        self._dead_letter(key, len(ops))
 
     def _isolate(self, key, ops) -> None:
         """A data error in one record must not lose the others. Retry one at a time."""
@@ -261,7 +262,10 @@ class Writer:
             for kind, payload in ops:
                 getattr(self, f"_op_{kind}")(cursor, company_id, session_id, payload, state)
         connection.commit()
-        self._state[key] = state
+        if state:
+            self._state[key] = state
+        else:
+            self._state.pop(key, None)
         # A guest account read or made in this transaction is real only after the commit.
         self._guest_ids.update(self._tx_guests)
         with self._stats_lock:
@@ -282,12 +286,19 @@ class Writer:
         row = cursor.fetchone()
         if row is None:
             # One non-login account stands in for every guest of this company.
-            cursor.execute(
-                "INSERT INTO accounts (company_id, login_id, role, password_hash)"
-                " VALUES (%s, %s, 'customer', '!')",
-                (company_id, GUEST_LOGIN),
-            )
-            account_id = cursor.lastrowid
+            try:
+                cursor.execute(
+                    "INSERT INTO accounts (company_id, login_id, role, password_hash)"
+                    " VALUES (%s, %s, 'customer', '!')",
+                    (company_id, GUEST_LOGIN),
+                )
+                account_id = cursor.lastrowid
+            except mysql_errors.IntegrityError:
+                cursor.execute(
+                    "SELECT account_id FROM accounts WHERE company_id=%s AND login_id=%s",
+                    (company_id, GUEST_LOGIN),
+                )
+                account_id = cursor.fetchone()[0]
         else:
             account_id = row[0]
         self._tx_guests[company_id] = int(account_id)
@@ -435,6 +446,7 @@ class Writer:
             verdict = status if status in {"PASS", "FAIL", "CONDITIONAL", "UNKNOWN"} else "UNKNOWN"
             severity = {"FAIL": "block", "PASS": "info"}.get(status, "warn")
             inputs = {
+                "index": index,
                 "original_status": status,
                 "source": check.get("source"),
                 "quote_id": quote_id,
@@ -446,7 +458,8 @@ class Writer:
                 " SELECT %s, %s, %s, NULL, 'configuration', %s, %s, %s, CAST('[]' AS JSON),"
                 " CAST(%s AS JSON), CAST(%s AS JSON), %s FROM DUAL WHERE NOT EXISTS ("
                 " SELECT 1 FROM validation_results WHERE company_id=%s AND session_id=%s"
-                " AND run_id=%s AND check_type=%s)",
+                " AND run_id=%s AND check_type=%s"
+                " AND JSON_UNQUOTE(JSON_EXTRACT(inputs, '$.index'))=%s)",
                 (
                     company_id,
                     session_id,
@@ -461,6 +474,7 @@ class Writer:
                     session_id,
                     run_id,
                     check_type,
+                    str(index),
                 ),
             )
 

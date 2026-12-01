@@ -101,7 +101,7 @@ export const PENDING: Record<Exclude<AdminPage, "today">, { purpose: string; now
   approvals: {
     purpose:
       "발주 확정, 견적 합계 불일치, 고객 차단처럼 사람이 정해야 하는 일을 한곳에서 승인하거나 반려합니다.",
-    now: "승인 요청을 만들고 저장하는 업무 처리 기능이 아직 연결되지 않았습니다. AI 는 이런 일을 스스로 확정하지 않습니다.",
+    now: "승인 요청을 만들고 저장하는 업무 처리 기능이 아직 연결되지 않았습니다. 지금 AI 상담은 발주나 고객 차단을 실행하지 않습니다.",
   },
   consultations: {
     purpose: "고객과 나눈 대화, AI 가 정리한 요구사항, 견적 초안과 검증 결과를 상담 단위로 봅니다.",

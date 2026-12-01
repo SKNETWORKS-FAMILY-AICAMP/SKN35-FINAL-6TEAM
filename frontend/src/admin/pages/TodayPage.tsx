@@ -80,6 +80,15 @@ export function TodayPage({
           {includeTest ? " · 시험 상담 포함" : ""}
         </p>
       </header>
+      {data?.recorder.enabled && data.recorder.traffic === "test" && !includeTest && (
+        <div className="adm-callout" role="note">
+          <StatusText tone="attn">이 서버는 상담을 시험 기록으로 저장하고 있습니다</StatusText>
+          <p>
+            기본 화면의 숫자에는 시험 기록이 들어가지 않습니다. 실제 운영이라면 서버 설정을 실제
+            기록으로 바꿔야 합니다. 위의 '시험 기록 보기'를 켜면 시험 상담도 함께 봅니다.
+          </p>
+        </div>
+      )}
       <div className="adm-desk">
         <div className="adm-desk-main">
           <Panel
@@ -248,7 +257,8 @@ function WorkQueue({
           남습니다.
         </p>
         <p>
-          발주 확정, 고객 차단처럼 사람이 정할 일은 AI 가 스스로 확정하지 않고 승인함으로 보냅니다.
+          발주 확정이나 고객 차단처럼 사람이 정해야 하는 일은 승인 기능이 연결되면 승인함에
+          모입니다.
         </p>
       </div>
     );
@@ -310,6 +320,12 @@ function AiWork({ data, config }: { data: Summary; config: AdminDomainConfig }) 
     );
   return (
     <>
+      {!data.recorder.enabled && (
+        <p className="adm-stale" role="status">
+          상담 기록 저장이 꺼져 있어 지금 들어오는 상담은 세지 않습니다. 아래 숫자는 이미 저장된
+          기록 기준입니다.
+        </p>
+      )}
       <dl className="adm-counters">
         <div>
           <dt>상담</dt>

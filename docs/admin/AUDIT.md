@@ -1,0 +1,101 @@
+# 기업 관리자 화면 점검과 기능 연결표
+
+- 기준: `dev` `de2905c`(2026-12-01) 를 `lsh/office-pc-consult` 에 합친 판
+- 목업: 어드민 담당이 준 `__v17.html`. 메뉴, 기능, 업무 흐름만 참고했고 디자인, 예시 데이터, 문구는 쓰지 않았다
+- 이 문서의 상태는 저장소 코드와 공용 DB 를 직접 읽어 확인한 것이다. 목업에 적힌 구현 상태는 그대로 믿지 않았다
+
+## 1. 점검 결과
+
+### 실제로 있는 관리자 기능 (이번 작업 전)
+
+- 관리자 로그인, 세션, 로그아웃: `/api/pc-admin/session`, `/api/interior-admin/session`. 쿠키 세션, 쓰기 요청은 `X-PC-Admin-Request: 1` 헤더 필요. 역할은 `admin` 만 통과
+- 재고 목록과 수량 수정: `/api/pc-admin/parts`, `/api/pc-admin/parts/{id}/stock`(기대 수량이 다르면 409). 인테리어도 같은 꼴(`/items`)
+- 관리자 계정 만들기와 바꾸기: 명령줄 스크립트(`app/db/provision_pc_admin.py`, `change_admin_credentials.py`). API 는 없음
+
+### 없던 것
+
+- 승인함, 실행 엔진, 판매 통계, 정책 저장, 문서 색인, 직원과 인증번호 API. `backend/app/admin/` 은 TODO 뼈대다
+  - 목업은 이 기능들이 "PC의 로컬 코드(커밋 전)"에 있다고 적었다. 저장소에는 없다
+- 상담 기록. 상담, 메시지, 실행 이벤트, 견적은 서버 메모리에만 있었고 서버를 다시 켜면 사라졌다(`api/pc_sessions.py`, 확정 견적도 `storage: "session"`)
+- 기업 전체 실행 이벤트 피드. 실시간 연결은 상담 한 건 단위 SSE 뿐이다
+- AWS 배포 설정, 백엔드 Dockerfile. 문서에는 '미정'으로 적혀 있다
+
+### 공용 DB (dev_database, 2026-12-01 읽기 전용 조회)
+
+| 테이블                                                                                                                                                                            | 행     | 비고                                                                                                                                                           |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| parts                                                                                                                                                                             | 9,919  | 가격·재고·이미지·출처 모두 채워짐. 가격 상태는 전부 `test`(달러 참고가 × 2026-11-06 환율), 데이터 상태는 전부 `unverified`. 사람이 확인한 칸이 있는 부품 178개 |
+| part_compatibility                                                                                                                                                                | 23,102 | 조건부 20,284, 지원 2,818                                                                                                                                      |
+| companies / accounts                                                                                                                                                              | 1 / 1  | 가상전자(회사 1)와 관리자 계정 1개                                                                                                                             |
+| consultation_sessions, consultation_messages, workflow_runs, agent_events, issues, feedback, policies, documents, reference_quotes(_items), validation_results, purchase_requests | 0      | 012·013 마이그레이션으로 만들어졌지만 쓰는 코드가 없었다                                                                                                       |
+
+인테리어(`buildwise_interior`)도 같은 테이블 구성이고 `catalog_items` 3,322행 외에는 0행이다.
+
+## 2. 목업 기능 연결표
+
+상태 기호: 연결 = 실서버에서 동작 확인 / 일부 = 읽기만 되거나 데이터 일부만 / 연결 전 = 화면만 있고 서버 기능 없음
+
+| 화면          | 기능                                                              | 관련 API                                                              | 관련 DB                                              | 상태    | 남은 일과 의존                                                                                   |
+| ------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------ |
+| 오늘(기업 홈) | 사람이 처리할 일, AI 가 한 일, 서비스 상태, 상품 데이터           | `/consultations/summary`, `/catalog/health`, `/api/health`            | sessions, runs, events, issues, parts                | 연결    | 승인·발주 수는 승인 엔진이 생겨야 셀 수 있음                                                     |
+| 상담·이슈     | 상담 목록·상세, 고객 원문과 AI 답 구분, 처리 단계, 견적, 검증     | `/consultations`, `/consultations/{id}`, `/consultations/{id}/events` | sessions, messages, runs, events, validation_results | 연결    | 상담 기록 저장(`BUILDWISE_RECORDER=on`)이 켜져 있어야 쌓임                                       |
+| 인계·이슈     | 열린 이슈, 서버 오류·입력 문제로 멈춘 실행                        | `/consultations/summary`                                              | issues, workflow_runs, agent_events                  | 일부    | 담당 지정·상태 변경 API(다음 작업), 내부 메모 칸 없음(스키마), 고객 답장 기능 없음               |
+| 승인함        | 발주 승인·반려, 견적 합계 불일치, 고객 차단                       | 없음                                                                  | 승인 테이블 없음                                     | 연결 전 | 어드민 담당의 승인·실행 엔진                                                                     |
+| 고객 정보     | 고객별 상담·견적 이력, 차단                                       | 없음                                                                  | accounts(고객 계정 구조 미정)                        | 연결 전 | 지금 상담은 로그인 없는 손님이라 고객 단위로 묶을 수 없음. 고객 계정 구조 결정 필요              |
+| 고객 반응     | 목적·예산·원한 분야·멈춘 단계·인계 사유, 만족도                   | 없음                                                                  | sessions.requirements, runs, issues, feedback        | 연결 전 | 기록된 상담으로 셀 수 있는 항목부터. 만족도는 고객 화면에서 받아 `feedback` 에 저장해야 함       |
+| 견적          | 견적 목록, 견적 때 가격과 지금 가격                               | 상담 상세 안에서만                                                    | agent_events.artifact(견적 스냅샷)                   | 일부    | `reference_quotes` 는 `policy_id` 필수라 정책이 생긴 뒤 옮김                                     |
+| 재고 관리     | 수량 조회·수정                                                    | `/parts`, `/parts/{id}/stock`                                         | parts.stock_quantity                                 | 연결    | 입고·발주 기록은 없음                                                                            |
+| 발주서        | 발주 초안·승인·내려받기                                           | 없음                                                                  | 없음                                                 | 연결 전 | 어드민 담당의 발주 엔진                                                                          |
+| 판매 통계     | 확정 견적 기준 수량·금액·전환율                                   | 없음                                                                  | 견적 기록                                            | 연결 전 | 결제 기능이 없어 '매출'로 부르지 않음. 어드민 담당의 통계 API                                    |
+| 상품 데이터   | 분류별 수, 가격·재고·이미지 채움, 출처·환율 기준일·가격 상태      | `/catalog/health`                                                     | parts, part_compatibility                            | 연결    | 인테리어 카탈로그 상태는 아직 없음                                                               |
+| 판매 정책     | 배송비·조립비·할인율·유효기간·반품 기간·취급 분야, 견적 반영 확인 | 없음                                                                  | policies(0행)                                        | 연결 전 | 지금 견적 계산은 상품 가격 합계만 쓴다. 정책 저장과 견적 반영이 함께 필요                        |
+| 기업 문서     | 문서 등록·버전·문단·색인 상태·검색 시험                           | 없음                                                                  | documents(0행)                                       | 연결 전 | 상담 RAG 는 로컬 색인을 쓴다. 문서 등록과 색인 상태 API 필요                                     |
+| AI·사람 직원  | 업무팀별 처리 방식, 건수·실패·시간                                | (오늘 화면에 팀 설명만)                                               | agent_events                                         | 일부    | 팀별 건수·p50/p95 계산(다음 작업). 토큰·비용은 기록하지 않아 미측정. 직원 변경·인증번호 API 없음 |
+| 실행 기록     | 실행 목록과 단계, 조회 근거, 만든 서류                            | 상담 상세 안에서만                                                    | workflow_runs, agent_events                          | 일부    | 상담과 따로 보는 실행 목록(다음 작업)                                                            |
+| 성능·품질     | 평가 결과(추천 충족률, 예산 준수, 응답 시간 등)                   | 없음                                                                  | 없음                                                 | 연결 전 | 저장소에 커밋된 평가 결과 파일이 없음                                                            |
+
+## 3. 이번에 더한 것
+
+### 상담 기록 저장 (`backend/app/recorder/`)
+
+- `BUILDWISE_RECORDER=on` 일 때만 동작한다. 기본은 꺼짐
+- 요청은 크기 제한 큐에 넣기만 하고 기록 스레드 하나가 쓴다. DB 가 느리거나 실패해도 상담 요청은 막히지 않는다
+- 세션 하나의 기록은 한 트랜잭션으로 쓴다. 모든 문장은 다시 실행해도 같은 결과라 연결이 끊기면 같은 묶음을 다시 쓴다
+- 기록하는 곳: `consultation_sessions`, `consultation_messages`, `workflow_runs`, `agent_events`, `validation_results`
+- 견적은 견적팀 `task.completed` 이벤트의 `artifact`(`kind: quotation`)에 스냅샷으로 둔다. 수수료가 적용되지 않았다는 표시(`fees_applied: false`)를 같이 남긴다
+- 시험 상담 구분: `requirements._source.kind` 가 `test` 또는 `live`. 기본 `test`, 배포에서만 `BUILDWISE_RECORDER_TRAFFIC=live`
+- 메시지와 설문 메모는 전화번호, 이메일, 주민번호, 카드번호를 가린 뒤 저장한다
+- 상담 코드에는 호출 한 줄씩만 넣었다(세션 생성, 설문, 메시지, 단독 검증, 견적, 승인). `events/service.py` 의 `SessionEventLog` 에 선택 `sink` 필드
+
+### 관리자 API (`backend/app/api/pc_admin_ops.py`)
+
+- 기존 관리자 쿠키, 쓰기 헤더, `no-store` 를 그대로 쓴다
+- 모든 SQL 은 로그인한 관리자의 `company_id` 로 묶는다. 다른 회사 상담은 404
+- 시험 상담은 기본으로 빼고, `include_test=true` 일 때만 센다
+
+### 화면 (`frontend/src/admin/`)
+
+- 업무 순서 메뉴: 오늘 / 처리할 일 / 상담 / 판매·재고 / 기업 설정 / AI 운영
+- 서버 기능이 없는 메뉴는 무엇을 보일 화면인지와 지금 비어 있는 이유를 적은 '연결 전' 화면. 숫자를 만들지 않는다
+- 업종별 용어, 분류, 팀 설명은 `domain/adminDomains.ts` 에만 둔다
+
+## 4. 팀과 정할 데이터 계약
+
+1. 게스트 대표 계정: `consultation_sessions.customer_id` 가 필수라 회사마다 로그인할 수 없는 계정 1개(`login_id = system:pc-guest`, `role = customer`, 비밀번호 해시 자리 `!`)를 기록기가 만든다. 계정 목록 화면에서는 이 계정을 빼야 한다
+2. 견적 저장 위치: `reference_quotes.policy_id` 가 필수다. 정책 v1 행이 생기면 기록기가 `reference_quotes`·`reference_quote_items` 로 옮겨 쓰도록 바꾼다
+3. 이슈 메모와 처리 이력: `issues` 에는 메모·변경 시각·변경자 칸이 없다. 담당자 메모와 이력을 남기려면 칸이나 테이블 추가가 필요하다(스키마 변경이라 팀 합의 뒤)
+4. 음성 상담 표시: `MessageIn` 에 채널 칸이 없어 음성으로 보낸 질문도 `text` 로 기록된다
+5. 기업 전체 실행 피드: 지금 실시간은 상담 한 건 SSE 뿐이라 관리자 화면은 15초 폴링으로 읽는다
+6. 승인, 발주, 판매 통계, 정책, 문서, 직원 API 는 어드민 담당 코드가 올라오면 그 계약에 맞춰 화면을 붙인다. 같은 기능을 따로 만들지 않는다
+
+## 5. 확인 방법
+
+```bash
+# 백엔드
+uv run --directory backend --frozen python -m pytest tests/hardware_workflow/test_consultation_recorder.py tests/hardware_workflow/test_pc_admin_ops_api.py -q
+# 프론트
+cd frontend && npx vitest run src/admin
+E2E_BASE_URL=http://localhost:5173 npx playwright test e2e/admin-console.spec.ts e2e/stock-admin.spec.ts e2e/interior-admin.spec.ts
+```
+
+실서버로 볼 때는 `.env` 에 `BUILDWISE_RECORDER=on` 을 넣고 백엔드를 다시 켠 뒤, 고객 화면에서 상담을 하고 관리자 화면 위 띠의 '시험 기록 보기'를 켠다.

@@ -172,7 +172,8 @@ def summary(company_id: int, *, include_test: bool) -> dict:
         )
         runs = {status: int(count) for status, count in cursor.fetchall()}
         cursor.execute(
-            "SELECT COALESCE(SUM(JSON_EXTRACT(e.error, '$.retryable') = true), 0), COUNT(*)"
+            "SELECT COALESCE(SUM(JSON_UNQUOTE(JSON_EXTRACT(e.error, '$.retryable'))='true'), 0),"
+            " COUNT(*)"
             " FROM agent_events e JOIN consultation_sessions s"
             " ON s.company_id=e.company_id AND s.session_id=e.session_id"
             " WHERE e.company_id=%s AND e.type='run.failed' AND e.occurred_at >= %s" + traffic,
@@ -342,7 +343,12 @@ def consultation(
             snapshot = _loads(snapshot) or {}
             quotes.append({**snapshot, "run_id": run_id, "recorded_at": at.replace(tzinfo=UTC)})
         part_ids = sorted(
-            {int(item["part_id"]) for quote in quotes for item in quote.get("items", [])}
+            {
+                int(item["part_id"])
+                for quote in quotes
+                for item in quote.get("items", [])
+                if item.get("part_id") is not None
+            }
         )
         current: dict[int, dict] = {}
         if part_ids and company_id == shop_company:
@@ -361,7 +367,8 @@ def consultation(
             }
         for quote in quotes:
             for item in quote.get("items", []):
-                now_part = current.get(int(item["part_id"]), {})
+                part_id = item.get("part_id")
+                now_part = current.get(int(part_id), {}) if part_id is not None else {}
                 item["current_price"] = now_part.get("current_price")
                 item["current_stock"] = now_part.get("stock_quantity")
         cursor.execute(

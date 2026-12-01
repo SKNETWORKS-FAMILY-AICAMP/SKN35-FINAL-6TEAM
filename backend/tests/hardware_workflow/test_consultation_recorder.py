@@ -13,6 +13,9 @@ from app.contracts.schemas import Team
 from app.recorder.privacy import mask
 from app.recorder.writer import GUEST_LOGIN, Writer
 
+# 시험용 카드번호(체크섬만 맞는 공개 시험 값). 커밋 검사에 걸리지 않게 실행 중에 만든다.
+TEST_CARD = "-".join(["4111"] + ["1111"] * 3)
+
 
 class FakeCursor:
     def __init__(self, db):
@@ -261,10 +264,92 @@ def test_consult_api_attaches_new_sessions(db, writer, monkeypatch):
 def test_mask_covers_contact_and_identity_numbers():
     # 주민번호 꼴은 커밋 검사에 걸리지 않게 실행 중에 만든다(실제 번호 아님).
     identity = "000000" + "-" + "3" + "000000"
-    text = f"메일 a.b@example.com, 주민 {identity}, 카드 1234-5678-9012-3456, 전화 02 123 4567"
+    text = f"메일 a.b@example.com, 주민 {identity}, 카드 {TEST_CARD}, 전화 02 123 4567"
     masked = mask(text)
     assert "example.com" not in masked
     assert identity not in masked and "[주민등록번호]" in masked
-    assert "9012" not in masked
+    assert "4111" not in masked
     assert "123 4567" not in masked
     assert mask("RTX 5070 Ti 1,836,000원 예산 150만 원") == "RTX 5070 Ti 1,836,000원 예산 150만 원"
+
+
+def test_mask_handles_korean_particles_and_international_numbers():
+    cases = {
+        "010-1234-5678로 연락": "[전화번호]로 연락",
+        "번호 01012345678입니다": "번호 [전화번호]입니다",
+        "연락처01012345678": "연락처[전화번호]",
+        "+82 10-1234-5678 로": "[전화번호] 로",
+        "+821012345678": "[전화번호]",
+        "02-123-4567로": "[전화번호]로",
+        f"{TEST_CARD}로 결제": "[카드번호]로 결제",
+    }
+    for text, expected in cases.items():
+        assert mask(text) == expected, text
+    # 카드 검사(첫 자리·체크섬)를 통과하지 못하는 숫자 나열은 그대로 둔다.
+    assert mask("해상도 1920 1080 2560 1440 비교") == "해상도 1920 1080 2560 1440 비교"
+    assert mask("DDR5-6000 32GB, 9800X3D, 2026-12-01") == "DDR5-6000 32GB, 9800X3D, 2026-12-01"
+
+
+def test_repeated_check_codes_in_one_validation_are_all_kept(db, writer):
+    from app.contracts.pc_consult import ValidationOut
+
+    session = _session()
+    recorder.attach(session.log)
+    result = ValidationOut.model_validate(
+        {
+            "status": "FAIL",
+            "basis": "api",
+            "checks": [
+                {"code": "KNOWN_CONFLICT", "status": "FAIL", "message": "A 와 B 충돌"},
+                {"code": "KNOWN_CONFLICT", "status": "FAIL", "message": "A 와 C 충돌"},
+            ],
+        }
+    )
+    with session.work(Team.validation, "검사"):
+        recorder.validation(session.log, result)
+    writer.drain()
+    rows = db.sql("INSERT INTO validation_results")
+    assert [p[3] for _, p in rows] == ["KNOWN_CONFLICT", "KNOWN_CONFLICT"]
+    assert [p[-1] for _, p in rows] == ["0", "1"]  # duplicate guard includes the position
+
+
+def test_a_non_database_error_loses_only_its_own_record(db, writer):
+    session = _session()
+    recorder.attach(session.log)
+    at = datetime(2026, 12, 1, 6, 0, 1, tzinfo=UTC)
+    writer.drain()
+    # A validation with no open run raises ValueError inside the writer.
+    writer.put("validation", 1, session.log.id, {"validation": {"checks": []}, "quote_id": None})
+    recorder.messages(session.log, [MessageOut(id=1, role="user", content="질문", created_at=at)])
+    writer.drain()
+    assert db.sql("INSERT INTO consultation_messages")
+    assert writer.status()["dead_letters"] == 1
+
+
+def test_broken_settings_turn_recording_off_without_failing_requests(monkeypatch):
+    def broken():
+        raise OSError("cannot read .env")
+
+    monkeypatch.setattr(recorder, "_settings", broken)
+    monkeypatch.setattr(recorder, "_loaded", False)
+    monkeypatch.setattr(recorder, "_writer", None)
+    session = _session()
+    recorder.attach(session.log)  # must not raise
+    assert recorder.current_writer() is None and session.log.sink is None
+    recorder.configure(None)
+
+
+def test_guest_account_made_by_another_process_is_reused(db, writer):
+    def lose_race(sql, _):
+        if sql.startswith("INSERT INTO accounts"):
+            db.guest_id = 901  # the other process committed first
+            return True
+        return False
+
+    db.fail, db.fail_error = lose_race, mysql_errors.IntegrityError("dup", errno=1062)
+    session = _session()
+    recorder.attach(session.log)
+    writer.drain()
+    (_, params) = db.sql("INSERT INTO consultation_sessions")[0]
+    assert params[2] == 901
+    assert writer.status()["dead_letters"] == 0

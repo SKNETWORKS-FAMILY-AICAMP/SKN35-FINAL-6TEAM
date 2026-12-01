@@ -17,6 +17,7 @@ from app.domains.hardware.pc_consultation.parts_db import SHOP_COMPANY_ID, SHOP_
 from app.recorder import reads
 
 router = APIRouter(prefix=PREFIX, tags=["PC 관리자 운영"], route_class=_AdminRoute)
+NO_STORE = {"Cache-Control": "no-store"}
 SessionId = Annotated[
     str, Path(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 ]
@@ -48,7 +49,7 @@ def _cursor(value: str | None) -> tuple[datetime, str] | None:
         at, session_id = value.split("|", 1)
         return datetime.fromisoformat(at).replace(tzinfo=None), session_id[:36]
     except ValueError as error:
-        raise HTTPException(422, "목록 위치 값이 올바르지 않습니다.") from error
+        raise HTTPException(422, "목록 위치 값이 올바르지 않습니다.", headers=NO_STORE) from error
 
 
 @router.get("/consultations", response_model=c.ConsultationPage, responses=_ADMIN_ERRORS)
@@ -83,7 +84,7 @@ def consultation_detail(session_id: SessionId, admin: Annotated[tuple, Depends(_
         shop_company=SHOP_COMPANY_ID,
     )
     if data is None:
-        raise HTTPException(404, "기록된 상담을 찾을 수 없습니다.")
+        raise HTTPException(404, "기록된 상담을 찾을 수 없습니다.", headers=NO_STORE)
     writer = recorder.current_writer()
     return {
         **data,
@@ -104,5 +105,5 @@ def consultation_events(
     identity, _ = admin
     events = _db_call(reads.events_after, identity.company_id, session_id, after)
     if events is None:
-        raise HTTPException(404, "기록된 상담을 찾을 수 없습니다.")
+        raise HTTPException(404, "기록된 상담을 찾을 수 없습니다.", headers=NO_STORE)
     return events
