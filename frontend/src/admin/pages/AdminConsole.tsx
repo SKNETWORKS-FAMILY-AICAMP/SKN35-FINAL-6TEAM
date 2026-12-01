@@ -9,11 +9,18 @@ import {
 import { StockList } from "../../features/pc-consult/seller/StockWorkspace";
 import "../../features/pc-consult/seller/stockWorkspace.css";
 import { ADMIN_DOMAINS } from "../domain/adminDomains";
+import { isPreview, preparePreview } from "../api/transport";
 import "../components/admin.css";
+import "../components/admin-kit.css";
 import { CatalogPage } from "./CatalogPage";
 import { ConsultationsPage } from "./ConsultationsPage";
 import { HandoffsPage } from "./HandoffsPage";
-import { PendingPage } from "./PendingPage";
+import { ApprovalsPage } from "./ApprovalsPage";
+import { CustomersPage, FeedbackPage } from "./CustomerPages";
+import { RunsPage, StaffPage } from "./OperationsPages";
+import { QualityPage, VoicePage } from "./QualityPages";
+import { OrdersPage, QuotesPage, SalesPage } from "./SalesPages";
+import { DocumentsPage, PolicyPage } from "./SettingsPages";
 import { TodayPage } from "./TodayPage";
 import {
   MENU_GROUPS,
@@ -68,6 +75,8 @@ export function AdminConsole({
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [previewReady, setPreviewReady] = useState(() => !(import.meta.env.DEV && isPreview()));
+  const preview = import.meta.env.DEV && isPreview();
   const session = accessLost ? null : (initialSession ?? restoredSession);
 
   const loseAccess = useCallback(
@@ -92,7 +101,12 @@ export function AdminConsole({
   }, []);
 
   useEffect(() => {
-    if (initialSession) return;
+    if (previewReady) return;
+    void preparePreview().then(() => setPreviewReady(true));
+  }, [previewReady]);
+
+  useEffect(() => {
+    if (initialSession || !previewReady) return;
     const controller = new AbortController();
     async function restore() {
       try {
@@ -110,7 +124,7 @@ export function AdminConsole({
     }
     void restore();
     return () => controller.abort();
-  }, [domain, initialSession, loseAccess, onLoginRequired, restoreAttempt]);
+  }, [domain, initialSession, loseAccess, onLoginRequired, restoreAttempt, previewReady]);
 
   function go(next: AdminPage, id: string | null) {
     setMenuOpen(false);
@@ -127,6 +141,10 @@ export function AdminConsole({
 
   function openConsultation(id: string | null) {
     go("consultations", id);
+  }
+
+  function navigate(next: AdminPage, id?: string | null) {
+    go(next, id ?? null);
   }
 
   async function logout() {
@@ -218,6 +236,13 @@ export function AdminConsole({
           {loggingOut ? "로그아웃 중" : "로그아웃"}
         </button>
       </header>
+      {preview && (
+        <p className="adm-preview-band" role="note">
+          <strong>화면 견본</strong> 예시 데이터입니다. 실제 기업·고객·판매가 아니고, 바꾼 값은 이
+          탭에서만 남습니다. 개발 서버에서만 보입니다.{" "}
+          <a href={window.location.pathname + window.location.hash}>실제 화면으로</a>
+        </p>
+      )}
       {logoutError && (
         <p className="adm-banner" role="alert">
           로그아웃을 확인하지 못했습니다. 다시 시도해 주세요.
@@ -234,7 +259,7 @@ export function AdminConsole({
               {group.label && <p className="adm-nav-label">{group.label}</p>}
               <ul>
                 {group.items.map((item) => {
-                  const ready = isConnected(item.id, config);
+                  const ready = preview || isConnected(item.id, config);
                   return (
                     <li key={item.id}>
                       <button
@@ -263,8 +288,6 @@ export function AdminConsole({
               onOpen={open}
               onOpenConsultation={openConsultation}
             />
-          ) : !isConnected(page, config) ? (
-            <PendingPage page={page} />
           ) : page === "consultations" ? (
             <ConsultationsPage
               domain={domain}
@@ -294,8 +317,62 @@ export function AdminConsole({
               </header>
               <StockList domain={domain} onAccessLost={loseAccess} disabled={loggingOut} />
             </div>
+          ) : page === "approvals" ? (
+            <ApprovalsPage domain={domain} onAccessLost={loseAccess} onNavigate={navigate} />
+          ) : page === "customers" ? (
+            <CustomersPage domain={domain} onAccessLost={loseAccess} onNavigate={navigate} />
+          ) : page === "feedback" ? (
+            <FeedbackPage
+              domain={domain}
+              config={config}
+              includeTest={includeTest}
+              onAccessLost={loseAccess}
+              onNavigate={navigate}
+            />
+          ) : page === "quotes" ? (
+            <QuotesPage
+              domain={domain}
+              includeTest={includeTest}
+              onAccessLost={loseAccess}
+              onOpenConsultation={openConsultation}
+            />
+          ) : page === "sales" ? (
+            <SalesPage
+              domain={domain}
+              config={config}
+              onAccessLost={loseAccess}
+              onNavigate={navigate}
+            />
+          ) : page === "orders" ? (
+            <OrdersPage
+              domain={domain}
+              config={config}
+              onAccessLost={loseAccess}
+              onNavigate={navigate}
+            />
+          ) : page === "policy" ? (
+            <PolicyPage domain={domain} config={config} onAccessLost={loseAccess} />
+          ) : page === "documents" ? (
+            <DocumentsPage domain={domain} onAccessLost={loseAccess} />
+          ) : page === "staff" ? (
+            <StaffPage
+              domain={domain}
+              config={config}
+              includeTest={includeTest}
+              onAccessLost={loseAccess}
+            />
+          ) : page === "runs" ? (
+            <RunsPage
+              domain={domain}
+              config={config}
+              includeTest={includeTest}
+              onAccessLost={loseAccess}
+              onOpenConsultation={openConsultation}
+            />
+          ) : page === "quality" ? (
+            <QualityPage domain={domain} onAccessLost={loseAccess} />
           ) : (
-            <PendingPage page={page} />
+            <VoicePage domain={domain} onAccessLost={loseAccess} />
           )}
         </main>
       </div>

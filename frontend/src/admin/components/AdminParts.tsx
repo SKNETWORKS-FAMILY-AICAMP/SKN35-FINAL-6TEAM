@@ -33,7 +33,7 @@ export type Actor = "ai" | "rule" | "tool" | "human";
 const ACTOR_TEXT: Record<Actor, string> = {
   ai: "AI 호출",
   rule: "규칙",
-  tool: "조회 도구",
+  tool: "도구",
   human: "사람",
 };
 

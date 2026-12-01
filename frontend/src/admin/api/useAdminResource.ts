@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import {
   AdminRequestError,
   isAdminAccessError,
-  requestAdmin,
   type AdminDomain,
 } from "../../features/pc-consult/seller/adminSession";
+import { readAdmin } from "./transport";
 
 export type ResourceState<T> =
   | { status: "loading" }
@@ -40,8 +40,7 @@ export function useAdminResource<T>(
 
     async function load() {
       try {
-        const response = await requestAdmin(domain, path!, { signal: controller.signal });
-        const data: T = await response.json();
+        const data = await readAdmin<T>(domain, path!, controller.signal);
         if (controller.signal.aborted) return;
         setResult({
           key,

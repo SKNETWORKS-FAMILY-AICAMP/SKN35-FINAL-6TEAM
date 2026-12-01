@@ -262,10 +262,91 @@ test("서버가 없는 화면은 숫자 없이 연결 전으로 보이고, 세�
   await signIn(page, () => {});
   await page.getByRole("button", { name: /^승인함/ }).click();
   await expect(page.getByRole("heading", { name: "승인함" })).toBeVisible();
-  await expect(page.locator(".adm-pending")).toContainText("연결 전");
+  await expect(page.locator(".adm-main")).toContainText("서버 기능이 아직 연결되지 않았습니다");
+  await expect(
+    page.getByRole("navigation", { name: "관리자 메뉴" }).getByRole("button", { name: /^승인함/ }),
+  ).toContainText("연결 전");
   await expect(page.locator(".adm-main")).not.toContainText(/\d+건/);
 
   await page.route(`${api}/consultations?**`, (route) => route.fulfill({ status: 401 }));
   await page.getByRole("button", { name: "상담 기록", exact: true }).click();
   await expect(page.getByText("로그인이 만료되었습니다. 다시 로그인해 주세요.")).toBeVisible();
+});
+
+test("인계 이슈를 내게 배정하고 완료는 한 번 더 묻고, 다른 관리자가 먼저 바꿨으면 알린다", async ({
+  page,
+}) => {
+  let issue = {
+    issue_id: 7,
+    session_id: SESSION_ID,
+    kind: "system_failure",
+    status: "received",
+    reason: "상담 서버가 응답하지 않았습니다.",
+    assignee_id: null as number | null,
+    assignee_label: null as string | null,
+    created_at: NOW,
+    traffic: "live",
+  };
+  const bodies: Record<string, unknown>[] = [];
+  await signIn(page, () => {});
+  await page.route(`${api}/issues?**`, (route) => route.fulfill({ json: [issue] }));
+  await page.route(`${api}/issues/7`, (route) => {
+    const body = route.request().postDataJSON();
+    expect(route.request().headers()["x-pc-admin-request"]).toBe("1");
+    bodies.push(body);
+    if (bodies.length === 3) return route.fulfill({ status: 409 });
+    issue = {
+      ...issue,
+      status: body.status ?? issue.status,
+      assignee_id:
+        body.assign === "self" ? 1 : body.assign === "release" ? null : issue.assignee_id,
+      assignee_label: body.assign === "self" ? "test-admin" : issue.assignee_label,
+    };
+    return route.fulfill({ json: issue });
+  });
+  await page.getByRole("button", { name: "인계·이슈", exact: true }).click();
+  await page.getByRole("button", { name: "내게 배정" }).click();
+  await expect(page.getByText("이슈 #7: 내게 배정했습니다.")).toBeVisible();
+  expect(bodies[0]).toEqual({
+    expected_status: "received",
+    expected_assignee_id: null,
+    assign: "self",
+  });
+  await page.getByRole("button", { name: "분류됨(으)로" }).click();
+  await expect(page.getByText("이슈 #7: 분류됨(으)로 옮겼습니다.")).toBeVisible();
+  await page.getByRole("button", { name: "완료", exact: true }).click();
+  await expect(page.getByRole("alertdialog", { name: "완료 처리" })).toBeVisible();
+  await page.getByRole("button", { name: "완료로 바꾸기" }).click();
+  await expect(page.getByText("다른 관리자가 먼저 바꿨습니다")).toBeVisible();
+});
+
+test("화면 견본: 반려는 사유가 있어야 하고 정책 저장은 범위와 바뀐 값을 확인한다", async ({
+  page,
+}) => {
+  await page.goto("/?admin-preview#admin-pc/approvals");
+  await expect(page.getByText("화면 견본", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "그래픽카드 5개 발주" })).toBeVisible();
+  await page.getByRole("button", { name: "반려", exact: true }).click();
+  await expect(page.getByText("이 결정에는 사유가 필요합니다.")).toBeVisible();
+  await page.getByLabel(/결정 메모/).fill("단종 예정이라 보류");
+  await page.getByRole("button", { name: "반려", exact: true }).click();
+  await page.getByRole("button", { name: "반려 확정" }).click();
+  await expect(page.getByText("을(를) 반려 했습니다.", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: /처리한 일/ }).click();
+  await expect(page.getByRole("list", { name: "승인 요청 목록" })).toContainText(
+    "그래픽카드 5개 발주",
+  );
+
+  await page.getByRole("button", { name: /^판매 정책/ }).click();
+  await expect(page.getByText("저장만 되고 견적 계산에는 아직 쓰이지 않습니다")).toBeVisible();
+  await page.getByLabel("할인율 (%)").fill("70");
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(page.getByText("0~50% 사이로 입력해 주세요.")).toBeVisible();
+  await page.getByLabel("할인율 (%)").fill("5");
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(page.getByRole("alertdialog", { name: "이 내용으로 저장할까요?" })).toContainText(
+    "3% → 5%",
+  );
+  await page.getByRole("button", { name: "저장 확정" }).click();
+  await expect(page.getByText("v4", { exact: false }).first()).toBeVisible();
 });

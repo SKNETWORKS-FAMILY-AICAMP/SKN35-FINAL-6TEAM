@@ -3,7 +3,13 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ADMIN_DOMAINS, categoryLabel, categoryOrder } from "./domain/adminDomains";
 import { percent } from "./format";
-import { MENU_GROUPS, PENDING, isConnected, pageFromHash } from "./pages/adminMenu";
+import {
+  MENU_GROUPS,
+  detailFromHash,
+  isConnected,
+  pageFromHash,
+  pageLabel,
+} from "./pages/adminMenu";
 
 const COMPONENTS = join(__dirname, "components");
 
@@ -41,12 +47,21 @@ describe("관리자 메뉴", () => {
     expect(pageFromHash("#admin-pc/../secret")).toBe("today");
   });
 
-  it("연결 전 화면마다 설명이 있다", () => {
-    for (const item of MENU_GROUPS.flatMap((group) => group.items)) {
-      if (item.id === "today") continue;
-      expect(PENDING[item.id].purpose.length, item.id).toBeGreaterThan(10);
-      expect(PENDING[item.id].now.length, item.id).toBeGreaterThan(10);
-    }
+  it("메뉴마다 이름이 있고 상담 ID 는 형식이 맞을 때만 읽는다", () => {
+    for (const item of MENU_GROUPS.flatMap((group) => group.items))
+      expect(pageLabel(item.id), item.id).not.toBe("");
+    expect(detailFromHash("#admin-pc/consultations/00000000-0000-4000-8000-000000000001")).toBe(
+      "00000000-0000-4000-8000-000000000001",
+    );
+    expect(detailFromHash("#admin-pc/consultations/../../x")).toBeNull();
+  });
+
+  it("PC 는 상담 기록에서 읽는 화면까지 서버에 있고, 승인함 같은 화면은 연결 전이다", () => {
+    const pc = ADMIN_DOMAINS.pc;
+    expect(isConnected("runs", pc)).toBe(true);
+    expect(isConnected("handoffs", pc)).toBe(true);
+    expect(isConnected("approvals", pc)).toBe(false);
+    expect(isConnected("policy", pc)).toBe(false);
   });
 
   it("비율은 분모가 0 이면 값을 지어내지 않는다", () => {
