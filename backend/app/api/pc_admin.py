@@ -52,6 +52,23 @@ def _db_call(function: Callable, *args, **kwargs):
         raise HTTPException(503, "관리자 DB에 연결할 수 없습니다.") from error
 
 
+def _read_current_admin(
+    function: Callable,
+    identity: auth.AdminIdentity,
+    store: auth.AdminSessions,
+    token: str | None,
+):
+    try:
+        return _db_call(function, identity)
+    except auth.AdminCredentialsChanged as error:
+        store.revoke(token)
+        raise HTTPException(
+            401,
+            "관리자 계정 정보가 변경되었습니다. 다시 로그인해 주세요.",
+            headers={"Cache-Control": "no-store"},
+        ) from error
+
+
 def _check_write_request(
     marker: Annotated[str | None, Header(alias="X-PC-Admin-Request")] = None,
 ):
@@ -64,12 +81,13 @@ def _session_store(request: Request) -> auth.AdminSessions:
 
 
 def _require_admin(request: Request, token: Annotated[str | None, Depends(admin_cookie)]):
-    identity = _session_store(request).get(token)
+    store = _session_store(request)
+    identity = store.get(token)
     if identity is None:
         raise HTTPException(401, "관리자 로그인이 필요합니다.")
-    company_name = _db_call(auth.read_admin, identity)
+    company_name = _read_current_admin(auth.read_admin, identity, store, token)
     if company_name is None:
-        _session_store(request).revoke(token)
+        store.revoke(token)
         raise HTTPException(403, "이 기업의 재고 관리 권한이 없습니다.")
     return identity, company_name
 
@@ -103,10 +121,11 @@ def login(request: Request, response: Response, body: c.PcAdminLoginIn):
     if identity is None:
         raise HTTPException(401, "아이디 또는 비밀번호를 확인해 주세요.")
 
-    company_name = _db_call(auth.read_admin, identity)
+    token = request.cookies.get(COOKIE)
+    company_name = _read_current_admin(auth.read_admin, identity, store, token)
     if company_name is None:
         raise HTTPException(403, "재고 관리 권한이 없습니다.")
-    store.revoke(request.cookies.get(COOKIE))
+    store.revoke(token)
     response.set_cookie(
         COOKIE,
         store.create(identity),

@@ -1,189 +1,177 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { components } from "../../../api/pcSchema";
+import {
+  AdminRequestError,
+  getAdminSession,
+  isAdminAccessError,
+  requestAdmin,
+  type AdminDomain,
+  type AdminSession,
+} from "./adminSession";
 import "./stockWorkspace.css";
 
-type AdminSession = components["schemas"]["PcAdminSessionOut"];
 type StockPart = components["schemas"]["PcStockPart"];
 type StockPage = components["schemas"]["PcStockPage"];
 type StockUpdate = components["schemas"]["PcStockUpdate"];
+type WorkspaceTab = "overview" | "inventory";
 
-const PREFIX = "/api/pc-admin";
+const STOCK_PATHS = { pc: "/parts", interior: "/items" } as const;
 const PAGE_SIZE = 25;
 const MAX_QUANTITY = 4_294_967_295;
+const WORKSPACE_TABS = [
+  { id: "overview", label: "개요" },
+  { id: "inventory", label: "재고 관리" },
+] as const;
 
-class StockRequestError extends Error {
-  constructor(readonly status: number) {
-    super(`Stock request failed (${status})`);
-  }
+interface StockWorkspaceProps {
+  domain: AdminDomain;
+  initialSession?: AdminSession;
+  onLoginRequired: (message?: string) => void;
+  onLogout: () => void;
 }
 
-async function request(
-  path: string,
-  {
-    method = "GET",
-    body,
-    signal,
-  }: { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: object; signal?: AbortSignal } = {},
-) {
-  const headers = new Headers();
-  if (method !== "GET") headers.set("X-PC-Admin-Request", "1");
-  if (body) headers.set("Content-Type", "application/json");
-  const response = await fetch(PREFIX + path, {
-    method,
-    headers,
-    credentials: "same-origin",
-    cache: "no-store",
-    body: body ? JSON.stringify(body) : undefined,
-    signal,
-  });
-  if (!response.ok) throw new StockRequestError(response.status);
-  return response;
-}
+export function StockWorkspace({
+  domain,
+  initialSession,
+  onLoginRequired,
+  onLogout,
+}: StockWorkspaceProps) {
+  const [restoredSession, setRestoredSession] = useState<AdminSession | null>(null);
+  const [restoreError, setRestoreError] = useState(false);
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
+  const [accessLost, setAccessLost] = useState(false);
+  const [tab, setTab] = useState<WorkspaceTab>("overview");
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState(false);
+  const session = accessLost ? null : (initialSession ?? restoredSession);
 
-type Access =
-  | { state: "checking" }
-  | { state: "login"; message?: string }
-  | { state: "denied" }
-  | { state: "ready"; session: AdminSession };
-
-function isAccessError(error: unknown): error is StockRequestError {
-  return error instanceof StockRequestError && (error.status === 401 || error.status === 403);
-}
-
-export function StockWorkspace({ onBack }: { onBack: () => void }) {
-  const [access, setAccess] = useState<Access>({ state: "checking" });
-  const [pending, setPending] = useState(false);
-  const [errorMessage, setErrorMessage] = useState("");
+  const loseAccess = useCallback(
+    (status: number) => {
+      setAccessLost(true);
+      onLoginRequired(
+        status === 403
+          ? "이 기업의 재고를 관리할 권한이 없습니다."
+          : "로그인이 만료되었습니다. 다시 로그인해 주세요.",
+      );
+    },
+    [onLoginRequired],
+  );
 
   useEffect(() => {
+    if (initialSession) return;
     const controller = new AbortController();
-    async function checkSession() {
+    async function restore() {
       try {
-        const response = await request("/session", { signal: controller.signal });
-        const session: AdminSession = await response.json();
-        if (!controller.signal.aborted) setAccess({ state: "ready", session });
+        const verified = await getAdminSession(domain, controller.signal);
+        if (!controller.signal.aborted) setRestoredSession(verified);
       } catch (error) {
         if (controller.signal.aborted) return;
-        if (isAccessError(error)) {
-          setAccess({ state: error.status === 401 ? "login" : "denied" });
+        if (isAdminAccessError(error)) {
+          if (error.status === 401) onLoginRequired();
+          else loseAccess(error.status);
         } else {
-          setAccess({ state: "login", message: "재고 관리 서버에 연결하지 못했습니다." });
+          setRestoreError(true);
         }
       }
     }
-    void checkSession();
+    void restore();
     return () => controller.abort();
-  }, []);
-
-  const loseAccess = useCallback((status: number) => {
-    setErrorMessage("");
-    setAccess(
-      status === 403
-        ? { state: "denied" }
-        : { state: "login", message: "로그인이 만료되었습니다. 다시 로그인해 주세요." },
-    );
-  }, []);
-
-  async function login(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (pending) return;
-    const form = event.currentTarget;
-    const values = new FormData(form);
-    const loginId = String(values.get("login_id") ?? "").trim();
-    const password = String(values.get("password") ?? "");
-    if (!loginId || !password) {
-      setErrorMessage("관리자 아이디와 비밀번호를 모두 입력해 주세요.");
-      return;
-    }
-    const passwordInput = form.elements.namedItem("password") as HTMLInputElement;
-    passwordInput.value = "";
-    setAccess({ state: "login" });
-    setErrorMessage("");
-    setPending(true);
-    try {
-      const response = await request("/session", {
-        method: "POST",
-        body: { login_id: loginId, password },
-      });
-      const session: AdminSession = await response.json();
-      setAccess({ state: "ready", session });
-    } catch (error) {
-      if (isAccessError(error) && error.status === 403) loseAccess(error.status);
-      else if (isAccessError(error)) setErrorMessage("아이디 또는 비밀번호를 확인해 주세요.");
-      else setErrorMessage("관리자 로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.");
-    } finally {
-      setPending(false);
-    }
-  }
+  }, [domain, initialSession, loseAccess, onLoginRequired, restoreAttempt]);
 
   async function logout() {
-    if (pending) return;
-    setErrorMessage("");
-    setPending(true);
+    if (loggingOut) return;
+    setLogoutError(false);
+    setLoggingOut(true);
     try {
-      await request("/session", { method: "DELETE" });
-      setAccess({ state: "login" });
+      await requestAdmin(domain, "/session", { method: "DELETE" });
+      onLogout();
     } catch (error) {
-      if (isAccessError(error)) loseAccess(error.status);
-      else setErrorMessage("로그아웃을 확인하지 못했습니다. 다시 시도해 주세요.");
+      if (isAdminAccessError(error)) loseAccess(error.status);
+      else setLogoutError(true);
     } finally {
-      setPending(false);
+      setLoggingOut(false);
     }
   }
+
+  if (!session) {
+    return (
+      <main className="stock-workspace">
+        {restoreError ? (
+          <section className="stock-card stock-state" aria-label="관리자 연결">
+            <p className="stock-alert" role="alert">
+              관리자 세션을 확인하지 못했습니다.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setRestoreError(false);
+                setRestoreAttempt((previous) => previous + 1);
+              }}
+            >
+              다시 시도
+            </button>
+          </section>
+        ) : (
+          <p role="status">관리자 세션을 확인하고 있습니다.</p>
+        )}
+      </main>
+    );
+  }
+
+  const itemCount =
+    domain === "interior" &&
+    "catalog_item_count" in session &&
+    typeof session.catalog_item_count === "number"
+      ? session.catalog_item_count
+      : null;
 
   return (
     <main className="stock-workspace">
       <header className="stock-heading">
         <div>
-          <button className="stock-back" type="button" onClick={onBack} disabled={pending}>
-            ← 시작 화면
-          </button>
-          <h1>재고 관리</h1>
-          {access.state === "ready" && <p>{access.session.company_name}</p>}
+          <h1>관리자 화면</h1>
+          <p>{session.company_name}</p>
         </div>
-        {access.state === "ready" && (
-          <button type="button" onClick={() => void logout()} disabled={pending}>
-            {pending ? "로그아웃 중" : "로그아웃"}
-          </button>
-        )}
+        <button type="button" onClick={() => void logout()} disabled={loggingOut}>
+          {loggingOut ? "로그아웃 중" : "로그아웃"}
+        </button>
       </header>
-      {errorMessage && (
+      {logoutError && (
         <p className="stock-alert" role="alert">
-          {errorMessage}
+          로그아웃을 확인하지 못했습니다. 다시 시도해 주세요.
         </p>
       )}
-      {access.state === "checking" && <p role="status">관리자 세션을 확인하고 있습니다.</p>}
-      {access.state === "denied" && (
-        <p className="stock-alert" role="alert">
-          재고를 관리할 권한이 없습니다.
-        </p>
-      )}
-      {access.state === "login" && (
-        <section className="stock-card stock-login" aria-labelledby="stock-login-heading">
-          <h2 id="stock-login-heading">관리자 로그인</h2>
-          {access.message && <p role="status">{access.message}</p>}
-          <form onSubmit={(event) => void login(event)}>
-            <label>
-              관리자 아이디
-              <input name="login_id" autoComplete="username" required maxLength={191} />
-            </label>
-            <label>
-              비밀번호
-              <input
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                maxLength={256}
-              />
-            </label>
-            <button className="stock-primary" type="submit" disabled={pending}>
-              {pending ? "로그인 중" : "로그인"}
-            </button>
-          </form>
+      <nav className="stock-tabs" aria-label="관리자 메뉴">
+        {WORKSPACE_TABS.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            aria-current={tab === id ? "page" : undefined}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+      {tab === "overview" ? (
+        <section className="stock-card" aria-labelledby="stock-overview-title">
+          <h2 id="stock-overview-title">카탈로그 개요</h2>
+          <dl className="stock-summary">
+            <div>
+              <dt>상품 유형</dt>
+              <dd>{domain === "pc" ? "PC 부품" : "가구 상품"}</dd>
+            </div>
+            {itemCount !== null && (
+              <div>
+                <dt>등록 상품</dt>
+                <dd>{itemCount.toLocaleString("ko-KR")}개</dd>
+              </div>
+            )}
+          </dl>
         </section>
+      ) : (
+        <StockList domain={domain} onAccessLost={loseAccess} disabled={loggingOut} />
       )}
-      {access.state === "ready" && <StockList onAccessLost={loseAccess} disabled={pending} />}
     </main>
   );
 }
@@ -191,9 +179,11 @@ export function StockWorkspace({ onBack }: { onBack: () => void }) {
 type ListResult = { key: string } & ({ page: StockPage } | { error: string });
 
 function StockList({
+  domain,
   onAccessLost,
   disabled,
 }: {
+  domain: AdminDomain;
   onAccessLost: (status: number) => void;
   disabled: boolean;
 }) {
@@ -202,7 +192,7 @@ function StockList({
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<ListResult | null>(null);
   const after = cursors.at(-1) ?? null;
-  const key = JSON.stringify([query, after, revision]);
+  const key = JSON.stringify([domain, query, after, revision]);
   const current = result?.key === key ? result : null;
   const page = current && "page" in current ? current.page : null;
 
@@ -211,20 +201,22 @@ function StockList({
     const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
     if (query) params.set("query", query);
     if (after) params.set("after", after);
-    async function loadParts() {
+    async function loadStock() {
       try {
-        const response = await request(`/parts?${params}`, { signal: controller.signal });
+        const response = await requestAdmin(domain, `${STOCK_PATHS[domain]}?${params}`, {
+          signal: controller.signal,
+        });
         const page: StockPage = await response.json();
         if (!controller.signal.aborted) setResult({ key, page });
       } catch (error) {
         if (controller.signal.aborted) return;
-        if (isAccessError(error)) onAccessLost(error.status);
+        if (isAdminAccessError(error)) onAccessLost(error.status);
         else setResult({ key, error: "상품 목록을 불러오지 못했습니다." });
       }
     }
-    void loadParts();
+    void loadStock();
     return () => controller.abort();
-  }, [query, after, key, onAccessLost]);
+  }, [domain, query, after, key, onAccessLost]);
 
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -249,11 +241,17 @@ function StockList({
   }
 
   return (
-    <section className="stock-card stock-list" aria-label="상품 재고">
+    <section className="stock-card" aria-labelledby="stock-list-title">
+      <h2 id="stock-list-title">재고 목록</h2>
       <form className="stock-search" role="search" onSubmit={search}>
         <label>
           상품 검색
-          <input type="search" name="query" maxLength={150} placeholder="부품명 또는 브랜드" />
+          <input
+            type="search"
+            name="query"
+            maxLength={150}
+            placeholder={domain === "pc" ? "부품명 또는 브랜드" : "상품명, 색상, SKU"}
+          />
         </label>
         <button className="stock-primary" type="submit" disabled={disabled}>
           검색
@@ -285,6 +283,7 @@ function StockList({
               {page.items.map((part) => (
                 <StockRow
                   key={part.part_id}
+                  domain={domain}
                   part={part}
                   onSaved={updateRow}
                   onAccessLost={onAccessLost}
@@ -296,36 +295,40 @@ function StockList({
           </table>
         </div>
       )}
-      <nav className="stock-pagination" aria-label="상품 목록 페이지">
-        <button
-          type="button"
-          disabled={disabled || cursors.length === 1}
-          onClick={() => setCursors((previous) => previous.slice(0, -1))}
-        >
-          이전
-        </button>
-        <span>{cursors.length} 페이지</span>
-        <button
-          type="button"
-          disabled={disabled || !page?.next_after}
-          onClick={() => {
-            if (page?.next_after) setCursors([...cursors, page.next_after]);
-          }}
-        >
-          다음
-        </button>
-      </nav>
+      {(cursors.length > 1 || page?.next_after) && (
+        <nav className="stock-pagination" aria-label="상품 목록 페이지">
+          <button
+            type="button"
+            disabled={disabled || cursors.length === 1}
+            onClick={() => setCursors((previous) => previous.slice(0, -1))}
+          >
+            이전
+          </button>
+          <span>{cursors.length} 페이지</span>
+          <button
+            type="button"
+            disabled={disabled || !page?.next_after}
+            onClick={() => {
+              if (page?.next_after) setCursors([...cursors, page.next_after]);
+            }}
+          >
+            다음
+          </button>
+        </nav>
+      )}
     </section>
   );
 }
 
 function StockRow({
+  domain,
   part,
   onSaved,
   onAccessLost,
   onReload,
   disabled,
 }: {
+  domain: AdminDomain;
   part: StockPart;
   onSaved: (part: StockPart) => void;
   onAccessLost: (status: number) => void;
@@ -336,11 +339,14 @@ function StockRow({
   const [pending, setPending] = useState(false);
   const [stale, setStale] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
+  const saveRequest = useRef<AbortController | null>(null);
   const number = Number(draft);
   const quantity = /^[0-9]{1,10}$/.test(draft) && number <= MAX_QUANTITY ? number : null;
   const invalid = draft !== "" && quantity === null;
   const locked = disabled || pending || stale;
   const canSave = !locked && quantity !== null && quantity !== part.stock_quantity;
+
+  useEffect(() => () => saveRequest.current?.abort(), []);
 
   function changeDraft(value: string) {
     setDraft(value);
@@ -349,7 +355,9 @@ function StockRow({
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canSave) return;
+    if (!canSave || saveRequest.current) return;
+    const controller = new AbortController();
+    saveRequest.current = controller;
     setPending(true);
     setMessage(null);
     const body: StockUpdate = {
@@ -357,24 +365,28 @@ function StockRow({
       expected_stock_quantity: part.stock_quantity,
     };
     try {
-      const response = await request(`/parts/${encodeURIComponent(part.part_id)}/stock`, {
-        method: "PATCH",
-        body,
-      });
+      const response = await requestAdmin(
+        domain,
+        `${STOCK_PATHS[domain]}/${encodeURIComponent(part.part_id)}/stock`,
+        { method: "PATCH", body, signal: controller.signal },
+      );
       const updated: StockPart = await response.json();
+      if (controller.signal.aborted) return;
       setDraft(updated.stock_quantity?.toString() ?? "");
       onSaved(updated);
       setMessage({ text: "저장했습니다." });
     } catch (error) {
-      if (isAccessError(error)) onAccessLost(error.status);
-      else if (error instanceof StockRequestError && error.status === 409) {
+      if (controller.signal.aborted) return;
+      if (isAdminAccessError(error)) onAccessLost(error.status);
+      else if (error instanceof AdminRequestError && error.status === 409) {
         setStale(true);
         setMessage({ text: "다른 곳에서 재고를 수정했습니다. 다시 불러와 주세요.", error: true });
       } else {
         setMessage({ text: "재고를 저장하지 못했습니다. 다시 시도해 주세요.", error: true });
       }
     } finally {
-      setPending(false);
+      saveRequest.current = null;
+      if (!controller.signal.aborted) setPending(false);
     }
   }
 

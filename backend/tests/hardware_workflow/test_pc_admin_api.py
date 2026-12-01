@@ -16,7 +16,10 @@ SESSION = f"{PREFIX}/session"
 PARTS = f"{PREFIX}/parts"
 WRITE = {"X-PC-Admin-Request": "1"}
 LOGIN = {"login_id": "inventory-test-admin", "password": "fictional-test-password"}
-IDENTITY = auth.AdminIdentity(account_id=42, company_id=SHOP_COMPANY_ID)
+FIXTURE_HASH = "inventory-test-hash"
+IDENTITY = auth.AdminIdentity(
+    42, SHOP_COMPANY_ID, auth._credential_fingerprint(LOGIN["login_id"], FIXTURE_HASH)
+)
 SESSION_DATA = {"company_id": SHOP_COMPANY_ID, "company_name": "테스트 기업"}
 PART_ID = 9_007_199_254_740_993
 PART = {"part_id": str(PART_ID), "name": "테스트 GPU", "stock_quantity": 30}
@@ -99,7 +102,7 @@ def test_session_cookie_and_logout_revoke_old_token(client):
 
 def test_wrong_company_and_removed_admin_are_denied_and_sessions_revoked(client, monkeypatch):
     store = client.app.state.pc_admin_sessions
-    wrong_company = auth.AdminIdentity(account_id=42, company_id=SHOP_COMPANY_ID + 1)
+    wrong_company = auth.AdminIdentity(42, SHOP_COMPANY_ID + 1, bytes(32))
     token = store.create(wrong_company)
     assert client.get(PARTS, headers={"Cookie": f"{COOKIE}={token}"}).status_code == 403
     assert store.get(token) is None
@@ -108,6 +111,34 @@ def test_wrong_company_and_removed_admin_are_denied_and_sessions_revoked(client,
     monkeypatch.setattr(auth, "read_admin", lambda identity: None)
     assert client.get(PARTS).status_code == 403
     assert client.get(PARTS).status_code == 401
+
+
+@pytest.mark.parametrize("credential", ["login_id", "password_hash"])
+def test_rotated_pc_credentials_revoke_existing_session_before_stock_access(
+    client, monkeypatch, credential
+):
+    response = login(client)
+    token = response.cookies[COOKIE]
+    current = {"login_id": LOGIN["login_id"], "password_hash": FIXTURE_HASH}
+    current[credential] = "changed-admin-credential"
+
+    def read_admin(identity):
+        auth.require_current_credentials(identity, **current)
+        return SESSION_DATA["company_name"]
+
+    set_stock = Mock()
+    monkeypatch.setattr(auth, "read_admin", read_admin)
+    monkeypatch.setattr(inventory, "set_stock", set_stock)
+    blocked = client.patch(
+        f"{PARTS}/{PART_ID}/stock",
+        json={"stock_quantity": 33, "expected_stock_quantity": 30},
+        headers=WRITE,
+    )
+    assert blocked.status_code == 401
+    assert blocked.headers["cache-control"] == "no-store"
+    assert client.app.state.pc_admin_sessions.get(token) is None
+    assert client.get(SESSION).status_code == 401
+    set_stock.assert_not_called()
 
 
 def test_inventory_query_paginates_with_a_full_precision_cursor(client, monkeypatch):

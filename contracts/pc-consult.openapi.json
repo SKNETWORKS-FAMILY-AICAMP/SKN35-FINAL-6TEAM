@@ -473,6 +473,30 @@
         "title": "HealthOut",
         "type": "object"
       },
+      "InteriorAdminSessionOut": {
+        "properties": {
+          "catalog_item_count": {
+            "minimum": 0.0,
+            "title": "Catalog Item Count",
+            "type": "integer"
+          },
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "company_name": {
+            "title": "Company Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "company_id",
+          "company_name",
+          "catalog_item_count"
+        ],
+        "title": "InteriorAdminSessionOut",
+        "type": "object"
+      },
       "MessageIn": {
         "additionalProperties": false,
         "properties": {
@@ -1571,6 +1595,11 @@
       }
     },
     "securitySchemes": {
+      "InteriorAdminCookie": {
+        "in": "cookie",
+        "name": "bw_interior_admin",
+        "type": "apiKey"
+      },
       "PcAdminCookie": {
         "in": "cookie",
         "name": "bw_pc_admin",
@@ -1602,6 +1631,331 @@
         "summary": "Health",
         "tags": [
           "system"
+        ]
+      }
+    },
+    "/api/interior-admin/items": {
+      "get": {
+        "operationId": "items_api_interior_admin_items_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 150,
+              "title": "Query",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[1-9][0-9]{0,19}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PcStockPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "가구 관리자 로그인 필요 또는 세션 만료"
+          },
+          "403": {
+            "description": "가구 관리자 권한 없음 또는 쓰기 요청 헤더 누락"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "관리자 DB 연결 실패"
+          }
+        },
+        "security": [
+          {
+            "InteriorAdminCookie": []
+          }
+        ],
+        "summary": "Items",
+        "tags": [
+          "가구 카탈로그 관리"
+        ]
+      }
+    },
+    "/api/interior-admin/items/{part_id}/stock": {
+      "patch": {
+        "operationId": "update_stock_api_interior_admin_items__part_id__stock_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "part_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{0,19}$",
+              "title": "Part Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Interior-Admin-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Interior-Admin-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PcStockUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PcStockPart"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "가구 관리자 로그인 필요 또는 세션 만료"
+          },
+          "403": {
+            "description": "가구 관리자 권한 없음 또는 쓰기 요청 헤더 누락"
+          },
+          "404": {
+            "description": "해당 기업에서 관리할 수 있는 상품 없음"
+          },
+          "409": {
+            "description": "저장 전 재고가 변경됨"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "관리자 DB 연결 실패"
+          }
+        },
+        "security": [
+          {
+            "InteriorAdminCookie": []
+          }
+        ],
+        "summary": "Update Stock",
+        "tags": [
+          "가구 카탈로그 관리"
+        ]
+      }
+    },
+    "/api/interior-admin/session": {
+      "delete": {
+        "operationId": "logout_api_interior_admin_session_delete",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Interior-Admin-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Interior-Admin-Request"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "InteriorAdminCookie": []
+          }
+        ],
+        "summary": "Logout",
+        "tags": [
+          "가구 카탈로그 관리"
+        ]
+      },
+      "get": {
+        "operationId": "session_api_interior_admin_session_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InteriorAdminSessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "가구 관리자 로그인 필요 또는 세션 만료"
+          },
+          "403": {
+            "description": "가구 관리자 권한 없음 또는 쓰기 요청 헤더 누락"
+          },
+          "503": {
+            "description": "관리자 DB 연결 실패"
+          }
+        },
+        "security": [
+          {
+            "InteriorAdminCookie": []
+          }
+        ],
+        "summary": "Session",
+        "tags": [
+          "가구 카탈로그 관리"
+        ]
+      },
+      "post": {
+        "operationId": "login_api_interior_admin_session_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Interior-Admin-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Interior-Admin-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PcAdminLoginIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InteriorAdminSessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "가구 관리자 로그인 필요 또는 세션 만료"
+          },
+          "403": {
+            "description": "가구 관리자 권한 없음 또는 쓰기 요청 헤더 누락"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "관리자 로그인 요청 한도 초과"
+          },
+          "503": {
+            "description": "관리자 DB 연결 실패"
+          }
+        },
+        "summary": "Login",
+        "tags": [
+          "가구 카탈로그 관리"
         ]
       }
     },

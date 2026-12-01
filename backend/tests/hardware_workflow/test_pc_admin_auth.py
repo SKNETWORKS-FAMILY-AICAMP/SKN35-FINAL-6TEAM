@@ -37,16 +37,22 @@ def test_login_and_live_administrator_scope(monkeypatch):
     with pytest.raises(auth.AdminRequired):
         auth.authenticate("test-admin", "test")
 
-    identity = auth.AdminIdentity(account_id=12, company_id=auth.SHOP_COMPANY_ID)
-    cursor.fetchone.return_value = (identity.account_id, "admin", "fixture-hash")
-    assert auth.authenticate("test-admin", "test") == identity
-    cursor.fetchone.return_value = ("Test shop",)
+    cursor.fetchone.return_value = (12, "admin", "fixture-hash")
+    identity = auth.authenticate("test-admin", "test")
+    assert identity is not None
+    assert (identity.account_id, identity.company_id) == (12, auth.SHOP_COMPANY_ID)
+    assert "fingerprint" not in repr(identity)
+    cursor.fetchone.return_value = ("Test shop", "test-admin", "fixture-hash")
     assert auth.read_admin(identity) == "Test shop"
     query, params = cursor.execute.call_args.args
     assert "CAST(a.role AS BINARY)='admin'" in query
     assert params == (identity.company_id, identity.account_id)
+    for login_id, password_hash in (("new-admin", "fixture-hash"), ("test-admin", "new-hash")):
+        cursor.fetchone.return_value = ("Test shop", login_id, password_hash)
+        with pytest.raises(auth.AdminCredentialsChanged):
+            auth.read_admin(identity)
     cursor.execute.reset_mock()
-    assert auth.read_admin(auth.AdminIdentity(account_id=12, company_id=2)) is None
+    assert auth.read_admin(auth.AdminIdentity(12, 2, bytes(32))) is None
     cursor.execute.assert_not_called()
     cursor.fetchone.return_value = None
     assert auth.read_admin(identity) is None
@@ -67,7 +73,7 @@ def test_login_limits_and_expiring_revocable_sessions(monkeypatch):
     now += auth.LOGIN_WINDOW
     sessions.check_attempt("same-client", "test-admin")
 
-    identity = auth.AdminIdentity(account_id=12, company_id=auth.SHOP_COMPANY_ID)
+    identity = auth.AdminIdentity(12, auth.SHOP_COMPANY_ID, bytes(32))
     token = sessions.create(identity)
     revoked_token = sessions.create(identity)
     assert token != revoked_token

@@ -37,12 +37,18 @@ test("재고 관리는 실제 인증을 확인하고 DB 저장 응답이 온 뒤
   });
 
   await page.goto("/");
-  await page.getByRole("button", { name: "재고 관리", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "관리자 로그인" })).toBeVisible();
+  const companySelect = page.getByRole("combobox", { name: "기업 선택" });
+  await expect(companySelect.locator("option")).toHaveText(["가상전자", "인테리어 기업"]);
+  await companySelect.selectOption("pc");
+  await expect(page.getByLabel("아이디", { exact: true })).toHaveCount(1);
+  await expect(page.getByLabel("비밀번호", { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "재고 관리", exact: true })).toHaveCount(0);
   expect(reads).toBe(0);
-  await page.getByLabel("관리자 아이디").fill("test-admin");
-  await page.getByLabel("비밀번호").fill("test-password");
+  await page.getByLabel("아이디", { exact: true }).fill("test-admin");
+  await page.getByLabel("비밀번호", { exact: true }).fill("test-password");
   await page.getByRole("button", { name: "로그인", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "관리자 화면" })).toBeVisible();
+  await page.getByRole("button", { name: "재고 관리", exact: true }).click();
 
   const row = page.getByRole("row", { name: /테스트 부품/ });
   await expect(row.getByRole("cell", { name: "미확인", exact: true })).toBeVisible();
@@ -74,6 +80,8 @@ test("동시 수정은 다시 읽고 세션 만료 시 재고를 숨긴다", asy
   });
 
   await page.goto("/#inventory");
+  await expect(page.getByRole("heading", { name: "관리자 화면" })).toBeVisible();
+  await page.getByRole("button", { name: "재고 관리", exact: true }).click();
   const row = page.getByRole("row", { name: /테스트 부품/ });
   await expect(row.getByRole("cell", { name: "30개", exact: true })).toBeVisible();
   await row.getByRole("button", { name: "테스트 부품 재고 1개 감소" }).click();
@@ -83,8 +91,6 @@ test("동시 수정은 다시 읽고 세션 만료 시 재고를 숨긴다", asy
   await expect(row.getByRole("cell", { name: "31개", exact: true })).toBeVisible();
   await row.getByRole("button", { name: "테스트 부품 재고 1개 증가" }).click();
   await row.getByRole("button", { name: "저장" }).click();
-  await expect(page.getByRole("status")).toHaveText(
-    "로그인이 만료되었습니다. 다시 로그인해 주세요.",
-  );
+  await expect(page.getByText("로그인이 만료되었습니다. 다시 로그인해 주세요.")).toBeVisible();
   await expect(page.getByRole("table")).toHaveCount(0);
 });

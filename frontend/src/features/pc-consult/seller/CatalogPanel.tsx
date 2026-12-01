@@ -153,9 +153,6 @@ export function CatalogPanel({
               <div>
                 <h2>상품 카탈로그 스냅샷</h2>
                 <p>팀 DB에서 추출한 읽기 전용 자료입니다. DB 실시간 연결은 아닙니다.</p>
-                <a className="seller-text-button" href="#inventory">
-                  실제 재고 관리 →
-                </a>
               </div>
               <span className="seller-live-tag">
                 {catalog ? "스냅샷 읽기 완료" : "불러오는 중"}

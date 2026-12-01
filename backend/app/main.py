@@ -5,6 +5,7 @@ from contextlib import closing
 from fastapi import FastAPI
 from mysql.connector import Error as MySQLError
 
+from app.api.interior_admin import router as interior_admin_router
 from app.api.pc_admin import router as pc_admin_router
 from app.api.pc_admin_auth import AdminSessions
 from app.api.pc_consult import router
@@ -20,8 +21,10 @@ def create_app() -> FastAPI:
     )
     app.state.pc_sessions = GuestSessions(SHOP_COMPANY_ID)
     app.state.pc_admin_sessions = AdminSessions()
+    app.state.interior_admin_sessions = AdminSessions()
     app.include_router(router)
     app.include_router(pc_admin_router)
+    app.include_router(interior_admin_router)
 
     @app.get("/api/health", response_model=HealthOut, tags=["system"])
     def health() -> HealthOut:

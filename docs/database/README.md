@@ -151,9 +151,20 @@ uv run --directory backend --frozen python -X utf8 -m app.db.schema --migrate-pa
 uv run --directory backend --no-sync python -m app.db.provision_pc_admin --company-name "회사명" --login-id inventory-admin
 ```
 
-PC 상담 서버와 프런트를 실행한 뒤 시작 화면의 **재고 관리**에서 로그인합니다. 품목을 검색하고 수량을 저장하면 DB에서 확인된 값이 화면에 표시됩니다. `NULL`은 미확인, `0`은 품절입니다. 화면을 연 뒤 다른 곳에서 수량이 바뀌면 최신 재고를 다시 불러와 확인합니다.
+PC 상담 서버와 프런트를 실행한 뒤 시작 화면에서 **가상전자**를 선택하고 관리자 아이디와 비밀번호로 로그인합니다. 관리자 화면의 **재고 관리**에서 품목을 검색하고 수량을 저장하면 DB에서 확인된 값이 표시됩니다. `NULL`은 미확인, `0`은 품절입니다. 화면을 연 뒤 다른 곳에서 수량이 바뀌면 최신 재고를 다시 불러와 확인합니다.
 
 관리자 세션은 현재 상담 서버 프로세스에 보관되며 2시간 후 또는 서버 재시작 시 만료됩니다. 배포 환경에서는 HTTPS로 접속합니다. [관리자 API 계약](../../contracts/pc-consult.openapi.json)
+
+### 기존 관리자 로그인 정보 변경
+
+저장소 루트의 터미널에서 변경할 기업의 명령을 실행합니다. `--login-id`에는 현재 등록된 아이디를 넣습니다. 새 비밀번호는 화면에 표시되지 않는 프롬프트에 두 번 입력합니다.
+
+```bash
+PYTHONPATH=backend .venv/bin/python -m app.db.change_admin_credentials --domain pc --login-id pc-admin
+PYTHONPATH=backend .venv/bin/python -m app.db.change_admin_credentials --domain interior --login-id furniture-admin
+```
+
+아이디도 바꾸려면 같은 명령에 `--new-login-id 새아이디`를 추가합니다. 명령은 기존 회사·관리자 역할·계정 ID를 유지하며 로그인 정보를 DB에 저장합니다. 최신 백엔드는 변경 전 세션이 다음 요청을 보내면 로그인을 다시 요구합니다.
 
 ## 부품 소비전력과 이미지 URL
 

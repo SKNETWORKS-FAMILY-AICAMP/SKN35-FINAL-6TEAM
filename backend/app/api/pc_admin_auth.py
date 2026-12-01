@@ -4,8 +4,9 @@ import hashlib
 import re
 import secrets
 from collections import OrderedDict
+from collections.abc import Callable
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from threading import BoundedSemaphore, Lock
 from time import monotonic
 
@@ -26,6 +27,10 @@ class AdminRequired(Exception):
     """The authenticated account lacks the administrator role."""
 
 
+class AdminCredentialsChanged(Exception):
+    """The account's login ID or password changed after authentication."""
+
+
 class LoginRateLimited(Exception):
     """The login rate or concurrent verification budget has been reached."""
 
@@ -34,6 +39,7 @@ class LoginRateLimited(Exception):
 class AdminIdentity:
     account_id: int
     company_id: int
+    _credential_fingerprint: bytes = field(repr=False)
 
 
 def valid_login_id(login_id: str) -> bool:
@@ -68,7 +74,24 @@ def _verify_password(password: bytes, encoded: str) -> bool:
     return secrets.compare_digest(actual, expected) and match is not None
 
 
-def authenticate(login_id: str, password: str) -> AdminIdentity | None:
+def _credential_fingerprint(login_id: str, password_hash: str) -> bytes:
+    return hashlib.sha256(login_id.encode() + b"\0" + password_hash.encode("ascii")).digest()
+
+
+def require_current_credentials(identity: AdminIdentity, login_id: str, password_hash: str) -> None:
+    current = _credential_fingerprint(login_id, password_hash)
+    if not secrets.compare_digest(identity._credential_fingerprint, current):
+        raise AdminCredentialsChanged
+
+
+def authenticate_account(
+    login_id: str,
+    password: str,
+    *,
+    company_id: int,
+    find_account: Callable[[str], tuple[int, str, str] | None],
+) -> AdminIdentity | None:
+    """Verify credentials supplied by a tenant-scoped account lookup."""
     if not valid_login_id(login_id) or not 1 <= len(password) <= MAX_PASSWORD_CHARS:
         return None
     try:
@@ -76,6 +99,20 @@ def authenticate(login_id: str, password: str) -> AdminIdentity | None:
     except UnicodeEncodeError:
         return None
 
+    row = find_account(login_id)
+    verified = _verify_password(encoded_password, row[2] if row else "")
+    if row is None or not verified:
+        return None
+    if row[1] != "admin":
+        raise AdminRequired
+    return AdminIdentity(
+        account_id=row[0],
+        company_id=company_id,
+        _credential_fingerprint=_credential_fingerprint(login_id, row[2]),
+    )
+
+
+def _find_account(login_id: str) -> tuple[int, str, str] | None:
     with closing(get_connection()) as connection, connection.cursor() as cursor:
         cursor.execute(
             "SELECT a.account_id,a.role,a.password_hash FROM accounts a "
@@ -83,29 +120,33 @@ def authenticate(login_id: str, password: str) -> AdminIdentity | None:
             "WHERE a.company_id=%s AND a.login_id=%s AND CAST(c.domain_id AS BINARY)='hardware'",
             (SHOP_COMPANY_ID, login_id),
         )
-        row = cursor.fetchone()
+        return cursor.fetchone()
 
-    verified = _verify_password(encoded_password, row[2] if row else "")
-    if row is None or not verified:
-        return None
-    if row[1] != "admin":
-        raise AdminRequired
-    return AdminIdentity(account_id=row[0], company_id=SHOP_COMPANY_ID)
+
+def authenticate(login_id: str, password: str) -> AdminIdentity | None:
+    return authenticate_account(
+        login_id, password, company_id=SHOP_COMPANY_ID, find_account=_find_account
+    )
 
 
 def read_admin(identity: AdminIdentity) -> str | None:
-    """Return the shop name while the session's DB account still has the role."""
+    """Return the shop name while the account still has the role and credentials."""
     if identity.company_id != SHOP_COMPANY_ID:
         return None
     with closing(get_connection()) as connection, connection.cursor() as cursor:
         cursor.execute(
-            "SELECT c.name FROM accounts a JOIN companies c ON c.company_id=a.company_id "
+            "SELECT c.name,a.login_id,a.password_hash FROM accounts a "
+            "JOIN companies c ON c.company_id=a.company_id "
             "WHERE a.company_id=%s AND a.account_id=%s AND CAST(a.role AS BINARY)='admin' "
             "AND CAST(c.domain_id AS BINARY)='hardware'",
             (identity.company_id, identity.account_id),
         )
         row = cursor.fetchone()
-    return row[0] if row else None
+    if row is None:
+        return None
+    company_name, login_id, password_hash = row
+    require_current_credentials(identity, login_id, password_hash)
+    return company_name
 
 
 class AdminSessions:

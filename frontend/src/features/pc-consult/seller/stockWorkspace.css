@@ -2,49 +2,76 @@
   width: min(100% - 32px, 1040px);
   margin: 0 auto;
   padding-block: 40px;
-  color: #24392d;
+  color: var(--text);
 }
 
 .stock-heading {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 24px;
 }
 
 .stock-heading h1 {
-  margin: 12px 0 0;
-  font-size: clamp(28px, 4vw, 42px);
+  margin: 0;
+  font-size: var(--fs-32);
   line-height: 1.15;
   letter-spacing: -0.04em;
 }
 
 .stock-heading p {
   margin: 8px 0 0;
-  color: #556557;
+  color: var(--muted);
 }
 
 .stock-card {
   min-width: 0;
   padding: clamp(16px, 4vw, 32px);
-  border: 1px solid #d8e2d8;
-  border-radius: 16px;
-  background: #fffefa;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  box-shadow: var(--shadow-panel);
 }
 
-.stock-login {
-  max-width: 430px;
-}
-
-.stock-login h2 {
+.stock-card h2 {
   margin: 0 0 18px;
-  font-size: 21px;
+  font-size: var(--fs-18);
 }
 
-.stock-login form {
-  display: grid;
+.stock-state {
+  max-width: 460px;
+}
+
+.stock-state .stock-alert {
+  margin-block: 0 12px;
+}
+
+.stock-summary {
+  display: flex;
+  flex-wrap: wrap;
   gap: 16px;
+  margin: 0;
+}
+
+.stock-summary > div {
+  flex: 0 1 220px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.stock-summary dt {
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
+
+.stock-summary dd {
+  margin: 6px 0 0;
+  font-size: var(--fs-18);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .stock-search {
@@ -78,22 +105,49 @@
 .stock-workspace input {
   min-width: 0;
   padding: 8px 10px;
-  color: #24392d;
-  background: #fff;
+  color: var(--text);
+  background: var(--panel);
 }
 
 .stock-workspace button {
   padding: 7px 13px;
-  color: #294b37;
-  background: #f1f6ee;
+  color: var(--text);
+  background: var(--surface-soft);
   cursor: pointer;
   white-space: nowrap;
 }
 
 .stock-workspace .stock-primary {
-  background: #31563d;
-  border-color: #31563d;
+  background: var(--accent);
+  border-color: var(--accent);
   color: #fff;
+}
+
+.stock-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.stock-tabs button {
+  margin-bottom: -1px;
+  padding-inline: 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  color: var(--muted);
+  background: transparent;
+}
+
+.stock-tabs button[aria-current="page"] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.stock-tabs button:hover {
+  background: var(--surface-soft);
 }
 
 .stock-workspace button:disabled {
@@ -102,7 +156,7 @@
 }
 
 .stock-workspace :focus-visible {
-  outline: 2px solid #45664d;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -120,13 +174,13 @@
 .stock-table-wrap th,
 .stock-table-wrap td {
   padding: 12px 10px;
-  border-bottom: 1px solid #e2e9de;
+  border-bottom: 1px solid var(--line);
   text-align: left;
 }
 
 .stock-table-wrap thead th {
-  color: #536854;
-  background: #f1f5ed;
+  color: var(--muted);
+  background: var(--surface-soft);
 }
 
 .stock-table-wrap td:nth-child(2) {
@@ -150,7 +204,7 @@
 .stock-pagination {
   justify-content: flex-end;
   margin-top: 18px;
-  color: #536854;
+  color: var(--muted);
   font-size: 14px;
 }
 
@@ -181,11 +235,33 @@
     padding-block: 24px;
   }
 
-  .stock-edit input {
-    width: 6em;
+  .stock-table-wrap th:first-child {
+    min-width: 90px;
+    overflow-wrap: anywhere;
   }
 
-  .stock-table-wrap th:first-child {
-    min-width: 125px;
+  .stock-table-wrap th,
+  .stock-table-wrap td {
+    padding-inline: 6px;
+  }
+
+  .stock-edit {
+    display: grid;
+    grid-template-columns: auto minmax(4rem, 1fr) auto;
+    gap: 5px;
+  }
+
+  .stock-edit input {
+    width: 100%;
+    padding-inline: 5px;
+  }
+
+  .stock-edit button {
+    padding-inline: 8px;
+  }
+
+  .stock-edit .stock-primary {
+    grid-column: 1 / -1;
+    justify-self: end;
   }
 }
