@@ -31,7 +31,8 @@ def list_parts(
 
     query = (
         "SELECT part_id,category,brand,name,model_number,specs,"
-        "current_price,currency,price_checked_at,power_draw_w,image_url FROM parts"
+        "current_price,'KRW' AS currency,stock_quantity,NULL AS price_checked_at,"
+        "power_draw_w,image_url FROM parts"
     )
     if filters:
         query += " WHERE " + " AND ".join(filters)

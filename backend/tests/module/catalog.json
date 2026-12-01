@@ -1,9 +1,71 @@
 {
   "tests": [
-    {"id": "value-flow", "label": "상담 → 검색 / 설계 → 검증 / 검증 → 견적 연결별 입출력", "testPath": "backend/tests/module/test_value_flow.py"},
-    {"id": "db-flow", "label": "실제 DB 사용자 입력 → PK → 조회 / 부품 PK → 조회·검증 (롤백)", "testPath": "backend/tests/module/db_flow.py"},
-    {"id": "graph", "label": "전체 그래프·재설계·최종 견적 연결", "testPath": "backend/tests/hardware_workflow/test_graph.py"},
-    {"id": "qdrant", "label": "문서 → Qdrant 저장·검색·출처 반환", "testPath": "backend/tests/rag/test_qdrant.py"},
-    {"id": "mysql", "label": "현재 DB 값 조회·제약·저장 스냅샷 (롤백)", "testPath": "backend/tests/hardware_data/test_mysql.py"}
+    {
+      "id": "value-flow",
+      "label": "상담 → 검색 / 설계 → 검증 / 검증 → 견적 연결별 입출력",
+      "testPath": "backend/tests/module/test_value_flow.py",
+      "mode": "실제 모듈 + 명시된 Mock/로컬 저장소"
+    },
+    {
+      "id": "db-flow",
+      "label": "실제 DB 기존 부품 PK → 조회 필드 / 없는 PK → 오류 (SELECT 전용)",
+      "testPath": "backend/tests/module/db_flow.py",
+      "mode": "실제 DB SELECT",
+      "testNodes": [
+        "test_part_pk_to_catalog_returns_database_fields",
+        "test_absent_part_pk_to_lookup_and_validator_returns_expected_error"
+      ]
+    },
+    {
+      "id": "graph",
+      "label": "전체 그래프·재설계·최종 견적 연결",
+      "testPath": "backend/tests/hardware_workflow/test_graph.py",
+      "mode": "실제 모듈 + 명시된 Mock/로컬 저장소"
+    },
+    {
+      "id": "qdrant",
+      "label": "문서 → Qdrant 저장·검색·출처 반환",
+      "testPath": "backend/tests/rag/test_qdrant.py",
+      "mode": "실제 모듈 + 명시된 Mock/로컬 저장소"
+    },
+    {
+      "id": "mysql",
+      "label": "기존 호환 근거 → DB 조회 → 원본 URL·발행처·조건 대조 (SELECT 전용)",
+      "testPath": "backend/tests/module/db_flow.py",
+      "testNodes": [
+        "test_compatibility_pk_to_source_preserves_evidence"
+      ],
+      "mode": "실제 DB SELECT"
+    },
+    {
+      "id": "consultation-advisor",
+      "label": "검색 근거 → AI 요청 / AI 응답 → 답변·출처",
+      "testPath": "backend/tests/hardware_workflow/test_consultation_advisor.py",
+      "mode": "실제 모듈 + 명시된 Mock"
+    },
+    {
+      "id": "consultation-parts-db",
+      "label": "조회 조건 → SQL 인수 / DB 행 → 카탈로그 (Mock DB)",
+      "testPath": "backend/tests/hardware_workflow/test_consultation_parts_db.py",
+      "mode": "실제 모듈 + 명시된 Mock"
+    },
+    {
+      "id": "consultation-service",
+      "label": "설문 → 설계 / 선택 → 검증·견적 / 로컬 답변",
+      "testPath": "backend/tests/hardware_workflow/test_consultation_service.py",
+      "mode": "실제 모듈 + 명시된 Mock"
+    },
+    {
+      "id": "execution-contract",
+      "label": "실행 대상 범위·SQL 읽기 제한·명령 파싱·경로 검증",
+      "testPath": "backend/tests/module/runner_checks.py",
+      "mode": "테스트 실행 도구 검사 / DB 접속 없음"
+    }
+  ],
+  "excluded": [
+    {
+      "testPath": "backend/tests/hardware_data/test_mysql.py",
+      "reason": "이전 DB 쓰기·재적재 검사는 범위 제외. 원본 호환 근거 읽기는 module/db_flow.py의 SELECT 전용 시나리오로 수행."
+    }
   ]
 }
