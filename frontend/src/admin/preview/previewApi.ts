@@ -927,41 +927,40 @@ const furnitureStock = [
 }));
 
 function furnitureHealth() {
-  const rows: [string, number, number, number][] = [
-    ["wardrobe", 340, 338, 12],
-    ["other_storage", 290, 290, 0],
-    ["shelving", 210, 205, 4],
-    ["kitchen_bathroom", 150, 150, 0],
-    ["accessory", 120, 118, 0],
-    ["desk", 60, 60, 3],
-    ["table", 40, 40, 0],
-    ["bed", 18, 17, 0],
-    ["sofa", 12, 12, 0],
+  const rows: [string, number, number][] = [
+    ["wardrobe", 340, 338],
+    ["other_storage", 290, 290],
+    ["shelving", 210, 205],
+    ["kitchen_bathroom", 150, 150],
+    ["accessory", 120, 118],
+    ["desk", 60, 60],
+    ["table", 40, 40],
+    ["bed", 18, 17],
+    ["sofa", 12, 12],
   ];
   const total = rows.reduce((sum, [, count]) => sum + count, 0);
   return {
     checked_at: ago(0),
     source: "예시 출처",
     total,
-    categories: rows.map(([category, count, priced, reviewed]) => ({
+    categories: rows.map(([category, count, priced]) => ({
       category,
       total: count,
       priced,
       stock_known: count,
       in_stock: Math.round(count * 0.96),
       with_image: count,
-      reviewed,
+      reviewed: null,
     })),
     price_status: [],
-    data_status: [
-      { value: "unverified", count: total - 19 },
-      { value: "verified", count: 19 },
-    ],
+    data_status: [{ value: "unverified", count: total }],
     price_basis: [{ value: "GBP_ECB_REFERENCE", count: total }],
     revisions: [],
     fx_date_min: "2026-11-30",
     fx_date_max: "2026-11-30",
     compatibility: [],
+    provenance_note:
+      "출처, 가격 기준, 환율 기준일, 검증 상태는 상품마다 저장된 값이 아니라 카탈로그를 적재할 때 기록한 값입니다.",
   };
 }
 
@@ -997,6 +996,7 @@ function summary(): S["ConsultationSummaryOut"] {
     failed_runs_today: failed.length,
     system_failures_today: failed.length,
     quotes_today: { drafted: 1, confirmed: 1 },
+    open_issues_total: open.length,
     open_issues: open.map((issue) => ({ ...issue })),
     failed_runs: failed,
   };

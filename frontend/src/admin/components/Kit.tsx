@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { formatDateTime } from "../format";
 import { ActorMark, type Actor } from "./AdminParts";
 
@@ -49,10 +49,28 @@ export function ConfirmBox({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const box = useRef<HTMLDivElement>(null);
+  const bodyId = useId();
+  useEffect(() => {
+    // 확인 상자가 누른 단추 자리를 대신하므로 초점을 상자 안으로 옮긴다
+    box.current?.focus();
+  }, []);
   return (
-    <div className="adm-confirm" role="alertdialog" aria-label={title}>
+    <div
+      ref={box}
+      className="adm-confirm"
+      role="alertdialog"
+      aria-label={title}
+      aria-describedby={bodyId}
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !busy) onCancel();
+      }}
+    >
       <p className="adm-confirm-title">{title}</p>
-      <div className="adm-confirm-body">{children}</div>
+      <div className="adm-confirm-body" id={bodyId}>
+        {children}
+      </div>
       <div className="adm-actions">
         <button
           type="button"

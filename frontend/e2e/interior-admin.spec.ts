@@ -41,7 +41,7 @@ test("한 기업 로그인 폼을 통해 가구 관리자 안에서 재고를 �
             stock_known: 3000,
             in_stock: 2990,
             with_image: 3000,
-            reviewed: 0,
+            reviewed: null,
           },
           {
             category: "desk",
@@ -50,7 +50,7 @@ test("한 기업 로그인 폼을 통해 가구 관리자 안에서 재고를 �
             stock_known: 322,
             in_stock: 322,
             with_image: 322,
-            reviewed: 0,
+            reviewed: null,
           },
         ],
         price_status: [],
@@ -60,6 +60,8 @@ test("한 기업 로그인 폼을 통해 가구 관리자 안에서 재고를 �
         fx_date_min: "2026-11-30",
         fx_date_max: "2026-11-30",
         compatibility: [],
+        provenance_note:
+          "출처, 가격 기준, 환율 기준일, 검증 상태는 카탈로그를 적재할 때 기록한 값입니다.",
       },
     });
   });
@@ -105,6 +107,13 @@ test("한 기업 로그인 폼을 통해 가구 관리자 안에서 재고를 �
   await expect(page.getByRole("table", { name: "분류별 채움 상태" })).toContainText("옷장");
   await expect(page.getByText("영국 표시가 환산")).toBeVisible();
   await expect(page.getByText("3,322개가 미검증 상태입니다", { exact: false })).toBeVisible();
+  await expect(
+    page.getByText("상품마다 사람이 확인한 기록은 저장돼 있지 않습니다", { exact: false }),
+  ).toBeVisible();
+  await expect(page.getByRole("table", { name: "분류별 채움 상태" })).toContainText("기록 없음");
+  await expect(
+    page.getByText("카탈로그를 적재할 때 기록한 값입니다", { exact: false }),
+  ).toBeVisible();
 
   await page.evaluate(() => (window.location.hash = "admin-pc"));
   await expect(chooser).toHaveValue("pc");

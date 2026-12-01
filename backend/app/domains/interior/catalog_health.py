@@ -12,11 +12,15 @@ from threading import Lock
 from time import monotonic
 
 from app.db.connection import get_connection
-from app.domains.interior.admin_inventory import _CATALOG_SCOPE
+from app.domains.interior.admin_inventory import _CATALOG_SCOPE, INTERIOR_COMPANY_ID
 
 CACHE_SECONDS = 60
 SOURCE = "IKEA UK 카탈로그 스냅샷"
 FX_DATE = "2026-11-30"
+PROVENANCE_NOTE = (
+    "출처, 가격 기준, 환율 기준일, 검증 상태는 상품마다 저장된 값이 아니라 카탈로그를 적재할 때 "
+    "기록한 값입니다. 상품별 공식 페이지 대조는 아직 하지 않았습니다."
+)
 _cache: dict[tuple[int, int], tuple[float, dict]] = {}
 _cache_lock = Lock()
 
@@ -28,7 +32,7 @@ def _read(company_id: int, account_id: int) -> dict:
             " SUM(i.stock>0), SUM(i.image_url IS NOT NULL AND i.image_url<>'') "
             + _CATALOG_SCOPE
             + " GROUP BY i.category",
-            (company_id, company_id, account_id),
+            (company_id, INTERIOR_COMPANY_ID, account_id),
         )
         rows = cursor.fetchall()
     categories = [
@@ -39,7 +43,7 @@ def _read(company_id: int, account_id: int) -> dict:
             "stock_known": int(stock_known or 0),
             "in_stock": int(in_stock or 0),
             "with_image": int(with_image or 0),
-            "reviewed": 0,
+            "reviewed": None,
         }
         for category, total, priced, stock_known, in_stock, with_image in rows
     ]
@@ -56,6 +60,7 @@ def _read(company_id: int, account_id: int) -> dict:
         "fx_date_min": FX_DATE if total else None,
         "fx_date_max": FX_DATE if total else None,
         "compatibility": [],
+        "provenance_note": PROVENANCE_NOTE,
     }
 
 

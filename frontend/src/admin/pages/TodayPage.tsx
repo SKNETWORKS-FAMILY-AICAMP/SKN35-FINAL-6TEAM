@@ -79,7 +79,9 @@ export function TodayPage({
       : [];
   const data = summary.state.status === "ready" ? summary.state.data : null;
   const queueCount =
-    (data ? data.open_issues.length + systemFailures(data) : 0) + pendingApprovals.length;
+    (data ? data.open_issues_total + systemFailures(data) : 0) + pendingApprovals.length;
+  // 요약을 아직 못 읽었으면 승인 대기만으로 전체 건수를 말하지 않는다
+  const queueKnown = data !== null || !config.connected.consultations;
   const recording = data?.recorder.enabled ?? false;
 
   return (
@@ -105,7 +107,7 @@ export function TodayPage({
           <Panel
             title="지금 사람이 처리할 일"
             className="adm-queue"
-            meta={data || pendingApprovals.length ? `${queueCount}건` : undefined}
+            meta={queueKnown && (data || pendingApprovals.length) ? `${queueCount}건` : undefined}
           >
             {pendingApprovals.length > 0 && (
               <ApprovalRows items={pendingApprovals} onOpen={() => onOpen("approvals")} />
@@ -326,35 +328,49 @@ function WorkQueue({
         </div>
       </div>
     );
+  const hidden = data.open_issues_total - data.open_issues.length;
   return (
-    <ul className="adm-rows" aria-label="처리할 일">
-      {data.open_issues.map((issue) => (
-        <li key={`issue-${issue.issue_id}`}>
-          <button type="button" onClick={() => onOpenConsultation(issue.session_id)}>
-            <span className="adm-row-top">
-              <StatusText tone="attn">이슈 {ISSUE_STATUS[issue.status]}</StatusText>
-              <span className="adm-row-time">{formatDateTime(issue.created_at)}</span>
-            </span>
-            <span className="adm-row-main">{issue.reason}</span>
-            <span className="adm-row-sub">
-              <ActorMark actor="human" /> 담당자가 이어받아야 함 · 상담 {shortId(issue.session_id)}
-            </span>
+    <>
+      <ul className="adm-rows" aria-label="처리할 일">
+        {data.open_issues.map((issue) => (
+          <li key={`issue-${issue.issue_id}`}>
+            <button type="button" onClick={() => onOpenConsultation(issue.session_id)}>
+              <span className="adm-row-top">
+                <StatusText tone="attn">이슈 {ISSUE_STATUS[issue.status]}</StatusText>
+                <span className="adm-row-time">{formatDateTime(issue.created_at)}</span>
+              </span>
+              <span className="adm-row-main">{issue.reason}</span>
+              <span className="adm-row-sub">
+                <ActorMark actor="human" /> 담당자가 이어받아야 함 · 상담{" "}
+                {shortId(issue.session_id)}
+              </span>
+            </button>
+          </li>
+        ))}
+        {failures.map((run) => (
+          <li key={`run-${run.run_id}`}>
+            <button type="button" onClick={() => onOpenConsultation(run.session_id)}>
+              <span className="adm-row-top">
+                <StatusText tone="fail">서버 오류로 멈춤</StatusText>
+                <span className="adm-row-time">{formatDateTime(run.at)}</span>
+              </span>
+              <span className="adm-row-main">{run.message}</span>
+              <span className="adm-row-sub">상담 {shortId(run.session_id)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {hidden > 0 && (
+        <p className="adm-small">
+          최근 이슈 {formatCount(data.open_issues.length)}건만 보입니다. 나머지{" "}
+          {formatCount(hidden)}건은{" "}
+          <button type="button" className="adm-link" onClick={() => onOpen("handoffs")}>
+            인계·이슈
           </button>
-        </li>
-      ))}
-      {failures.map((run) => (
-        <li key={`run-${run.run_id}`}>
-          <button type="button" onClick={() => onOpenConsultation(run.session_id)}>
-            <span className="adm-row-top">
-              <StatusText tone="fail">서버 오류로 멈춤</StatusText>
-              <span className="adm-row-time">{formatDateTime(run.at)}</span>
-            </span>
-            <span className="adm-row-main">{run.message}</span>
-            <span className="adm-row-sub">상담 {shortId(run.session_id)}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
+          에서 봅니다.
+        </p>
+      )}
+    </>
   );
 }
 
@@ -369,7 +385,7 @@ function AiWork({
 }) {
   const runs = Object.values(data.runs_today).reduce((sum, value) => sum + value, 0);
   const teams = Object.entries(config.teams);
-  const handedOver = data.open_issues.length;
+  const handedOver = data.open_issues_total;
   if (!data.recorder.enabled && data.sessions_total === 0)
     return (
       <p className="adm-state adm-state-pending">
@@ -409,9 +425,9 @@ function AiWork({
       <ul className="adm-flow-exits" aria-label="흐름에서 빠진 일">
         <li>
           <StatusText tone={handedOver > 0 ? "attn" : "idle"}>
-            사람에게 넘어간 일 {formatCount(handedOver)}건
+            처리 중인 이슈 {formatCount(handedOver)}건
           </StatusText>
-          <span>위 목록에서 처리합니다.</span>
+          <span>오늘 이전에 열린 것도 포함합니다.</span>
         </li>
         <li>
           <StatusText tone={data.failed_runs_today > 0 ? "fail" : "idle"}>

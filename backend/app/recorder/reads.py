@@ -212,6 +212,13 @@ def summary(company_id: int, *, include_test: bool) -> dict:
             for issue_id, session_id, kind, status, reason, created_at in cursor.fetchall()
         ]
         cursor.execute(
+            "SELECT COUNT(*) FROM issues i JOIN consultation_sessions s"
+            " ON s.company_id=i.company_id AND s.session_id=i.session_id"
+            " WHERE i.company_id=%s AND i.status<>'done'" + traffic,
+            (company_id,),
+        )
+        open_issues_total = int(cursor.fetchone()[0] or 0)
+        cursor.execute(
             "SELECT r.session_id, r.run_id, COALESCE(r.finished_at, r.started_at), e.message,"
             " JSON_EXTRACT(e.error, '$.retryable')"
             " FROM workflow_runs r JOIN consultation_sessions s"
@@ -239,6 +246,7 @@ def summary(company_id: int, *, include_test: bool) -> dict:
         "sessions_total": int(total_sessions),
         "sessions_today": int(today_sessions),
         "runs_today": runs,
+        "open_issues_total": open_issues_total,
         "failed_runs_today": int(failures),
         "system_failures_today": int(system_failures),
         "quotes_today": {

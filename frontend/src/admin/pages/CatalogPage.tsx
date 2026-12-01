@@ -39,7 +39,8 @@ export function CatalogPage({
 function CatalogBody({ data, config }: { data: CatalogHealth; config: AdminDomainConfig }) {
   const testPrices = countOf(data.price_status, "test");
   const unverified = countOf(data.data_status, "unverified");
-  const reviewed = data.categories.reduce((sum, item) => sum + item.reviewed, 0);
+  const reviewKnown = data.categories.every((item) => item.reviewed !== null);
+  const reviewed = data.categories.reduce((sum, item) => sum + (item.reviewed ?? 0), 0);
   const categories = [...data.categories].sort(
     (a, b) => categoryOrder(config, a.category) - categoryOrder(config, b.category),
   );
@@ -73,6 +74,7 @@ function CatalogBody({ data, config }: { data: CatalogHealth; config: AdminDomai
           <dd>{formatClock(data.checked_at)}</dd>
         </div>
       </dl>
+      {data.provenance_note && <p className="adm-small">{data.provenance_note}</p>}
       {(testPrices > 0 || unverified > 0) && (
         <div className="adm-callout" role="note">
           <StatusText tone="attn">실제 판매가로 쓰기 전에 확인이 필요합니다</StatusText>
@@ -85,8 +87,10 @@ function CatalogBody({ data, config }: { data: CatalogHealth; config: AdminDomai
             )}
             {unverified > 0 && (
               <li>
-                {formatCount(unverified)}개가 미검증 상태입니다. 사람이 확인한 칸이 있는{" "}
-                {config.itemNoun}은 {formatCount(reviewed)}개입니다.
+                {formatCount(unverified)}개가 미검증 상태입니다.{" "}
+                {reviewKnown
+                  ? `사람이 확인한 칸이 있는 ${config.itemNoun}은 ${formatCount(reviewed)}개입니다.`
+                  : `${config.itemNoun}마다 사람이 확인한 기록은 저장돼 있지 않습니다.`}
               </li>
             )}
           </ul>
@@ -127,7 +131,9 @@ function CatalogBody({ data, config }: { data: CatalogHealth; config: AdminDomai
                   <td className="adm-num">{percent(item.stock_known, item.total)}</td>
                   <td className="adm-num">{percent(item.in_stock, item.total)}</td>
                   <td className="adm-num">{percent(item.with_image, item.total)}</td>
-                  <td className="adm-num">{formatCount(item.reviewed)}</td>
+                  <td className="adm-num">
+                    {item.reviewed === null ? "기록 없음" : formatCount(item.reviewed)}
+                  </td>
                 </tr>
               ))}
             </tbody>

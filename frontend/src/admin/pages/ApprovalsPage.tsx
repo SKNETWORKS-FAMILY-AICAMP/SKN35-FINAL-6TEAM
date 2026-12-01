@@ -40,7 +40,10 @@ export function ApprovalsPage({
         </p>
       </header>
       {notice && (
-        <p className={notice.error ? "adm-banner adm-banner-error" : "adm-banner"} role="status">
+        <p
+          className={notice.error ? "adm-banner adm-banner-error" : "adm-banner"}
+          role={notice.error ? "alert" : "status"}
+        >
           {notice.text}
         </p>
       )}
@@ -60,7 +63,7 @@ export function ApprovalsPage({
           const pool = (tab === "todo" ? todo : done).filter(
             (item) => kind === "all" || item.kind === kind,
           );
-          const current = data.items.find((item) => item.approval_id === selected) ?? pool[0];
+          const current = pool.find((item) => item.approval_id === selected) ?? pool[0];
           const kinds = [...new Set(data.items.map((item) => item.kind))];
           return (
             <div className="adm-desk2">

@@ -329,8 +329,16 @@
             "type": "integer"
           },
           "reviewed": {
-            "title": "Reviewed",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "사람이 확인한 칸이 있는 상품 수. 상품마다 확인 기록이 없는 카탈로그는 null",
+            "title": "Reviewed"
           },
           "stock_known": {
             "title": "Stock Known",
@@ -358,7 +366,7 @@
         "type": "object"
       },
       "CatalogHealthOut": {
-        "description": "Coverage of the connected catalog. Every number is counted from the shared DB.",
+        "description": "Coverage of the connected catalog.\n\nCounts in `categories` and `total` are counted from the shared DB. For a catalog whose\nprovenance is not stored per row, `provenance_note` says that source, price basis, FX date\nand data status are catalog-level facts from its load record.",
         "properties": {
           "categories": {
             "items": {
@@ -421,6 +429,17 @@
             },
             "title": "Price Status",
             "type": "array"
+          },
+          "provenance_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provenance Note"
           },
           "revisions": {
             "items": {
@@ -803,6 +822,11 @@
             "title": "Open Issues",
             "type": "array"
           },
+          "open_issues_total": {
+            "description": "열린 이슈 전체 수. open_issues 는 최근 20건만 담는다",
+            "title": "Open Issues Total",
+            "type": "integer"
+          },
           "quotes_today": {
             "$ref": "#/components/schemas/QuoteCounts"
           },
@@ -842,6 +866,7 @@
           "sessions_total",
           "sessions_today",
           "runs_today",
+          "open_issues_total",
           "failed_runs_today",
           "system_failures_today",
           "quotes_today",

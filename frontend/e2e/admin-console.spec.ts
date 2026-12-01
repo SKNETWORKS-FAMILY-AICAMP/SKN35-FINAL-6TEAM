@@ -18,6 +18,7 @@ function summary(includeTest: boolean) {
     failed_runs_today: includeTest ? 1 : 0,
     system_failures_today: includeTest ? 1 : 0,
     quotes_today: { drafted: includeTest ? 1 : 0, confirmed: 0 },
+    open_issues_total: includeTest ? 1 : 0,
     open_issues: includeTest
       ? [
           {
@@ -231,7 +232,7 @@ test("오늘 화면은 시험 기록을 기본으로 빼고, 켜면 다시 읽�
   await expect(flow.locator("li", { hasText: "상담팀" })).toContainText("AI 호출");
   await expect(flow.locator("li", { hasText: "고객 확정" })).toContainText("결제 아님");
   await expect(page.getByRole("list", { name: "흐름에서 빠진 일" })).toContainText(
-    "사람에게 넘어간 일",
+    "처리 중인 이슈 1건",
   );
   await page.getByText("업무팀이 하는 일").click();
   const teams = page.getByRole("list", { name: "업무팀과 처리 방식" });
@@ -294,8 +295,12 @@ test("인계 이슈를 내게 배정하고 완료는 한 번 더 묻고, 다른 
     traffic: "live",
   };
   const bodies: Record<string, unknown>[] = [];
+  let listReads = 0;
   await signIn(page, () => {});
-  await page.route(`${api}/issues?**`, (route) => route.fulfill({ json: [issue] }));
+  await page.route(`${api}/issues?**`, (route) => {
+    listReads += 1;
+    return route.fulfill({ json: [issue] });
+  });
   await page.route(`${api}/issues/7`, (route) => {
     const body = route.request().postDataJSON();
     expect(route.request().headers()["x-pc-admin-request"]).toBe("1");
@@ -321,9 +326,25 @@ test("인계 이슈를 내게 배정하고 완료는 한 번 더 묻고, 다른 
   await page.getByRole("button", { name: "분류됨(으)로" }).click();
   await expect(page.getByText("이슈 #7: 분류됨(으)로 옮겼습니다.")).toBeVisible();
   await page.getByRole("button", { name: "완료", exact: true }).click();
-  await expect(page.getByRole("alertdialog", { name: "완료 처리" })).toBeVisible();
+  const confirm = page.getByRole("alertdialog", { name: "완료 처리" });
+  await expect(confirm).toBeVisible();
+  await expect(confirm).toBeFocused();
+  expect(bodies).toHaveLength(2);
+  await page.keyboard.press("Escape");
+  await expect(confirm).toHaveCount(0);
+  expect(bodies).toHaveLength(2);
+  await page.getByRole("button", { name: "완료", exact: true }).click();
+  const readsBeforeConflict = listReads;
   await page.getByRole("button", { name: "완료로 바꾸기" }).click();
-  await expect(page.getByText("다른 관리자가 먼저 바꿨습니다")).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText(
+    "다른 관리자가 먼저 바꿨습니다. 최신 내용을 다시 읽었습니다.",
+  );
+  expect(bodies[2]).toEqual({
+    expected_status: "classified",
+    expected_assignee_id: 1,
+    status: "done",
+  });
+  await expect.poll(() => listReads).toBeGreaterThan(readsBeforeConflict);
 });
 
 test("화면 견본: 반려는 사유가 있어야 하고 정책 저장은 범위와 바뀐 값을 확인한다", async ({
@@ -368,4 +389,37 @@ test("화면 견본: 홈의 처리할 일에 승인 대기가 함께 모이고 �
   await approvals.getByRole("button").first().click();
   await expect(page).toHaveURL(/#admin-pc\/approvals$/);
   await expect(page.getByRole("heading", { name: "승인함" })).toBeVisible();
+});
+
+test("시작 화면: 인테리어를 고르면 PC 가상 기업 시연 단추가 없고, 로그인 중에는 기다리라고 알린다", async ({
+  page,
+}) => {
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/interior-admin/session", async (route) => {
+    if (route.request().method() !== "POST") return route.fulfill({ status: 401 });
+    await held;
+    return route.fulfill({ status: 401 });
+  });
+  await page.route("**/api/pc-admin/session", (route) => route.fulfill({ status: 401 }));
+  await page.goto("/");
+  const chooser = page.getByRole("combobox", { name: "기업 선택" });
+  await expect(page.getByRole("button", { name: /관리자로 시연/ })).toBeVisible();
+  await chooser.selectOption("interior");
+  await expect(page.getByRole("button", { name: /관리자로 시연/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /상담원으로 시연/ })).toHaveCount(0);
+  await expect(
+    page.getByText("인테리어 기업은 가상 데이터 시연 화면이 없습니다", { exact: false }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: /예시 데이터로 관리자 화면 보기/ })).toHaveAttribute(
+    "href",
+    "?admin-preview#admin-interior",
+  );
+  await page.getByLabel("아이디", { exact: true }).fill("someone");
+  await page.getByLabel("비밀번호", { exact: true }).fill("not-a-real-password");
+  await page.getByRole("button", { name: "로그인", exact: true }).click();
+  await expect(page.getByText("계정을 확인하고 있습니다", { exact: false })).toBeVisible();
+  release();
+  await expect(page.getByRole("alert")).toContainText("아이디 또는 비밀번호");
+  await expect(page.getByText("계정을 확인하고 있습니다", { exact: false })).toHaveCount(0);
 });

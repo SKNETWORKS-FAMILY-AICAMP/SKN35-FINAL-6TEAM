@@ -20,11 +20,18 @@ class CatalogCategoryHealth(BaseModel):
     stock_known: int
     in_stock: int
     with_image: int
-    reviewed: int
+    reviewed: int | None = Field(
+        description="사람이 확인한 칸이 있는 상품 수. 상품마다 확인 기록이 없는 카탈로그는 null"
+    )
 
 
 class CatalogHealthOut(BaseModel):
-    """Coverage of the connected catalog. Every number is counted from the shared DB."""
+    """Coverage of the connected catalog.
+
+    Counts in `categories` and `total` are counted from the shared DB. For a catalog whose
+    provenance is not stored per row, `provenance_note` says that source, price basis, FX date
+    and data status are catalog-level facts from its load record.
+    """
 
     checked_at: datetime
     source: str
@@ -37,6 +44,7 @@ class CatalogHealthOut(BaseModel):
     fx_date_min: str | None
     fx_date_max: str | None
     compatibility: list[ValueCount]
+    provenance_note: str | None = None
 
 
 # ── 상담 기록 ─────────────────────────────────────────────────────────
@@ -89,6 +97,9 @@ class ConsultationSummaryOut(BaseModel):
     sessions_total: int
     sessions_today: int
     runs_today: dict[str, int]
+    open_issues_total: int = Field(
+        description="열린 이슈 전체 수. open_issues 는 최근 20건만 담는다"
+    )
     failed_runs_today: int
     system_failures_today: int
     quotes_today: QuoteCounts

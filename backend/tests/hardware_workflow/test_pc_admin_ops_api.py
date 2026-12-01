@@ -156,6 +156,7 @@ SUMMARY_DATA = {
     "sessions_total": 2,
     "sessions_today": 1,
     "runs_today": {"needs_input": 2},
+    "open_issues_total": 0,
     "failed_runs_today": 0,
     "system_failures_today": 0,
     "quotes_today": {"drafted": 1, "confirmed": 0},

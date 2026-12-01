@@ -76,9 +76,11 @@ def test_catalog_health_sql_uses_the_catalog_scope(monkeypatch):
 
     monkeypatch.setattr(catalog_health, "get_connection", Connection)
     catalog_health._cache.clear()
-    data = catalog_health.catalog_health(interior_admin.INTERIOR_COMPANY_ID, 11)
+    data = catalog_health.catalog_health(4242, 11)
     sql, params = statements[0]
     assert "FROM buildwise_interior.catalog_items" in sql and "a.account_id=%s" in sql
-    assert params == (interior_admin.INTERIOR_COMPANY_ID, interior_admin.INTERIOR_COMPANY_ID, 11)
+    assert params == (4242, interior_admin.INTERIOR_COMPANY_ID, 11)
     assert data["total"] == 3 and data["categories"][0]["in_stock"] == 2
     assert data["fx_date_max"] == catalog_health.FX_DATE
+    assert data["categories"][0]["reviewed"] is None
+    assert data["provenance_note"]

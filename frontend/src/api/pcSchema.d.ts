@@ -636,8 +636,11 @@ export interface components {
             in_stock: number;
             /** Priced */
             priced: number;
-            /** Reviewed */
-            reviewed: number;
+            /**
+             * Reviewed
+             * @description 사람이 확인한 칸이 있는 상품 수. 상품마다 확인 기록이 없는 카탈로그는 null
+             */
+            reviewed: number | null;
             /** Stock Known */
             stock_known: number;
             /** Total */
@@ -647,7 +650,11 @@ export interface components {
         };
         /**
          * CatalogHealthOut
-         * @description Coverage of the connected catalog. Every number is counted from the shared DB.
+         * @description Coverage of the connected catalog.
+         *
+         *     Counts in `categories` and `total` are counted from the shared DB. For a catalog whose
+         *     provenance is not stored per row, `provenance_note` says that source, price basis, FX date
+         *     and data status are catalog-level facts from its load record.
          */
         CatalogHealthOut: {
             /** Categories */
@@ -669,6 +676,8 @@ export interface components {
             price_basis: components["schemas"]["ValueCount"][];
             /** Price Status */
             price_status: components["schemas"]["ValueCount"][];
+            /** Provenance Note */
+            provenance_note?: string | null;
             /** Revisions */
             revisions: components["schemas"]["ValueCount"][];
             /** Source */
@@ -797,6 +806,11 @@ export interface components {
             include_test: boolean;
             /** Open Issues */
             open_issues: components["schemas"]["IssueOut"][];
+            /**
+             * Open Issues Total
+             * @description 열린 이슈 전체 수. open_issues 는 최근 20건만 담는다
+             */
+            open_issues_total: number;
             quotes_today: components["schemas"]["QuoteCounts"];
             recorder: components["schemas"]["RecorderStatus"];
             /** Runs Today */

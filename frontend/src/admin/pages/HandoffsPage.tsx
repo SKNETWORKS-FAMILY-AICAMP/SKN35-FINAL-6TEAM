@@ -55,7 +55,10 @@ export function HandoffsPage({
         </p>
       </header>
       {notice && (
-        <p className={notice.error ? "adm-banner adm-banner-error" : "adm-banner"} role="status">
+        <p
+          className={notice.error ? "adm-banner adm-banner-error" : "adm-banner"}
+          role={notice.error ? "alert" : "status"}
+        >
           {notice.text}
         </p>
       )}
@@ -191,8 +194,12 @@ function IssueDetail({
       expected_assignee_id: issue.assignee_id,
       ...update,
     };
-    const result = await submit.run(() =>
-      sendAdmin<Issue>(domain, `/issues/${issue.issue_id}`, "PATCH", body),
+    const result = await submit.run(
+      () => sendAdmin<Issue>(domain, `/issues/${issue.issue_id}`, "PATCH", body),
+      {
+        409: "다른 관리자가 먼저 바꿨습니다. 최신 내용을 다시 읽었습니다.",
+        404: "이 이슈를 찾지 못했습니다. 목록을 다시 읽었습니다.",
+      },
     );
     setConfirmDone(false);
     if (result.ok) onDone(`이슈 #${issue.issue_id}: ${label}`, false);

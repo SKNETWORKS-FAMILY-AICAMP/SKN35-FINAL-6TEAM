@@ -97,7 +97,6 @@ export function PolicyPage({
       >
         {(data) => (
           <PolicyForm
-            key={data.version}
             domain={domain}
             config={config}
             policy={data}
@@ -186,10 +185,20 @@ function PolicyForm({
   async function save() {
     if (!review) return;
     const body: PolicyUpdateIn = { values: review.values, expected_version: policy.version };
-    const result = await submit.run(() => sendAdmin<SalesPolicy>(domain, "/policy", "PATCH", body));
+    const result = await submit.run(
+      () => sendAdmin<SalesPolicy>(domain, "/policy", "PATCH", body),
+      {
+        409: "다른 관리자가 먼저 정책을 바꿨습니다. 최신 정책을 다시 읽었습니다. 저장을 다시 누르면 최신 값과 비교해 보여 드립니다.",
+      },
+    );
     setReview(null);
-    if (result.ok) onSaved();
-    else setNotice(result.message);
+    if (result.ok) {
+      setNotice(`v${result.data.version} 으로 저장했습니다.`);
+      onSaved();
+    } else {
+      setNotice(result.message);
+      onSaved();
+    }
   }
 
   return (
@@ -295,7 +304,7 @@ function PolicyForm({
               </div>
             )}
             {notice && (
-              <p className="adm-state" role="status">
+              <p className="adm-state" role={submit.error ? "alert" : "status"}>
                 {notice}
               </p>
             )}
@@ -614,15 +623,19 @@ function DocumentEditor({
       body,
       expected_version: doc?.version,
     };
-    const result = await submit.run(() =>
-      doc
-        ? sendAdmin<CompanyDocumentDetail>(
-            domain,
-            `/documents/${doc.document_id}`,
-            "PATCH",
-            payload,
-          )
-        : sendAdmin<CompanyDocumentDetail>(domain, "/documents", "POST", payload),
+    const result = await submit.run(
+      () =>
+        doc
+          ? sendAdmin<CompanyDocumentDetail>(
+              domain,
+              `/documents/${doc.document_id}`,
+              "PATCH",
+              payload,
+            )
+          : sendAdmin<CompanyDocumentDetail>(domain, "/documents", "POST", payload),
+      {
+        409: "다른 관리자가 이 문서를 먼저 고쳤습니다. 쓴 내용은 그대로 두었습니다. 내용을 복사해 두고 취소한 뒤 최신 판을 열어 다시 고쳐 주세요.",
+      },
     );
     if (result.ok) onClose(result.data.document_id);
   }
