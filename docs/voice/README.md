@@ -126,7 +126,19 @@ flowchart LR
 | `frontend/src/features/chat/turnTiming.ts` · `VoiceTimingPanel.tsx` | 턴 시간 기록 |
 | `backend/app/api/voice.py` | `/speech` · `/transcription` · `/transcript-correction` 경로 |
 | `backend/app/voice/` | 합성·받아쓰기·교정 공급자, 사용량 상한. 교정은 `correction.py`(숫자·길이 검사) |
-| `backend/app/domains/hardware/pc_consultation/reading.py` | 부품 이름 읽는 법, 받아쓰기 용어 힌트, 교정 용어(하드웨어 도메인) |
+| `backend/app/domains/hardware/pc_consultation/reading.py` | 부품 이름 읽는 법, 하드웨어 단위(`_UNITS`), 받아쓰기 용어 힌트, 교정 용어(하드웨어 도메인) |
+
+## 도메인을 더할 때
+
+음성 엔진 파일은 고치지 않습니다. 도메인 폴더에서 아래 세 가지를 내려 주면 됩니다.
+
+- 읽기 사전: `ReadingEntry` 목록. 이름은 `text`·`spoken`, 모델 번호처럼 뒤 숫자를 한 자리씩 읽을 이름은 `prefix`, 수 바로 뒤 단위는 `unit` 입니다.
+  - 엔진(`speechText.ts`)에는 여러 도메인이 같이 쓰는 단위만 있습니다(기가, 테라, 헤르츠, 와트, 볼트, 밀리, 센티, 퍼센트, 도 등).
+  - 하드웨어 단위(GB/s, Gbps, GbE, fps, RPM, nm)는 `reading.py` 의 `_UNITS` 로 내려 줍니다.
+  - 같은 단위를 도메인이 다르게 읽게 하면 도메인 쪽이 이깁니다. "m", "kg" 처럼 영문 낱말과 헷갈리는 짧은 단위는 쓰는 도메인만 더합니다.
+- 받아쓰기 용어 힌트(`transcription_hint`)와 교정 용어(`correction_terms`)
+- 인테리어 예: 시험 파일(`speechText.test.ts` 의 '도메인 단위')에 상품 데이터 없는 시험용 프로필로만 있습니다. m, ㎡, 평, kg, L 을 사전으로 더해 "폭 1.5m" 를 "폭 일 점 오 미터" 로 읽는지 봅니다.
+- 아직 없는 것: 도메인을 고르는 등록부. 지금 `/speech` 는 하드웨어 사전을 바로 부릅니다(`backend/app/api/voice.py`). 두 번째 도메인 백엔드가 생길 때 세션의 도메인으로 고르게 바꿔야 합니다.
 
 ## 안 되는 것, 아직 안 한 것
 
@@ -135,4 +147,5 @@ flowchart LR
 - 끼어들기는 기본 꺼짐입니다. 스피커로 들을 때 자기 목소리를 사람 말로 잘못 아는 비율을 아직 재지 않았습니다.
 - 브라우저 받아쓰기는 Chrome 에서만 됩니다. 다른 브라우저는 누르고 말하기(켜 둔 경우)나 글 입력을 씁니다.
 - 받아쓰기 정확도와 사람 귀로 듣는 발음 평가는 아직 녹음으로 재지 않았습니다.
-- 도메인별 음성 설정은 지금 하드웨어 하나입니다. 읽기 사전과 받아쓰기 힌트만 도메인 폴더에 있습니다. 단위 읽기 같은 공통 규칙은 프론트 `speechText.ts` 에 있습니다.
+- 도메인별 음성 설정은 지금 하드웨어 하나입니다. 읽기 사전(이름과 하드웨어 단위)과 받아쓰기 힌트가 도메인 폴더에 있고, 공통 단위와 숫자 읽기는 프론트 `speechText.ts` 에 있습니다. 즉시 반응·진행 안내 문구와 목소리 지시는 아직 공통 값 하나입니다.
+- 서버 읽기 상태(`GET .../speech`)를 못 받으면 사전이 비어서 하드웨어 단위도 공통 규칙으로만 읽습니다("7,000MB/s" 의 "/s" 를 못 읽음). 이때는 부품 이름도 같은 이유로 글자 이름으로 읽습니다.
