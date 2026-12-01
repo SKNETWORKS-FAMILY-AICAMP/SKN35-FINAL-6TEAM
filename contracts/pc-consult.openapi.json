@@ -1503,6 +1503,72 @@
         "maxLength": 300,
         "type": "string"
       },
+      "TranscriptCheckOut": {
+        "properties": {
+          "confirm": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TranscriptConfirmOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "있으면 보내지 말고 고객에게 먼저 확인합니다"
+          },
+          "mentions": {
+            "items": {
+              "$ref": "#/components/schemas/TranscriptMentionOut"
+            },
+            "title": "Mentions",
+            "type": "array"
+          },
+          "text": {
+            "description": "확인이 필요 없을 때 상담으로 보낼 글",
+            "title": "Text",
+            "type": "string"
+          },
+          "trace": {
+            "$ref": "#/components/schemas/TranscriptTraceOut"
+          }
+        },
+        "required": [
+          "text",
+          "mentions",
+          "trace"
+        ],
+        "title": "TranscriptCheckOut",
+        "type": "object"
+      },
+      "TranscriptConfirmOut": {
+        "properties": {
+          "heard": {
+            "description": "확인이 필요한 언급",
+            "title": "Heard",
+            "type": "string"
+          },
+          "options": {
+            "description": "고를 수 있는 후보. 비어 있으면 다시 말하거나 글로 고칩니다",
+            "items": {
+              "$ref": "#/components/schemas/TranscriptOptionOut"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "question": {
+            "description": "고객에게 읽어 줄 짧은 질문",
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "heard",
+          "question",
+          "options"
+        ],
+        "title": "TranscriptConfirmOut",
+        "type": "object"
+      },
       "TranscriptCorrectionIn": {
         "additionalProperties": false,
         "properties": {
@@ -1538,6 +1604,148 @@
           "corrected"
         ],
         "title": "TranscriptCorrectionOut",
+        "type": "object"
+      },
+      "TranscriptMentionOut": {
+        "properties": {
+          "candidates": {
+            "description": "변형 또는 확인 후보 표기",
+            "items": {
+              "type": "string"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "heard": {
+            "description": "정규화한 글에서 찾은 상품 언급",
+            "title": "Heard",
+            "type": "string"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "gpu, cpu 같은 상품 종류",
+            "title": "Kind"
+          },
+          "product": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "연결한 상품군의 표기(linked 일 때)",
+            "title": "Product"
+          },
+          "status": {
+            "description": "linked 하나로 연결, variants 같은 번호의 변형 여럿, confirm 보내기 전 확인 필요, unknown 카탈로그에 없음",
+            "enum": [
+              "linked",
+              "variants",
+              "confirm",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "heard",
+          "status"
+        ],
+        "title": "TranscriptMentionOut",
+        "type": "object"
+      },
+      "TranscriptOptionOut": {
+        "properties": {
+          "label": {
+            "description": "버튼에 보일 상품 표기",
+            "title": "Label",
+            "type": "string"
+          },
+          "text": {
+            "description": "이 후보를 고르면 보낼 글 전체",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "text"
+        ],
+        "title": "TranscriptOptionOut",
+        "type": "object"
+      },
+      "TranscriptTraceOut": {
+        "properties": {
+          "catalog": {
+            "description": "카탈로그 색인 상태(ok, unavailable, no_catalog)",
+            "title": "Catalog",
+            "type": "string"
+          },
+          "corrected": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "LLM 교정 결과(부른 경우)",
+            "title": "Corrected"
+          },
+          "dictionary_version": {
+            "title": "Dictionary Version",
+            "type": "string"
+          },
+          "llm": {
+            "description": "LLM 교정을 불렀는지",
+            "enum": [
+              "off",
+              "skipped",
+              "used",
+              "unchanged"
+            ],
+            "title": "Llm",
+            "type": "string"
+          },
+          "normalized": {
+            "description": "표준 표기로 바꾼 글",
+            "title": "Normalized",
+            "type": "string"
+          },
+          "original": {
+            "description": "받은 글",
+            "title": "Original",
+            "type": "string"
+          },
+          "timings_ms": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "단계별 서버 시간(ms)",
+            "title": "Timings Ms",
+            "type": "object"
+          }
+        },
+        "required": [
+          "original",
+          "normalized",
+          "llm",
+          "catalog",
+          "dictionary_version",
+          "timings_ms"
+        ],
+        "title": "TranscriptTraceOut",
         "type": "object"
       },
       "TranscriptionOut": {
@@ -3085,6 +3293,61 @@
         "summary": "Synthesize Speech",
         "tags": [
           "음성 읽기"
+        ]
+      }
+    },
+    "/api/pc-consult/sessions/{session_id}/transcript-check": {
+      "post": {
+        "operationId": "check_spoken_transcript_api_pc_consult_sessions__session_id__transcript_check_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscriptCorrectionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptCheckOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "상담 세션이 없거나 만료됨"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Spoken Transcript",
+        "tags": [
+          "음성 받아쓰기"
         ]
       }
     },

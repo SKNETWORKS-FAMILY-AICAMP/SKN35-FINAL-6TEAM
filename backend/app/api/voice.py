@@ -5,9 +5,11 @@
 - 받아쓰기(`/transcription`, 누르고 말하기): 소리를 메모리에서 공급자로 한 번 보내고 버립니다. 기본은 꺼짐입니다.
 - 받아쓴 글 교정(`/transcript-correction`): 소리가 비슷해 잘못 받아쓴 낱말을 고칩니다. 꺼져 있거나 실패하면
   받은 글을 그대로 돌려줍니다. 글은 저장하지 않습니다.
+- 받아쓴 글 확인(`/transcript-check`): 상품 이름을 표준 표기로 바꾸고 매장 카탈로그에 잇습니다. 카탈로그에 없는
+  번호면 보내기 전에 고객에게 물을 질문과 후보를 돌려줍니다. 글은 저장하지 않습니다.
 """
 
-from threading import Lock
+from threading import Lock, Thread
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -16,11 +18,18 @@ from app.api.pc_sessions import COOKIE, GuestSession, GuestSessions
 from app.contracts.voice import (
     SpeechIn,
     SpeechStatusOut,
+    TranscriptCheckOut,
+    TranscriptConfirmOut,
     TranscriptCorrectionIn,
     TranscriptCorrectionOut,
     TranscriptionOut,
+    TranscriptMentionOut,
+    TranscriptOptionOut,
+    TranscriptTraceOut,
 )
+from app.voice.check import CheckResult, check_transcript
 from app.voice.correction import CorrectionService, load_correction_settings
+from app.voice.profile import voice_profile
 from app.voice.speech import ACK_TEXTS, SpeechError, SpeechService, load_settings
 from app.voice.transcription import (
     AUDIO_TYPES,
@@ -69,6 +78,15 @@ def speech_service(request: Request) -> SpeechService:
     return state.speech
 
 
+# 상담 세션은 지금 하드웨어 매장 하나입니다. 도메인이 늘면 세션의 도메인으로 고릅니다.
+_DOMAIN = "hardware"
+
+
+def _company(request: Request) -> int:
+    sessions: GuestSessions = request.app.state.pc_sessions
+    return sessions.company_id
+
+
 def _session(request: Request, session_id: str) -> GuestSession:
     sessions: GuestSessions = request.app.state.pc_sessions
     return sessions.read(session_id, request.cookies.get(COOKIE))
@@ -86,13 +104,14 @@ def _too_many(exc: BudgetExceeded) -> HTTPException:
     "/speech", response_model=SpeechStatusOut, responses={404: _ERRORS[404]}, tags=["음성 읽기"]
 )
 def speech_status(request: Request, session_id: str) -> SpeechStatusOut:
-    from app.domains.hardware.pc_consultation.reading import reading_dictionary
-
     _session(request, session_id)
+    profile = voice_profile(_DOMAIN)
+    # 음성 화면이 열릴 때 카탈로그 색인을 미리 읽어 둡니다. 첫 확인이 DB 를 기다리지 않게.
+    Thread(target=profile.catalog, args=(_company(request),), daemon=True).start()
     service = speech_service(request)
     return SpeechStatusOut(
         enabled=service.enabled,
-        dictionary=reading_dictionary(),
+        dictionary=profile.reading(),
         transcription=transcription_service(request).enabled,
         correction=correction_service(request).enabled,
     )
@@ -169,11 +188,10 @@ async def transcribe_speech(request: Request, session_id: str) -> TranscriptionO
         chunks.append(chunk)
     if not size:
         raise HTTPException(422, "받은 소리가 없습니다.")
-    from app.domains.hardware.pc_consultation.reading import transcription_hint
-
+    hint = voice_profile(_DOMAIN).transcription_hint()
     try:
         text = await run_in_threadpool(
-            service.transcribe, session_id, b"".join(chunks), content_type, transcription_hint()
+            service.transcribe, session_id, b"".join(chunks), content_type, hint
         )
     except BudgetExceeded as exc:
         raise _too_many(exc) from None
@@ -191,8 +209,73 @@ async def transcribe_speech(request: Request, session_id: str) -> TranscriptionO
 def correct_transcript(
     request: Request, session_id: str, body: TranscriptCorrectionIn
 ) -> TranscriptCorrectionOut:
-    from app.domains.hardware.pc_consultation.reading import correction_terms
-
     _session(request, session_id)
-    result = correction_service(request).correct(session_id, body.text, correction_terms())
+    terms = voice_profile(_DOMAIN).correction_terms()
+    result = correction_service(request).correct(session_id, body.text, terms)
     return TranscriptCorrectionOut(text=result.text, corrected=result.corrected)
+
+
+def _check_out(result: CheckResult) -> TranscriptCheckOut:
+    mentions = [
+        TranscriptMentionOut(
+            heard=item.span.surface,
+            status=item.status,
+            kind=item.span.kind or (item.families[0].kind if item.families else None),
+            product=item.families[0].display if item.status == "linked" else None,
+            candidates=[
+                f.display for f in (item.families if item.status == "variants" else item.candidates)
+            ],
+        )
+        for item in result.linked
+    ]
+    confirm = None
+    if result.confirm:
+        confirm = TranscriptConfirmOut(
+            heard=result.confirm.heard,
+            question=result.confirm.question,
+            options=[
+                TranscriptOptionOut(label=o.label, text=o.text) for o in result.confirm.options
+            ],
+        )
+    return TranscriptCheckOut(
+        text=result.text,
+        confirm=confirm,
+        mentions=mentions,
+        trace=TranscriptTraceOut(
+            original=result.original,
+            corrected=result.corrected,
+            normalized=result.normalized,
+            llm=result.llm,
+            catalog=result.catalog,
+            dictionary_version=result.version,
+            timings_ms=result.timings_ms,
+        ),
+    )
+
+
+@router.post(
+    "/transcript-check",
+    tags=["음성 받아쓰기"],
+    response_model=TranscriptCheckOut,
+    responses={404: _ERRORS[404]},
+)
+def check_spoken_transcript(
+    request: Request, session_id: str, body: TranscriptCorrectionIn
+) -> TranscriptCheckOut:
+    _session(request, session_id)
+    profile = voice_profile(_DOMAIN)
+    service = correction_service(request)
+    terms = profile.correction_terms()
+
+    def correct(text: str) -> str | None:
+        result = service.correct(session_id, text, terms)
+        return result.text if result.corrected else None
+
+    result = check_transcript(
+        body.text,
+        profile,
+        _company(request),
+        correct=correct if service.enabled else None,
+        mode=service.settings.mode,
+    )
+    return _check_out(result)

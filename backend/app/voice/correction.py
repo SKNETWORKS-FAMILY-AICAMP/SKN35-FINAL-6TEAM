@@ -71,6 +71,8 @@ class CorrectionSettings:
     openai_key: str = ""
     # 하루 교정할 글자 상한. 한 턴 30자로 보면 1만 턴입니다.
     daily_chars: int = 300_000
+    # 받아쓴 글 확인(/transcript-check)에서 부르는 방식. gated 는 규칙으로 못 푼 상품 언급이 있을 때만 부릅니다.
+    mode: Literal["gated", "always"] = "gated"
 
 
 def load_correction_settings() -> CorrectionSettings:
@@ -86,11 +88,13 @@ def load_correction_settings() -> CorrectionSettings:
     except ValueError:
         daily = defaults.daily_chars
     provider = text("BUILDWISE_STT_CORRECTION", "none").lower()
+    mode = text("BUILDWISE_STT_CORRECTION_MODE", defaults.mode).lower()
     return CorrectionSettings(
         provider="openai" if provider == "openai" else "none",
         model=text("BUILDWISE_STT_CORRECTION_MODEL", defaults.model),
         openai_key=text("OPENAI_API_KEY", ""),
         daily_chars=daily,
+        mode="always" if mode == "always" else "gated",
     )
 
 

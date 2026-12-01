@@ -316,6 +316,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pc-consult/sessions/{session_id}/transcript-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check Spoken Transcript */
+        post: operations["check_spoken_transcript_api_pc_consult_sessions__session_id__transcript_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pc-consult/sessions/{session_id}/transcript-correction": {
         parameters: {
             query?: never;
@@ -889,6 +906,37 @@ export interface components {
          */
         Team: "consultation" | "design" | "validation" | "quotation";
         Text: string;
+        /** TranscriptCheckOut */
+        TranscriptCheckOut: {
+            /** @description 있으면 보내지 말고 고객에게 먼저 확인합니다 */
+            confirm?: components["schemas"]["TranscriptConfirmOut"] | null;
+            /** Mentions */
+            mentions: components["schemas"]["TranscriptMentionOut"][];
+            /**
+             * Text
+             * @description 확인이 필요 없을 때 상담으로 보낼 글
+             */
+            text: string;
+            trace: components["schemas"]["TranscriptTraceOut"];
+        };
+        /** TranscriptConfirmOut */
+        TranscriptConfirmOut: {
+            /**
+             * Heard
+             * @description 확인이 필요한 언급
+             */
+            heard: string;
+            /**
+             * Options
+             * @description 고를 수 있는 후보. 비어 있으면 다시 말하거나 글로 고칩니다
+             */
+            options: components["schemas"]["TranscriptOptionOut"][];
+            /**
+             * Question
+             * @description 고객에게 읽어 줄 짧은 질문
+             */
+            question: string;
+        };
         /** TranscriptCorrectionIn */
         TranscriptCorrectionIn: {
             /**
@@ -909,6 +957,86 @@ export interface components {
              * @description 고친 글. 고치지 않았으면 받은 글 그대로입니다.
              */
             text: string;
+        };
+        /** TranscriptMentionOut */
+        TranscriptMentionOut: {
+            /**
+             * Candidates
+             * @description 변형 또는 확인 후보 표기
+             */
+            candidates?: string[];
+            /**
+             * Heard
+             * @description 정규화한 글에서 찾은 상품 언급
+             */
+            heard: string;
+            /**
+             * Kind
+             * @description gpu, cpu 같은 상품 종류
+             */
+            kind?: string | null;
+            /**
+             * Product
+             * @description 연결한 상품군의 표기(linked 일 때)
+             */
+            product?: string | null;
+            /**
+             * Status
+             * @description linked 하나로 연결, variants 같은 번호의 변형 여럿, confirm 보내기 전 확인 필요, unknown 카탈로그에 없음
+             * @enum {string}
+             */
+            status: "linked" | "variants" | "confirm" | "unknown";
+        };
+        /** TranscriptOptionOut */
+        TranscriptOptionOut: {
+            /**
+             * Label
+             * @description 버튼에 보일 상품 표기
+             */
+            label: string;
+            /**
+             * Text
+             * @description 이 후보를 고르면 보낼 글 전체
+             */
+            text: string;
+        };
+        /** TranscriptTraceOut */
+        TranscriptTraceOut: {
+            /**
+             * Catalog
+             * @description 카탈로그 색인 상태(ok, unavailable, no_catalog)
+             */
+            catalog: string;
+            /**
+             * Corrected
+             * @description LLM 교정 결과(부른 경우)
+             */
+            corrected?: string | null;
+            /** Dictionary Version */
+            dictionary_version: string;
+            /**
+             * Llm
+             * @description LLM 교정을 불렀는지
+             * @enum {string}
+             */
+            llm: "off" | "skipped" | "used" | "unchanged";
+            /**
+             * Normalized
+             * @description 표준 표기로 바꾼 글
+             */
+            normalized: string;
+            /**
+             * Original
+             * @description 받은 글
+             */
+            original: string;
+            /**
+             * Timings Ms
+             * @description 단계별 서버 시간(ms)
+             */
+            timings_ms: {
+                [key: string]: number;
+            };
         };
         /** TranscriptionOut */
         TranscriptionOut: {
@@ -1983,6 +2111,48 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    check_spoken_transcript_api_pc_consult_sessions__session_id__transcript_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranscriptCorrectionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscriptCheckOut"];
+                };
+            };
+            /** @description 상담 세션이 없거나 만료됨 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
