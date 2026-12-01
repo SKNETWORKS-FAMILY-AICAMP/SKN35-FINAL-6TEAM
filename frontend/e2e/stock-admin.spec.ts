@@ -4,6 +4,12 @@ const api = "**/api/pc-admin";
 const company = { company_id: 1, company_name: "테스트 기업" };
 const part = { part_id: "9007199254740993", name: "테스트 부품", stock_quantity: null };
 
+// 관리자 화면의 다른 판(상품 데이터·상담 요약)은 이 시험의 대상이 아니다. 실서버에 닿아
+// 로그아웃되지 않도록 먼저 404(연결 전)로 막고, 아래의 구체 경로가 우선한다.
+test.beforeEach(async ({ page }) => {
+  await page.route(`${api}/**`, (route) => route.fulfill({ status: 404 }));
+});
+
 test("재고 관리는 실제 인증을 확인하고 DB 저장 응답이 온 뒤 수량을 표시한다", async ({ page }) => {
   let authenticated = false;
   let reads = 0;

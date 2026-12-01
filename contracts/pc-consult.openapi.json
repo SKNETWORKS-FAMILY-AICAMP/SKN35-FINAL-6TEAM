@@ -314,6 +314,146 @@
         "title": "CandidatesOut",
         "type": "object"
       },
+      "CatalogCategoryHealth": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "in_stock": {
+            "title": "In Stock",
+            "type": "integer"
+          },
+          "priced": {
+            "title": "Priced",
+            "type": "integer"
+          },
+          "reviewed": {
+            "title": "Reviewed",
+            "type": "integer"
+          },
+          "stock_known": {
+            "title": "Stock Known",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "with_image": {
+            "title": "With Image",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category",
+          "total",
+          "priced",
+          "stock_known",
+          "in_stock",
+          "with_image",
+          "reviewed"
+        ],
+        "title": "CatalogCategoryHealth",
+        "type": "object"
+      },
+      "CatalogHealthOut": {
+        "description": "Coverage of the connected catalog. Every number is counted from the shared DB.",
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogCategoryHealth"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "compatibility": {
+            "items": {
+              "$ref": "#/components/schemas/ValueCount"
+            },
+            "title": "Compatibility",
+            "type": "array"
+          },
+          "data_status": {
+            "items": {
+              "$ref": "#/components/schemas/ValueCount"
+            },
+            "title": "Data Status",
+            "type": "array"
+          },
+          "fx_date_max": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fx Date Max"
+          },
+          "fx_date_min": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fx Date Min"
+          },
+          "price_basis": {
+            "items": {
+              "$ref": "#/components/schemas/ValueCount"
+            },
+            "title": "Price Basis",
+            "type": "array"
+          },
+          "price_status": {
+            "items": {
+              "$ref": "#/components/schemas/ValueCount"
+            },
+            "title": "Price Status",
+            "type": "array"
+          },
+          "revisions": {
+            "items": {
+              "$ref": "#/components/schemas/ValueCount"
+            },
+            "title": "Revisions",
+            "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "checked_at",
+          "source",
+          "total",
+          "categories",
+          "price_status",
+          "data_status",
+          "price_basis",
+          "revisions",
+          "fx_date_min",
+          "fx_date_max",
+          "compatibility"
+        ],
+        "title": "CatalogHealthOut",
+        "type": "object"
+      },
       "Category": {
         "enum": [
           "cpu",
@@ -1578,6 +1718,31 @@
         "title": "ValidationOut",
         "type": "object"
       },
+      "ValueCount": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "count"
+        ],
+        "title": "ValueCount",
+        "type": "object"
+      },
       "WorkStatus": {
         "description": "작업·실행 상태. 화면 애니메이션도 이 값만 따릅니다.",
         "enum": [
@@ -1956,6 +2121,41 @@
         "summary": "Login",
         "tags": [
           "가구 카탈로그 관리"
+        ]
+      }
+    },
+    "/api/pc-admin/catalog/health": {
+      "get": {
+        "operationId": "read_catalog_health_api_pc_admin_catalog_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogHealthOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "관리자 로그인 필요 또는 세션 만료"
+          },
+          "403": {
+            "description": "관리자 권한 없음 또는 쓰기 요청 헤더 누락"
+          },
+          "503": {
+            "description": "관리자 DB 연결 실패"
+          }
+        },
+        "security": [
+          {
+            "PcAdminCookie": []
+          }
+        ],
+        "summary": "Read Catalog Health",
+        "tags": [
+          "PC 관리자 운영"
         ]
       }
     },

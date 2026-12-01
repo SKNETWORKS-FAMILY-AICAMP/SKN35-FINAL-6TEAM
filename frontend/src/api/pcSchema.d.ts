@@ -74,6 +74,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pc-admin/catalog/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Catalog Health */
+        get: operations["read_catalog_health_api_pc_admin_catalog_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pc-admin/parts": {
         parameters: {
             query?: never;
@@ -423,6 +440,54 @@ export interface components {
             rejectedCount: number;
             /** Sortlabel */
             sortLabel: string;
+        };
+        /** CatalogCategoryHealth */
+        CatalogCategoryHealth: {
+            /** Category */
+            category: string;
+            /** In Stock */
+            in_stock: number;
+            /** Priced */
+            priced: number;
+            /** Reviewed */
+            reviewed: number;
+            /** Stock Known */
+            stock_known: number;
+            /** Total */
+            total: number;
+            /** With Image */
+            with_image: number;
+        };
+        /**
+         * CatalogHealthOut
+         * @description Coverage of the connected catalog. Every number is counted from the shared DB.
+         */
+        CatalogHealthOut: {
+            /** Categories */
+            categories: components["schemas"]["CatalogCategoryHealth"][];
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Compatibility */
+            compatibility: components["schemas"]["ValueCount"][];
+            /** Data Status */
+            data_status: components["schemas"]["ValueCount"][];
+            /** Fx Date Max */
+            fx_date_max: string | null;
+            /** Fx Date Min */
+            fx_date_min: string | null;
+            /** Price Basis */
+            price_basis: components["schemas"]["ValueCount"][];
+            /** Price Status */
+            price_status: components["schemas"]["ValueCount"][];
+            /** Revisions */
+            revisions: components["schemas"]["ValueCount"][];
+            /** Source */
+            source: string;
+            /** Total */
+            total: number;
         };
         /** @enum {string} */
         Category: "cpu" | "motherboard" | "ram" | "gpu" | "storage" | "cooler" | "psu" | "case";
@@ -833,6 +898,13 @@ export interface components {
             /** Workflow Status */
             workflow_status?: ("completed" | "needs_input" | "needs_revision") | null;
         };
+        /** ValueCount */
+        ValueCount: {
+            /** Count */
+            count: number;
+            /** Value */
+            value: string | null;
+        };
         /**
          * WorkStatus
          * @description 작업·실행 상태. 화면 애니메이션도 이 값만 따릅니다.
@@ -1124,6 +1196,47 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    read_catalog_health_api_pc_admin_catalog_health_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogHealthOut"];
+                };
+            };
+            /** @description 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
