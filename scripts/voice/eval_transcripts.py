@@ -22,6 +22,7 @@ import argparse
 import json
 import os
 import re
+import statistics
 import time
 from collections import defaultdict
 from pathlib import Path
@@ -61,6 +62,24 @@ def core_pattern(text: str) -> re.Pattern[str]:
     )
 
 
+def _plain(text: str) -> str:
+    return re.sub(r"[\s.,!?~\-]", "", text).lower()
+
+
+def cer(output: str, reference: str) -> float:
+    """정답 글 대비 글자 오류율. 띄어쓰기·문장부호·대소문자는 보지 않습니다."""
+    a, b = _plain(output), _plain(reference)
+    if not b:
+        return 0.0
+    previous = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        current = [i]
+        for j, cb in enumerate(b, 1):
+            current.append(min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (ca != cb)))
+        previous = current
+    return previous[-1] / len(b)
+
+
 def display_of(family: str, kind: str) -> str:
     if kind == "gpu":
         return re.sub(r"^(GeForce|Radeon)\s+", "", family)
@@ -85,9 +104,8 @@ def load_variants(path: Path, extra: Path | None) -> list[dict]:
         for line in extra.read_text(encoding="utf-8").splitlines():
             record = json.loads(line)
             if record["id"] in by_id and record.get("text"):
-                rows.append(
-                    {"item": by_id[record["id"]], "stt": record["text"], "source": "synthetic"}
-                )
+                source = record.get("source", "synthetic")
+                rows.append({"item": by_id[record["id"]], "stt": record["text"], "source": source})
     return rows
 
 
@@ -143,8 +161,19 @@ def run(config: str, row: dict, profile, company: int, corrector) -> dict:
     return score(row, output, links, variants, confirm, candidates, elapsed, llm_calls)
 
 
+def _as_spoken(item: dict) -> dict:
+    """받아쓰기 오류 문항(stt_error)은 사람이 쓴 변형에만 오류가 있습니다. 합성음·실제 목소리는 바르게
+    읽은 소리를 받아쓴 것이라, 정답은 뜻한 상품(meant)이고 기대 처리는 연결입니다."""
+    if not any(m.get("meant") for m in item["mentions"]):
+        return item
+    mentions = [
+        {"kind": m["kind"], "family": m["meant"]} if m.get("meant") else m for m in item["mentions"]
+    ]
+    return {**item, "mentions": mentions, "expect": "link"}
+
+
 def score(row, output, links, variants, confirm, candidates, elapsed, llm_calls) -> dict:
-    item = row["item"]
+    item = row["item"] if row["source"] == "written" else _as_spoken(row["item"])
     gold = [m for m in item["mentions"] if m.get("family")]
     gold_names = {m["family"] for m in gold}
     correct_names = sum(
@@ -183,6 +212,7 @@ def score(row, output, links, variants, confirm, candidates, elapsed, llm_calls)
         "names_correct": correct_names,
         "handled": handled,
         "false_links": false_links,
+        "links": len(linked),
         "confirm": confirm,
         "candidates": candidates,
         "meant_offered": meant_offered,
@@ -192,6 +222,7 @@ def score(row, output, links, variants, confirm, candidates, elapsed, llm_calls)
         "terms_hit": term_hits,
         "ms": round(elapsed, 2),
         "llm_calls": llm_calls,
+        "cer": round(cer(output, item["reference"]), 4),
     }
 
 
@@ -211,6 +242,13 @@ def summarize(rows: list[dict]) -> dict:
         "gold_mentions": gold,
         "handled_as_expected": round(sum(r["handled"] for r in rows) / n, 3),
         "false_link_rows": sum(bool(r["false_links"]) for r in rows),
+        # 연결한 상품 가운데 틀린 비율(False Match Rate). 연결이 없으면 None.
+        "false_match_rate": round(
+            sum(len(r["false_links"]) for r in rows) / sum(r["links"] for r in rows), 3
+        )
+        if sum(r["links"] for r in rows)
+        else None,
+        "links": sum(r["links"] for r in rows),
         "confirm_rate": round(sum(r["confirm"] for r in rows) / n, 3),
         "confirm_recall": round(
             sum(r["confirm"] for r in confirm_expected) / len(confirm_expected), 3
@@ -229,6 +267,7 @@ def summarize(rows: list[dict]) -> dict:
         "ms_p95": percentile(ms, 0.95),
         "ms_max": max(ms) if ms else None,
         "llm_calls": sum(r["llm_calls"] for r in rows),
+        "cer_mean": round(statistics.fmean(r["cer"] for r in rows), 3) if rows else None,
     }
 
 
@@ -266,6 +305,7 @@ def main() -> None:
         "불필요 확인",
         "필수 정보",
         "용어",
+        "CER",
         "p50 ms",
         "p95 ms",
         "LLM 호출",
@@ -286,12 +326,16 @@ def main() -> None:
             "by_type": {t: summarize(rs) for t, rs in by_type.items()},
             "rows": config_rows,
         }
-        o = overall
-        print(
-            f"| {config} | {o['variants']} | {o['model_name_accuracy']} | {o['handled_as_expected']} | "
-            f"{o['false_link_rows']} | {o['confirm_rate']} | {o['confirm_recall']} | {o['unneeded_confirm']} | "
-            f"{o['keep_rate']} | {o['term_rate']} | {o['ms_p50']} | {o['ms_p95']} | {o['llm_calls']} |"
-        )
+        lines = [(config, overall)]
+        if len(by_source) > 1:
+            lines += [(f"{config}·{source}", summary) for source, summary in by_source.items()]
+        for name, o in lines:
+            print(
+                f"| {name} | {o['variants']} | {o['model_name_accuracy']} | {o['handled_as_expected']} | "
+                f"{o['false_link_rows']} | {o['confirm_rate']} | {o['confirm_recall']} | "
+                f"{o['unneeded_confirm']} | {o['keep_rate']} | {o['term_rate']} | {o['cer_mean']} | "
+                f"{o['ms_p50']} | {o['ms_p95']} | {o['llm_calls']} |"
+            )
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")

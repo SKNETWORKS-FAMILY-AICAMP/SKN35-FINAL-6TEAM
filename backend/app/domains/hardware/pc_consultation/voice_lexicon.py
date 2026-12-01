@@ -142,7 +142,8 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             re.I,
         ),
     ),
-    ("arc", re.compile(_L + r"Arc\s*(?P<letter>[AB])\s*(?P<num>\d{3})" + _R, re.I)),
+    # 두 자리만 들린 번호("B58")도 잡아 가까운 후보(B580)로 확인을 묻습니다.
+    ("arc", re.compile(_L + r"Arc\s*(?P<letter>[AB])\s*(?P<num>\d{2,3})" + _R, re.I)),
     (
         "ryzen",
         re.compile(

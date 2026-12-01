@@ -247,6 +247,47 @@ def parse_sino(text: str, start: int) -> tuple[int, int] | None:
     return best
 
 
+_MIXED_HEAD = re.compile(r"(\d{1,4})([천백십])")
+_ARABIC_REST = re.compile(r"\d{1,3}(?!\d)")
+_SINO_OF = "공일이삼사오육칠팔구"
+
+
+def parse_mixed(text: str, start: int) -> tuple[int, int] | None:
+    """숫자와 한글 자릿수가 섞인 수("3백만", "2백50만", "4천구십"). (값, 끝 위치)."""
+    head = _MIXED_HEAD.match(text, start)
+    if not head:
+        return None
+    unit = _SMALL[head.group(2)]
+    value = int(head.group(1)) * unit
+    end = head.end()
+    rest = _ARABIC_REST.match(text, end)
+    if rest and int(rest.group()) < unit:
+        value, end = value + int(rest.group()), rest.end()
+    else:
+        sino = parse_sino(text, end)
+        if sino and sino[0] < unit:
+            value, end = value + sino[0], sino[1]
+    if text.startswith("만", end):
+        value, end = value * 10_000, end + 1
+    return value, end
+
+
+def _continuation(text: str, end: int, value: int) -> tuple[int, int] | None:
+    """띄어 받아쓴 나머지 자리("오천 칠십", "4천 90"). 앞 수가 비워 둔 자리보다 작을 때만 잇습니다."""
+    if end >= len(text) or text[end] != " " or value == 0:
+        return None
+    room = next((step for step in (1000, 100, 10) if value % step == 0), 0)
+    if not room:
+        return None
+    rest = _ARABIC_REST.match(text, end + 1)
+    if rest and 0 < int(rest.group()) < room:
+        return value + int(rest.group()), rest.end()
+    sino = parse_sino(text, end + 1)
+    if sino and 0 < sino[0] < room:
+        return value + sino[0], sino[1]
+    return None
+
+
 def _digit_run(text: str, start: int) -> str:
     end = start
     while end < len(text) and text[end] in DIGIT_WORDS:
@@ -307,9 +348,43 @@ class _Scanner:
         return any(text.startswith(word, j) for word in COUNTERS)
 
 
+def _convert(
+    source: str,
+    start: int,
+    parsed: tuple[int, int],
+    scan: _Scanner,
+    lexicon: Lexicon,
+    context: str | None,
+    unit_only: bool = False,
+) -> tuple[str, int, Literal["number", "unit"], Literal["number", None]] | None:
+    """읽은 수를 바꿀지 정합니다. (바꿀 글, 끝 위치, 종류, 다음 맥락) 또는 그대로 둘 때 None."""
+    value, end = parsed
+    unit = scan.unit_at(source, end)
+    if unit:
+        symbol, unit_end = unit
+        return f"{value}{symbol}", unit_end, "unit", None
+    if unit_only:
+        return None
+    if source[start:end].endswith("만") and value % 10_000 == 0:
+        return f"{value // 10_000}만", end, "number", None
+    joined = _continuation(source, end, value)
+    for candidate, candidate_end in ([joined] if joined else []) + [(value, end)]:
+        known = candidate in lexicon.model_numbers and candidate >= 1000 and candidate % 1000 != 0
+        if (
+            (context in ("prefix", "letter") and candidate >= 100)
+            or (scan.suffix_follows(source, candidate_end) and candidate >= 100)
+            or (known and not scan.counter_follows(source, candidate_end))
+        ):
+            return str(candidate), candidate_end, "number", "number"
+    return None
+
+
 def normalize(text: str, lexicon: Lexicon) -> Normalized:
     """받아쓴 글 하나를 표준 표기로 바꿉니다. 같은 글을 다시 넣어도 결과가 같습니다."""
-    source = " ".join(text.split())
+    # 받아쓰기가 0(공)과 붙여 쓴 아라비아 숫자("4공 9공", "오공 7공")는 한글 숫자로 맞춰 한 번에 읽습니다.
+    source = re.sub(
+        r"(?<=[공영])\d|\d(?=[공영])", lambda m: _SINO_OF[int(m.group())], " ".join(text.split())
+    )
     scan = _Scanner(lexicon)
     out: list[str] = []
     edits: list[Edit] = []
@@ -344,6 +419,12 @@ def normalize(text: str, lexicon: Lexicon) -> Normalized:
             while j < len(source) and not _is_hangul(source[j]) and source[j] != " ":
                 j += 1
             word = source[i:j]
+            mixed = parse_mixed(source, i) if word.isdigit() else None
+            if mixed and (converted := _convert(source, i, mixed, scan, lexicon, context)):
+                after, end, kind, context = converted
+                emit(i, end, after, kind)
+                i, boundary = end, True
+                continue
             out.append(word)
             if re.fullmatch(r"[\d,.]*\d", word):
                 unit = scan.unit_at(source, j)
@@ -387,13 +468,19 @@ def normalize(text: str, lexicon: Lexicon) -> Normalized:
 
         # 2) 한 자리씩 읽은 수(오공칠공). 접두어 뒤에서 둘로 쪼개 받아쓴 것("오공 칠공")은 잇습니다.
         run = _digit_run(source, i)
-        if len(run) == 2 and context == "prefix":
+        if len(run) == 2 and (context == "prefix" or "공" in run or "영" in run):
             after = i + 2
             if after < len(source) and source[after] == " ":
+                head = "".join(str(DIGIT_WORDS[c]) for c in run)
                 tail = _digit_run(source, after + 1)
-                if len(tail) == 2:
-                    digits = "".join(str(DIGIT_WORDS[c]) for c in run + tail)
-                    emit(i, after + 3, digits, "number")
+                arabic = re.compile(r"\d{2}(?!\d)").match(source, after + 1)
+                if len(tail) == 2 or arabic:
+                    rest = (
+                        "".join(str(DIGIT_WORDS[c]) for c in tail)
+                        if len(tail) == 2
+                        else arabic.group()  # type: ignore[union-attr]
+                    )
+                    emit(i, after + 3, head + rest, "number")
                     i, boundary, context = after + 3, True, "number"
                     continue
         if len(run) >= 3:
@@ -419,26 +506,13 @@ def normalize(text: str, lexicon: Lexicon) -> Normalized:
                     english = (value, i + len(word))
                     break
         if parsed or english:
-            value, end = parsed or english  # type: ignore[misc]
-            unit = scan.unit_at(source, end)
-            word = source[i:end]
-            if unit:
-                symbol, unit_end = unit
-                emit(i, unit_end, f"{value}{symbol}", "unit")
-                i, boundary, context = unit_end, True, None
-                continue
-            if parsed and word.endswith("만") and value % 10_000 == 0:
-                emit(i, end, f"{value // 10_000}만", "number")
-                i, boundary, context = end, True, None
-                continue
-            known = value in lexicon.model_numbers and value >= 1000
-            if parsed and (
-                (context in ("prefix", "letter") and value >= 100)
-                or (scan.suffix_follows(source, end) and value >= 100)
-                or (known and not scan.counter_follows(source, end))
-            ):
-                emit(i, end, str(value), "number")
-                i, boundary, context = end, True, "number"
+            converted = _convert(
+                source, i, parsed or english, scan, lexicon, context, parsed is None
+            )  # type: ignore[arg-type]
+            if converted:
+                after, end, kind, context = converted
+                emit(i, end, after, kind)
+                i, boundary = end, True
                 continue
 
         # 4) 바꾼 말 뒤의 조사는 건너뛰고 다음 말을 계속 봅니다.

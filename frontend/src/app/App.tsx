@@ -28,6 +28,9 @@ const PACE_MS = mockIntervalFromSearch(window.location.search);
 /** 개발 서버 전용 음성 엔진 실험 화면. 빌드 결과에는 들어가지 않습니다. */
 const VOICE_LAB = import.meta.env.DEV && SEARCH.has("voice-lab");
 const VoiceLab = VOICE_LAB ? lazy(() => import("../features/chat/VoiceLab")) : null;
+/** 개발 서버 전용 음성 측정 화면(실제 마이크로 시험 문장 읽기). 빌드 결과에는 들어가지 않습니다. */
+const VOICE_EVAL = import.meta.env.DEV && SEARCH.has("voice-eval");
+const VoiceEval = VOICE_EVAL ? lazy(() => import("../features/chat/VoiceEval")) : null;
 
 const CONNECTION_LABEL = {
   connecting: "연결 중",
@@ -67,6 +70,12 @@ export function App() {
     return (
       <Suspense fallback={null}>
         <VoiceLab />
+      </Suspense>
+    );
+  if (VoiceEval)
+    return (
+      <Suspense fallback={null}>
+        <VoiceEval />
       </Suspense>
     );
   return <Shell />;

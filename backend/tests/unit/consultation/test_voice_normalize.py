@@ -71,6 +71,32 @@ def test_garbled_number_is_left_for_the_confirmation_step():
     assert norm("알티엑스 오곡칠공 티아이로") == "RTX 오곡칠공 티아이로"
 
 
+# 받아쓰기 모델이 실제로 낸 모양(2026-12-01 합성음 왕복). 숫자와 한글이 섞이거나 띄어 써집니다.
+@pytest.mark.parametrize(
+    ("heard", "expected"),
+    [
+        ("3백만 원 안쪽에서", "300만 원 안쪽에서"),
+        ("2백50만 원", "250만 원"),
+        ("오천 칠십 그래픽 카드", "5070 그래픽 카드"),
+        ("4천 90 쓰면", "4090 쓰면"),
+        ("4천 구십 쓰면", "4090 쓰면"),
+        ("4공 9공은 빼고 4공 8공 슈퍼까지만", "4090은 빼고 4080 SUPER까지만"),
+        ("오공 70 아니 오공 80으로", "5070 아니 5080으로"),
+        ("오공 7공, 아니 5080으로", "5070, 아니 5080으로"),
+    ],
+)
+def test_mixed_and_split_numbers_from_real_transcripts(heard, expected):
+    assert norm(heard) == expected
+
+
+@pytest.mark.parametrize(
+    "plain",
+    ["5천 원 차이면", "3천 원 더 내면", "오천 원 차이", "케이스는 4천디 에어플로우로요", "50 70대 손님"],
+)
+def test_round_thousands_and_money_are_not_model_numbers(plain):
+    assert norm(plain) == plain
+
+
 def test_normalizing_twice_changes_nothing_more():
     once = norm("알티엑스 오공칠공 티아이랑 라이젠 칠 구팔공공 엑스쓰리디 디디알 파이브")
     assert norm(once) == once
