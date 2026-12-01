@@ -33,26 +33,27 @@
 
 ## 2. 목업 기능 연결표
 
-상태 기호: 연결 = 실서버에서 동작 확인 / 일부 = 읽기만 되거나 데이터 일부만 / 연결 전 = 화면만 있고 서버 기능 없음
+상태: 연결 = 실서버에서 동작 확인 / 일부 = 한 화면 안에서 일부만 서버와 연결 / 연결 전 = 화면은 끝까지 만들었고 서버 기능이 없다. 연결 전 화면은 아래 4절의 제안 계약을 기준으로 만들었고, 서버가 404 를 주면 그 화면에 무엇이 비었는지 글로 보인다. 숫자를 만들지 않는다.
 
-| 화면          | 기능                                                              | 관련 API                                                              | 관련 DB                                              | 상태    | 남은 일과 의존                                                                                   |
-| ------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------ |
-| 오늘(기업 홈) | 사람이 처리할 일, AI 가 한 일, 서비스 상태, 상품 데이터           | `/consultations/summary`, `/catalog/health`, `/api/health`            | sessions, runs, events, issues, parts                | 연결    | 승인·발주 수는 승인 엔진이 생겨야 셀 수 있음                                                     |
-| 상담·이슈     | 상담 목록·상세, 고객 원문과 AI 답 구분, 처리 단계, 견적, 검증     | `/consultations`, `/consultations/{id}`, `/consultations/{id}/events` | sessions, messages, runs, events, validation_results | 연결    | 상담 기록 저장(`BUILDWISE_RECORDER=on`)이 켜져 있어야 쌓임                                       |
-| 인계·이슈     | 열린 이슈, 서버 오류·입력 문제로 멈춘 실행                        | `/consultations/summary`                                              | issues, workflow_runs, agent_events                  | 일부    | 담당 지정·상태 변경 API(다음 작업), 내부 메모 칸 없음(스키마), 고객 답장 기능 없음               |
-| 승인함        | 발주 승인·반려, 견적 합계 불일치, 고객 차단                       | 없음                                                                  | 승인 테이블 없음                                     | 연결 전 | 어드민 담당의 승인·실행 엔진                                                                     |
-| 고객 정보     | 고객별 상담·견적 이력, 차단                                       | 없음                                                                  | accounts(고객 계정 구조 미정)                        | 연결 전 | 지금 상담은 로그인 없는 손님이라 고객 단위로 묶을 수 없음. 고객 계정 구조 결정 필요              |
-| 고객 반응     | 목적·예산·원한 분야·멈춘 단계·인계 사유, 만족도                   | 없음                                                                  | sessions.requirements, runs, issues, feedback        | 연결 전 | 기록된 상담으로 셀 수 있는 항목부터. 만족도는 고객 화면에서 받아 `feedback` 에 저장해야 함       |
-| 견적          | 견적 목록, 견적 때 가격과 지금 가격                               | 상담 상세 안에서만                                                    | agent_events.artifact(견적 스냅샷)                   | 일부    | `reference_quotes` 는 `policy_id` 필수라 정책이 생긴 뒤 옮김                                     |
-| 재고 관리     | 수량 조회·수정                                                    | `/parts`, `/parts/{id}/stock`                                         | parts.stock_quantity                                 | 연결    | 입고·발주 기록은 없음                                                                            |
-| 발주서        | 발주 초안·승인·내려받기                                           | 없음                                                                  | 없음                                                 | 연결 전 | 어드민 담당의 발주 엔진                                                                          |
-| 판매 통계     | 확정 견적 기준 수량·금액·전환율                                   | 없음                                                                  | 견적 기록                                            | 연결 전 | 결제 기능이 없어 '매출'로 부르지 않음. 어드민 담당의 통계 API                                    |
-| 상품 데이터   | 분류별 수, 가격·재고·이미지 채움, 출처·환율 기준일·가격 상태      | `/catalog/health`                                                     | parts, part_compatibility                            | 연결    | 인테리어 카탈로그 상태는 아직 없음                                                               |
-| 판매 정책     | 배송비·조립비·할인율·유효기간·반품 기간·취급 분야, 견적 반영 확인 | 없음                                                                  | policies(0행)                                        | 연결 전 | 지금 견적 계산은 상품 가격 합계만 쓴다. 정책 저장과 견적 반영이 함께 필요                        |
-| 기업 문서     | 문서 등록·버전·문단·색인 상태·검색 시험                           | 없음                                                                  | documents(0행)                                       | 연결 전 | 상담 RAG 는 로컬 색인을 쓴다. 문서 등록과 색인 상태 API 필요                                     |
-| AI·사람 직원  | 업무팀별 처리 방식, 건수·실패·시간                                | (오늘 화면에 팀 설명만)                                               | agent_events                                         | 일부    | 팀별 건수·p50/p95 계산(다음 작업). 토큰·비용은 기록하지 않아 미측정. 직원 변경·인증번호 API 없음 |
-| 실행 기록     | 실행 목록과 단계, 조회 근거, 만든 서류                            | 상담 상세 안에서만                                                    | workflow_runs, agent_events                          | 일부    | 상담과 따로 보는 실행 목록(다음 작업)                                                            |
-| 성능·품질     | 평가 결과(추천 충족률, 예산 준수, 응답 시간 등)                   | 없음                                                                  | 없음                                                 | 연결 전 | 저장소에 커밋된 평가 결과 파일이 없음                                                            |
+| 화면          | 기능                                                                                                                                   | 관련 API (`/api/pc-admin` 아래)                                                    | 관련 DB                                              | 상태    | 남은 일과 의존                                                                                               |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------ |
+| 오늘(기업 홈) | 사람이 처리할 일(승인 대기, 열린 이슈, 서버 오류), 오늘 상담 흐름(고객 상담, 업무팀, 견적, 확정), 서비스 상태, 상품 데이터             | `/consultations/summary`, `/catalog/health`, `/approvals`, `/api/health`           | sessions, runs, events, issues, parts                | 연결    | 승인 대기는 `/approvals` 가 생기면 바로 합쳐진다                                                             |
+| 승인함        | 사람에게 온 이유, AI·규칙 결과, 근거 표, 승인하지 않으면/결정하면 바뀌는 것, 처리 이력, 사유 필수 결정, 결정 전 확인                   | `GET /approvals`, `POST /approvals/{id}/decision` (제안)                           | 승인 테이블 없음                                     | 연결 전 | 어드민 담당의 승인·실행 엔진                                                                                 |
+| 인계·이슈     | 열린 이슈, 내게 배정·담당 놓기, 접수, 분류, 처리 중, 완료 순서의 상태 변경(완료는 확인 뒤), 다른 관리자가 먼저 바꿨으면 409, 멈춘 실행 | `GET /issues`, `PATCH /issues/{id}`                                                | issues, workflow_runs, agent_events                  | 연결    | 내부 메모·처리 이력 칸 없음(스키마), 고객 답장 기능 없음                                                     |
+| 상담 기록     | 목록·상세, 고객 원문과 AI 답 구분, 처리 단계, 견적, 검증                                                                               | `/consultations`, `/consultations/{id}`, `/consultations/{id}/events`              | sessions, messages, runs, events, validation_results | 연결    | 상담 기록 저장(`BUILDWISE_RECORDER=on`)이 켜져 있어야 쌓인다                                                 |
+| 고객          | 고객별 상담·확정 견적, 고객이 말한 것과 AI 추정 구분, 차단은 승인함으로                                                                | `GET /customers`, `GET /customers/{id}` (제안)                                     | accounts(고객 계정 구조 미정)                        | 연결 전 | 지금 상담은 로그인 없는 손님이라 고객 단위로 묶을 수 없다                                                    |
+| 고객 반응     | 상담 목적, 예산대, 멈춘 단계, 인계 이유. 만족도·재방문은 미수집 표시                                                                   | `GET /feedback/summary`                                                            | sessions.requirements, runs, issues                  | 연결    | 만족도는 고객 화면에서 받아 `feedback` 에 저장해야 한다                                                      |
+| 견적          | 초안·확정 목록, 확정 금액, 결제 아님 표시                                                                                              | `GET /quotes`                                                                      | agent_events.artifact(견적 스냅샷)                   | 연결    | 실서버 상담이 견적 단계에서 422 로 멈춰 실제 기록은 아직 0건. `reference_quotes` 는 정책 행이 생긴 뒤 옮긴다 |
+| 판매 통계     | 확정 견적 기준 금액·건수·전환율, 기간 막대, 많이 나간 상품, 분류별 원한 수와 판매 수, 지표 정의                                        | `GET /sales/summary?period=` (제안)                                                | 견적 기록                                            | 연결 전 | 결제 기능이 없어 '매출'로 부르지 않는다. 어드민 담당의 통계 API                                              |
+| 재고 관리     | 수량 조회·수정(PC, 인테리어)                                                                                                           | `/parts`, `/parts/{id}/stock`, 인테리어 `/items`                                   | parts, catalog_items                                 | 연결    | 입고 기록 없음                                                                                               |
+| 발주서        | 승인·발송·입고 단계, 품목, 원가 없음 표시                                                                                              | `GET /purchase-orders` (제안)                                                      | 없음                                                 | 연결 전 | 어드민 담당의 발주 엔진                                                                                      |
+| 상품 데이터   | 분류별 수, 가격·재고·이미지 채움, 출처·환율 기준일·가격 상태                                                                           | `/catalog/health`, 인테리어 `/api/interior-admin/catalog/health`                   | parts, part_compatibility, catalog_items             | 연결    | 인테리어 출처·환율·미검증은 카탈로그 문서 기준 값                                                            |
+| 판매 정책     | 배송비·조립비·할인율·유효기간·반품 기간, 범위 검사, 바뀐 값 확인 뒤 저장, 견적 반영 여부, 변경 기록                                    | `GET /policy`, `PATCH /policy` (제안)                                              | policies(0행)                                        | 연결 전 | 지금 견적 계산은 상품 가격 합계만 쓴다. 정책 저장과 견적 반영이 함께 필요                                    |
+| 기업 문서     | 색인 상태, 문단, 검색 시험, 새 문서·고치기(버전 충돌 409)                                                                              | `GET·POST /documents`, `GET·PATCH /documents/{id}`, `GET /documents/search` (제안) | documents(0행)                                       | 연결 전 | 상담 RAG 는 로컬 색인을 쓴다                                                                                 |
+| AI·사람 직원  | 업무팀별 처리 방식, 최근 7일 처리·실패·p50·p95, 사람 직원 역할·권한, 초대                                                              | `GET /teams/stats`, `GET·PATCH /staff`, `GET·POST /invites` (뒤 둘 제안)           | agent_events                                         | 일부    | 토큰·비용은 기록하지 않아 미측정. 직원 변경·초대는 어드민 담당 코드                                          |
+| 실행 기록     | 실행 목록, 팀, 처리 방식, 걸린 시간, 상태, 실패 사유                                                                                   | `GET /runs`                                                                        | workflow_runs, agent_events                          | 연결    |                                                                                                              |
+| 성능·품질     | 평가 데이터 결과와 운영 기록 결과 구분, 표본·실패·코드 판·모델·환경                                                                    | `GET /quality/runs` (제안)                                                         | 없음                                                 | 연결 전 | 저장소에 커밋된 평가 결과 파일이 없다                                                                        |
+| 음성 상담     | 단계별 p50·p95, 실패                                                                                                                   | `GET /voice/summary` (제안)                                                        | 없음                                                 | 연결 전 | 음성 쪽 측정 기록과 연결 방식 협의                                                                           |
 
 ## 3. 이번에 더한 것
 
@@ -67,17 +68,27 @@
 - 메시지와 설문 메모는 전화번호, 이메일, 주민번호, 카드번호를 가린 뒤 저장한다
 - 상담 코드에는 호출 한 줄씩만 넣었다(세션 생성, 설문, 메시지, 단독 검증, 견적, 승인). `events/service.py` 의 `SessionEventLog` 에 선택 `sink` 필드
 
-### 관리자 API (`backend/app/api/pc_admin_ops.py`)
+### 관리자 API
 
+- PC: `backend/app/api/pc_admin_ops.py`. 인테리어: `backend/app/api/interior_admin_ops.py`(상품 데이터만)
 - 기존 관리자 쿠키, 쓰기 헤더, `no-store` 를 그대로 쓴다
 - 모든 SQL 은 로그인한 관리자의 `company_id` 로 묶는다. 다른 회사 상담은 404
 - 시험 상담은 기본으로 빼고, `include_test=true` 일 때만 센다
+- `PATCH /issues/{id}` 는 기대 상태·기대 담당자를 같이 받아 다르면 409, 허용되지 않는 상태 이동은 422
 
 ### 화면 (`frontend/src/admin/`)
 
-- 업무 순서 메뉴: 오늘 / 처리할 일 / 상담 / 판매·재고 / 기업 설정 / AI 운영
-- 서버 기능이 없는 메뉴는 무엇을 보일 화면인지와 지금 비어 있는 이유를 적은 '연결 전' 화면. 숫자를 만들지 않는다
-- 업종별 용어, 분류, 팀 설명은 `domain/adminDomains.ts` 에만 둔다
+- 업무 순서 메뉴: 오늘 / 처리할 일 / 상담 / 판매·재고 / 기업 설정 / AI 운영. 17개 화면 모두 있다
+- 업종별 용어, 분류, 팀 설명은 `domain/adminDomains.ts` 에만 둔다. 공용 컴포넌트에 PC 용어가 들어가면 vitest 가 실패한다
+- 되돌리기 어려운 조작(이슈 완료, 승인·반려, 정책 저장)은 바뀌는 내용을 한 번 더 보이고 확인받는다
+- 처리 주체(AI 호출, 규칙, 도구, 사람)는 색만이 아니라 표시 모양과 글자로 같이 나눈다
+
+### 화면 견본 모드 (개발 서버 전용)
+
+- 개발 서버에서 주소에 `?admin-preview` 를 붙이면(예: `http://localhost:5173/?admin-preview#admin-pc`) 관리자 API 요청을 `frontend/src/admin/preview/previewApi.ts` 의 예시 데이터가 받는다. 로그인 화면에도 개발 서버에서만 링크가 보인다
+- 화면 위에 '화면 견본' 띠가 붙는다. 바꾼 값은 그 탭에서만 남고 서버에 가지 않는다
+- `import.meta.env.DEV` 분기라 배포 빌드에는 들어가지 않는다. 빌드 결과에서 예시 데이터 문자열을 찾아 0건인지 확인한다
+- 서버가 없는 화면을 끝까지 만들어 보고, 서버 담당과 응답 모양을 맞춰 보는 용도다. 발표나 심사에서 실제 데이터처럼 쓰지 않는다
 
 ## 4. 팀과 정할 데이터 계약
 
@@ -86,16 +97,17 @@
 3. 이슈 메모와 처리 이력: `issues` 에는 메모·변경 시각·변경자 칸이 없다. 담당자 메모와 이력을 남기려면 칸이나 테이블 추가가 필요하다(스키마 변경이라 팀 합의 뒤)
 4. 음성 상담 표시: `MessageIn` 에 채널 칸이 없어 음성으로 보낸 질문도 `text` 로 기록된다
 5. 기업 전체 실행 피드: 지금 실시간은 상담 한 건 SSE 뿐이라 관리자 화면은 15초 폴링으로 읽는다
-6. 승인, 발주, 판매 통계, 정책, 문서, 직원 API 는 어드민 담당 코드가 올라오면 그 계약에 맞춰 화면을 붙인다. 같은 기능을 따로 만들지 않는다
+6. 서버에 없는 기능의 응답 모양은 `frontend/src/admin/contracts.ts` 에 제안 계약으로 적었다. 승인함, 발주서, 판매 통계, 정책, 문서, 직원·초대, 고객, 품질, 음성. 어드민 담당 코드가 올라오면 그 코드의 응답에 맞춰 둘 중 하나를 고치고, OpenAPI 계약(`pcSchema`)으로 옮긴 뒤 제안 타입을 지운다. 같은 기능을 따로 만들지 않는다
+7. 쓰기 요청은 모두 `expected_version`(또는 기대 상태)을 보내고, 다르면 409 를 받는 것으로 맞췄다. 화면은 409 를 받으면 알리고 다시 읽는다
 
 ## 5. 확인 방법
 
 ```bash
 # 백엔드
-uv run --directory backend --frozen python -m pytest tests/hardware_workflow/test_consultation_recorder.py tests/hardware_workflow/test_pc_admin_ops_api.py -q
+uv run --directory backend --frozen python -m pytest tests/hardware_workflow/test_consultation_recorder.py tests/hardware_workflow/test_pc_admin_ops_api.py tests/hardware_workflow/test_admin_operations.py tests/hardware_workflow/test_interior_admin_ops.py -q
 # 프론트
 cd frontend && npx vitest run src/admin
 E2E_BASE_URL=http://localhost:5173 npx playwright test e2e/admin-console.spec.ts e2e/stock-admin.spec.ts e2e/interior-admin.spec.ts
 ```
 
-실서버로 볼 때는 `.env` 에 `BUILDWISE_RECORDER=on` 을 넣고 백엔드를 다시 켠 뒤, 고객 화면에서 상담을 하고 관리자 화면 위 띠의 '시험 기록 보기'를 켠다.
+실서버로 볼 때는 `.env` 에 `BUILDWISE_RECORDER=on` 을 넣고 백엔드를 다시 켠 뒤, 고객 화면에서 상담을 하고 관리자 화면 위 띠의 '시험 기록 보기'를 켠다. 서버 없이 화면만 볼 때는 화면 견본 모드를 쓴다.
