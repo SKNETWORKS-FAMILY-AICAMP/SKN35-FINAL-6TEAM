@@ -15,6 +15,8 @@ import {
   normalizeSellerMenu,
 } from "../features/pc-consult/seller/SellerNavigation";
 import { SellerWorkspace } from "../features/pc-consult/seller/SellerWorkspace";
+import { StockWorkspace } from "../features/pc-consult/seller/StockWorkspace";
+import type { AdminDomain, AdminSession } from "../features/pc-consult/seller/adminSession";
 import type { SellerMenu, SellerSession } from "../features/pc-consult/seller/types";
 import { mockIntervalFromSearch } from "./mockPace";
 import { useConsultation } from "./useConsultation";
@@ -39,6 +41,12 @@ interface ShellStatus {
   key: string;
   runStatus: DisplayStatus;
   records: number;
+}
+
+function adminDomainFor(section: string): AdminDomain | null {
+  if (section === "#admin-pc" || section === "#inventory") return "pc";
+  if (section === "#admin-interior" || section === "#interior-admin") return "interior";
+  return null;
 }
 
 function demoLabel(status: ShellStatus | null) {
@@ -71,6 +79,14 @@ function Shell() {
   const [activeSection, setActiveSection] = useState(window.location.hash || "#workspace");
   const [status, setStatus] = useState<ShellStatus | null>(null);
   const [account, setAccount] = useState<"personal" | "business" | null>(null);
+  const [selectedCompany, setSelectedCompany] = useState<AdminDomain>(
+    () => adminDomainFor(window.location.hash) ?? "pc",
+  );
+  const [adminEntry, setAdminEntry] = useState<{
+    domain: AdminDomain;
+    session: AdminSession;
+  } | null>(null);
+  const [adminLoginMessage, setAdminLoginMessage] = useState("");
   const [sellerSession, setSellerSession] = useState<SellerSession | null>(null);
   const [sellerMenu, setSellerMenu] = useState<SellerMenu>("home");
   const [sellerUnread, setSellerUnread] = useState<SellerMenu[]>([]);
@@ -82,12 +98,18 @@ function Shell() {
   const saveCompanyPolicy = useCallback((policy: CompanyPolicy) => {
     setPolicies((current) => ({ ...current, [policy.companyCode]: policy }));
   }, []);
+  const adminDomain = adminDomainFor(activeSection);
   const business = account === "business" && sellerSession !== null;
   const personalLive = account === "personal" && !demo;
   const live = useConsultation(personalLive, attempt);
 
   useEffect(() => {
-    const updateSection = () => setActiveSection(window.location.hash || "#workspace");
+    const updateSection = () => {
+      const section = window.location.hash || "#workspace";
+      setActiveSection(section);
+      const domain = adminDomainFor(section);
+      setAdminEntry((entry) => (entry?.domain === domain ? entry : null));
+    };
     window.addEventListener("hashchange", updateSection);
     return () => window.removeEventListener("hashchange", updateSection);
   }, []);
@@ -106,7 +128,7 @@ function Shell() {
     },
     [showOfficeStatus],
   );
-  function logout() {
+  const resetAccount = useCallback(() => {
     setAccount(null);
     setSellerSession(null);
     setSellerMenu("home");
@@ -115,8 +137,22 @@ function Shell() {
     setDemoRun((run) => run + 1);
     setDemo(FORCE_DEMO);
     setMobileMenu(false);
+  }, []);
+  function logout() {
+    resetAccount();
     window.location.hash = "login";
   }
+  const showAdminLogin = useCallback(
+    (message = "") => {
+      resetAccount();
+      if (adminDomain) setSelectedCompany(adminDomain);
+      setAdminLoginMessage(message);
+      setAdminEntry(null);
+      window.history.replaceState(window.history.state, "", "#login");
+      setActiveSection("#login");
+    },
+    [adminDomain, resetAccount],
+  );
   // 기업을 바꾸거나 다시 보기를 누른 직후에는 이전 화면의 상태를 보이지 않습니다.
   const shown = status?.key === workspaceKey ? status : null;
   const connection: { label: string; state: ConnectionState | "demo" } =
@@ -128,11 +164,22 @@ function Shell() {
           ? { label: "연결 준비 중", state: "connecting" }
           : { label: CONNECTION_LABEL[live.connection], state: live.connection };
 
-  // The entry is a single login surface. Workspace navigation appears only after entry.
+  if (adminDomain) {
+    return (
+      <StockWorkspace
+        key={adminDomain}
+        domain={adminDomain}
+        initialSession={adminEntry?.domain === adminDomain ? adminEntry.session : undefined}
+        onLoginRequired={showAdminLogin}
+        onLogout={showAdminLogin}
+      />
+    );
+  }
+
   if (!account) {
     return (
       <main className="entry-shell">
-        <section className="shell-entry pc-app" id="login" aria-label="계정 선택과 시연 로그인">
+        <section className="shell-entry pc-app" id="login" aria-label="계정 선택과 로그인">
           <StartScreen
             onEnter={() => {
               setAccount("personal");
@@ -144,6 +191,20 @@ function Shell() {
               setAccount("business");
               setSellerMenu("home");
               window.location.hash = "workspace";
+            }}
+            admin={{
+              domain: selectedCompany,
+              message: adminLoginMessage,
+              onDomainChange: (domain) => {
+                setSelectedCompany(domain);
+                setAdminLoginMessage("");
+              },
+              onEnter: (domain, session) => {
+                setSelectedCompany(domain);
+                setAdminLoginMessage("");
+                setAdminEntry({ domain, session });
+                window.location.hash = `admin-${domain}`;
+              },
             }}
           />
         </section>
