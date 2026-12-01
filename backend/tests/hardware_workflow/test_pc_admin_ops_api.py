@@ -10,6 +10,7 @@ from app.api.pc_admin import PREFIX
 from app.domains.hardware.pc_consultation import catalog_health
 from app.domains.hardware.pc_consultation.parts_db import SHOP_COMPANY_ID, SHOP_SOURCE
 from app.main import create_app
+from app.recorder.writer import Writer
 
 SESSION = f"{PREFIX}/session"
 HEALTH = f"{PREFIX}/catalog/health"
@@ -200,6 +201,42 @@ def test_summary_hides_test_traffic_by_default_and_reports_recorder(client, monk
     assert body["recorder"]["enabled"] in (True, False)
     client.get(SUMMARY, params={"include_test": "true"})
     assert calls[-1] == (SHOP_COMPANY_ID, {"include_test": True})
+
+
+def test_admin_reads_queue_and_gaps_from_the_consultation_writer(client, monkeypatch):
+    from app.recorder import reads
+
+    writer = Writer(traffic="live", start_thread=False, maxsize=1)
+    monkeypatch.setattr(client.app.state, "pc_recorder", writer)
+    monkeypatch.setattr(reads, "summary", lambda *args, **kwargs: SUMMARY_DATA)
+
+    def consultation(company_id, session_id, **kwargs):
+        assert company_id == SHOP_COMPANY_ID
+        return {
+            **ROW,
+            "session_id": session_id,
+            "survey_detail": None,
+            "messages_list": [],
+            "runs": [],
+            "events": [],
+            "quotes": [],
+            "validations": [],
+            "issues": [],
+        }
+
+    monkeypatch.setattr(reads, "consultation", consultation)
+    first = client.post("/api/pc-consult/sessions")
+    dropped = client.post("/api/pc-consult/sessions")
+    assert first.status_code == dropped.status_code == 201
+    login(client)
+
+    summary = client.get(SUMMARY).json()["recorder"]
+    assert summary["enabled"] is True
+    assert summary["traffic"] == "live"
+    assert summary["queued"] == summary["dropped"] == summary["sessions_with_gaps"] == 1
+    for session, expected_gap in ((first, False), (dropped, True)):
+        session_id = session.json()["session_id"]
+        assert client.get(f"{LIST}/{session_id}").json()["recorder_gap"] is expected_gap
 
 
 def test_list_parses_cursor_and_scopes_company(client, monkeypatch):

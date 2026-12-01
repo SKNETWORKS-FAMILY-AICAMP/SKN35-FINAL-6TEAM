@@ -47,8 +47,13 @@ def _operation(request, session_id, team, label, *, survey=None):
 
 @router.post("/sessions", response_model=c.SessionOut, status_code=201)
 def create_session(request: Request, response: Response):
-    session = _sessions(request).create()
-    recorder.attach(session.log, traffic_header=request.headers.get("X-Buildwise-Traffic"))
+    customer = getattr(request.state, "pc_customer", None)
+    session = _sessions(request).create(customer=customer)
+    recorder.attach(
+        session.log,
+        request.app.state.pc_recorder,
+        traffic_header=request.headers.get("X-Buildwise-Traffic"),
+    )
     response.set_cookie(
         COOKIE,
         session.token,
@@ -80,18 +85,23 @@ def plan(request: Request, session_id: str, body: c.PlanIn):
     from app.domains.hardware.pc_consultation import service
 
     with _sessions(request).visit(session_id, request.cookies.get(COOKIE)) as session:
-        session.log.current_requirement_version += 1
-        with session.work(Team.consultation, "상담 조건 분석"):
-            inputs = session.survey_inputs(body.survey)
-            inputs.update(_design={}, _assessments={})
-            result = c.PlanOut.model_validate(_call(service.plan, inputs))
-            session.design = inputs["_design"]
-            session.assessments = inputs["_assessments"]
-            session.candidate_explanations.clear()
-            session.draft = session.draft_input = None
-            session.survey = body.survey
-            recorder.requirements(session.log, body.survey)
-            return result
+        prior_version = session.log.current_requirement_version
+        session.log.current_requirement_version = prior_version + 1
+        try:
+            with session.work(Team.consultation, "상담 조건 분석"):
+                inputs = session.survey_inputs(body.survey)
+                inputs.update(_design={}, _assessments={})
+                result = c.PlanOut.model_validate(_call(service.plan, inputs))
+                session.design = inputs["_design"]
+                session.assessments = inputs["_assessments"]
+                session.candidate_explanations.clear()
+                session.draft = session.draft_input = None
+                session.survey = body.survey
+                recorder.requirements(session.log, body.survey)
+                return result
+        except Exception:
+            session.log.current_requirement_version = prior_version
+            raise
 
 
 @router.post("/sessions/{session_id}/candidates", response_model=c.CandidatesOut)

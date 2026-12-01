@@ -7,9 +7,8 @@ Consultation records exist only while the consultation recorder (app.recorder) i
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 
-from app import recorder
 from app.api.pc_admin import (
     _ADMIN_ERRORS,
     PREFIX,
@@ -42,11 +41,14 @@ def read_catalog_health(admin: Annotated[tuple, Depends(_require_admin)]):
     "/consultations/summary", response_model=c.ConsultationSummaryOut, responses=_ADMIN_ERRORS
 )
 def consultation_summary(
-    admin: Annotated[tuple, Depends(_require_admin)], include_test: IncludeTest = False
+    request: Request,
+    admin: Annotated[tuple, Depends(_require_admin)],
+    include_test: IncludeTest = False,
 ):
     identity, _ = admin
     data = _db_call(reads.summary, identity.company_id, include_test=include_test)
-    return {**data, "recorder": recorder.status()}
+    writer = request.app.state.pc_recorder
+    return {**data, "recorder": writer.status() if writer is not None else {"enabled": False}}
 
 
 def _cursor(value: str | None) -> tuple[datetime, str] | None:
@@ -81,7 +83,9 @@ def consultation_list(
     response_model=c.ConsultationDetailOut,
     responses={**_ADMIN_ERRORS, 404: {"description": "기록된 상담 없음"}},
 )
-def consultation_detail(session_id: SessionId, admin: Annotated[tuple, Depends(_require_admin)]):
+def consultation_detail(
+    request: Request, session_id: SessionId, admin: Annotated[tuple, Depends(_require_admin)]
+):
     identity, _ = admin
     data = _db_call(
         reads.consultation,
@@ -92,7 +96,7 @@ def consultation_detail(session_id: SessionId, admin: Annotated[tuple, Depends(_
     )
     if data is None:
         raise HTTPException(404, "기록된 상담을 찾을 수 없습니다.", headers=NO_STORE)
-    writer = recorder.current_writer()
+    writer = request.app.state.pc_recorder
     return {
         **data,
         "recorder_gap": bool(writer and writer.has_gap(identity.company_id, session_id)),

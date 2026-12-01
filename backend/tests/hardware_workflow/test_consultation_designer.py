@@ -85,6 +85,41 @@ def test_provider_disabled_has_no_recommendation_fallback(monkeypatch):
     provider.assert_not_called()
 
 
+def test_gpu_provider_schema_limits_references_to_the_supplied_catalog_and_documents(monkeypatch):
+    monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    result = designer.GpuDesign(
+        suitable=[designer.GpuFit(index=0, reason="가상 사양 비교", citations=["fixture-source"])]
+    )
+    provider = Mock(
+        return_value={
+            "status": "completed",
+            "output": [
+                {
+                    "role": "assistant",
+                    "content": [{"type": "output_text", "text": result.model_dump_json()}],
+                }
+            ],
+        }
+    )
+    monkeypatch.setattr(advisor, "_request_openai", provider)
+
+    assert (
+        designer.generate(
+            designer.GpuDesign,
+            "가상 후보 평가",
+            {"families": [(0, ("fixture GPU", 8))], "documents": [{"chunk_key": "fixture-source"}]},
+        )
+        == result
+    )
+
+    payload = provider.call_args.args[1]
+    properties = payload["text"]["format"]["schema"]["$defs"]["GpuFit"]["properties"]
+    assert payload["reasoning"] == {"effort": "minimal"}
+    assert properties["index"]["enum"] == [0]
+    assert properties["citations"]["items"]["enum"] == ["fixture-source"]
+
+
 def test_general_gaming_references_match_target_without_claiming_a_named_game(survey):
     refs = designer._gaming_references(survey)
     assert refs and all("1440p" in r["text"] and "144 FPS" in r["text"] for r in refs)
@@ -138,10 +173,13 @@ def test_new_gpu_family_decision_is_reused_for_partner_cards(survey, monkeypatch
     ]
     generate = Mock(
         return_value=designer.GpuDesign(
-            suitable=[designer.GpuFit(index=0, reason="가상 칩셋 등급 비교", citations=[])]
+            suitable=[
+                designer.GpuFit(index=0, reason="가상 칩셋 등급 비교", citations=[]),
+                designer.GpuFit(index=0, reason="같은 가상 칩셋 판단", citations=[]),
+            ]
         )
     )
     monkeypatch.setattr(designer, "generate", generate)
     assert ("fixture chip", 16) in designer.screen_gpu_families(survey, cards, None)
-    assert all(fit for fit, _, _ in designer.assess(survey, "gpu", cards, None))
+    assert designer.assess(survey, "gpu", cards, None) == [(True, "가상 칩셋 등급 비교", [])] * 2
     generate.assert_called_once()

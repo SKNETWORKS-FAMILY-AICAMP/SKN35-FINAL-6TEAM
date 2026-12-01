@@ -1,10 +1,12 @@
 """FastAPI entry point for the public parts catalog and PC consultations (single worker)."""
 
-from contextlib import closing
+from contextlib import asynccontextmanager, closing
 
 from fastapi import FastAPI
 from mysql.connector import Error as MySQLError
+from starlette.concurrency import run_in_threadpool
 
+from app import recorder
 from app.api.interior_admin import router as interior_admin_router
 from app.api.interior_admin_ops import router as interior_admin_ops_router
 from app.api.pc_admin import router as pc_admin_router
@@ -17,10 +19,26 @@ from app.db.connection import get_connection
 from app.domains.hardware.pc_consultation.parts_db import SHOP_COMPANY_ID
 
 
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
+    writer = recorder.create_writer()
+    app.state.pc_recorder = writer
+    try:
+        yield
+    finally:
+        if writer is not None:
+            await run_in_threadpool(writer.close)
+        app.state.pc_recorder = None
+
+
 def create_app() -> FastAPI:
     app = FastAPI(
-        title="BUILDWISE PC 상담 API", version="0.2.0", separate_input_output_schemas=False
+        title="BUILDWISE PC 상담 API",
+        version="0.2.0",
+        separate_input_output_schemas=False,
+        lifespan=_lifespan,
     )
+    app.state.pc_recorder = None
     app.state.pc_sessions = GuestSessions(SHOP_COMPANY_ID)
     app.state.pc_admin_sessions = AdminSessions()
     app.state.interior_admin_sessions = AdminSessions()
