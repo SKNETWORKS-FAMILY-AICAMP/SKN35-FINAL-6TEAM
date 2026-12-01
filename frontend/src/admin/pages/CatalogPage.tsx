@@ -134,28 +134,38 @@ function CatalogBody({ data, config }: { data: CatalogHealth; config: AdminDomai
           </table>
         </div>
       </Panel>
-      <div className="adm-two">
-        <Panel title="호환 근거" meta={`${config.itemNoun} 두 개 사이의 확인 기록`}>
-          <ul className="adm-bars">
-            {data.compatibility.map((item) => (
-              <li key={item.value ?? "none"}>
-                <span>{provenanceText(item.value)}</span>
-                <span className="adm-num">{formatCount(item.count)}건</span>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-        <Panel title="데이터 판" meta="같은 판이면 같은 수집 결과">
-          <ul className="adm-bars">
-            {data.revisions.map((item) => (
-              <li key={item.value ?? "none"}>
-                <code>{item.value ? item.value.slice(0, 12) : "기록 없음"}</code>
-                <span className="adm-num">{formatCount(item.count)}개</span>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      </div>
+      {(data.compatibility.length > 0 || data.revisions.length > 0) && (
+        <div className="adm-two">
+          <Panel title="호환 근거" meta={`${config.itemNoun} 두 개 사이의 확인 기록`}>
+            {data.compatibility.length === 0 ? (
+              <p className="adm-state">이 업종은 호환 근거를 쓰지 않습니다.</p>
+            ) : (
+              <ul className="adm-bars">
+                {data.compatibility.map((item) => (
+                  <li key={item.value ?? "none"}>
+                    <span>{provenanceText(item.value)}</span>
+                    <span className="adm-num">{formatCount(item.count)}건</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+          <Panel title="데이터 판" meta="같은 판이면 같은 수집 결과">
+            {data.revisions.length === 0 ? (
+              <p className="adm-state">판 기록이 없습니다.</p>
+            ) : (
+              <ul className="adm-bars">
+                {data.revisions.map((item) => (
+                  <li key={item.value ?? "none"}>
+                    <code>{item.value ? item.value.slice(0, 12) : "기록 없음"}</code>
+                    <span className="adm-num">{formatCount(item.count)}개</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+      )}
     </>
   );
 }

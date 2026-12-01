@@ -8,6 +8,7 @@ const PROVENANCE_TEXT: Record<string, string> = {
   unverified: "미검증",
   verified: "검증됨",
   USD_FX_REFERENCE: "달러 참고가 환산",
+  GBP_ECB_REFERENCE: "영국 표시가 환산",
   SUPPORTED: "지원",
   CONDITIONAL: "조건부",
   UNSUPPORTED: "미지원",

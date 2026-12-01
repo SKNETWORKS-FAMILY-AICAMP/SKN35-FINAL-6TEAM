@@ -30,12 +30,12 @@ describe("관리자 화면 도메인 분리", () => {
     expect(categoryOrder(pc, "unknown-code")).toBe(pc.categories.length);
   });
 
-  it("인테리어는 서버에 있는 재고만 연결된 화면으로 연다", () => {
+  it("인테리어는 서버에 있는 재고와 상품 데이터만 연결된 화면으로 연다", () => {
     const interior = ADMIN_DOMAINS.interior;
     const connected = MENU_GROUPS.flatMap((group) => group.items)
       .filter((item) => isConnected(item.id, interior))
       .map((item) => item.id);
-    expect(connected).toEqual(["today", "stock"]);
+    expect(connected).toEqual(["today", "stock", "catalog"]);
   });
 });
 

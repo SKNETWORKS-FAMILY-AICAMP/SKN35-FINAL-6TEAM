@@ -331,6 +331,11 @@ export function StartScreen({
                 {companyAdmin.message}
               </p>
             )}
+            {companyAdmin && pending && (
+              <p className="pc-notice" role="status">
+                계정을 확인하고 있습니다. 서버 상태에 따라 몇 초 걸릴 수 있습니다.
+              </p>
+            )}
             <button
               className="pc-button pc-primary bw-entry-submit"
               type="submit"
@@ -354,8 +359,23 @@ export function StartScreen({
             </p>
           )}
           <div className="pc-login-demo">
-            <p className="bw-entry-demo-divider">입력 없이 빠르게 둘러보기</p>
-            {account === "business" ? (
+            <p className="bw-entry-demo-divider">
+              {companyAdmin?.domain === "interior"
+                ? "로그인 없이 둘러보기"
+                : companyAdmin
+                  ? "로그인 없이 가상 PC 기업으로 둘러보기"
+                  : "입력 없이 빠르게 둘러보기"}
+            </p>
+            {account !== "business" ? (
+              <button type="button" className="pc-button pc-secondary" onClick={() => enter()}>
+                개인용 시연으로 시작 <span aria-hidden="true">↗</span>
+              </button>
+            ) : companyAdmin?.domain === "interior" ? (
+              <p className="pc-fineprint">
+                인테리어 기업은 가상 데이터 시연 화면이 없습니다. 위에서 관리자 계정으로 로그인해
+                주세요.
+              </p>
+            ) : (
               <div className="pc-role-buttons">
                 <button
                   type="button"
@@ -363,8 +383,7 @@ export function StartScreen({
                   disabled={pending}
                   onClick={() => enter("admin", "가상관리")}
                 >
-                  {companyAdmin ? "PC 관리자로 시연" : "관리자로 시연"}{" "}
-                  <span aria-hidden="true">↗</span>
+                  관리자로 시연 <span aria-hidden="true">↗</span>
                 </button>
                 <button
                   type="button"
@@ -372,14 +391,17 @@ export function StartScreen({
                   disabled={pending}
                   onClick={() => enter("agent", "가상상담")}
                 >
-                  {companyAdmin ? "PC 상담원으로 시연" : "상담원으로 시연"}{" "}
-                  <span aria-hidden="true">↗</span>
+                  상담원으로 시연 <span aria-hidden="true">↗</span>
                 </button>
               </div>
-            ) : (
-              <button type="button" className="pc-button pc-secondary" onClick={() => enter()}>
-                개인용 시연으로 시작 <span aria-hidden="true">↗</span>
-              </button>
+            )}
+            {import.meta.env.DEV && companyAdmin && (
+              <a
+                className="pc-button pc-secondary"
+                href={`?admin-preview#admin-${companyAdmin.domain}`}
+              >
+                예시 데이터로 관리자 화면 보기 (개발 서버)
+              </a>
             )}
           </div>
           {!companyAdmin && (

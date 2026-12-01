@@ -3344,6 +3344,41 @@
         ]
       }
     },
+    "/api/interior-admin/catalog/health": {
+      "get": {
+        "operationId": "read_catalog_health_api_interior_admin_catalog_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogHealthOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "가구 관리자 로그인 필요 또는 세션 만료"
+          },
+          "403": {
+            "description": "가구 관리자 권한 없음 또는 쓰기 요청 헤더 누락"
+          },
+          "503": {
+            "description": "관리자 DB 연결 실패"
+          }
+        },
+        "security": [
+          {
+            "InteriorAdminCookie": []
+          }
+        ],
+        "summary": "Read Catalog Health",
+        "tags": [
+          "가구 관리자 운영"
+        ]
+      }
+    },
     "/api/interior-admin/items": {
       "get": {
         "operationId": "items_api_interior_admin_items_get",

@@ -908,7 +908,62 @@ const voice: VoiceSummary = {
 /* ── 라우팅 ─────────────────────────────────────────────────────────── */
 
 const SESSION = { company_id: 0, company_name: "예시 기업" };
-const INTERIOR_SESSION = { ...SESSION, catalog_item_count: 1240 };
+const INTERIOR_SESSION = {
+  company_id: 0,
+  company_name: "예시 가구 기업",
+  catalog_item_count: 1240,
+};
+
+const furnitureStock = [
+  ["예시 옷장 · 흰색 · SKU-A01", 6],
+  ["예시 책상 · 참나무 · SKU-B02", 2],
+  ["예시 선반 · 검은색 · SKU-C03", 14],
+  ["예시 소파 · 회색 · SKU-D04", 1],
+  ["예시 침대 · 흰색 · SKU-E05", null],
+].map(([name, stock_quantity], i) => ({
+  part_id: String(7000 + i),
+  name: name as string,
+  stock_quantity: stock_quantity as number | null,
+}));
+
+function furnitureHealth() {
+  const rows: [string, number, number, number][] = [
+    ["wardrobe", 340, 338, 12],
+    ["other_storage", 290, 290, 0],
+    ["shelving", 210, 205, 4],
+    ["kitchen_bathroom", 150, 150, 0],
+    ["accessory", 120, 118, 0],
+    ["desk", 60, 60, 3],
+    ["table", 40, 40, 0],
+    ["bed", 18, 17, 0],
+    ["sofa", 12, 12, 0],
+  ];
+  const total = rows.reduce((sum, [, count]) => sum + count, 0);
+  return {
+    checked_at: ago(0),
+    source: "예시 출처",
+    total,
+    categories: rows.map(([category, count, priced, reviewed]) => ({
+      category,
+      total: count,
+      priced,
+      stock_known: count,
+      in_stock: Math.round(count * 0.96),
+      with_image: count,
+      reviewed,
+    })),
+    price_status: [],
+    data_status: [
+      { value: "unverified", count: total - 19 },
+      { value: "verified", count: 19 },
+    ],
+    price_basis: [{ value: "GBP_ECB_REFERENCE", count: total }],
+    revisions: [],
+    fx_date_min: "2026-11-30",
+    fx_date_max: "2026-11-30",
+    compatibility: [],
+  };
+}
 
 function summary(): S["ConsultationSummaryOut"] {
   const open = issues.filter((issue) => issue.status !== "done");
@@ -1023,13 +1078,8 @@ function read(domain: string, url: URL): unknown {
   const segments = path.split("/").filter(Boolean);
   if (path === "/session") return domain === "pc" ? SESSION : INTERIOR_SESSION;
   if (domain === "interior") {
-    if (path === "/items")
-      return {
-        items: stock
-          .slice(0, 4)
-          .map((row) => ({ ...row, name: row.name.replace("예시", "예시 가구") })),
-        next_after: null,
-      };
+    if (path === "/items") return { items: furnitureStock, next_after: null };
+    if (path === "/catalog/health") return furnitureHealth();
     throw new HttpError(404);
   }
   if (path === "/catalog/health")
@@ -1236,7 +1286,12 @@ function read(domain: string, url: URL): unknown {
 function send(domain: string, url: URL, method: string, body: Record<string, unknown>): unknown {
   const path = url.pathname.replace(`/api/${domain}-admin`, "");
   const segments = path.split("/").filter(Boolean);
-  if (path === "/session") return method === "DELETE" ? null : SESSION;
+  if (path === "/session")
+    return method === "DELETE" ? null : domain === "pc" ? SESSION : INTERIOR_SESSION;
+  const stockPath =
+    (domain === "pc" && segments[0] === "parts") ||
+    (domain === "interior" && segments[0] === "items");
+  if (domain === "interior" && !stockPath) throw new HttpError(404);
   if (segments[0] === "issues" && method === "PATCH") {
     const issue = issues.find((item) => item.issue_id === Number(segments[1]));
     if (!issue) throw new HttpError(404);
@@ -1350,8 +1405,9 @@ function send(domain: string, url: URL, method: string, body: Record<string, unk
     else documents.unshift(doc);
     return doc;
   }
-  if (segments[0] === "parts" && segments[2] === "stock") {
-    const row = stock.find((item) => item.part_id === segments[1]);
+  if (stockPath && segments[2] === "stock") {
+    const rows = domain === "pc" ? stock : furnitureStock;
+    const row = rows.find((item) => item.part_id === segments[1]);
     if (!row) throw new HttpError(404);
     if (row.stock_quantity !== body.expected_stock_quantity) throw new HttpError(409);
     row.stock_quantity = body.stock_quantity as number;
