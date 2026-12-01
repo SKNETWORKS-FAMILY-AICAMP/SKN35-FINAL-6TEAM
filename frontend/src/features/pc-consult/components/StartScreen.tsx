@@ -9,9 +9,11 @@ import "./entryScreen.css";
 export function StartScreen({
   onEnter,
   onBusinessEnter,
+  onStockEnter,
 }: {
   onEnter: (account: AccountKind) => void;
   onBusinessEnter: (session: SellerSession) => void;
+  onStockEnter?: () => void;
 }) {
   const [account, setAccount] = useState<AccountKind>("business");
   const [signup, setSignup] = useState(false);
@@ -284,6 +286,13 @@ export function StartScreen({
               </button>
             )}
           </div>
+          {onStockEnter && account === "business" && (
+            <p className="bw-entry-switch-mode">
+              <button type="button" onClick={onStockEnter}>
+                재고 관리
+              </button>
+            </p>
+          )}
           <p className="pc-fineprint bw-entry-privacy">
             원하는 아이디와 비밀번호로 체험하세요.
             <br />

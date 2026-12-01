@@ -15,6 +15,7 @@ import {
   normalizeSellerMenu,
 } from "../features/pc-consult/seller/SellerNavigation";
 import { SellerWorkspace } from "../features/pc-consult/seller/SellerWorkspace";
+import { StockWorkspace } from "../features/pc-consult/seller/StockWorkspace";
 import type { SellerMenu, SellerSession } from "../features/pc-consult/seller/types";
 import { mockIntervalFromSearch } from "./mockPace";
 import { useConsultation } from "./useConsultation";
@@ -128,7 +129,12 @@ function Shell() {
           ? { label: "연결 준비 중", state: "connecting" }
           : { label: CONNECTION_LABEL[live.connection], state: live.connection };
 
-  // The entry is a single login surface. Workspace navigation appears only after entry.
+  if (activeSection === "#inventory") {
+    return (
+      <StockWorkspace onBack={() => (window.location.hash = account ? "workspace" : "login")} />
+    );
+  }
+
   if (!account) {
     return (
       <main className="entry-shell">
@@ -145,6 +151,7 @@ function Shell() {
               setSellerMenu("home");
               window.location.hash = "workspace";
             }}
+            onStockEnter={() => (window.location.hash = "inventory")}
           />
         </section>
       </main>

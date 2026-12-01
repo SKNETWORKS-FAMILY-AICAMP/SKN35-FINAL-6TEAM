@@ -69,7 +69,7 @@ uv run --directory backend --frozen python -X utf8 -m app.db.schema --migrate-pa
 uv run --directory backend --frozen python -X utf8 -m app.db.schema --migrate-part-source-urls
 ```
 
-명령은 부품 출처와 값이 다른 가격 출처가 있으면 변경 전에 중단합니다. 상품과 가격의 데이터셋 출처는 `parts.specs._provenance`에서 찾을 수 있습니다. 가격이 있는 부품에는 가격 확인 시각이 필요합니다.
+명령은 부품 출처와 값이 다른 가격 출처가 있으면 변경 전에 중단합니다. 상품과 가격의 데이터셋 출처는 `parts.specs._provenance`에서 찾을 수 있습니다.
 
 ## 기존 DB의 호환성 출처 URL 컬럼 정리
 
@@ -118,6 +118,42 @@ uv run --directory backend --frozen python -X utf8 -m app.db.schema --migrate-co
 ```
 
 명령은 `conditions._record_key`로 각 행의 원본 발행자를 찾아 DB 값과 대조합니다. 원본 키를 찾을 수 없거나 발행자가 일치하지 않으면 컬럼을 제거하기 전에 중단합니다. 적용 후 `list_compatibility`는 같은 키로 원본 발행자와 URL을 찾아 반환합니다. [호환성 근거 JSON](../../data/hardware/docyx_compatibility.json)
+
+## 기존 DB의 부품 재고 수량 컬럼 적용
+
+[014 마이그레이션](../../backend/app/db/sql/migrations/014_store_part_stock_quantity.sql)은 `parts.currency` 자리에 `stock_quantity`를 둡니다. 기존 부품, 가격, 견적과 호환성 연결을 보존합니다. `parts.current_price`의 단위는 원화입니다.
+
+기존 `dev_database`에는 010까지 부품 구조를 먼저 적용하세요. PC 상담 서버와 부품 적재 작업을 중지한 뒤 아래 명령을 실행하고 새 서버를 시작합니다. 명령은 기존 통화 값을 확인하고, 중간 단계에서 중단된 경우 재실행할 수 있습니다. 새 DB는 최초 생성 SQL에 재고 컬럼을 포함합니다.
+
+```powershell
+uv run --directory backend --frozen python -X utf8 -m app.db.schema --migrate-part-stock-quantity
+```
+
+`parts.stock_quantity`는 0 이상의 정수(`INT UNSIGNED`)입니다. 마이그레이션한 부품과 일반 적재로 새로 추가한 부품의 초기값은 재고 미확인(`NULL`)입니다. `0`은 재고가 없음을 확인한 값입니다. 일반 적재를 다시 실행해도 기존 재고 수량은 유지됩니다.
+
+## 기존 DB의 부품 가격 확인 시각 컬럼 정리
+
+[015 마이그레이션](../../backend/app/db/sql/migrations/015_remove_parts_price_checked_at.sql)은 `parts.price_checked_at`과 관련 제약을 제거합니다. 기존 `dev_database`에 014를 적용한 뒤 PC 상담 서버와 부품 적재 작업을 중지하고 아래 명령을 실행합니다.
+
+```powershell
+uv run --directory backend --frozen python -X utf8 -m app.db.schema --migrate-part-price-checked-at
+```
+
+부품의 기준 가격과 재고는 보존됩니다. 가격 출처와 환율 기준일은 `parts.specs._provenance`에서 확인할 수 있습니다. DB 기반 PC 상담과 초안 견적의 기존 API 필드 `price_checked_at`은 `null`을 반환합니다. 결제 견적의 `quote_items.price_checked_at`은 결제 시점 스냅샷에 속합니다.
+
+## PC 재고 관리
+
+재고 관리에는 [012 기업·계정 테이블](../../backend/app/db/sql/migrations/012_add_workflow_events.sql)과 [014 재고 컬럼](../../backend/app/db/sql/migrations/014_store_part_stock_quantity.sql)이 필요합니다. 재고 관리 기능은 현재 `company_id=1`에 연결된 PC 카탈로그를 대상으로 합니다.
+
+개발 DB에 접속할 수 있는 터미널에서 회사명과 관리자 아이디를 지정해 실행합니다. 비밀번호는 화면에 표시되지 않는 프롬프트에 두 번 입력합니다. 이미 기업이 등록되어 있다면 등록된 회사명을 지정합니다.
+
+```bash
+uv run --directory backend --no-sync python -m app.db.provision_pc_admin --company-name "회사명" --login-id inventory-admin
+```
+
+PC 상담 서버와 프런트를 실행한 뒤 시작 화면의 **재고 관리**에서 로그인합니다. 품목을 검색하고 수량을 저장하면 DB에서 확인된 값이 화면에 표시됩니다. `NULL`은 미확인, `0`은 품절입니다. 화면을 연 뒤 다른 곳에서 수량이 바뀌면 최신 재고를 다시 불러와 확인합니다.
+
+관리자 세션은 현재 상담 서버 프로세스에 보관되며 2시간 후 또는 서버 재시작 시 만료됩니다. 배포 환경에서는 HTTPS로 접속합니다. [관리자 API 계약](../../contracts/pc-consult.openapi.json)
 
 ## 부품 소비전력과 이미지 URL
 

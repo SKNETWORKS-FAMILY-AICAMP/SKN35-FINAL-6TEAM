@@ -5,10 +5,11 @@ import os
 from uuid import uuid4
 
 import pytest
+from mysql.connector import Error as MySQLError
+
 from app.db.catalog import list_parts
 from app.db.connection import get_connection
 from app.domains.hardware.check_assembly import check_catalog_assembly
-from mysql.connector import Error as MySQLError
 
 pytestmark = pytest.mark.skipif(
     os.getenv("RUN_MYSQL_TESTS") != "1", reason="실제 DB 연결은 --with-db에서만 실행"
@@ -145,7 +146,7 @@ def test_user_pk_to_consultation_preserves_fk_and_requirements(db, flow):
 def test_part_pk_to_catalog_returns_database_fields(db, flow):
     with db.cursor(dictionary=True) as cursor:
         cursor.execute(
-            "SELECT part_id,category,brand,name,current_price,currency "
+            "SELECT part_id,category,brand,name,current_price,stock_quantity "
             "FROM parts ORDER BY part_id LIMIT 1"
         )
         expected = cursor.fetchone()
@@ -163,6 +164,7 @@ def test_part_pk_to_catalog_returns_database_fields(db, flow):
     flow.equal("해당 PK 반환 건수", 1, len(rows))
     for key, value in expected.items():
         flow.equal(key, value, rows[0][key])
+    flow.equal("가격 통화", "KRW", rows[0]["currency"])
     flow.equal("specs JSON 구조", "dict", type(rows[0]["specs"]).__name__)
 
 
