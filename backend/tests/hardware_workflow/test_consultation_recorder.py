@@ -362,15 +362,32 @@ def test_a_non_database_error_loses_only_its_own_record(db, writer):
 
 
 def test_broken_settings_turn_recording_off_without_failing_requests(monkeypatch):
+    from app.main import create_app
+
     def broken(*args, **kwargs):
         raise OSError("cannot read .env")
 
     monkeypatch.setattr(recorder, "dotenv_values", broken)
     assert recorder.create_writer() is None
+    app = create_app()
+    with TestClient(app) as client:
+        response = client.post("/api/pc-consult/sessions")
+        assert response.status_code == 201
+    assert app.state.pc_sessions._items[response.json()["session_id"]].log.record is None
 
 
-def test_guest_account_made_by_another_process_is_reused(db, writer):
-    db.guest_ids[1] = 901
+@pytest.mark.parametrize("already_exists", [True, False])
+def test_guest_account_made_by_another_process_is_reused(db, writer, already_exists):
+    if already_exists:
+        db.guest_ids[1] = 901
+    else:
+
+        def commit_competing_insert(sql, params):
+            if sql.startswith("INSERT INTO accounts"):
+                db.guest_ids[params[0]] = 901
+            return False
+
+        db.fail = commit_competing_insert
     session = _session()
     recorder.attach(session.log, writer, traffic_header=None)
     writer.drain()

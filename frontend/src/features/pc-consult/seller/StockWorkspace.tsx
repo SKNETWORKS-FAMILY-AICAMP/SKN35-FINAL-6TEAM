@@ -178,7 +178,7 @@ export function StockWorkspace({
 
 type ListResult = { key: string } & ({ page: StockPage } | { error: string });
 
-function StockList({
+export function StockList({
   domain,
   onAccessLost,
   disabled,

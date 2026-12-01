@@ -8,8 +8,10 @@ from starlette.concurrency import run_in_threadpool
 
 from app import recorder
 from app.api.interior_admin import router as interior_admin_router
+from app.api.interior_admin_ops import router as interior_admin_ops_router
 from app.api.pc_admin import router as pc_admin_router
 from app.api.pc_admin_auth import AdminSessions
+from app.api.pc_admin_ops import router as pc_admin_ops_router
 from app.api.pc_consult import router
 from app.api.pc_sessions import GuestSessions
 from app.contracts.schemas import HealthOut
@@ -43,6 +45,8 @@ def create_app() -> FastAPI:
     app.include_router(router)
     app.include_router(pc_admin_router)
     app.include_router(interior_admin_router)
+    app.include_router(pc_admin_ops_router)
+    app.include_router(interior_admin_ops_router)
 
     @app.get("/api/health", response_model=HealthOut, tags=["system"])
     def health() -> HealthOut:
