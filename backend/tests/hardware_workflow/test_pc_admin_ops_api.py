@@ -142,3 +142,147 @@ def test_catalog_health_sql_binds_company_and_admin(monkeypatch):
     for sql, params in statements:
         assert "a.account_id=%s" in sql
         assert params[:4] == (SHOP_COMPANY_ID, SHOP_COMPANY_ID, 77, SHOP_SOURCE)
+
+
+# ── 상담 기록 읽기 ────────────────────────────────────────────────────
+
+SUMMARY = f"{PREFIX}/consultations/summary"
+LIST = f"{PREFIX}/consultations"
+SESSION_ID = "0a1b2c3d-0000-4000-8000-00000000abcd"
+NOW = datetime(2026, 12, 1, 6, 0, tzinfo=UTC)
+SUMMARY_DATA = {
+    "since": NOW,
+    "include_test": False,
+    "sessions_total": 2,
+    "sessions_today": 1,
+    "runs_today": {"needs_input": 2},
+    "failed_runs_today": 0,
+    "system_failures_today": 0,
+    "quotes_today": {"drafted": 1, "confirmed": 0},
+    "open_issues": [],
+    "failed_runs": [],
+}
+ROW = {
+    "session_id": SESSION_ID,
+    "created_at": NOW,
+    "last_activity_at": NOW,
+    "status": "active",
+    "activity": "waiting",
+    "traffic": "live",
+    "survey": {"mode": "new", "budget": 1_500_000, "purposes": ["gaming"]},
+    "messages": 2,
+    "last_run_status": "needs_input",
+    "open_issues": 0,
+    "last_quote": None,
+    "missing_events": 0,
+}
+
+
+def test_consultation_reads_require_admin(client, monkeypatch):
+    from app.recorder import reads
+
+    monkeypatch.setattr(reads, "summary", lambda *a, **k: SUMMARY_DATA)
+    for path in (SUMMARY, LIST, f"{LIST}/{SESSION_ID}", f"{LIST}/{SESSION_ID}/events"):
+        assert client.get(path).status_code == 401, path
+
+
+def test_summary_hides_test_traffic_by_default_and_reports_recorder(client, monkeypatch):
+    from app.recorder import reads
+
+    calls = []
+    monkeypatch.setattr(
+        reads, "summary", lambda company_id, **k: calls.append((company_id, k)) or SUMMARY_DATA
+    )
+    login(client)
+    body = client.get(SUMMARY).json()
+    assert calls == [(SHOP_COMPANY_ID, {"include_test": False})]
+    assert body["recorder"]["enabled"] in (True, False)
+    client.get(SUMMARY, params={"include_test": "true"})
+    assert calls[-1] == (SHOP_COMPANY_ID, {"include_test": True})
+
+
+def test_list_parses_cursor_and_scopes_company(client, monkeypatch):
+    from app.recorder import reads
+
+    calls = []
+
+    def listing(company_id, **kwargs):
+        calls.append((company_id, kwargs))
+        return {"items": [ROW], "next_before": None}
+
+    monkeypatch.setattr(reads, "list_consultations", listing)
+    login(client)
+    response = client.get(LIST, params={"before": f"{NOW.isoformat()}|{SESSION_ID}", "limit": 5})
+    assert response.status_code == 200
+    assert response.json()["items"][0]["activity"] == "waiting"
+    company_id, kwargs = calls[0]
+    assert company_id == SHOP_COMPANY_ID
+    assert kwargs["before"] == (NOW.replace(tzinfo=None), SESSION_ID) and kwargs["limit"] == 5
+    assert client.get(LIST, params={"before": "not-a-cursor"}).status_code == 422
+
+
+def test_detail_404_and_rejects_non_uuid(client, monkeypatch):
+    from app.recorder import reads
+
+    monkeypatch.setattr(reads, "consultation", lambda *a, **k: None)
+    monkeypatch.setattr(reads, "events_after", lambda *a, **k: None)
+    login(client)
+    assert client.get(f"{LIST}/{SESSION_ID}").status_code == 404
+    assert client.get(f"{LIST}/{SESSION_ID}/events").status_code == 404
+    assert client.get(f"{LIST}/not-a-session").status_code == 422
+
+
+def test_every_consultation_query_is_bound_to_the_company(monkeypatch):
+    from app.recorder import reads
+
+    statements = []
+
+    class Cursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, sql, params):
+            statements.append((" ".join(sql.split()), params))
+
+        def fetchall(self):
+            return []
+
+        def fetchone(self):
+            return (
+                (0, 0)
+                if statements[-1][0].startswith("SELECT COUNT") or "SUM(" in statements[-1][0]
+                else None
+            )
+
+    class Connection:
+        def cursor(self):
+            return Cursor()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(reads, "get_connection", Connection)
+    reads.summary(4242, include_test=False)
+    reads.list_consultations(4242, include_test=True, before=None, limit=5)
+    reads.consultation(4242, SESSION_ID, shop_source=SHOP_SOURCE, shop_company=SHOP_COMPANY_ID)
+    reads.events_after(4242, SESSION_ID, 0)
+    assert statements
+    for sql, params in statements:
+        assert "company_id=%s" in sql, sql
+        assert 4242 in params, sql
+    live_only = [sql for sql, _ in statements if "_source.kind" in sql]
+    assert live_only, "summary must filter test traffic by default"
+
+
+def test_activity_reads_expiry_before_waiting():
+    from app.recorder.reads import activity
+
+    now = datetime(2026, 12, 1, 12, 0)
+    assert activity("quote_confirmed", "completed", now, now) == "confirmed"
+    assert activity("active", "needs_input", datetime(2026, 12, 1, 9, 0), now) == "expired"
+    assert activity("active", "failed", now, now) == "failed"
+    assert activity("active", "needs_input", now, now) == "waiting"
+    assert activity("active", None, now, now) == "new"

@@ -488,6 +488,369 @@
         "title": "ConfirmIn",
         "type": "object"
       },
+      "ConsultationDetailOut": {
+        "properties": {
+          "activity": {
+            "enum": [
+              "confirmed",
+              "expired",
+              "failed",
+              "running",
+              "waiting",
+              "new"
+            ],
+            "title": "Activity",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/EventRow"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/IssueOut"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "last_activity_at": {
+            "format": "date-time",
+            "title": "Last Activity At",
+            "type": "string"
+          },
+          "last_quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuoteBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_run_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run Status"
+          },
+          "messages": {
+            "title": "Messages",
+            "type": "integer"
+          },
+          "messages_list": {
+            "items": {
+              "$ref": "#/components/schemas/MessageRow"
+            },
+            "title": "Messages List",
+            "type": "array"
+          },
+          "missing_events": {
+            "description": "메모리 순번보다 적게 기록된 이벤트 수",
+            "title": "Missing Events",
+            "type": "integer"
+          },
+          "open_issues": {
+            "title": "Open Issues",
+            "type": "integer"
+          },
+          "quotes": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteSnapshot"
+            },
+            "title": "Quotes",
+            "type": "array"
+          },
+          "recorder_gap": {
+            "description": "이 서버가 이 상담의 기록을 일부 버렸으면 true",
+            "title": "Recorder Gap",
+            "type": "boolean"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/RunRow"
+            },
+            "title": "Runs",
+            "type": "array"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "survey": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SurveyBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "survey_detail": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Survey Detail"
+          },
+          "traffic": {
+            "title": "Traffic",
+            "type": "string"
+          },
+          "validations": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationRow"
+            },
+            "title": "Validations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "session_id",
+          "created_at",
+          "last_activity_at",
+          "status",
+          "activity",
+          "traffic",
+          "survey",
+          "messages",
+          "last_run_status",
+          "open_issues",
+          "last_quote",
+          "missing_events",
+          "survey_detail",
+          "messages_list",
+          "runs",
+          "events",
+          "quotes",
+          "validations",
+          "issues",
+          "recorder_gap"
+        ],
+        "title": "ConsultationDetailOut",
+        "type": "object"
+      },
+      "ConsultationPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ConsultationRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Before"
+          }
+        },
+        "required": [
+          "items",
+          "next_before"
+        ],
+        "title": "ConsultationPage",
+        "type": "object"
+      },
+      "ConsultationRow": {
+        "properties": {
+          "activity": {
+            "enum": [
+              "confirmed",
+              "expired",
+              "failed",
+              "running",
+              "waiting",
+              "new"
+            ],
+            "title": "Activity",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "last_activity_at": {
+            "format": "date-time",
+            "title": "Last Activity At",
+            "type": "string"
+          },
+          "last_quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuoteBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_run_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run Status"
+          },
+          "messages": {
+            "title": "Messages",
+            "type": "integer"
+          },
+          "missing_events": {
+            "description": "메모리 순번보다 적게 기록된 이벤트 수",
+            "title": "Missing Events",
+            "type": "integer"
+          },
+          "open_issues": {
+            "title": "Open Issues",
+            "type": "integer"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "survey": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SurveyBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "traffic": {
+            "title": "Traffic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "created_at",
+          "last_activity_at",
+          "status",
+          "activity",
+          "traffic",
+          "survey",
+          "messages",
+          "last_run_status",
+          "open_issues",
+          "last_quote",
+          "missing_events"
+        ],
+        "title": "ConsultationRow",
+        "type": "object"
+      },
+      "ConsultationSummaryOut": {
+        "properties": {
+          "failed_runs": {
+            "items": {
+              "$ref": "#/components/schemas/FailedRunOut"
+            },
+            "title": "Failed Runs",
+            "type": "array"
+          },
+          "failed_runs_today": {
+            "title": "Failed Runs Today",
+            "type": "integer"
+          },
+          "include_test": {
+            "title": "Include Test",
+            "type": "boolean"
+          },
+          "open_issues": {
+            "items": {
+              "$ref": "#/components/schemas/IssueOut"
+            },
+            "title": "Open Issues",
+            "type": "array"
+          },
+          "quotes_today": {
+            "$ref": "#/components/schemas/QuoteCounts"
+          },
+          "recorder": {
+            "$ref": "#/components/schemas/RecorderStatus"
+          },
+          "runs_today": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Runs Today",
+            "type": "object"
+          },
+          "sessions_today": {
+            "title": "Sessions Today",
+            "type": "integer"
+          },
+          "sessions_total": {
+            "title": "Sessions Total",
+            "type": "integer"
+          },
+          "since": {
+            "description": "오늘(한국 시간 0시)의 시작 시각",
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
+          "system_failures_today": {
+            "title": "System Failures Today",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "recorder",
+          "since",
+          "include_test",
+          "sessions_total",
+          "sessions_today",
+          "runs_today",
+          "failed_runs_today",
+          "system_failures_today",
+          "quotes_today",
+          "open_issues",
+          "failed_runs"
+        ],
+        "title": "ConsultationSummaryOut",
+        "type": "object"
+      },
       "Cooling": {
         "additionalProperties": false,
         "properties": {
@@ -537,6 +900,89 @@
         "title": "EventError",
         "type": "object"
       },
+      "EventRow": {
+        "properties": {
+          "artifact_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artifact Kind"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "run_id",
+          "team",
+          "type",
+          "status",
+          "occurred_at",
+          "message",
+          "error",
+          "artifact_kind"
+        ],
+        "title": "EventRow",
+        "type": "object"
+      },
       "EventType": {
         "enum": [
           "requirements.updated",
@@ -556,6 +1002,41 @@
         ],
         "title": "EventType",
         "type": "string"
+      },
+      "FailedRunOut": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "system": {
+            "description": "서버·외부 서비스 오류면 true, 고객 입력 문제면 false",
+            "title": "System",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session_id",
+          "run_id",
+          "at",
+          "message",
+          "system"
+        ],
+        "title": "FailedRunOut",
+        "type": "object"
       },
       "FanLine": {
         "additionalProperties": false,
@@ -637,6 +1118,62 @@
         "title": "InteriorAdminSessionOut",
         "type": "object"
       },
+      "IssueOut": {
+        "properties": {
+          "assignee_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "issue_id": {
+            "title": "Issue Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "received",
+              "classified",
+              "working",
+              "done"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue_id",
+          "session_id",
+          "kind",
+          "status",
+          "reason",
+          "created_at"
+        ],
+        "title": "IssueOut",
+        "type": "object"
+      },
       "MessageIn": {
         "additionalProperties": false,
         "properties": {
@@ -713,6 +1250,46 @@
           "created_at"
         ],
         "title": "MessageOut",
+        "type": "object"
+      },
+      "MessageRow": {
+        "properties": {
+          "author": {
+            "enum": [
+              "customer",
+              "ai",
+              "system",
+              "tool"
+            ],
+            "title": "Author",
+            "type": "string"
+          },
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "message_id",
+          "author",
+          "channel",
+          "content",
+          "created_at"
+        ],
+        "title": "MessageRow",
         "type": "object"
       },
       "Money": {
@@ -1059,6 +1636,85 @@
         "maximum": 9007199254740991.0,
         "type": "integer"
       },
+      "QuoteBrief": {
+        "properties": {
+          "items": {
+            "title": "Items",
+            "type": "integer"
+          },
+          "quote_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "total_amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Amount"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "quote_id",
+          "version",
+          "status",
+          "total_amount",
+          "items"
+        ],
+        "title": "QuoteBrief",
+        "type": "object"
+      },
+      "QuoteCounts": {
+        "properties": {
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "integer"
+          },
+          "drafted": {
+            "title": "Drafted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "drafted",
+          "confirmed"
+        ],
+        "title": "QuoteCounts",
+        "type": "object"
+      },
       "QuoteIn": {
         "additionalProperties": false,
         "properties": {
@@ -1160,6 +1816,122 @@
         "title": "QuoteItem",
         "type": "object"
       },
+      "QuoteItemRow": {
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "current_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Price"
+          },
+          "current_stock": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Stock"
+          },
+          "part_id": {
+            "title": "Part Id",
+            "type": "integer"
+          },
+          "part_name_snapshot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part Name Snapshot"
+          },
+          "price_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Basis"
+          },
+          "price_checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Checked At"
+          },
+          "price_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Status"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          }
+        },
+        "required": [
+          "part_id",
+          "category",
+          "part_name_snapshot",
+          "unit_price",
+          "quantity"
+        ],
+        "title": "QuoteItemRow",
+        "type": "object"
+      },
       "QuoteOut": {
         "properties": {
           "consultation_id": {
@@ -1218,6 +1990,75 @@
           "validation"
         ],
         "title": "QuoteOut",
+        "type": "object"
+      },
+      "QuoteSnapshot": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "fees_applied": {
+            "title": "Fees Applied",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteItemRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "quote_id": {
+            "title": "Quote Id",
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "total_amount": {
+            "title": "Total Amount",
+            "type": "integer"
+          },
+          "validation": {
+            "additionalProperties": true,
+            "title": "Validation",
+            "type": "object"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "quote_id",
+          "version",
+          "status",
+          "currency",
+          "total_amount",
+          "created_at",
+          "items",
+          "validation",
+          "fees_applied",
+          "run_id",
+          "recorded_at"
+        ],
+        "title": "QuoteSnapshot",
         "type": "object"
       },
       "RebalanceIn": {
@@ -1351,6 +2192,84 @@
         "title": "ReceiptOut",
         "type": "object"
       },
+      "RecorderStatus": {
+        "description": "이 서버 프로세스의 상담 기록기 상태. 꺼져 있으면 enabled 만 false 로 온다.",
+        "properties": {
+          "dead_letters": {
+            "default": 0,
+            "title": "Dead Letters",
+            "type": "integer"
+          },
+          "dropped": {
+            "default": 0,
+            "title": "Dropped",
+            "type": "integer"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "failures": {
+            "default": 0,
+            "title": "Failures",
+            "type": "integer"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "last_ok_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Ok At"
+          },
+          "queued": {
+            "default": 0,
+            "title": "Queued",
+            "type": "integer"
+          },
+          "sessions_with_gaps": {
+            "default": 0,
+            "title": "Sessions With Gaps",
+            "type": "integer"
+          },
+          "traffic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Traffic"
+          },
+          "written": {
+            "default": 0,
+            "title": "Written",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "RecorderStatus",
+        "type": "object"
+      },
       "ReplyOut": {
         "properties": {
           "messages": {
@@ -1378,6 +2297,43 @@
           "messages"
         ],
         "title": "ReplyOut",
+        "type": "object"
+      },
+      "RunRow": {
+        "properties": {
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "status",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "RunRow",
         "type": "object"
       },
       "Selection": {
@@ -1545,6 +2501,46 @@
           "owned"
         ],
         "title": "Survey",
+        "type": "object"
+      },
+      "SurveyBrief": {
+        "properties": {
+          "budget": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "purposes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Purposes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "mode",
+          "budget",
+          "purposes"
+        ],
+        "title": "SurveyBrief",
         "type": "object"
       },
       "Team": {
@@ -1716,6 +2712,57 @@
           "basis"
         ],
         "title": "ValidationOut",
+        "type": "object"
+      },
+      "ValidationRow": {
+        "properties": {
+          "check_type": {
+            "title": "Check Type",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "quote_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Id"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "severity": {
+            "title": "Severity",
+            "type": "string"
+          },
+          "verdict": {
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "check_type",
+          "verdict",
+          "severity",
+          "reason",
+          "quote_id",
+          "created_at"
+        ],
+        "title": "ValidationRow",
         "type": "object"
       },
       "ValueCount": {
@@ -2154,6 +3201,288 @@
           }
         ],
         "summary": "Read Catalog Health",
+        "tags": [
+          "PC 관리자 운영"
+        ]
+      }
+    },
+    "/api/pc-admin/consultations": {
+      "get": {
+        "operationId": "consultation_list_api_pc_admin_consultations_get",
+        "parameters": [
+          {
+            "description": "시험 상담도 포함",
+            "in": "query",
+            "name": "include_test",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "시험 상담도 포함",
+              "title": "Include Test",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultationPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "관리자 로그인 필요 또는 세션 만료"
+          },
+          "403": {
+            "description": "관리자 권한 없음 또는 쓰기 요청 헤더 누락"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "관리자 DB 연결 실패"
+          }
+        },
+        "security": [
+          {
+            "PcAdminCookie": []
+          }
+        ],
+        "summary": "Consultation List",
+        "tags": [
+          "PC 관리자 운영"
+        ]
+      }
+    },
+    "/api/pc-admin/consultations/summary": {
+      "get": {
+        "operationId": "consultation_summary_api_pc_admin_consultations_summary_get",
+        "parameters": [
+          {
+            "description": "시험 상담도 포함",
+            "in": "query",
+            "name": "include_test",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "시험 상담도 포함",
+              "title": "Include Test",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultationSummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "관리자 로그인 필요 또는 세션 만료"
+          },
+          "403": {
+            "description": "관리자 권한 없음 또는 쓰기 요청 헤더 누락"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "관리자 DB 연결 실패"
+          }
+        },
+        "security": [
+          {
+            "PcAdminCookie": []
+          }
+        ],
+        "summary": "Consultation Summary",
+        "tags": [
+          "PC 관리자 운영"
+        ]
+      }
+    },
+    "/api/pc-admin/consultations/{session_id}": {
+      "get": {
+        "operationId": "consultation_detail_api_pc_admin_consultations__session_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultationDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "관리자 로그인 필요 또는 세션 만료"
+          },
+          "403": {
+            "description": "관리자 권한 없음 또는 쓰기 요청 헤더 누락"
+          },
+          "404": {
+            "description": "기록된 상담 없음"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "관리자 DB 연결 실패"
+          }
+        },
+        "security": [
+          {
+            "PcAdminCookie": []
+          }
+        ],
+        "summary": "Consultation Detail",
+        "tags": [
+          "PC 관리자 운영"
+        ]
+      }
+    },
+    "/api/pc-admin/consultations/{session_id}/events": {
+      "get": {
+        "operationId": "consultation_events_api_pc_admin_consultations__session_id__events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "After",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EventRow"
+                  },
+                  "title": "Response Consultation Events Api Pc Admin Consultations  Session Id  Events Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "관리자 로그인 필요 또는 세션 만료"
+          },
+          "403": {
+            "description": "관리자 권한 없음 또는 쓰기 요청 헤더 누락"
+          },
+          "404": {
+            "description": "기록된 상담 없음"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "관리자 DB 연결 실패"
+          }
+        },
+        "security": [
+          {
+            "PcAdminCookie": []
+          }
+        ],
+        "summary": "Consultation Events",
         "tags": [
           "PC 관리자 운영"
         ]
