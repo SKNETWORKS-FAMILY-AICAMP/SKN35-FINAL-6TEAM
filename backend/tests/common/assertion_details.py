@@ -30,7 +30,10 @@ def safe(value, key="", depth=0):
     if type(value) is Decimal:
         return f"Decimal('{value}')"
     if isinstance(value, _Call):
-        return {"args": safe(value.args, depth=depth + 1), "kwargs": safe(value.kwargs, depth=depth + 1)}
+        return {
+            "args": safe(value.args, depth=depth + 1),
+            "kwargs": safe(value.kwargs, depth=depth + 1),
+        }
     if type(value) is dict:
         return {str(k): safe(v, str(k), depth + 1) for k, v in list(value.items())[:30]}
     if type(value) in (list, tuple):
@@ -58,11 +61,16 @@ def append_check(name, expected, actual, passed, evidence):
 def expected_condition(expression):
     """조건식을 읽기 쉬운 정확한 조건으로 표현하며 실행/재평가하지 않습니다."""
     operators = {
-        ast.Eq: "같아야 함", ast.NotEq: "달라야 함",
-        ast.Is: "동일한 객체여야 함", ast.IsNot: "동일한 객체가 아니어야 함",
-        ast.In: "포함되어야 함", ast.NotIn: "포함되지 않아야 함",
-        ast.Gt: "커야 함", ast.GtE: "크거나 같아야 함",
-        ast.Lt: "작아야 함", ast.LtE: "작거나 같아야 함",
+        ast.Eq: "같아야 함",
+        ast.NotEq: "달라야 함",
+        ast.Is: "동일한 객체여야 함",
+        ast.IsNot: "동일한 객체가 아니어야 함",
+        ast.In: "포함되어야 함",
+        ast.NotIn: "포함되지 않아야 함",
+        ast.Gt: "커야 함",
+        ast.GtE: "크거나 같아야 함",
+        ast.Lt: "작아야 함",
+        ast.LtE: "작거나 같아야 함",
     }
 
     def describe(node):
@@ -105,32 +113,51 @@ def wrap_assertion(original, name, drop_self):
         _busy = True
         values = args[1:] if drop_self else args
         conditions = {
-            "assertEqual": "실제값 == 기대값", "assertNotEqual": "실제값 != 기대값",
-            "assertTrue": "실제값이 참으로 평가됨", "assertFalse": "실제값이 거짓으로 평가됨",
-            "assertIs": "실제값과 기대값이 동일 객체", "assertIsNot": "실제값과 기대값이 다른 객체",
-            "assertIsNone": "실제값 is None", "assertIsNotNone": "실제값 is not None",
-            "assertIn": "실제값이 기대 컨테이너에 포함", "assertNotIn": "실제값이 기대 컨테이너에 미포함",
-            "assertGreater": "실제값 > 기준값", "assertGreaterEqual": "실제값 >= 기준값",
-            "assertLess": "실제값 < 기준값", "assertLessEqual": "실제값 <= 기준값",
+            "assertEqual": "실제값 == 기대값",
+            "assertNotEqual": "실제값 != 기대값",
+            "assertTrue": "실제값이 참으로 평가됨",
+            "assertFalse": "실제값이 거짓으로 평가됨",
+            "assertIs": "실제값과 기대값이 동일 객체",
+            "assertIsNot": "실제값과 기대값이 다른 객체",
+            "assertIsNone": "실제값 is None",
+            "assertIsNotNone": "실제값 is not None",
+            "assertIn": "실제값이 기대 컨테이너에 포함",
+            "assertNotIn": "실제값이 기대 컨테이너에 미포함",
+            "assertGreater": "실제값 > 기준값",
+            "assertGreaterEqual": "실제값 >= 기준값",
+            "assertLess": "실제값 < 기준값",
+            "assertLessEqual": "실제값 <= 기준값",
             "assertAlmostEqual": "두 값의 차이가 places/delta 허용 오차 이내 (미지정 시 소수 7자리)",
             "assertIsInstance": "실제값이 기대 타입의 인스턴스",
         }
-        expected = {"조건": conditions.get(name, name), "기대값 또는 기준": safe(values[1:]), "옵션": safe(kwargs)}
+        expected = {
+            "조건": conditions.get(name, name),
+            "기대값 또는 기준": safe(values[1:]),
+            "옵션": safe(kwargs),
+        }
         actual = safe(values[:1])
         if isinstance(args[0], NonCallableMock):
             mock_conditions = {
-                "assert_called": "호출 횟수 >= 1", "assert_called_once": "호출 횟수 == 1",
+                "assert_called": "호출 횟수 >= 1",
+                "assert_called_once": "호출 횟수 == 1",
                 "assert_not_called": "호출 횟수 == 0",
                 "assert_called_with": "마지막 호출의 위치·키워드 인수가 기대 인수와 정확히 일치",
                 "assert_called_once_with": "호출 횟수 == 1 그리고 위치·키워드 인수가 기대 인수와 정확히 일치",
                 "assert_any_call": "기대 인수와 일치하는 호출이 최소 1회 존재",
                 "assert_has_calls": "기대 호출 목록이 순서대로 연속 존재 (any_order=True이면 순서 무관)",
             }
-            expected = {"조건": mock_conditions[name], "위치 인수": safe(values), "키워드 인수": safe(kwargs)}
+            expected = {
+                "조건": mock_conditions[name],
+                "위치 인수": safe(values),
+                "키워드 인수": safe(kwargs),
+            }
             actual = {
                 "call_count": args[0].call_count,
                 "call_args": json.dumps(
-                    [{"args": safe(c.args), "kwargs": safe(c.kwargs)} for c in args[0].call_args_list[:30]],
+                    [
+                        {"args": safe(c.args), "kwargs": safe(c.kwargs)}
+                        for c in args[0].call_args_list[:30]
+                    ],
                     ensure_ascii=False,
                 ),
             }

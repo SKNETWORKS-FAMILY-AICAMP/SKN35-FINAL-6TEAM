@@ -21,6 +21,112 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/interior-admin/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Items */
+        get: operations["items_api_interior_admin_items_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/interior-admin/items/{part_id}/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Stock */
+        patch: operations["update_stock_api_interior_admin_items__part_id__stock_patch"];
+        trace?: never;
+    };
+    "/api/interior-admin/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Session */
+        get: operations["session_api_interior_admin_session_get"];
+        put?: never;
+        /** Login */
+        post: operations["login_api_interior_admin_session_post"];
+        /** Logout */
+        delete: operations["logout_api_interior_admin_session_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pc-admin/parts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Parts */
+        get: operations["parts_api_pc_admin_parts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pc-admin/parts/{part_id}/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Stock */
+        patch: operations["update_stock_api_pc_admin_parts__part_id__stock_patch"];
+        trace?: never;
+    };
+    "/api/pc-admin/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Session */
+        get: operations["session_api_pc_admin_session_get"];
+        put?: never;
+        /** Login */
+        post: operations["login_api_pc_admin_session_post"];
+        /** Logout */
+        delete: operations["logout_api_pc_admin_session_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pc-consult/sessions": {
         parameters: {
             query?: never;
@@ -375,6 +481,15 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** InteriorAdminSessionOut */
+        InteriorAdminSessionOut: {
+            /** Catalog Item Count */
+            catalog_item_count: number;
+            /** Company Id */
+            company_id: number;
+            /** Company Name */
+            company_name: string;
+        };
         /** MessageIn */
         MessageIn: {
             cooling?: components["schemas"]["Cooling"] | null;
@@ -440,6 +555,43 @@ export interface components {
             specs: {
                 [key: string]: unknown;
             };
+        };
+        /** PcAdminLoginIn */
+        PcAdminLoginIn: {
+            /** Login Id */
+            login_id: string;
+            /**
+             * Password
+             * Format: password
+             */
+            password: string;
+        };
+        /** PcAdminSessionOut */
+        PcAdminSessionOut: {
+            /** Company Id */
+            company_id: number;
+            /** Company Name */
+            company_name: string;
+        };
+        /** PcStockPage */
+        PcStockPage: {
+            /** Items */
+            items: components["schemas"]["PcStockPart"][];
+            /** Next After */
+            next_after: string | null;
+        };
+        /** PcStockPart */
+        PcStockPart: {
+            /** Name */
+            name: string;
+            /** Part Id */
+            part_id: string;
+            stock_quantity: components["schemas"]["StockQuantity"] | null;
+        };
+        /** PcStockUpdate */
+        PcStockUpdate: {
+            expected_stock_quantity: components["schemas"]["StockQuantity"] | null;
+            stock_quantity: components["schemas"]["StockQuantity"];
         };
         /** PlanIn */
         PlanIn: {
@@ -586,6 +738,7 @@ export interface components {
             /** Url */
             url: string;
         };
+        StockQuantity: number;
         /** Survey */
         Survey: {
             /** Budget */
@@ -711,6 +864,524 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthOut"];
+                };
+            };
+        };
+    };
+    items_api_interior_admin_items_get: {
+        parameters: {
+            query?: {
+                query?: string;
+                after?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PcStockPage"];
+                };
+            };
+            /** @description 가구 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 가구 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_stock_api_interior_admin_items__part_id__stock_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Interior-Admin-Request"?: string | null;
+            };
+            path: {
+                part_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PcStockUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PcStockPart"];
+                };
+            };
+            /** @description 가구 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 가구 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 해당 기업에서 관리할 수 있는 상품 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 저장 전 재고가 변경됨 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    session_api_interior_admin_session_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InteriorAdminSessionOut"];
+                };
+            };
+            /** @description 가구 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 가구 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    login_api_interior_admin_session_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Interior-Admin-Request"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PcAdminLoginIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InteriorAdminSessionOut"];
+                };
+            };
+            /** @description 가구 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 가구 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 관리자 로그인 요청 한도 초과 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    logout_api_interior_admin_session_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Interior-Admin-Request"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    parts_api_pc_admin_parts_get: {
+        parameters: {
+            query?: {
+                query?: string;
+                after?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PcStockPage"];
+                };
+            };
+            /** @description 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_stock_api_pc_admin_parts__part_id__stock_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-PC-Admin-Request"?: string | null;
+            };
+            path: {
+                part_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PcStockUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PcStockPart"];
+                };
+            };
+            /** @description 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 해당 기업에서 관리할 수 있는 부품 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 저장 전 재고가 변경됨 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    session_api_pc_admin_session_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PcAdminSessionOut"];
+                };
+            };
+            /** @description 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    login_api_pc_admin_session_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-PC-Admin-Request"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PcAdminLoginIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PcAdminSessionOut"];
+                };
+            };
+            /** @description 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 관리자 로그인 요청 한도 초과 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    logout_api_pc_admin_session_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-PC-Admin-Request"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

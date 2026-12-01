@@ -53,9 +53,7 @@ def inspect_database(connection):
         for table, _ in definitions:
             cursor.execute(f"SELECT COUNT(*) AS n FROM {table}")
             counts[table] = cursor.fetchone()["n"]
-        cursor.execute(
-            "SELECT part_id,category,model_number,specs,current_price,currency,price_checked_at FROM parts"
-        )
+        cursor.execute("SELECT part_id,category,model_number,specs,current_price FROM parts")
         parts = cursor.fetchall()
         keys = Counter()
         for part in parts:
@@ -66,8 +64,6 @@ def inspect_database(connection):
                 or provenance.get("revision") != REVISION
                 or provenance.get("price_status") != "test"
                 or not part["current_price"]
-                or part["currency"] != "KRW"
-                or not part["price_checked_at"]
                 or not all(
                     provenance.get(k)
                     for k in ("price_usd", "krw_per_usd", "fx_date", "fx_source_url")
