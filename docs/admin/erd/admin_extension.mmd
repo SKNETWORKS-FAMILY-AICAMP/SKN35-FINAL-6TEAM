@@ -1,0 +1,134 @@
+%% 어드민 확장 ERD ("추가만" 방식, 2026-11-24)
+%% 팀 ERD(docs/database/erd/schema.mmd)는 그대로 두고, 어드민 테이블(admin_)만 더한다.
+%% 팀 테이블은 칼럼을 바꾸지 않고 ID로만 참조한다(점선 = 외래키 제약 없음).
+erDiagram
+    users {
+        bigint user_id PK "팀 테이블 (읽기만)"
+    }
+    consultations {
+        bigint consultation_id PK "팀 테이블 (읽기만)"
+    }
+    messages {
+        bigint message_id PK "팀 테이블 (읽기만)"
+    }
+    quotes {
+        bigint quote_id PK "팀 테이블 (읽기만)"
+    }
+    admin_departments {
+        varchar code PK
+        varchar name
+        varchar parent_code
+        varchar agent_name
+        int sort_order
+    }
+    admin_staff {
+        bigint staff_id PK
+        varchar login_id UK
+        varchar password_hash
+        varchar display_name
+        varchar role "ADMIN / AGENT"
+        varchar department_code FK
+        varchar status
+        datetime created_at
+    }
+    admin_invite_codes {
+        varchar code PK
+        varchar role
+        varchar department_code FK
+        bigint created_by FK
+        bigint used_by FK
+        datetime used_at
+        datetime expires_at
+    }
+    admin_sessions {
+        varchar token_hash PK
+        bigint staff_id FK
+        datetime expires_at
+    }
+    admin_consultation_status {
+        bigint consultation_id PK "팀 consultations ID"
+        varchar status "IN_PROGRESS / COMPLETED / HANDED_OFF"
+        datetime ended_at
+    }
+    admin_handoffs {
+        bigint handoff_id PK
+        bigint consultation_id "팀 ID"
+        bigint user_id "팀 ID"
+        text summary
+        text customer_request
+        json result_snapshot
+        json check_points
+        varchar created_by_agent
+    }
+    admin_tickets {
+        bigint ticket_id PK
+        bigint handoff_id FK
+        bigint consultation_id "팀 ID"
+        bigint user_id "팀 ID"
+        varchar type
+        varchar status
+        varchar priority
+        varchar department_code FK
+        bigint assignee_staff_id FK
+        json evidence
+        varchar classified_by
+    }
+    admin_ticket_logs {
+        bigint log_id PK
+        bigint ticket_id FK
+        varchar actor_type
+        varchar action
+        text memo
+    }
+    admin_abuse_flags {
+        bigint flag_id PK
+        bigint user_id "팀 ID"
+        bigint consultation_id "팀 ID"
+        bigint message_id "팀 ID"
+        varchar kind
+        double score
+        varchar status
+    }
+    admin_user_blocks {
+        bigint block_id PK
+        bigint user_id "팀 ID"
+        text reason
+        bigint blocked_by FK
+        datetime blocked_at
+        datetime unblocked_at
+    }
+    admin_documents {
+        bigint doc_id PK
+        varchar title
+        varchar kind
+        text content
+        int version
+        int chunk_count
+    }
+    admin_settings {
+        varchar setting_key PK
+        json value
+    }
+    admin_events {
+        bigint seq PK
+        varchar type
+        varchar department_code
+        varchar ref_kind
+        bigint ref_id
+        datetime occurred_at
+    }
+
+    admin_departments ||--o{ admin_staff : "소속"
+    admin_departments ||--o{ admin_tickets : "배정"
+    admin_staff ||--o{ admin_sessions : "로그인"
+    admin_staff ||--o{ admin_invite_codes : "발급"
+    admin_staff |o--o{ admin_tickets : "담당"
+    admin_handoffs ||--o{ admin_tickets : "이슈 생성"
+    admin_tickets ||--o{ admin_ticket_logs : "처리 기록"
+    admin_staff ||--o{ admin_user_blocks : "차단"
+    consultations ||..o| admin_consultation_status : "상태 (ID 참조)"
+    consultations ||..o{ admin_handoffs : "전달 요약 (ID 참조)"
+    users ||..o{ admin_abuse_flags : "욕설 표시 (ID 참조)"
+    messages ||..o{ admin_abuse_flags : "문제 메시지 (ID 참조)"
+    users ||..o{ admin_user_blocks : "차단 이력 (ID 참조)"
+    quotes ||..o{ admin_handoffs : "결제 스냅샷 (30일 창 매칭)"

@@ -1,0 +1,48 @@
+{"text": "주문한 메인보드가 B650인지 B650E인지 헷갈려요. PCIe 5.0 그래픽 슬롯 지원되는 모델 맞나요?", "type": "INQUIRY", "team": "TECH"}
+{"text": "DDR5 32GB 두 개를 꽂으면 제 보드에서 6000MHz로 돌아가나요?", "type": "INQUIRY", "team": "TECH"}
+{"text": "케이스 전면에 360mm 라디에이터 장착 가능한지 알려주세요.", "type": "INQUIRY", "team": "TECH"}
+{"text": "윈도우 설치는 어떻게 하는지, USB 부팅 순서를 알려줄 수 있나요?", "type": "INQUIRY", "team": "TECH"}
+{"text": "SSD 보증기간이 5년이라는데 쓰기 용량 제한도 있다고 들었어요. 무슨 뜻인가요?", "type": "INQUIRY", "team": "TECH"}
+{"text": "M.2 슬롯이 두 개인데 두 번째 슬롯 쓰면 SATA 포트가 비활성화되나요?", "type": "INQUIRY", "team": "TECH"}
+{"text": "파워 750W 골드면 RTX 5070 Ti에 충분한지 궁금합니다.", "type": "INQUIRY", "team": "TECH"}
+{"text": "CPU 쿨러 높이가 165mm인데 케이스 호환 여부 확인 부탁드려요.", "type": "INQUIRY", "team": "TECH"}
+{"text": "게임 중에 갑자기 컴퓨터가 꺼지고 재부팅돼요. 온도는 정상이에요.", "type": "ERROR", "team": "TECH"}
+{"text": "부팅하면 VGA 표시등에 불이 들어오고 모니터에 신호 없음이 떠요.", "type": "ERROR", "team": "TECH"}
+{"text": "새로 산 SSD가 바이오스에서는 보이는데 윈도우에서 인식이 안 돼요.", "type": "ERROR", "team": "TECH"}
+{"text": "그래픽카드에서 고주파 코일 소음이 너무 심하게 나요.", "type": "ERROR", "team": "TECH"}
+{"text": "블루스크린 MEMORY_MANAGEMENT 오류가 하루에 몇 번씩 떠요.", "type": "ERROR", "team": "TECH"}
+{"text": "와이파이가 자꾸 끊기고 메인보드 무선랜이 장치 관리자에서 사라져요.", "type": "ERROR", "team": "TECH"}
+{"text": "전원 버튼을 눌러도 아무 반응이 없어요. 파워 팬도 안 돌아요.", "type": "ERROR", "team": "TECH"}
+{"text": "CPU 온도가 아이들 상태에서도 80도가 넘어요. 서멀은 새로 발랐어요.", "type": "ERROR", "team": "TECH"}
+{"text": "받은 그래픽카드 팬 하나가 처음부터 안 돌아요. 교환 원합니다.", "type": "ISSUE", "team": "AS"}
+{"text": "메모리 두 개 주문했는데 상자에 하나만 들어 있었어요.", "type": "ISSUE", "team": "AS"}
+{"text": "주문한 것과 다른 색상의 케이스가 배송됐어요. 교환해 주세요.", "type": "ISSUE", "team": "AS"}
+{"text": "택배 상자가 찌그러져 왔고 파워 모서리가 깨져 있어요.", "type": "ISSUE", "team": "AS"}
+{"text": "어제 받은 모니터를 써보니 마음에 안 들어서 반품 신청하려고요. 박스는 그대로예요.", "type": "ISSUE", "team": "AS"}
+{"text": "결제 취소하고 싶어요. 아직 출고 전이죠?", "type": "ISSUE", "team": "AS"}
+{"text": "SSD 수령 3일차인데 읽기 속도가 스펙의 절반이에요. 초기 불량 같아 교환 부탁해요.", "type": "ISSUE", "team": "AS"}
+{"text": "쿨러 브래킷 부품이 누락되어 장착을 못 하고 있어요.", "type": "ISSUE", "team": "AS"}
+{"text": "벌써 세 번째 문의인데 아무도 답을 안 주네요. 이게 고객 응대입니까?", "type": "CLAIM", "team": "CLAIM"}
+{"text": "직원이 불친절하게 전화를 끊었어요. 사과와 보상을 요구합니다.", "type": "CLAIM", "team": "CLAIM"}
+{"text": "광고에는 무료 조립이라더니 조립비가 청구됐어요. 사기 아닌가요?", "type": "CLAIM", "team": "CLAIM"}
+{"text": "AS 기간 동안 일을 못 해서 생긴 손해를 배상해 주세요.", "type": "CLAIM", "team": "CLAIM"}
+{"text": "환불 거부하면 한국소비자원에 피해구제 신청하겠습니다.", "type": "CLAIM", "team": "CLAIM"}
+{"text": "수리 맡긴 그래픽카드에 흠집이 생겨서 돌아왔어요. 책임지세요.", "type": "CLAIM", "team": "CLAIM"}
+{"text": "가격이 결제 다음날 10만원이나 내렸는데 차액 보상 안 해주면 불매합니다.", "type": "CLAIM", "team": "CLAIM"}
+{"text": "약속한 출고일을 두 번이나 어겼어요. 정말 화가 나네요.", "type": "CLAIM", "team": "CLAIM"}
+{"text": "학교 실습실용으로 PC 30대 견적을 받고 싶습니다.", "type": "SALES", "team": "SALES"}
+{"text": "지난번에 받은 견적으로 이번 주에 결제하려는데 가격 그대로인가요?", "type": "SALES", "team": "SALES"}
+{"text": "법인 카드로 결제하고 세금계산서 받을 수 있을까요?", "type": "SALES", "team": "SALES"}
+{"text": "영상 편집용 PC를 새로 맞추려는데 예산 300만원으로 상담받고 싶어요.", "type": "SALES", "team": "SALES"}
+{"text": "같은 구성으로 하나 더 추가 주문하고 싶어요.", "type": "SALES", "team": "SALES"}
+{"text": "할부 결제나 무이자 행사가 있는지 궁금해요.", "type": "SALES", "team": "SALES"}
+{"text": "게임용으로 업그레이드하려고 하는데 그래픽카드 추천 견적 다시 보내주세요.", "type": "SALES", "team": "SALES"}
+{"text": "회사에서 서버용 워크스테이션 구매를 검토 중입니다. 담당 영업자 연락 부탁드립니다.", "type": "SALES", "team": "SALES"}
+{"text": "메인보드 바이오스 업데이트를 꼭 해야 9000번대 CPU가 인식되나요?", "type": "INQUIRY", "team": "TECH"}
+{"text": "조립 PC를 켰는데 팬이 최대 속도로 돌면서 화면이 안 나와요.", "type": "ERROR", "team": "TECH"}
+{"text": "수령한 지 일주일 안 됐는데 메모리 한 개가 불량 판정 났어요. 새 제품으로 바꿔주세요.", "type": "ISSUE", "team": "AS"}
+{"text": "배송 조회가 일주일째 집하 상태 그대로예요. 주문 취소 가능한가요?", "type": "ISSUE", "team": "AS"}
+{"text": "상담원이 반말을 했어요. 정식으로 항의합니다.", "type": "CLAIM", "team": "CLAIM"}
+{"text": "개봉했다는 이유로 청약철회를 막는 건 불법 아닌가요? 분쟁조정 신청하겠습니다.", "type": "CLAIM", "team": "CLAIM"}
+{"text": "PC방 창업 준비 중인데 50대 대량 구매 할인 조건을 알고 싶어요.", "type": "SALES", "team": "SALES"}
+{"text": "견적서 유효기간이 지났는데 같은 가격으로 다시 받을 수 있나요?", "type": "SALES", "team": "SALES"}

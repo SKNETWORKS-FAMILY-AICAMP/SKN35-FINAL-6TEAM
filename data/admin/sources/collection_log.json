@@ -1,0 +1,38 @@
+[
+ {
+  "id": "law_ecommerce",
+  "purpose": "rag",
+  "file": "data/admin/raw/law_ecommerce.wikitext",
+  "sha256": "f2e543fc0e6f4a809d58ab30822c83ec8aeb44cd780ef639e7a78808292b1089",
+  "bytes": 105610,
+  "rag_chunks": 21,
+  "collected_at": "2026-11-23T03:23:09+00:00"
+ },
+ {
+  "id": "law_consumer_basic",
+  "purpose": "rag",
+  "file": "data/admin/raw/law_consumer_basic.wikitext",
+  "sha256": "f968e708ec11958a35043d748dca34a54a4a453f2a028e62e765d8644b631140",
+  "bytes": 88091,
+  "rag_chunks": 12,
+  "collected_at": "2026-11-23T03:23:10+00:00"
+ },
+ {
+  "id": "samsung_ssd_warranty",
+  "purpose": "rag",
+  "file": "data/admin/raw/samsung_ssd_warranty.html",
+  "sha256": "61659391f30065591789d8e51032f1dad979af352c750c5a8c1d9ab9119a5f43",
+  "bytes": 443459,
+  "rag_chunks": 9,
+  "collected_at": "2026-11-23T03:23:11+00:00"
+ },
+ {
+  "id": "curse_detection_2runo",
+  "purpose": "evaluation",
+  "file": "data/admin/raw/curse_detection_2runo.txt",
+  "sha256": "1c3489417e4972dbbbdde19cc47bb8638292891f7f1a443ecbdc2e3c6843545a",
+  "bytes": 514417,
+  "rag_chunks": 0,
+  "collected_at": "2026-11-23T03:23:11+00:00"
+ }
+]

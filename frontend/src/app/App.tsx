@@ -16,6 +16,7 @@ import {
 } from "../features/pc-consult/seller/SellerNavigation";
 import { SellerWorkspace } from "../features/pc-consult/seller/SellerWorkspace";
 import { AdminConsole } from "../admin/pages/AdminConsole";
+import { CompanyAdminFrame } from "../company-admin/CompanyAdminFrame";
 import type { AdminDomain, AdminSession } from "../features/pc-consult/seller/adminSession";
 import type { SellerMenu, SellerSession } from "../features/pc-consult/seller/types";
 import { mockIntervalFromSearch } from "./mockPace";
@@ -93,6 +94,7 @@ function Shell() {
   const [sellerMenu, setSellerMenu] = useState<SellerMenu>("home");
   const [sellerUnread, setSellerUnread] = useState<SellerMenu[]>([]);
   const [mobileMenu, setMobileMenu] = useState(false);
+  const [companyAdminRole, setCompanyAdminRole] = useState<"ADMIN" | "AGENT">("ADMIN");
   const [policies, setPolicies] = useState(DEFAULT_COMPANY_POLICIES);
   const [personalCompany, setPersonalCompany] = useState("BW-1001");
   const personalPolicy = policies[personalCompany];
@@ -166,6 +168,11 @@ function Shell() {
           ? { label: "연결 준비 중", state: "connecting" }
           : { label: CONNECTION_LABEL[live.connection], state: live.connection };
 
+  // PC 기업(빌드와이즈)의 관리자·상담원 화면은 시안 v17 어드민(내 화면). 인테리어는 기존 AdminConsole.
+  if (adminDomain === "pc") {
+    return <CompanyAdminFrame demo={companyAdminRole} />;
+  }
+
   if (adminDomain) {
     return (
       <AdminConsole
@@ -188,11 +195,9 @@ function Shell() {
               window.location.hash = "workspace";
             }}
             onBusinessEnter={(session) => {
-              setSellerSession(session);
-              setPersonalCompany(session.companyCode);
-              setAccount("business");
-              setSellerMenu("home");
-              window.location.hash = "workspace";
+              // 기업 시연 입장도 시안 v17 어드민(내 화면)으로 연결합니다.
+              setCompanyAdminRole(session.role === "agent" ? "AGENT" : "ADMIN");
+              window.location.hash = "admin-pc";
             }}
             admin={{
               domain: selectedCompany,
@@ -205,6 +210,7 @@ function Shell() {
                 setSelectedCompany(domain);
                 setAdminLoginMessage("");
                 setAdminEntry({ domain, session });
+                setCompanyAdminRole("ADMIN");
                 window.location.hash = `admin-${domain}`;
               },
             }}

@@ -1,0 +1,16 @@
+{"query": "단순 변심 반품은 며칠 안에 해야 하나요", "expect": ["law_ecommerce:제17조", "doc:교환·반품 정책"]}
+{"query": "청약철회하면 환불은 언제까지 해줘야 하나", "expect": ["law_ecommerce:제18조", "doc:교환·반품 정책"]}
+{"query": "상품 설명과 다른 물건이 왔을 때 언제까지 반품 가능", "expect": ["law_ecommerce:제17조", "doc:교환·반품 정책"]}
+{"query": "반품 배송비는 누가 내나요", "expect": ["law_ecommerce:제18조", "doc:교환·반품 정책"]}
+{"query": "통신판매업자가 소비자에게 알려야 하는 거래 조건", "expect": ["law_ecommerce:제13조"]}
+{"query": "재화 공급이 늦어질 때 사업자가 해야 할 일", "expect": ["law_ecommerce:제15조", "doc:배송 안내 FAQ"]}
+{"query": "소비자 피해구제 신청은 어디에 하나요", "expect": ["law_consumer_basic:제55조"]}
+{"query": "사업자의 책무 소비자 불만 처리", "expect": ["law_consumer_basic:제19조"]}
+{"query": "소비자의 기본적 권리 보상을 받을 권리", "expect": ["law_consumer_basic:제4조"]}
+{"query": "Samsung SSD warranty period TBW limit", "expect": ["samsung_ssd_warranty"]}
+{"query": "SSD 보증 받으려면 구매 증빙이 필요한가", "expect": ["samsung_ssd_warranty", "doc:AS 처리 절차"]}
+{"query": "파워 장착 길이 케이스 규격", "expect": ["consultation:"]}
+{"query": "부팅 안 될 때 디버그 LED 점검 절차", "expect": ["doc:AS 처리 절차"]}
+{"query": "택배 파손 교환 회수 비용", "expect": ["doc:배송 안내 FAQ", "doc:교환·반품 정책"]}
+{"query": "욕설 반복하는 손님 차단 기준", "expect": ["doc:악성 고객 응대 매뉴얼"]}
+{"query": "소비자원 신고 언급하면 몇 시간 안에 연락", "expect": ["doc:악성 고객 응대 매뉴얼"]}
