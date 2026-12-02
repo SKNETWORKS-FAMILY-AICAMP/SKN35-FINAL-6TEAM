@@ -3,9 +3,10 @@
 from threading import Lock
 
 from app.domains.hardware.quote_graph import build_graph
-from app.domains.hardware.quote_graph.adapters import LocalServices
+from app.domains.hardware.quote_graph.adapters import LocalServices, ServiceUnavailable
 from app.domains.hardware.quote_graph.nodes import ASSEMBLY_CHECK_TYPES
 
+from . import advisor
 from .flow import purpose
 
 _index_lock = Lock()
@@ -50,8 +51,15 @@ class _SelectedBuild:
 
     def retrieve(self, question, filters):
         # Qdrant's embedded implementation permits one client per index directory at a time.
-        with _index_lock:
-            return LocalServices().retrieve(question, filters)
+        try:
+            with _index_lock:
+                return LocalServices().retrieve(question, filters)
+        except ServiceUnavailable as unavailable:
+            try:
+                _, passages = advisor.search_passages(question, filters, limit=5)
+                return passages
+            except OSError, RuntimeError, ValueError, ImportError:
+                raise unavailable from None
 
 
 def inspect_build(survey, parts, buy, checks):
