@@ -9,21 +9,37 @@ import { cpuCandidates } from "../designRevision";
 const api = createClient<paths>({ baseUrl: "", credentials: "same-origin" });
 const route = "/api/pc-consult/sessions/{session_id}" as const;
 
+export type PcCustomerSessionMode = components["schemas"]["PcCustomerSessionMode"];
+
+export class PcConsultRequestError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 async function result<T>(
   call: Promise<{ data?: T; error?: unknown; response: Response }>,
 ): Promise<T> {
   const { data, error, response } = await call;
   if (response.ok && data !== undefined) return data;
   const detail = error && typeof error === "object" && "detail" in error ? error.detail : null;
-  throw new Error(
+  throw new PcConsultRequestError(
+    response.status,
     typeof detail === "string"
       ? detail
       : `상담 서버가 요청을 처리하지 못했습니다 (HTTP ${response.status}).`,
   );
 }
 
-export function openSession() {
-  return result(api.POST("/api/pc-consult/sessions"));
+export function openSession(mode: PcCustomerSessionMode) {
+  return result(
+    api.POST("/api/pc-consult/sessions", {
+      params: { header: { "X-Buildwise-Customer-Session": mode } },
+    }),
+  );
 }
 
 function surveyBody(survey: Survey): components["schemas"]["Survey"] {

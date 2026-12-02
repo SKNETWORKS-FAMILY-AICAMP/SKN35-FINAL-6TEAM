@@ -6,7 +6,7 @@ from urllib.error import HTTPError
 
 import pytest
 
-from app.domains.hardware.pc_consultation import advisor, complete
+from app.domains.hardware.pc_consultation import advisor, candidate_answers, complete, service
 from app.domains.hardware.pc_consultation.reviewed_documents import document, manufacturer_points
 from app.domains.hardware.quote_graph.adapters import ServiceUnavailable
 from app.rag.dual_adapter_dpr import DualAdapterDPR
@@ -304,6 +304,82 @@ def test_nonexistent_inventory_source_cannot_authorize_a_stock_claim(offline, mo
     )
     with pytest.raises(advisor.AdvisorError, match="재고"):
         advisor.advise("오늘 매장 재고는 몇 개인가요?", {}, [])
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("내일 주문하면 언제 받을 수 있어요?", "배송"),
+        ("추천 목록에 이 GPU의 교환 기간은 왜 없나요?", "교환"),
+        ("이 제품 교환 되나요?", "교환"),
+        ("제가 결제한 모니터는 환불 승인됐나요?", "환불"),
+        ("그 매장에 이 제품 몇 개 남았어요?", "재고"),
+    ],
+)
+@pytest.mark.parametrize("provider", ["local", "openai"])
+def test_seller_questions_bypass_shortlist_model_and_quote(
+    question, expected, provider, monkeypatch
+):
+    monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", provider)
+    monkeypatch.setattr(service.designer, "generate", lambda *_: pytest.fail("Unexpected model"))
+    monkeypatch.setattr(service, "_read", lambda **_: pytest.fail("Unexpected quote"))
+    assert candidate_answers.answer_question(question, {}, None) is None
+    result = service.chat(question, {"budget": 100_000}, {}, [])
+    assert expected in result["text"] and "판매처" in result["text"]
+    assert result["sources"] == [] and result["retrieval_mode"] == "none"
+
+
+def test_literal_sku_lookup_includes_metadata_and_excludes_nearby_models(offline, monkeypatch):
+    monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", "local")
+    known = advisor.advise("nt750qgk-k51ag 자료 보여주세요", {}, [])
+    assert known["retrieval_mode"] == "exact"
+    assert known["sources"][0]["chunk_key"] == "JINBONG:CHK-SAM-001"
+    unknown = advisor.advise("NT750QGK-K51AG-Z99 문서", {"purpose": "배틀필드 6"}, [])
+    assert unknown["retrieval_mode"] == "exact"
+    assert unknown["sources"] == [] and "전체 품번" in unknown["text"]
+
+
+def test_fit_question_with_unidentified_products_requests_models(offline, monkeypatch):
+    monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", "local")
+    result = advisor.advise("내 케이스에 이 쿨러가 장착되나요?", {}, [])
+    assert result["sources"] == [] and "모델명" in result["text"]
+
+
+@pytest.mark.parametrize(
+    ("question", "needed"),
+    [
+        ("제가 구입한 노트북에 모니터 몇 개까지 연결할 수 있나요?", "출력 포트"),
+        ("가장 조용한 완본체를 추천해 주세요.", "측정"),
+    ],
+)
+def test_missing_evidence_is_identified_before_design(question, needed, offline, monkeypatch):
+    monkeypatch.setattr(service.designer, "generate", lambda *_: pytest.fail("Unexpected model"))
+    reply = service.chat(question, None, {}, [])
+    assert needed in reply["text"] and reply["sources"] == []
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "제 컴퓨터에 연결한 WD19 도크는 모니터 몇 대까지 지원하나요?",
+        "조용한 PC를 조립하고 싶은데 어떤 부품부터 고를까요?",
+        "메인보드에 램 슬롯이 몇 개 남았나요?",
+    ],
+)
+def test_supported_hardware_queries_stay_on_the_consultation_path(question):
+    assert advisor.hardware_clarification(question, {}) is None
+    assert advisor.seller_answer(question) is None
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["노트북 메모리를 직접 교환하는 방법은?", "CPU 쿨러 팬을 교환하려는데 규격이 어떻게 되나요?"],
+)
+def test_hardware_replacement_is_not_a_store_exchange(question, offline, monkeypatch):
+    monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", "local")
+    result = service.chat(question, None, {}, [])
+    assert result["retrieval_mode"] == "keyword"
+    assert "판매처" not in result["text"]
 
 
 def test_no_api_key_stops_before_attempting_a_call(monkeypatch):

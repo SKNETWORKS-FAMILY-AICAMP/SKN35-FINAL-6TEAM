@@ -18,23 +18,42 @@ from pydantic import BaseModel, ConfigDict
 from qdrant_client import QdrantClient
 
 from app.core.config import REPO_ROOT
+from app.domains.hardware.rag_sources import load_extended_hardware_points
 from app.rag.dual_adapter_dpr import DualAdapterDPR
 from app.rag.embeddings import LocalEmbedder
 from app.rag.loader import load_corpus
 from app.rag.points import build_points
 from app.rag.qdrant_store import QdrantStore
-from app.rag.search import search
+from app.rag.reranker import create_reranker
+from app.rag.routing import IdentifierIndex, identifier_evidence
+from app.rag.search import _eligible, search
 
+from . import official_references
 from .reviewed_documents import ORIGIN, manufacturer_points
 
 MODEL = "gpt-5-mini"
 _DPR_CHECKPOINT = REPO_ROOT / "data" / "rag" / "models" / "dpr_minilm_dual.npz"
 _SEARCH_LOCK = Lock()
 _VERIFIED = {"verification_status": "verified"}
+_identifier_snapshot = None
 _GPU = re.compile(r"gpu|그래픽\s*카드|글카", re.I)
 _TOTAL = re.compile(r"(총|전체|본체)\s*예산|예산\s*전체")
 _MONEY = re.compile(r"(?<![\d.,])(\d+(?:,\d{3})*(?:\.\d+)?)\s*(만\s*원?|천\s*원|원)")
-_INVENTORY = re.compile(r"재고|품절|오늘.{0,8}배송")
+_INVENTORY = re.compile(
+    r"재고|품절|(?:매장|가게|판매처|쇼핑몰).{0,24}(?:몇\s*개|수량|남[아았])"
+    r"|몇\s*개.{0,6}(?:구매할\s*수|주문할\s*수)"
+)
+_DELIVERY = re.compile(r"배송|택배|운송장|출고|(?:주문|결제).{0,30}(?:도착|수령|받을|받아)")
+_RETURNS = re.compile(
+    r"환불|반품|주문\s*취소|교환\s*(?:이|을|은|의|시)?\s*"
+    r"(?:정책|기간|기한|조건|비용|배송비|접수|승인|신청|처리|받[아을]|언제까지)"
+    r"|(?:판매처|매장|판매자|주문|결제|불량|오배송).{0,20}교환"
+    r"|(?:이거|이\s*제품|상품)\s*(?:은|는|을|도)?\s*교환\s*(?:가능|되나요|될까요|해\s*주)"
+)
+_QUIETEST = re.compile(
+    r"(?:가장|제일)\s*(?:조용|정숙)|소음.{0,8}(?:가장|제일)\s*(?:낮|적|작)"
+    r"|(?:가장|제일)\s*소음.{0,5}(?:낮|적|작)|(?:최저|최소)\s*소음|소음.{0,3}(?:최저|최소)"
+)
 _WHITE_CHANGE = re.compile(
     r"(?:.*?케이스(?:를|는|가)?\s*(?:블랙\s*별로(?:다|예요)?[.,!]?\s*)?"
     r"(?:화이트|흰색|하얀색)(?:\s*케이스)?(?:로|으로)|"
@@ -52,7 +71,7 @@ _INSTRUCTIONS = """당신은 BUILDWISE의 한국어 하드웨어 상담 직원�
 가격 상태가 test이면 테스트 가격임을 밝힌다. USD_FX_REFERENCE는 달러 가격을 원화로 환산한 참고 금액이다.
 가격이나 확인일이 없으면 확인이 필요하다고 말한다. 호환 검사의 UNKNOWN과 CONDITIONAL 항목은 이유와 확인할 조건을 설명한다.
 가격을 추측하거나 실시간 가격, 재고, 판매량, 실제 FPS, 병목, 호환성 통과를 보장하지 않는다.
-매장 재고·품절·당일 배송은 카탈로그에서 조회할 수 없으므로 grounding을 insufficient로 두고 추가 확인을 안내한다.
+판매처 재고·배송·반품·교환·환불 정책과 주문 상태는 카탈로그에서 조회할 수 없으므로 grounding을 insufficient로 두고 판매처 확인을 안내한다.
 GPU 메모리 용량이나 가격만으로 모델의 성능 순위나 게임 프레임을 단정하지 않는다.
 제조사 사양을 설명할 때는 질문의 제품·설정·속성을 직접 뒷받침하는 문단만 쓰고 그 chunk_key를 citations에 넣는다.
 게임 배급사의 목표 사양은 해당 설정의 참고 자료로 설명한다. 사용자 PC의 실측 성능으로 일반화하지 않는다.
@@ -67,6 +86,84 @@ gpu_budget 이외에는 amount를 null로 둔다. 답변은 제안이며 실제 
 
 class AdvisorError(RuntimeError):
     """A message safe to display in the consultation UI."""
+
+
+def seller_answer(question: str) -> str | None:
+    if _RETURNS.search(question):
+        return (
+            "반품·교환·환불 조건과 접수·승인 상태는 판매처의 정책이나 주문 내역에서 확인해 주세요."
+        )
+    if _DELIVERY.search(question):
+        return "배송비와 도착 예정일은 판매처의 배송 정책이나 주문 내역에서 확인해 주세요."
+    if _INVENTORY.search(question):
+        return "카탈로그에 매장 재고와 배송 일정 정보가 없습니다. 판매처 확인이 필요합니다."
+    return None
+
+
+def local_reply(text: str, *, mode: str = "none", sources=()) -> dict:
+    return {
+        "text": text,
+        "sources": list(sources),
+        "model": "local-rag" if mode != "none" else "local-rules",
+        "retrieval_mode": mode,
+        "intent": "chat",
+        "amount": None,
+    }
+
+
+def _evidence_reply(sources: list[dict], mode: str) -> dict:
+    sources = sources[:3]
+    text = "\n\n".join(f"{source['title']}\n{source['text']}" for source in sources)
+    return local_reply(
+        text or "질문에 맞는 확인된 근거를 찾지 못했습니다. 모델명과 확인할 사양을 알려 주세요.",
+        mode=mode,
+        sources=sources,
+    )
+
+
+def official_reply(question: str) -> dict | None:
+    if not 1 <= len(question.strip()) <= 2000:
+        return None
+    sources = official_references.retrieve(question)
+    if sources is None:
+        return None
+    if not sources:
+        return local_reply(
+            "해당 조건의 공식 근거를 찾지 못했습니다. 제품의 정확한 모델 구성이나 프로그램 버전과 운영체제를 확인해 주세요."
+        )
+    return _evidence_reply(sources, "keyword")
+
+
+def hardware_clarification(question: str, context: dict) -> str | None:
+    if re.search(r"완제품|완본체|브랜드\s*(?:PC|피시)", question, re.I) and _QUIETEST.search(
+        question
+    ):
+        return (
+            "가장 조용한 완제품을 고르려면 판매 중인 모델별로 같은 부하와 거리에서 측정한 "
+            "소음 수치가 필요합니다. 비교할 제품명과 소음 측정 자료를 알려 주세요."
+        )
+    # The current quote can already identify components that the customer calls "my PC".
+    if context.get("check_documents") or context.get("selected"):
+        return None
+    owner = r"(?<!\w)(?:제|내|이|쓰는|사용\s*중인|구매한|구입한|산)\s*"
+    # Keep questions with a named product (e.g. WD19 or XPS 13) on the evidence path.
+    if re.search(r"(?<![a-z0-9])[a-z]{1,12}[- ]?\d+[a-z0-9-]*", question, re.I | re.ASCII):
+        return None
+    if (
+        re.search(owner + r"(?:컴퓨터|노트북|데스크[톱탑]|PC|피시|그래픽\s*카드)", question, re.I)
+        and re.search(r"모니터|디스플레이", question)
+        and re.search(r"몇\s*(?:대|개)|동시.{0,8}연결|연결.{0,8}(?:대수|최대)", question)
+    ):
+        return "사용 중인 컴퓨터나 그래픽카드의 모델명과 영상 출력 포트를 알려 주세요. 도크를 쓰시면 도크 모델도 함께 알려 주세요."
+    if not re.search(r"맞|호환|장착|들어가|들어갈|설치", question):
+        return None
+    if re.search(owner + "케이스", question) and "쿨러" in question:
+        return "사용 중인 케이스와 장착할 쿨러의 모델명을 알려 주세요. 케이스의 허용 높이와 쿨러 높이를 비교해 볼게요."
+    if re.search(owner + "노트북", question) and re.search(r"메모리|램|RAM", question, re.I):
+        return (
+            "노트북 모델명과 메모리 품번을 알려 주세요. 지원하는 메모리 규격과 슬롯을 확인할게요."
+        )
+    return None
 
 
 class _Reply(BaseModel):
@@ -105,7 +202,11 @@ def _build_index(points):
 
 @cache
 def _start_index():
-    points = [*build_points(load_corpus()), *manufacturer_points()]
+    points = [
+        *build_points(load_corpus()),
+        *manufacturer_points(),
+        *load_extended_hardware_points(),
+    ]
     ready = Future()
 
     def build():
@@ -160,33 +261,89 @@ def _matches_quote_or_question(passage, question, context):
     )
 
 
-def search_passages(question: str, filters: dict, *, limit: int) -> tuple[str, list[dict]]:
+def _reranker():
+    return create_reranker(
+        os.getenv("BUILDWISE_RERANKER", "lexical"),
+        cache_dir=os.getenv("BUILDWISE_RAG_MODEL_CACHE"),
+        local_files_only=True,
+    )
+
+
+def search_passages(
+    question: str, filters: dict, *, limit: int, lookup_sku: bool = False
+) -> tuple[str, list[dict]]:
+    global _identifier_snapshot
     with _SEARCH_LOCK:
         points, encoder, store = _index()
+        if lookup_sku:
+            if filters == _VERIFIED:
+                if _identifier_snapshot is None or _identifier_snapshot[0] is not points:
+                    _identifier_snapshot = (points, IdentifierIndex(_eligible(points, filters)))
+                _, lookup, matches = _identifier_snapshot[1].find(question, limit=limit)
+            else:
+                _, lookup, matches = identifier_evidence(
+                    question, _eligible(points, filters), limit=limit
+                )
+            if lookup:
+                return "exact", matches
+        reranker = _reranker() if limit > 0 else None
+        fetch_limit = max(limit * 4, 15) if reranker is not None else limit
         if store is None:
-            hits = search(points, question, filters=filters, limit=limit)
-            return "keyword", [hit.point.payload for hit in hits]
-        hits = store.search(question, encoder.embed_query(question), filters=filters, limit=limit)
-        return "hybrid", [hit.payload for hit in hits]
+            hits = search(points, question, filters=filters, limit=fetch_limit)
+            payloads = [hit.point.payload for hit in hits]
+            mode = "keyword"
+        else:
+            hits = store.search(
+                question, encoder.embed_query(question), filters=filters, limit=fetch_limit
+            )
+            payloads = [hit.payload for hit in hits]
+            mode = "hybrid"
+        if reranker is not None and payloads:
+            payloads = reranker.rerank(question, payloads, limit=limit)
+        return mode, payloads[:limit]
+
+
+_EXTENDED_SPEC_TYPES = {
+    "hardware_reviewed_fit_spec",
+    "hardware_reviewed_power_spec",
+    "hardware_gpu_power_reference",
+}
+
+
+def _origin_label(document_type: str) -> str:
+    if document_type == "consultation_manufacturer_spec":
+        return ORIGIN
+    if document_type in _EXTENDED_SPEC_TYPES:
+        return "검증 부품 규격·전력 문서"
+    if document_type in {
+        "publisher_profile",
+        "measured_benchmark",
+        "measured_acoustics",
+        "manufacturer_spec",
+    }:
+        return "검증 확장 자료"
+    return "배포 문단"
 
 
 def _retrieve(question: str, context: dict) -> tuple[str, list[dict]]:
+    if (scoped := official_references.retrieve(question)) is not None:
+        return "keyword", scoped
     limit = 12 if context.get("check_documents") else 3
-    mode, passages = search_passages(question, _VERIFIED, limit=limit)
+    mode, passages = search_passages(question, _VERIFIED, limit=limit, lookup_sku=True)
     sources = [
         {
             "chunk_key": p["chunk_key"],
             "title": p["source_title"],
             "url": p["source_url"],
             "text": p["chunk_text"],
-            "origin": ORIGIN
-            if p["document_type"] == "consultation_manufacturer_spec"
-            else "배포 문단",
+            "origin": _origin_label(p["document_type"]),
         }
         for p in passages
         if p["source_url"].startswith("https://")
-        and _matches_quote_or_question(p, question, context)
+        and (mode == "exact" or _matches_quote_or_question(p, question, context))
     ][:3]
+    if mode == "exact":
+        return mode, sources
     # A specifically named game in the survey may matter even for a short follow-up.
     purpose = context.get("purpose", "") or (context.get("survey") or {}).get("purpose", "")
     game_query = (question + " " + str(purpose)).casefold().replace(" ", "")
@@ -288,6 +445,9 @@ def advise(question: str, context: dict, history: list[dict]) -> dict:
     question = question.strip()
     if not 1 <= len(question) <= 2000:
         raise AdvisorError("질문을 1~2,000자로 입력해 주세요.")
+    seller = seller_answer(question)
+    if not seller and not context.get("selected") and (reference := official_reply(question)):
+        return reference
     settings = {**dotenv_values(REPO_ROOT / ".env", interpolate=False), **os.environ}
     use_openai = settings.get("BUILDWISE_CONSULTATION_PROVIDER", "local") == "openai"
     key = settings.get("OPENAI_API_KEY")
@@ -301,36 +461,32 @@ def advise(question: str, context: dict, history: list[dict]) -> dict:
         content = item.get("content", item.get("text"))
         if role in {"user", "assistant"} and isinstance(content, str):
             recent.append({"role": role, "text": content[:750]})
-    try:
-        mode, sources = _retrieve(question, context)
-    except Exception:
-        raise AdvisorError(
-            "검색 근거를 불러오지 못했습니다. 배포 자료와 로컬 모델을 확인해 주세요."
-        ) from None
+    if seller:
+        if not use_openai:
+            return local_reply(seller)
+        mode, sources = "none", []
+    else:
+        clarification = hardware_clarification(question, context)
+        if clarification:
+            return local_reply(clarification)
+        try:
+            mode, sources = _retrieve(question, context)
+        except Exception:
+            raise AdvisorError(
+                "검색 근거를 불러오지 못했습니다. 배포 자료와 로컬 모델을 확인해 주세요."
+            ) from None
+        if mode == "exact" and not sources:
+            return local_reply(
+                "입력한 품번과 일치하는 확인된 문서를 찾지 못했습니다. 제품 라벨의 모델명과 전체 품번을 확인해 주세요.",
+                mode=mode,
+            )
     if not use_openai:
-        if _INVENTORY.search(question):
-            answer = "카탈로그에 매장 재고와 배송 일정 정보가 없습니다. 판매처 확인이 필요합니다."
-            sources = []
-        elif re.search(r"가격|얼마|예산|합계|총액", question) and context.get("current_purchase"):
+        if re.search(r"가격|얼마|예산|합계|총액", question) and context.get("current_purchase"):
             lines = [f"{r['name']} {r['price']:,}원" for r in context["current_purchase"]]
             answer = "선택한 부품의 DB 기준 금액은 " + ", ".join(lines)
             answer += f"이며 총 {context['total_krw']:,}원입니다."
-            sources = []
-        elif sources:
-            sources = sources[:3]
-            answer = "\n\n".join(f"{s['title']}\n{s['text']}" for s in sources)
-        else:
-            answer = (
-                "질문에 맞는 확인된 근거를 찾지 못했습니다. 모델명과 확인할 사양을 알려 주세요."
-            )
-        return {
-            "text": answer,
-            "sources": sources,
-            "model": "local-rag",
-            "retrieval_mode": mode,
-            "intent": "chat",
-            "amount": None,
-        }
+            return local_reply(answer, mode=mode)
+        return _evidence_reply(sources, mode)
     prompt = {
         "current": {k: v for k, v in context.items() if k != "check_documents"},
         "history": recent,
@@ -357,8 +513,10 @@ def advise(question: str, context: dict, history: list[dict]) -> dict:
         },
     )
     reply, cited = _parse_reply(response, sources)
-    if _INVENTORY.search(question) and reply.grounding not in {"insufficient", "clarification"}:
-        raise AdvisorError("매장 재고와 배송을 조회할 수 없습니다. 판매처에 확인해 주세요.")
+    if seller:
+        if reply.grounding not in {"insufficient", "clarification"}:
+            raise AdvisorError(seller)
+        reply = reply.model_copy(update={"text": seller, "intent": "chat", "amount": None})
     # A direct color-change command is sufficient to open a reversible, priced
     # preview even when the model answers conversationally. Approval remains separate.
     if _WHITE_CHANGE.fullmatch(question):

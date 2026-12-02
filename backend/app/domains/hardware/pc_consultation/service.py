@@ -8,7 +8,7 @@ from time import monotonic
 
 from app.domains.hardware.reviewed_fit import m2_drive
 
-from . import advisor, cooling, designer, flow, parts_db
+from . import advisor, cooling, designer, flow, parts_db, quote_answers
 from .catalog import CATEGORY_ORDER, LABELS, validate_selection
 from .complete import inspect_build
 from .flow import InputError
@@ -745,7 +745,16 @@ def quote(survey, selected, *, validation_stage=nullcontext):
             if check["code"].startswith(("PREFERENCE_", "PERFORMANCE_")):
                 raise InputError(check["message"])
         raise InputError("예산 또는 호환성 검사를 통과하지 못했습니다.")
-    items = [
+    items = _purchase_items(survey, rows, buy)
+    return {
+        "items": items,
+        "validation": validation,
+        "total_amount": sum(i["unit_price"] * i["quantity"] for i in items),
+    }
+
+
+def _purchase_items(survey, rows, buy):
+    return [
         {
             "category": row["category"],
             "source_key": row["source_key"],
@@ -762,16 +771,35 @@ def quote(survey, selected, *, validation_stage=nullcontext):
             *survey.get("_fans", ()),
         ]
     ]
-    return {
-        "items": items,
-        "validation": validation,
-        "total_amount": sum(i["unit_price"] * i["quantity"] for i in items),
-    }
 
 
 def chat(question, survey, selected, history):
     if not isinstance(question, str) or not question.strip():
         raise InputError("상담 질문을 입력해 주세요.")
+    if seller := advisor.seller_answer(question):
+        return advisor.local_reply(seller)
+    if not survey and not selected and (opening := quote_answers.intake(question, history)):
+        return advisor.local_reply(opening)
+    if survey and quote_answers.asks_for_progress(question):
+        survey = cooling.resolve(survey, selected, _read)
+        roles, _ = flow.steps(survey)
+        ids, buy = _ids(survey, selected)
+        rows = _resolve(_read(part_ids=ids.values()), ids) if ids else {}
+        return advisor.local_reply(
+            quote_answers.progress(
+                survey["budget"],
+                _purchase_items(survey, rows, buy),
+                [role for role in roles if role not in buy],
+            )
+        )
+    if not selected and (reference := advisor.official_reply(question)):
+        return reference
+    if (
+        not survey
+        and not selected
+        and (clarification := advisor.hardware_clarification(question, {}))
+    ):
+        return advisor.local_reply(clarification)
     # In an explicit switch the destination, not the previously selected brand, is the filter.
     brand = r"인텔|intel|AMD|에이엠디"
     switch = re.fullmatch(

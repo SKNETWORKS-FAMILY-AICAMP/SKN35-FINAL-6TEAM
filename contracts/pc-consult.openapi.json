@@ -901,6 +901,79 @@
         "title": "Cooling",
         "type": "object"
       },
+      "CustomerLoginIn": {
+        "additionalProperties": false,
+        "properties": {
+          "login_id": {
+            "maxLength": 191,
+            "minLength": 1,
+            "title": "Login Id",
+            "type": "string"
+          },
+          "password": {
+            "format": "password",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "login_id",
+          "password"
+        ],
+        "title": "CustomerLoginIn",
+        "type": "object"
+      },
+      "CustomerSessionOut": {
+        "properties": {
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "company_name": {
+            "title": "Company Name",
+            "type": "string"
+          },
+          "login_id": {
+            "title": "Login Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "company_id",
+          "company_name",
+          "login_id"
+        ],
+        "title": "CustomerSessionOut",
+        "type": "object"
+      },
+      "CustomerSignupIn": {
+        "additionalProperties": false,
+        "properties": {
+          "login_id": {
+            "maxLength": 191,
+            "minLength": 1,
+            "title": "Login Id",
+            "type": "string"
+          },
+          "password": {
+            "format": "password",
+            "maxLength": 256,
+            "minLength": 12,
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "login_id",
+          "password"
+        ],
+        "title": "CustomerSignupIn",
+        "type": "object"
+      },
       "EventError": {
         "properties": {
           "code": {
@@ -1759,6 +1832,13 @@
         ],
         "title": "PcAdminSessionOut",
         "type": "object"
+      },
+      "PcCustomerSessionMode": {
+        "enum": [
+          "required",
+          "guest"
+        ],
+        "type": "string"
       },
       "PcStockPage": {
         "properties": {
@@ -3348,6 +3428,292 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/customers/{storefront}/session": {
+      "delete": {
+        "operationId": "logout_api_customers__storefront__session_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "storefront",
+            "required": true,
+            "schema": {
+              "enum": [
+                "pc",
+                "interior"
+              ],
+              "title": "Storefront",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Buildwise-Customer-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Buildwise-Customer-Request"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "고객 인증 요청 헤더가 필요합니다."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Logout",
+        "tags": [
+          "고객 계정"
+        ]
+      },
+      "get": {
+        "operationId": "read_session_api_customers__storefront__session_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "storefront",
+            "required": true,
+            "schema": {
+              "enum": [
+                "pc",
+                "interior"
+              ],
+              "title": "Storefront",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerSessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "로그인이 필요하거나 아이디·비밀번호가 일치하지 않습니다."
+          },
+          "404": {
+            "description": "이 판매사를 찾을 수 없습니다."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "고객 계정 DB에 연결할 수 없습니다."
+          }
+        },
+        "summary": "Read Session",
+        "tags": [
+          "고객 계정"
+        ]
+      },
+      "post": {
+        "operationId": "login_api_customers__storefront__session_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "storefront",
+            "required": true,
+            "schema": {
+              "enum": [
+                "pc",
+                "interior"
+              ],
+              "title": "Storefront",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Buildwise-Customer-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Buildwise-Customer-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerLoginIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerSessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "로그인이 필요하거나 아이디·비밀번호가 일치하지 않습니다."
+          },
+          "403": {
+            "description": "고객 인증 요청 헤더가 필요합니다."
+          },
+          "404": {
+            "description": "이 판매사를 찾을 수 없습니다."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "가입 또는 로그인 요청 한도를 초과했습니다."
+          },
+          "503": {
+            "description": "고객 계정 DB에 연결할 수 없습니다."
+          }
+        },
+        "summary": "Login",
+        "tags": [
+          "고객 계정"
+        ]
+      }
+    },
+    "/api/customers/{storefront}/signup": {
+      "post": {
+        "operationId": "signup_api_customers__storefront__signup_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "storefront",
+            "required": true,
+            "schema": {
+              "enum": [
+                "pc",
+                "interior"
+              ],
+              "title": "Storefront",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Buildwise-Customer-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Buildwise-Customer-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerSignupIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerSessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "로그인이 필요하거나 아이디·비밀번호가 일치하지 않습니다."
+          },
+          "403": {
+            "description": "고객 인증 요청 헤더가 필요합니다."
+          },
+          "404": {
+            "description": "이 판매사를 찾을 수 없습니다."
+          },
+          "409": {
+            "description": "이 판매사에 이미 등록된 아이디입니다."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "가입 또는 로그인 요청 한도를 초과했습니다."
+          },
+          "503": {
+            "description": "고객 계정 DB에 연결할 수 없습니다."
+          }
+        },
+        "summary": "Signup",
+        "tags": [
+          "고객 계정"
+        ]
+      }
+    },
     "/api/health": {
       "get": {
         "operationId": "health_api_health_get",
@@ -4815,6 +5181,24 @@
     "/api/pc-consult/sessions": {
       "post": {
         "operationId": "create_session_api_pc_consult_sessions_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Buildwise-Customer-Session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PcCustomerSessionMode"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Buildwise-Customer-Session"
+            }
+          }
+        ],
         "responses": {
           "201": {
             "content": {
@@ -4825,6 +5209,19 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "description": "고객 로그인이 필요하거나 세션이 만료되었습니다."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Create Session",

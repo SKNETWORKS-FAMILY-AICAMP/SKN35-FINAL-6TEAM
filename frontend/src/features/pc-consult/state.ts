@@ -1,5 +1,6 @@
 import { CATEGORIES, selectionLines, type FanSelection, type Part } from "./types";
 import type { DesignRevision } from "./designRevision";
+import type { QuoteIntake } from "./quoteIntake";
 import type {
   AccountKind,
   BudgetProposal,
@@ -74,7 +75,7 @@ export interface ConsultState {
 
 export type ConsultEvent =
   | { type: "ENTER"; account: AccountKind }
-  | { type: "CHOOSE_MODE"; mode: ConsultMode }
+  | { type: "CHOOSE_MODE"; mode: ConsultMode; intake?: QuoteIntake }
   | { type: "SURVEY_REVIEW"; survey: Survey }
   | { type: "EDIT_SURVEY" }
   | {
@@ -258,7 +259,7 @@ export function consultReducer(state: ConsultState, event: ConsultEvent): Consul
         ...initialConsultState(),
         account: state.account,
         screen: "survey",
-        survey: blankSurvey(event.mode),
+        survey: { ...blankSurvey(event.mode), ...event.intake },
       };
     case "SURVEY_REVIEW":
       return { ...withoutRequest(state), screen: "review", survey: event.survey };

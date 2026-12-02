@@ -1,10 +1,12 @@
 """Load and search the furniture domain's own source-checked consultation cards."""
 
 import json
+import os
 from collections.abc import Iterator, Sequence
-from contextlib import closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Self
 from urllib.parse import urlsplit
 from uuid import uuid5
 
@@ -13,10 +15,15 @@ from qdrant_client import QdrantClient
 from app.rag.embeddings import LocalEmbedder
 from app.rag.points import POINT_NAMESPACE, Point, build_payload
 from app.rag.qdrant_store import QdrantStore
+from app.rag.reranker import Reranker, create_reranker
 from app.rag.search import search as keyword_search
+
+from .encoder import EncoderProcess, open_encoder
 
 _BACKEND = Path(__file__).resolve().parents[4]
 DEFAULT_CARDS = _BACKEND.parent / "data" / "rag" / "interior" / "consultation_cards.jsonl"
+DEFAULT_SUPPLEMENT = DEFAULT_CARDS.with_name("consultation_supplement.jsonl")
+DEFAULT_EXPANDED = DEFAULT_CARDS.with_name("consultation_expanded_cards.jsonl")
 DEFAULT_INDEX = _BACKEND / ".cache" / "qdrant-interior"
 DEFAULT_MODEL_CACHE = _BACKEND / ".cache" / "rag-model-cache"
 COLLECTION = "buildwise_interior_consultation"
@@ -32,6 +39,18 @@ class Evidence:
     text: str
     sources: tuple[dict[str, str], ...]
     topics: tuple[str, ...]
+    manufacturer_names: tuple[str, ...] = ()
+
+    @classmethod
+    def from_payload(cls, payload: dict) -> Self:
+        return cls(
+            key=payload["chunk_key"],
+            title=payload["target"],
+            text=payload["chunk_text"].removeprefix(f"{payload['target']}\n"),
+            sources=tuple(payload["metadata"]["sources"]),
+            topics=tuple(payload["topics"]),
+            manufacturer_names=tuple(payload["metadata"].get("manufacturer_names", ())),
+        )
 
 
 def _text_fields(value: object, fields: tuple[str, ...]) -> bool:
@@ -72,6 +91,11 @@ def _card_point(card: dict) -> Point:
         raise ValueError("출처마다 제목, HTTPS URL, 역할이 필요합니다.")
 
     key = card["id"]
+    manufacturer_names = card.get("manufacturer_names", [])
+    if not isinstance(manufacturer_names, list) or not all(
+        isinstance(name, str) and name.strip() for name in manufacturer_names
+    ):
+        raise ValueError("제조사 이름과 별칭에는 비어 있지 않은 문자열 목록이 필요합니다.")
     title = card["title"].strip()
     source = sources[0]
     payload = build_payload(
@@ -88,6 +112,7 @@ def _card_point(card: dict) -> Point:
                 "locale": "ko-KR",
                 "content_origin": "buildwise_authored",
                 "sources": sources,
+                **({"manufacturer_names": manufacturer_names} if manufacturer_names else {}),
             },
         },
         {
@@ -101,28 +126,36 @@ def _card_point(card: dict) -> Point:
     return Point(uuid5(POINT_NAMESPACE, key), payload, None)
 
 
-def _load_points(cards_path: Path) -> list[Point]:
+def _load_points(cards_path: Path, *additional_cards: Path) -> list[Point]:
     points = {}
-    with cards_path.open(encoding="utf-8-sig") as cards:
-        for line_number, line in enumerate(cards, start=1):
-            if not line.strip():
-                continue
-            try:
-                point = _card_point(json.loads(line))
-                key = point.payload["chunk_key"]
-                if key in points:
-                    raise ValueError(f"중복 카드 ID입니다: {key}")
-            except ValueError as error:
-                raise ValueError(f"{cards_path}:{line_number}: {error}") from error
-            points[key] = point
-    if not points:
-        raise ValueError(f"적재할 가구 상담 카드가 없습니다: {cards_path}")
+    for path in (cards_path, *additional_cards):
+        previous_count = len(points)
+        with path.open(encoding="utf-8-sig") as cards:
+            for line_number, line in enumerate(cards, start=1):
+                if not line.strip():
+                    continue
+                try:
+                    point = _card_point(json.loads(line))
+                    key = point.payload["chunk_key"]
+                    if key in points:
+                        raise ValueError(f"중복 카드 ID입니다: {key}")
+                except ValueError as error:
+                    raise ValueError(f"{path}:{line_number}: {error}") from error
+                points[key] = point
+        if len(points) == previous_count:
+            raise ValueError(f"적재할 가구 상담 카드가 없습니다: {path}")
     return list(points.values())
 
 
-def index_cards(cards_path: Path, index_path: Path, embedder: LocalEmbedder) -> int:
+def index_cards(
+    cards_path: Path,
+    index_path: Path,
+    embedder: LocalEmbedder | EncoderProcess,
+    *,
+    additional_cards: Sequence[Path] = (),
+) -> int:
     """Upsert authored cards by stable ID and return the collection size."""
-    points = _load_points(cards_path)
+    points = _load_points(cards_path, *additional_cards)
     texts = {point.payload["chunk_key"]: point.payload for point in points}
     report = embedder.token_report(texts)
     if report["truncated_count"]:
@@ -134,14 +167,36 @@ def index_cards(cards_path: Path, index_path: Path, embedder: LocalEmbedder) -> 
 
 
 class ConsultationRetriever:
-    def __init__(self, store: QdrantStore, embedder: LocalEmbedder | None):
+    def __init__(
+        self,
+        store: QdrantStore,
+        embedder: LocalEmbedder | EncoderProcess | None,
+        *,
+        reranker: Reranker | None = None,
+    ):
         self._store = store
         self._embedder = embedder
+        self._reranker = (
+            reranker
+            if reranker is not None
+            else create_reranker(os.getenv("BUILDWISE_RERANKER", "lexical"))
+        )
         self.mode = "hybrid" if embedder is not None else "keyword"
+
+    def product_cards(self, topic: str) -> list[Evidence]:
+        """Read manufacturer-scoped evidence for an exact installation topic."""
+        points = self._store.evidence_points(
+            {"category": _CONSULTATION, "verification_status": _SOURCE_CHECKED, "topic": topic}
+        )
+        return [
+            Evidence.from_payload(point.payload)
+            for point in points
+            if point.payload["metadata"].get("manufacturer_names")
+        ]
 
     def search(self, query: str, *, topics: Sequence[str] = (), limit: int = 3) -> list[Evidence]:
         """Search reviewed customer-facing cards, optionally narrowing to any named topic."""
-        if not query.strip():
+        if not query.strip() or limit <= 0:
             return []
         filters: dict[str, str | Sequence[str]] = {
             "category": _CONSULTATION,
@@ -149,43 +204,46 @@ class ConsultationRetriever:
         }
         if topics:
             filters["topic"] = topics
+        fetch_limit = max(limit * 4, 12) if self._reranker is not None else limit
         if self._embedder is None:
             points = self._store.evidence_points(filters)
-            payloads = [hit.point.payload for hit in keyword_search(points, query, limit=limit)]
+            payloads = [
+                hit.point.payload for hit in keyword_search(points, query, limit=fetch_limit)
+            ]
         else:
             hits = self._store.search(
-                query, self._embedder.embed_query(query), filters=filters, limit=limit
+                query, self._embedder.embed_query(query), filters=filters, limit=fetch_limit
             )
             payloads = [hit.payload for hit in hits]
-        return [
-            Evidence(
-                key=payload["chunk_key"],
-                title=payload["target"],
-                text=payload["chunk_text"].removeprefix(f"{payload['target']}\n"),
-                sources=tuple(payload["metadata"]["sources"]),
-                topics=tuple(payload["topics"]),
-            )
-            for payload in payloads
-        ]
+        if self._reranker is not None and len(payloads) > 1:
+            payloads = self._reranker.rerank(query, payloads, limit=limit)
+        return [Evidence.from_payload(payload) for payload in payloads[:limit]]
 
 
 @contextmanager
 def open_retriever(
-    index_path: Path = DEFAULT_INDEX, model_cache: Path = DEFAULT_MODEL_CACHE
+    index_path: Path = DEFAULT_INDEX,
+    model_cache: Path = DEFAULT_MODEL_CACHE,
+    *,
+    encoder_python: Path | None = None,
 ) -> Iterator[ConsultationRetriever]:
     """Use the local model when available and the same Qdrant records as a keyword fallback."""
     if not index_path.is_dir():
         raise FileNotFoundError(
             f"가구 상담 색인이 없습니다. 먼저 index를 실행해 주세요: {index_path}"
         )
-    with closing(QdrantClient(path=str(index_path))) as client:
+    with closing(QdrantClient(path=str(index_path))) as client, ExitStack() as resources:
         if not client.collection_exists(COLLECTION):
             raise FileNotFoundError(f"가구 상담 컬렉션이 없습니다: {COLLECTION}")
+        store = QdrantStore(client, COLLECTION)
+        store._check_collection()
         try:
-            embedder = LocalEmbedder(cache_dir=model_cache, local_files_only=True)
+            embedder, _ = resources.enter_context(open_encoder(model_cache, encoder_python))
         except (
             ImportError,
             FileNotFoundError,
         ):
+            if encoder_python is not None:
+                raise
             embedder = None
-        yield ConsultationRetriever(QdrantStore(client, COLLECTION), embedder)
+        yield ConsultationRetriever(store, embedder)

@@ -4,6 +4,42 @@
  */
 
 export interface paths {
+    "/api/customers/{storefront}/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Session */
+        get: operations["read_session_api_customers__storefront__session_get"];
+        put?: never;
+        /** Login */
+        post: operations["login_api_customers__storefront__session_post"];
+        /** Logout */
+        delete: operations["logout_api_customers__storefront__session_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/customers/{storefront}/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Signup */
+        post: operations["signup_api_customers__storefront__signup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -841,6 +877,35 @@ export interface components {
              */
             mode: "purchase" | "bundled" | "reuse";
         };
+        /** CustomerLoginIn */
+        CustomerLoginIn: {
+            /** Login Id */
+            login_id: string;
+            /**
+             * Password
+             * Format: password
+             */
+            password: string;
+        };
+        /** CustomerSessionOut */
+        CustomerSessionOut: {
+            /** Company Id */
+            company_id: number;
+            /** Company Name */
+            company_name: string;
+            /** Login Id */
+            login_id: string;
+        };
+        /** CustomerSignupIn */
+        CustomerSignupIn: {
+            /** Login Id */
+            login_id: string;
+            /**
+             * Password
+             * Format: password
+             */
+            password: string;
+        };
         /** EventError */
         EventError: {
             /**
@@ -1133,6 +1198,8 @@ export interface components {
             /** Company Name */
             company_name: string;
         };
+        /** @enum {string} */
+        PcCustomerSessionMode: "required" | "guest";
         /** PcStockPage */
         PcStockPage: {
             /** Items */
@@ -1659,6 +1726,247 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    read_session_api_customers__storefront__session_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storefront: "pc" | "interior";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerSessionOut"];
+                };
+            };
+            /** @description 로그인이 필요하거나 아이디·비밀번호가 일치하지 않습니다. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 이 판매사를 찾을 수 없습니다. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 고객 계정 DB에 연결할 수 없습니다. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    login_api_customers__storefront__session_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Buildwise-Customer-Request"?: string | null;
+            };
+            path: {
+                storefront: "pc" | "interior";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerLoginIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerSessionOut"];
+                };
+            };
+            /** @description 로그인이 필요하거나 아이디·비밀번호가 일치하지 않습니다. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 고객 인증 요청 헤더가 필요합니다. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 이 판매사를 찾을 수 없습니다. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 가입 또는 로그인 요청 한도를 초과했습니다. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 고객 계정 DB에 연결할 수 없습니다. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    logout_api_customers__storefront__session_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Buildwise-Customer-Request"?: string | null;
+            };
+            path: {
+                storefront: "pc" | "interior";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 고객 인증 요청 헤더가 필요합니다. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    signup_api_customers__storefront__signup_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Buildwise-Customer-Request"?: string | null;
+            };
+            path: {
+                storefront: "pc" | "interior";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerSignupIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerSessionOut"];
+                };
+            };
+            /** @description 로그인이 필요하거나 아이디·비밀번호가 일치하지 않습니다. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 고객 인증 요청 헤더가 필요합니다. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 이 판매사를 찾을 수 없습니다. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 이 판매사에 이미 등록된 아이디입니다. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 가입 또는 로그인 요청 한도를 초과했습니다. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 고객 계정 DB에 연결할 수 없습니다. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     health_api_health_get: {
         parameters: {
             query?: never;
@@ -2849,7 +3157,9 @@ export interface operations {
     create_session_api_pc_consult_sessions_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Buildwise-Customer-Session"?: components["schemas"]["PcCustomerSessionMode"] | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2862,6 +3172,22 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionOut"];
+                };
+            };
+            /** @description 고객 로그인이 필요하거나 세션이 만료되었습니다. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

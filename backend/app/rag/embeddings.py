@@ -1,6 +1,8 @@
-"""Encode passages and questions with the same pinned multilingual ONNX snapshot."""
+"""Encode passages and questions with pinned or configurable multilingual ONNX models."""
 
+import os
 from collections.abc import Iterable, Iterator, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
 MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
@@ -16,6 +18,81 @@ _FILES = (
     "tokenizer.json",
     "tokenizer_config.json",
 )
+
+
+@dataclass(frozen=True)
+class EmbeddingProfile:
+    """Declarative specification for a supported FastEmbed multilingual encoder."""
+
+    name: str
+    model_name: str
+    dimension: int
+    token_limit: int
+    query_prefix: str = ""
+    passage_prefix: str = ""
+    repository: str | None = None
+    revision: str | None = None
+
+    def format_query(self, text: str) -> str:
+        return f"{self.query_prefix}{text}" if self.query_prefix else text
+
+    def format_passage(self, text: str) -> str:
+        return f"{self.passage_prefix}{text}" if self.passage_prefix else text
+
+    def model_schema(self) -> dict:
+        schema: dict = {
+            "schema_version": 1,
+            "embedding_model": self.model_name,
+            "embedding_revision": self.revision or self.name,
+            "token_limit": self.token_limit,
+        }
+        if self.dimension != DIMENSION:
+            schema["dense_dimensions"] = self.dimension
+        return schema
+
+
+EMBEDDING_PROFILES: dict[str, EmbeddingProfile] = {
+    "minilm": EmbeddingProfile(
+        name="minilm",
+        model_name=MODEL_NAME,
+        dimension=DIMENSION,
+        token_limit=TOKEN_LIMIT,
+        repository=MODEL_REPOSITORY,
+        revision=MODEL_REVISION,
+    ),
+    "mpnet": EmbeddingProfile(
+        name="mpnet",
+        model_name="sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
+        dimension=768,
+        token_limit=512,
+        repository="Xenova/paraphrase-multilingual-mpnet-base-v2",
+    ),
+    "e5-large": EmbeddingProfile(
+        name="e5-large",
+        model_name="intfloat/multilingual-e5-large",
+        dimension=1024,
+        token_limit=512,
+        query_prefix="query: ",
+        passage_prefix="passage: ",
+        repository="Qdrant/multilingual-e5-large-onnx",
+    ),
+    "jina-v3": EmbeddingProfile(
+        name="jina-v3",
+        model_name="jinaai/jina-embeddings-v3",
+        dimension=1024,
+        token_limit=8192,
+        repository="jinaai/jina-embeddings-v3",
+    ),
+}
+
+
+def get_embedding_profile(name: str | None = None) -> EmbeddingProfile:
+    """Resolve an embedding profile by explicit name or BUILDWISE_EMBEDDING_PROFILE."""
+    key = (name or os.getenv("BUILDWISE_EMBEDDING_PROFILE", "minilm")).strip().casefold()
+    if key not in EMBEDDING_PROFILES:
+        valid = ", ".join(sorted(EMBEDDING_PROFILES))
+        raise ValueError(f"지원하지 않는 임베딩 프로파일입니다: {key} (가능: {valid})")
+    return EMBEDDING_PROFILES[key]
 
 
 def _snapshot(cache_dir: Path, local_files_only: bool) -> Path:
@@ -48,6 +125,10 @@ def _snapshot(cache_dir: Path, local_files_only: bool) -> Path:
 class LocalEmbedder:
     """CPU FastEmbed encoder. Only the first uncached use downloads model files."""
 
+    dimension = DIMENSION
+    token_limit = TOKEN_LIMIT
+    profile = EMBEDDING_PROFILES["minilm"]
+
     def __init__(self, cache_dir: Path | None = None, *, local_files_only: bool = False):
         from fastembed import TextEmbedding
 
@@ -63,6 +144,9 @@ class LocalEmbedder:
             lazy_load=True,
         )
 
+    def model_schema(self) -> dict:
+        return self.profile.model_schema()
+
     def embed_documents(self, texts: Iterable[str]) -> Iterator[tuple[float, ...]]:
         """Batch only the caller's passage texts, preserving input order."""
         for vector in self._model.passage_embed(texts, batch_size=16):
@@ -72,6 +156,11 @@ class LocalEmbedder:
         """Encode a single query in the passage vector space."""
         vector = next(iter(self._model.query_embed(text)))
         return tuple(vector.tolist())
+
+    def embed_queries(self, texts: Iterable[str]) -> Iterator[tuple[float, ...]]:
+        """Batch-encode multiple queries in a single ONNX pass."""
+        for vector in self._model.query_embed(texts):
+            yield tuple(vector.tolist())
 
     def token_report(self, chunks: Mapping[str, dict]) -> dict:
         """Measure input lengths including special tokens, before the model truncates."""
@@ -99,3 +188,59 @@ class LocalEmbedder:
             "truncated_count": len(truncated),
             "truncated": truncated,
         }
+
+
+class ProfileEmbedder:
+    """Configurable multilingual FastEmbed encoder supporting 512~8192 token models."""
+
+    def __init__(
+        self,
+        profile: EmbeddingProfile,
+        *,
+        cache_dir: Path | None = None,
+        local_files_only: bool = False,
+    ):
+        from fastembed import TextEmbedding
+
+        self.profile = profile
+        self.dimension = profile.dimension
+        self.token_limit = profile.token_limit
+        location = Path(cache_dir) if cache_dir is not None else DEFAULT_CACHE
+        self._model = TextEmbedding(
+            model_name=profile.model_name,
+            cache_dir=str(location),
+            local_files_only=local_files_only,
+            providers=["CPUExecutionProvider"],
+            threads=4,
+            lazy_load=True,
+        )
+
+    def model_schema(self) -> dict:
+        return self.profile.model_schema()
+
+    def embed_documents(self, texts: Iterable[str]) -> Iterator[tuple[float, ...]]:
+        formatted = (self.profile.format_passage(text) for text in texts)
+        for vector in self._model.passage_embed(formatted, batch_size=16):
+            yield tuple(vector.tolist())
+
+    def embed_query(self, text: str) -> tuple[float, ...]:
+        vector = next(iter(self._model.query_embed(self.profile.format_query(text))))
+        return tuple(vector.tolist())
+
+    def embed_queries(self, texts: Iterable[str]) -> Iterator[tuple[float, ...]]:
+        formatted = (self.profile.format_query(text) for text in texts)
+        for vector in self._model.query_embed(formatted):
+            yield tuple(vector.tolist())
+
+
+def create_embedder(
+    profile: str | EmbeddingProfile | None = None,
+    *,
+    cache_dir: Path | None = None,
+    local_files_only: bool = False,
+) -> LocalEmbedder | ProfileEmbedder:
+    """Build either the pinned MiniLM embedder or an upgraded multilingual profile embedder."""
+    resolved = profile if isinstance(profile, EmbeddingProfile) else get_embedding_profile(profile)
+    if resolved.name == "minilm":
+        return LocalEmbedder(cache_dir=cache_dir, local_files_only=local_files_only)
+    return ProfileEmbedder(resolved, cache_dir=cache_dir, local_files_only=local_files_only)

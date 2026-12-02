@@ -6,6 +6,7 @@ import { teamNotesForOffice } from "../office/officeNotes";
 import type { OfficeState } from "../office/officeState";
 import { PcConsult } from "./PcConsult";
 import { designRevision } from "./designRevision";
+import { quoteIntake } from "./quoteIntake";
 import { ConsultWindow } from "./components/ConsultWindow";
 import type { ConsultDataSource } from "./data/ConsultDataSource";
 import type { PcApi } from "./data/apiSource";
@@ -118,7 +119,7 @@ export function IntegratedWorkspace({
       initialSurvey={initialSurvey}
       requestedDiscountPercent={requestedDiscountPercent}
       onStateChange={rememberState}
-      renderLayout={(content, intake, summary, screen, revise, revisionPending) => (
+      renderLayout={(content, intake, summary, screen, revise, revisionPending, startIntake) => (
         <div
           className="layout integrated-workspace"
           data-layout={intake ? "intake" : "selection"}
@@ -166,9 +167,14 @@ export function IntegratedWorkspace({
                   );
                   return true;
                 };
-                if (change) await revise(change, record);
+                const draft = live && screen === "type" ? quoteIntake(text) : null;
+                if (draft) await startIntake(draft, record);
+                else if (change) await revise(change, record);
                 else await record();
               }}
+              inputPlaceholder={
+                live && screen === "type" ? "예: 150만 원 안에서 게임용 PC 맞춰줘" : undefined
+              }
               notes={notes}
               officeRunStatus={office.runStatus}
               intakeMode={intake}

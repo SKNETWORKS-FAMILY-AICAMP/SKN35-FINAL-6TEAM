@@ -26,6 +26,7 @@ import {
 } from "./state";
 import { CATEGORY_LABELS, selectionLines, type CandidateRequest, type Survey } from "./types";
 import type { DesignRevision } from "./designRevision";
+import type { QuoteIntake } from "./quoteIntake";
 import "./pcConsult.css";
 
 export function PcConsult({
@@ -58,6 +59,7 @@ export function PcConsult({
     screen: ConsultState["screen"],
     revise: (change: DesignRevision, record: () => Promise<boolean>) => Promise<void>,
     revisionPending: boolean,
+    startIntake: (intake: QuoteIntake, record: () => Promise<boolean>) => Promise<void>,
   ) => ReactNode;
   initialSurvey?: Survey;
   requestedDiscountPercent?: number;
@@ -358,6 +360,12 @@ export function PcConsult({
         ? crypto.randomUUID()
         : `demo-${Date.now()}-${Math.random().toString(36).slice(2)}`)
     );
+  }
+  async function startIntake(intake: QuoteIntake, record: () => Promise<boolean>) {
+    const current = stateRef.current;
+    if (current.screen !== "type" || !(await record()) || stateRef.current !== current) return;
+    setDraft(null);
+    dispatch({ type: "CHOOSE_MODE", mode: "new", intake });
   }
   async function revise(change: DesignRevision, record: () => Promise<boolean>) {
     const current = stateRef.current;
@@ -706,6 +714,7 @@ export function PcConsult({
         state.screen,
         revise,
         replanning || state.savePending,
+        startIntake,
       )
     : screen;
 }

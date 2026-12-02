@@ -1,6 +1,8 @@
 import type { AdminDomain } from "../../features/pc-consult/seller/adminSession";
+import { INTERIOR_DOMAIN } from "./interior";
+import { PC_DOMAIN } from "./pc";
 
-/** 도메인마다 다른 것만 여기에 둔다. 공용 화면 코드에는 도메인 용어를 쓰지 않는다. */
+/** 업종별 설정을 공용 관리자 화면에 전달하는 형식. */
 export interface AdminDomainConfig {
   id: AdminDomain;
   /** 화면 위에 보이는 업종 이름 */
@@ -29,80 +31,9 @@ export interface TeamInfo {
   does: string;
 }
 
-const PC_TEAMS: Record<string, TeamInfo> = {
-  consultation: {
-    label: "상담팀",
-    actor: "ai",
-    does: "고객 질문에 답하고 조건을 정리합니다. gpt-5-mini 호출, 후보에 대한 질문은 규칙으로 답합니다.",
-  },
-  design: {
-    label: "설계팀",
-    actor: "ai",
-    does: "분류별 후보를 고르고 평가합니다. gpt-5-mini 평가와 예산 배분 규칙을 함께 씁니다.",
-  },
-  validation: {
-    label: "검증팀",
-    actor: "rule",
-    does: "호환성, 전력, 크기를 규칙과 제조사 근거로 검사합니다. AI 를 부르지 않습니다.",
-  },
-  quotation: {
-    label: "견적팀",
-    actor: "rule",
-    does: "지금 가격으로 합계를 계산하고 승인 전에 다시 검증합니다. AI 를 부르지 않습니다.",
-  },
-};
-
 export const ADMIN_DOMAINS: Record<AdminDomain, AdminDomainConfig> = {
-  pc: {
-    id: "pc",
-    label: "PC 하드웨어",
-    itemNoun: "부품",
-    categories: [
-      { code: "cpu", label: "CPU" },
-      { code: "motherboard", label: "메인보드" },
-      { code: "ram", label: "메모리" },
-      { code: "gpu", label: "그래픽카드" },
-      { code: "storage", label: "저장장치" },
-      { code: "psu", label: "파워" },
-      { code: "case", label: "케이스" },
-      { code: "cooler", label: "쿨러" },
-    ],
-    searchHint: "부품명 또는 브랜드",
-    connected: { catalogHealth: true, consultations: true, stock: true },
-    teams: PC_TEAMS,
-    surveyLabels: {
-      new: "신규 조립",
-      replacement: "부품 교체",
-      gaming: "게임",
-      image: "이미지 작업",
-      video: "영상 편집",
-      other: "기타 용도",
-    },
-  },
-  interior: {
-    id: "interior",
-    label: "가구·인테리어",
-    itemNoun: "상품",
-    categories: [
-      { code: "wardrobe", label: "옷장" },
-      { code: "other_storage", label: "기타 수납" },
-      { code: "shelving", label: "선반" },
-      { code: "kitchen_bathroom", label: "주방·욕실" },
-      { code: "accessory", label: "소품" },
-      { code: "media_storage", label: "미디어 수납" },
-      { code: "table", label: "테이블" },
-      { code: "desk", label: "책상" },
-      { code: "chair_stool_bench", label: "의자·스툴·벤치" },
-      { code: "bed", label: "침대" },
-      { code: "dressing_changing_table", label: "화장대·교환대" },
-      { code: "sofa", label: "소파" },
-      { code: "other_module", label: "기타 모듈" },
-    ],
-    searchHint: "상품명, 색상, SKU",
-    connected: { catalogHealth: true, consultations: false, stock: true },
-    teams: {},
-    surveyLabels: {},
-  },
+  pc: PC_DOMAIN,
+  interior: INTERIOR_DOMAIN,
 };
 
 export function categoryLabel(config: AdminDomainConfig, code: string) {
