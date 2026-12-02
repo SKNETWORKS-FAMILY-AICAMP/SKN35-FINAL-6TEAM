@@ -82,7 +82,8 @@ interface Options {
 
 /** 확인이 이보다 오래 걸릴 때만 '다듬는 중' 말풍선을 띄웁니다(보통 수십 ms 라 깜빡이지 않게). */
 const CHECK_BUBBLE_MS = 300;
-const CONFIRM_RETRY_TEXT = "그럼 모델 이름을 한 번 더 말씀해 주시거나, 아래 입력칸에 적어 주세요.";
+export const CONFIRM_RETRY_TEXT =
+  "그럼 모델 이름을 한 번 더 말씀해 주시거나, 아래 입력칸에 적어 주세요.";
 
 type ActiveTurn = VoiceReplyBoundary & { turnId: number };
 
@@ -90,7 +91,7 @@ type ActiveTurn = VoiceReplyBoundary & { turnId: number };
  * 백엔드 app/voice/speech.py 의 ACK_TEXTS 와 같아야 합니다(답 전 세션이 서버 음성으로 읽을 수 있는 문장). */
 export const ACKS = ["네, 잠시만요.", "네, 확인할게요.", "네, 알겠어요.", "좋아요, 잠시만요."];
 /** 미리 받아 두는 고정 문장 전체. 백엔드 ACK_TEXTS 와 같습니다. */
-export const FIXED_PHRASES = [...ACKS, ...PROGRESS_SENTENCES, LATE_TEXT];
+export const FIXED_PHRASES = [...ACKS, ...PROGRESS_SENTENCES, LATE_TEXT, CONFIRM_RETRY_TEXT];
 export const ACK_DELAY_MS = 350;
 /** 끼어든 직후 브라우저가 인식을 끊으면(aborted) 이 안에서 한 번만 다시 켭니다. */
 const RETRY_WINDOW_MS = 2000;
@@ -269,8 +270,12 @@ export function useVoiceConsultation({
         setConfirming(pending);
         if (pending.retries > 0) setTextSuggested(true);
         timer.mark(turnId, "confirmAsked", Date.now());
-        // 질문은 답처럼 읽고, 읽은 뒤 다시 듣습니다. 상담 서버로는 아무것도 보내지 않습니다.
-        dispatch({ type: "reply", text: question });
+        // 질문은 답처럼 문장마다 읽고, 읽은 뒤 다시 듣습니다. 상담 서버로는 아무것도 보내지 않습니다.
+        const sentences = splitSentences(question).map(speakable).filter(Boolean);
+        if (current.current.speechEnabled && !current.current.silentReply) {
+          for (const sentence of sentences.slice(0, 2)) adapter.prepare?.(spoken(sentence));
+        }
+        dispatch({ type: "reply", text: question, sentences });
       };
       const settle = (finalText: string) => {
         confirmRef.current = null;
@@ -343,7 +348,7 @@ export function useVoiceConsultation({
         send(fixed);
       });
     },
-    [cancelSpeech, chat.messages, checker, corrector, dispatch, onSend, timer],
+    [adapter, cancelSpeech, chat.messages, checker, corrector, dispatch, onSend, spoken, timer],
   );
 
   useEffect(() => {

@@ -1,7 +1,8 @@
 """받아쓴 글을 표준 표기로 바꿉니다("알티엑스 오공칠공 티아이" → "RTX 5070 Ti").
 
 엔진은 도메인을 모릅니다. 어떤 말을 무엇으로 바꿀지(별칭), 어떤 수가 모델 번호인지는 도메인 사전이 줍니다.
-바꾸는 것은 세 가지뿐입니다.
+바꾸는 것은 네 가지뿐입니다.
+- 닮은 낱말: 소리가 비슷해 자모 하나가 다르게 적힌 도메인 낱말("보성능" → "고성능")
 - 별칭: 한글로 받아쓴 영문 이름·약어·접미사
 - 수: 한 자리씩 읽은 수("오공칠공")와 자리로 읽은 수("오천칠십")를 모델 번호로. 모델 맥락일 때만 바꿉니다.
 - 수와 단위: "팔백오십 와트" → "850W", "백오십만 원" → "150만 원". 값은 바꾸지 않습니다.
@@ -13,6 +14,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from functools import cache
 from typing import Literal
 
 Role = Literal["term", "prefix", "suffix", "letter", "series"]
@@ -173,6 +175,10 @@ class Lexicon:
     units: tuple[tuple[str, str], ...] = ()
     # 바꾼 뒤 표기를 고르는 규칙(대소문자, 띄어쓰기). (패턴, 바꿀 글 또는 함수)
     canonical_rules: tuple[tuple[re.Pattern[str], str | Callable[[re.Match[str]], str]], ...] = ()
+    # 자모 하나가 다르게 적힌 것을 바로잡을 낱말. 짧은 말은 다른 우리말과 겹쳐서 세 음절부터 넣습니다.
+    near_words: tuple[str, ...] = ()
+    # near_words 와 자모 하나 차이지만 실제로 쓰는 다른 말. 바꾸지 않습니다.
+    near_keep: frozenset[str] = frozenset()
 
     def all_units(self) -> tuple[tuple[str, str], ...]:
         merged = {spoken: text for spoken, text in COMMON_UNITS}
@@ -186,7 +192,7 @@ class Edit:
     end: int
     before: str
     after: str
-    kind: Literal["alias", "number", "unit"]
+    kind: Literal["alias", "number", "unit", "near"]
 
 
 @dataclass(frozen=True)
@@ -381,13 +387,11 @@ def _convert(
 
 def normalize(text: str, lexicon: Lexicon) -> Normalized:
     """받아쓴 글 하나를 표준 표기로 바꿉니다. 같은 글을 다시 넣어도 결과가 같습니다."""
+    cleaned, edits = _fix_near_words(" ".join(text.split()), lexicon)
     # 받아쓰기가 0(공)과 붙여 쓴 아라비아 숫자("4공 9공", "오공 7공")는 한글 숫자로 맞춰 한 번에 읽습니다.
-    source = re.sub(
-        r"(?<=[공영])\d|\d(?=[공영])", lambda m: _SINO_OF[int(m.group())], " ".join(text.split())
-    )
+    source = re.sub(r"(?<=[공영])\d|\d(?=[공영])", lambda m: _SINO_OF[int(m.group())], cleaned)
     scan = _Scanner(lexicon)
     out: list[str] = []
-    edits: list[Edit] = []
     i = 0
     boundary = True
     context: Literal["prefix", "number", "letter", None] = None
@@ -537,7 +541,7 @@ def normalize(text: str, lexicon: Lexicon) -> Normalized:
     return Normalized(result, edits, _fuzzy_hits(result, scan))
 
 
-# ── 비슷한 상품 이름(받침·모음 하나 차이) ─────────────────────────────
+# ── 소리가 비슷한 말 ────────────────────────────────────────────────
 _CHO = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
 _JUNG = "ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ"
 _JONG = " ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ"
@@ -573,6 +577,102 @@ def _strip_particle(word: str) -> str:
         if word.endswith(particle) and len(word) - len(particle) >= 2:
             return word[: -len(particle)]
     return word
+
+
+@dataclass(frozen=True)
+class _NearTarget:
+    word: str
+    flat: str
+    shape: str
+    limit: int
+
+
+@cache
+def _near_targets(words: tuple[str, ...]) -> dict[int, tuple[_NearTarget, ...]]:
+    """묶어 볼 낱말 수마다 비교할 말. 한 낱말로 붙여 쓴 "코어울트라"도 봅니다."""
+    by_size: dict[int, list[_NearTarget]] = {1: []}
+    for word in words:
+        flat = word.replace(" ", "")
+        # 다섯 음절부터는 자모 둘이 달라도 다른 우리말과 겹치지 않습니다.
+        target = _NearTarget(word, flat, jamo(flat), 2 if len(flat) >= 5 else 1)
+        by_size[1].append(target)
+        if " " in word:
+            by_size.setdefault(word.count(" ") + 1, []).append(target)
+    return {size: tuple(targets) for size, targets in sorted(by_size.items(), reverse=True)}
+
+
+def _stems(word: str) -> list[str]:
+    """낱말과, 끝의 조사를 하나·둘 뗀 꼴("보성능으로요" → "보성능으로" → "보성능"). 긴 것부터."""
+    stems = [word]
+    for stem in stems:
+        if len(word) - len(stem) < 4:
+            stems += [
+                stem[: -len(p)]
+                for p in PARTICLES
+                if stem.endswith(p) and len(stem) - len(p) >= 2 and stem[: -len(p)] not in stems
+            ]
+    return sorted(stems, key=len, reverse=True)
+
+
+def _nearest(stem: str, targets: tuple[_NearTarget, ...]) -> str | None:
+    """가장 가까운 낱말 하나. 없거나 같은 거리에 둘이면 None."""
+    shape = jamo(stem)
+    best: list[tuple[int, str]] = []
+    for target in targets:
+        # 자모 하나로는 음절 수가 안 바뀌고, 다른 음절 수도 허용 차이를 넘지 못합니다.
+        if abs(len(stem) - len(target.flat)) >= target.limit:
+            continue
+        if len(stem) == len(target.flat) and (
+            sum(a != b for a, b in zip(stem, target.flat, strict=True)) > target.limit
+        ):
+            continue
+        distance = _edit_distance(shape, target.shape, target.limit)
+        if 0 < distance <= target.limit:
+            best.append((distance, target.word))
+    best.sort()
+    if not best or (len(best) > 1 and best[0][0] == best[1][0]):
+        return None
+    return best[0][1]
+
+
+def _fix_near_words(text: str, lexicon: Lexicon) -> tuple[str, list[Edit]]:
+    """자모 하나가 다르게 적힌 도메인 낱말을 바로잡습니다. 이미 맞는 말과 실제로 쓰는 다른 말은 둡니다."""
+    if not lexicon.near_words:
+        return text, []
+    words = list(re.finditer(r"[가-힣]+", text))
+    out: list[str] = []
+    edits: list[Edit] = []
+    cursor = i = 0
+    while i < len(words):
+        step = 1
+        for size, targets in _near_targets(lexicon.near_words).items():
+            group = words[i : i + size]
+            start, end = group[0].start(), group[-1].end()
+            # 띄어쓰기 하나로 이어진 말만 묶습니다.
+            if len(group) < size or text[start:end].count(" ") != size - 1:
+                continue
+            heard = "".join(match.group() for match in group)
+            if any(heard.startswith(target.flat) for target in targets):
+                step = size
+                break
+            last = group[-1].group()
+            forms = [heard[: len(heard) - len(last) + len(stem)] for stem in _stems(last)]
+            if any(form in lexicon.near_keep for form in forms):
+                continue
+            found = next(
+                ((w, form) for form in forms if len(form) >= 3 and (w := _nearest(form, targets))),
+                None,
+            )
+            if found:
+                word, form = found
+                stop = end - (len(heard) - len(form))
+                out += [text[cursor:start], word]
+                edits.append(Edit(start, stop, text[start:stop], word, "near"))
+                cursor, step = stop, size
+                break
+        i += step
+    out.append(text[cursor:])
+    return "".join(out), edits
 
 
 def _fuzzy_hits(text: str, scan: _Scanner) -> list[FuzzyHit]:

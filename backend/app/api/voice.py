@@ -1,6 +1,6 @@
 """상담 세션의 음성 경로. 상담 세션 쿠키로 확인합니다.
 
-- 읽기(`/speech`): 합성량을 그 세션의 답 글자에 묶습니다. 답을 아직 못 받은 세션은 고정 문장(ACK_TEXTS)만
+- 읽기(`/speech`): 합성량을 그 세션의 답과 확인 질문 글자에 묶습니다. 둘 다 없는 세션은 고정 문장(ACK_TEXTS)만
   읽을 수 있고, 고정 문장은 서버 캐시에서 다시 씁니다. 꺼져 있거나(기본) 실패하면 프론트는 브라우저 음성으로 읽습니다.
 - 받아쓰기(`/transcription`, 누르고 말하기): 소리를 메모리에서 공급자로 한 번 보내고 버립니다. 기본은 꺼짐입니다.
 - 받아쓴 글 교정(`/transcript-correction`): 소리가 비슷해 잘못 받아쓴 낱말을 고칩니다. 꺼져 있거나 실패하면
@@ -278,4 +278,8 @@ def check_spoken_transcript(
         correct=correct if service.enabled else None,
         mode=service.settings.mode,
     )
+    if result.confirm:
+        speech_service(request)  # 사용량 기록이 없으면 만듭니다.
+        meter: SessionMeter = request.app.state.speech_meter
+        meter.grant(session_id, len(result.confirm.question))
     return _check_out(result)

@@ -208,3 +208,4 @@ def test_waiting_phrases_are_fixed_texts_for_sessions_without_answers():
     assert "아직 답을 만들고 있어요." in ACK_TEXTS
     assert "조금만 기다려 주세요." in ACK_TEXTS
     assert "답이 많이 늦어지고 있어요. 답이 오면 화면에 글로 보여 드릴게요." in ACK_TEXTS
+    assert "그럼 모델 이름을 한 번 더 말씀해 주시거나, 아래 입력칸에 적어 주세요." in ACK_TEXTS

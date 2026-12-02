@@ -139,6 +139,17 @@ def test_gated_llm_runs_only_when_rules_leave_a_question():
     assert result.llm == "unchanged"
 
 
+def test_sound_alike_words_are_fixed_without_the_llm():
+    def never(text):
+        raise AssertionError("상품 확인이 필요 없는 말에는 LLM 을 부르지 않습니다.")
+
+    result = check_transcript(
+        "플로드 코드 돌릴 보성능 컴퓨터도 돼요?", _profile(), 1, correct=never, mode="gated"
+    )
+    assert result.text == "클로드 코드 돌릴 고성능 컴퓨터도 돼요?"
+    assert (result.llm, result.confirm) == ("skipped", None)
+
+
 def test_route_returns_question_and_options(monkeypatch):
     monkeypatch.setattr(voice_lexicon, "catalog", lambda company_id: _index(company_id))
     voice_profile.cache_clear()

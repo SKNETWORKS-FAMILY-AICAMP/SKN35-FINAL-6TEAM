@@ -137,6 +137,7 @@ class UsageLedger:
 class SessionMeter:
     """상담 세션마다 합성 글자와 요청 빈도를 셉니다. 세션이 실제로 받은 답 글자에 예산을 묶습니다.
 
+    서버가 만든 확인 질문은 답처럼 예산에 더합니다(grant). 첫 말부터 질문이 나와도 서버 음성으로 읽게.
     즉시 반응(고정 문장)은 여기서 세지 않습니다. 서버 캐시에 한 번 만들어 두고 다시 씁니다.
     """
 
@@ -146,13 +147,16 @@ class SessionMeter:
         ratio: int = 3,
         per_minute: int = 40,
         max_sessions: int = 512,
+        max_granted: int = 1_000,
         clock: Callable[[], float] = monotonic,
     ):
         self.ratio = ratio
         self.per_minute = per_minute
         self.max_sessions = max_sessions
+        self.max_granted = max_granted
         self._clock = clock
         self._used: OrderedDict[str, int] = OrderedDict()
+        self._granted: dict[str, int] = {}
         self._hits: dict[str, deque[float]] = {}
         self._lock = Lock()
 
@@ -171,11 +175,18 @@ class SessionMeter:
             hits.append(now)
             self._remember(session)
 
+    def grant(self, session: str, chars: int) -> None:
+        """서버가 만든 질문의 글자를 읽기 예산에 더합니다. 세션마다 max_granted 글자까지만."""
+        with self._lock:
+            granted = self._granted.get(session, 0)
+            self._granted[session] = min(self.max_granted, granted + chars)
+            self._remember(session)
+
     def charge(self, session: str, answer_chars: int, chars: int) -> None:
         """한도 확인과 차감을 한 번에 합니다."""
         with self._lock:
             used = self._used.get(session, 0)
-            if used + chars > answer_chars * self.ratio:
+            if used + chars > (answer_chars + self._granted.get(session, 0)) * self.ratio:
                 raise BudgetExceeded("이 상담의 음성 합성 한도에 도달했습니다.", 30)
             self._used[session] = used + chars
             self._remember(session)
@@ -186,6 +197,7 @@ class SessionMeter:
         while len(self._used) > self.max_sessions:
             old, _ = self._used.popitem(last=False)
             self._hits.pop(old, None)
+            self._granted.pop(old, None)
 
 
 def closing_connection(path: Path) -> closing[sqlite3.Connection]:

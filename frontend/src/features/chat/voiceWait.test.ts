@@ -1,5 +1,7 @@
 /** 11-30 추가: 대화 칸 잠김, 누르고 말하기, 늦은 답 안내, 음성 상담 끝내기. */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { FIXED_PHRASES } from "./useVoiceConsultation";
 import {
   END_NOTICE,
   LATE_TEXT,
@@ -209,5 +211,18 @@ describe("일시 오류 뒤 다시 듣기(recognition_retry)", () => {
       now: 10,
     });
     expect(state.finalText).toBe("그래픽카드는 RTX 5070 으로 해 주세요");
+  });
+});
+
+describe("고정 문장", () => {
+  it("서버가 답 전에도 읽어 주는 문장 목록과 같다", () => {
+    const source = readFileSync(
+      new URL("../../../../backend/app/voice/speech.py", import.meta.url),
+      "utf-8",
+    );
+    const block = /ACK_TEXTS = frozenset\(\s*\{([\s\S]*?)\}/.exec(source)?.[1] ?? "";
+    const server = [...block.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+    expect(server.length).toBeGreaterThan(0);
+    expect([...FIXED_PHRASES].sort()).toEqual(server.sort());
   });
 });

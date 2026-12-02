@@ -58,7 +58,7 @@ function fakeChecker(text: string): Promise<CheckOutcome> {
             normalized,
             {
               heard,
-              question: `말씀하신 ${heard} 는 찾지 못했어요. RTX 5080, RTX 5070 Ti 중에 어느 쪽인가요?`,
+              question: `말씀하신 ${heard} 제품은 찾지 못했어요. RTX 5080, RTX 5070 Ti 중에 어느 쪽인가요?`,
               options: ["RTX 5080", "RTX 5070 Ti"].map((label) => ({
                 label,
                 text: normalized.replace(heard, label),

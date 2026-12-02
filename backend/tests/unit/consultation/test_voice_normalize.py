@@ -4,7 +4,7 @@ import pytest
 
 from app.domains.hardware.pc_consultation import voice_lexicon
 from app.voice.linking import CatalogIndex
-from app.voice.normalize import normalize, parse_sino
+from app.voice.normalize import _edit_distance, jamo, normalize, parse_sino
 
 INDEX = CatalogIndex(
     [
@@ -103,9 +103,64 @@ def test_round_thousands_and_money_are_not_model_numbers(plain):
     assert norm(plain) == plain
 
 
+# 자모 하나가 다르게 적힌 도메인 낱말. 첫 줄은 실제 마이크에서 나온 오류입니다(2026-12-01).
+@pytest.mark.parametrize(
+    ("heard", "expected"),
+    [
+        ("플로드 코드 돌릴 보성능 컴퓨터 추천해 줘", "클로드 코드 돌릴 고성능 컴퓨터 추천해 줘"),
+        ("컴퓨터 보성능으로요", "컴퓨터 고성능으로요"),
+        ("라이전 칠 구팔공공 엑스쓰리디요", "Ryzen 7 9800X3D요"),
+        ("아이젠 오 칠천육백은 발열 괜찮아요", "Ryzen 5 7600은 발열 괜찮아요"),
+        ("고어 울트라 세븐 이육오 케이", "Core Ultra 7 265K"),
+        ("고어울트라 세븐 이육오 케이", "Core Ultra 7 265K"),
+        ("엠닷투 엔브이엔이 일 테라", "M.2 NVMe 1TB"),
+        ("그래피타드로 할게요", "그래픽카드로 할게요"),
+    ],
+)
+def test_sound_alike_domain_words_are_fixed(heard, expected):
+    assert norm(heard) == expected
+
+
+@pytest.mark.parametrize(
+    "plain",
+    [
+        "구성비가 궁금해요",
+        "네이밍은 나중에 볼게요",
+        "설치 대상도 알려 주세요",
+        "프리미엄 케이스로요",
+        "메모로 남겨 주세요",
+        "베이스는 흰색이 좋아요",
+        "보급형으로 해 주세요",
+        "저성능이어도 괜찮아요",
+        "개인용 컴퓨터 하나요",
+        "그래픽카드로 해 주세요",
+        "업그레이드하고 싶어요",
+        "고성능 게이밍 컴퓨터로 사무용까지요",
+    ],
+)
+def test_real_words_are_not_pulled_to_domain_words(plain):
+    assert norm(plain) == plain
+
+
+def test_near_word_lists_stay_distinct():
+    words = [word.replace(" ", "") for word in voice_lexicon.NEAR_WORDS]
+    assert len(set(words)) == len(words)
+    assert all(len(word) >= 3 for word in words)
+    # 낱말끼리 허용 차이 안에 있으면 어느 쪽으로 고칠지 정할 수 없습니다.
+    for i, first in enumerate(words):
+        for other in words[i + 1 :]:
+            limit = 2 if min(len(first), len(other)) >= 5 else 1
+            assert _edit_distance(jamo(first), jamo(other), limit) > limit, (first, other)
+    assert not voice_lexicon.NEAR_KEEP & set(words)
+
+
 def test_normalizing_twice_changes_nothing_more():
-    once = norm("알티엑스 오공칠공 티아이랑 라이젠 칠 구팔공공 엑스쓰리디 디디알 파이브")
-    assert norm(once) == once
+    for text in (
+        "알티엑스 오공칠공 티아이랑 라이젠 칠 구팔공공 엑스쓰리디 디디알 파이브",
+        "플로드 코드 돌릴 보성능 컴퓨타",
+    ):
+        once = norm(text)
+        assert norm(once) == once
 
 
 def test_sino_numbers_parse_place_values():

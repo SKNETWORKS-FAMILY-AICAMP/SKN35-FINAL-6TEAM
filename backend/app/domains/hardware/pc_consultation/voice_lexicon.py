@@ -19,7 +19,7 @@ from app.voice.normalize import Alias, Lexicon
 
 from .reading import _READINGS
 
-VERSION = "hardware-2026-12-01"
+VERSION = "hardware-2026-12-02"
 
 _ENGLISH = {"3": "쓰리", "5": "파이브", "7": "세븐", "9": "나인", "4": "포", "6": "식스"}
 _SINO = {"3": "삼", "5": "오", "7": "칠", "9": "구", "4": "사", "6": "육"}
@@ -93,6 +93,20 @@ def aliases() -> tuple[Alias, ...]:
     items += [Alias("엔비엠이", "NVMe"), Alias("엘엘엠", "LLM")]
     return tuple(items)
 
+
+# 상담에서 자주 나오고, 소리가 비슷해 자모 하나가 다르게 적히는 낱말("보성능", "플로드").
+# 자모 하나 차이인 실제 우리말이 많은 말(케이스·메모리·프리미어)은 넣지 않습니다.
+NEAR_WORDS: tuple[str, ...] = (
+    *("고성능", "저전력", "가성비", "게이밍", "게임용", "사무용", "해상도", "주사율"),
+    *("렌더링", "딥러닝", "인공지능", "클로드", "디퓨전", "포토샵", "언리얼", "블렌더"),
+    *("배틀그라운드", "배틀필드", "발로란트", "오버워치", "로스트아크", "마인크래프트"),
+    *("스파이더맨", "어쌔신크리드"),
+    *("컴퓨터", "모니터", "메인보드", "그래픽카드", "저장장치", "업그레이드"),
+    *("지포스", "라데온", "라이젠", "엔비디아", "스레드리퍼", "코어 울트라", "엔브이엠이"),
+)
+NEAR_KEEP = frozenset(
+    ("구성비", "네이밍", "게이팅", "벤더링", "대상도", "블렌드", "컴퓨트", "클로즈")
+)
 
 _L = r"(?<![A-Za-z0-9])"
 _R = r"(?![A-Za-z0-9])"
@@ -404,4 +418,6 @@ def lexicon(index: CatalogIndex) -> Lexicon:
         aliases=aliases(),
         model_numbers=index.model_numbers,
         canonical_rules=CANONICAL_RULES,
+        near_words=NEAR_WORDS,
+        near_keep=NEAR_KEEP,
     )

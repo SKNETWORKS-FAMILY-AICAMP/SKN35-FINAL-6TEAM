@@ -180,16 +180,9 @@ def main():
                 }
                 res = turn(client, url, "cands", category, "POST", "/candidates", body, out)
                 if res.status_code == 200:
-                    items = res.json().get("candidates") or res.json().get("items") or []
+                    items = res.json()["passed"] or res.json()["needsReview"]
                     if items:
-                        first = items[0]
-                        pid = (
-                            first.get("id")
-                            or first.get("part_id")
-                            or (first.get("part") or {}).get("id")
-                        )
-                        if pid:
-                            selected[category] = pid
+                        selected[category] = items[0]["part"]["part_id"]
             for label, text in CHAT_WITH_BUILD:
                 body = {"text": text, "survey": SURVEY, "selected": selected}
                 turn(client, url, "chat+", label, "POST", "/messages", body, out)

@@ -84,7 +84,7 @@ def _question(span: Span, candidates: list[Family]) -> str:
         return "모델 번호를 정확히 듣지 못했어요. 한 번 더 말씀해 주시거나 글로 적어 주세요."
     if span.fuzzy_to or len(names) == 1:
         return f"{names[0]} 말씀이신가요?"
-    return f"말씀하신 {span.surface} 는 찾지 못했어요. {', '.join(names)} 중에 어느 쪽인가요?"
+    return f"말씀하신 {span.surface} 제품은 찾지 못했어요. {', '.join(names)} 중에 어느 쪽인가요?"
 
 
 def _confirm(text: str, linked: list[Linked]) -> Confirm | None:

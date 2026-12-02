@@ -201,7 +201,7 @@ function applyDictionary(
   if (!entries.length) return text;
   const byKey = new Map(entries.map((entry) => [entry.text.toLowerCase(), entry]));
   const pattern = new RegExp(
-    String.raw`(?<![A-Za-z0-9])(${entries.map((entry) => escape(entry.text)).join("|")})(?![A-Za-z])(?:(\s*)(\d+)(?![\d.,]))?`,
+    String.raw`(?<![A-Za-z0-9])(${entries.map((entry) => escape(entry.text)).join("|")})(?![A-Za-z])(?:(\s*)(\d+)(?!\d|[.,]\d))?`,
     "gi",
   );
   return text.replace(

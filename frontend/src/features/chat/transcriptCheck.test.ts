@@ -9,7 +9,7 @@ import {
 
 const PENDING: PendingConfirm = {
   heard: "RTX 5080 Ti",
-  question: "말씀하신 RTX 5080 Ti 는 찾지 못했어요. RTX 5080, RTX 5070 Ti 중에 어느 쪽인가요?",
+  question: "말씀하신 RTX 5080 Ti 제품은 찾지 못했어요. RTX 5080, RTX 5070 Ti 중에 어느 쪽인가요?",
   options: [
     { label: "RTX 5080", text: "RTX 5080 가격 알려 주세요" },
     { label: "RTX 5070 Ti", text: "RTX 5070 Ti 가격 알려 주세요" },

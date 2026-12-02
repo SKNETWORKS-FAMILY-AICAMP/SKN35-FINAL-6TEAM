@@ -12,7 +12,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.contracts.pc_consult import MessageOut
+from app.domains.hardware.pc_consultation import voice_lexicon
 from app.main import create_app
+from app.voice.linking import CatalogIndex
+from app.voice.profile import voice_profile
 from app.voice.speech import (
     HttpProvider,
     OpenAIProvider,
@@ -135,6 +138,38 @@ def test_session_without_answers_can_only_read_acks(tmp_path):
     for ack in ("네, 잠시만요.", "네, 확인할게요.", "네, 알겠어요.", "좋아요, 잠시만요."):
         assert client.post(url, json={"text": ack}).status_code == 200
     assert client.post(url, json={"text": "안녕하세요"}).status_code == 429
+
+
+def test_confirm_question_is_read_before_any_answer(tmp_path, monkeypatch):
+    families = [voice_lexicon.gpu_family(f"GeForce RTX {n}") for n in ("5080", "5070 Ti")]
+    monkeypatch.setattr(voice_lexicon, "catalog", lambda company_id: CatalogIndex(families))
+    voice_profile.cache_clear()
+    try:
+        client, url, _ = _client(_service(tmp_path, FakeProvider()), answer=None)
+        assert client.post(url, json={"text": "RTX 5080 말씀이신가요?"}).status_code == 429
+        check = url.replace("/speech", "/transcript-check")
+        plain = client.post(check, json={"text": "RTX 5080 있어요"}).json()
+        assert plain["confirm"] is None
+        assert client.post(url, json={"text": "네"}).status_code == 429
+        question = client.post(check, json={"text": "RTX 5080 Ti 있어요"}).json()["confirm"][
+            "question"
+        ]
+        assert client.post(url, json={"text": question}).status_code == 200
+        # 예산은 질문 글자의 세 배까지입니다.
+        rest = len(question) * 2
+        assert client.post(url, json={"text": "가" * (rest + 1)}).status_code == 429
+        assert client.post(url, json={"text": "가" * rest}).status_code == 200
+    finally:
+        voice_profile.cache_clear()
+
+
+def test_question_budget_is_capped_per_session():
+    meter = SessionMeter(max_granted=100)
+    for _ in range(5):
+        meter.grant("a", 60)
+    meter.charge("a", 0, 300)
+    with pytest.raises(BudgetExceeded):
+        meter.charge("a", 0, 1)
 
 
 def test_one_sessions_limit_does_not_block_another_session(tmp_path):

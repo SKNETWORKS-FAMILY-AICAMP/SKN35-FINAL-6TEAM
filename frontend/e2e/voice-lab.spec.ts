@@ -165,6 +165,8 @@ const ACK_TEXTS = new Set([
   "아직 답을 만들고 있어요.",
   "조금만 기다려 주세요.",
   "답이 많이 늦어지고 있어요. 답이 오면 화면에 글로 보여 드릴게요.",
+  // 확인 질문에 "아니요"라고 했을 때 다시 묻는 말.
+  "그럼 모델 이름을 한 번 더 말씀해 주시거나, 아래 입력칸에 적어 주세요.",
 ]);
 
 /** 24kHz 모노 16비트 사인파 WAV. */
@@ -416,7 +418,7 @@ test("카탈로그에 없는 번호는 보내기 전에 묻고, 고른 후보를
   const sent = page.getByTestId("chat-user");
   await say(page, "알티엑스 오공팔공 티아이 가격 알려 주세요");
   const card = page.getByTestId("voice-confirm");
-  await expect(card).toContainText("RTX 5080 Ti 는 찾지 못했어요");
+  await expect(card).toContainText("RTX 5080 Ti 제품은 찾지 못했어요");
   await expect(spoken(page).last()).toContainText("어느 쪽인가요", { timeout: 5000 });
   await expect(sent).toHaveCount(0);
   await page.getByTestId("voice-confirm-option").filter({ hasText: "RTX 5070 Ti" }).click();
