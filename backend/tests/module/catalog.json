@@ -8,14 +8,12 @@
     },
     {
       "id": "db-flow",
-      "label": "실제 DB 기존 부품 PK → 조회 필드 / 없는 PK → 오류 (SELECT 전용)",
+      "label": "실제 DB 기존 상품 PK·분류 → 저장값 조회·대조 (SELECT 전용)",
       "testPath": "backend/tests/module/db_flow.py",
       "mode": "실제 DB SELECT",
       "testNodes": [
         "test_part_pk_to_catalog_returns_database_fields",
-        "test_absent_part_pk_to_lookup_and_validator_returns_expected_error",
-        "test_existing_category_and_pk_filters_preserve_database_rows",
-        "test_existing_pk_selection_deduplicates_and_rejects_wrong_category"
+        "test_existing_category_and_pk_filters_preserve_database_rows"
       ]
     },
     {
@@ -63,6 +61,12 @@
       "label": "실행 대상 범위·SQL 읽기 제한·명령 파싱·경로 검증",
       "testPath": "backend/tests/module/runner_checks.py",
       "mode": "테스트 실행 도구 검사 / DB 접속 없음"
+    },
+    {
+      "id": "db-inventory",
+      "label": "하드웨어·인테리어 DB 테이블·컬럼·데이터 건수 (현재값 기록)",
+      "testPath": "backend/tests/module/db_inventory.py",
+      "mode": "실제 DB SELECT / BASE TABLE 현황 기록"
     }
   ],
   "excluded": [

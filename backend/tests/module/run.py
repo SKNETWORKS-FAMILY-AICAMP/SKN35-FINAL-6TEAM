@@ -51,7 +51,7 @@ def unfreeze_report(path: Path) -> None:
     for name, data in list(entries.items()):
         if name.startswith("xl/worksheets/") and name.endswith(".xml"):
             document = ET.fromstring(data.decode("utf-8"))
-            for view in document.iter("{*}sheetView"):
+            for view in document.findall(".//{*}sheetView"):
                 for child in list(view):
                     if child.tag.endswith("}pane"):
                         view.remove(child)

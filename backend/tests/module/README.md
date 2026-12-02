@@ -58,3 +58,18 @@ DB 접속·필수 자료가 준비되지 않으면 Blocked, 기대값과 실제 
 `backend/tests/reports/<실행시각>_module/`에 XML·Excel·`execution.json`을 만듭니다. `--report-dir`을 지정하면 그 폴더 아래에 실행별 폴더를 생성합니다. 이전 실행을 덮어쓰지 않습니다.
 
 콘솔과 실행 명세는 Pass / Fail / Blocked로 표시합니다. XML의 failure/error는 Fail, skipped는 Blocked로 해석합니다. 실제 기대·관측값은 Excel의 검증 요소 상세 및 XML checks 속성에 기록합니다. 테스트 개수와 세부 확인 항목 개수는 따로 집계하며 행 고정은 사용하지 않습니다.
+
+
+## DB 현재 개수 기록
+
+```powershell
+python -B backend/tests/module/run.py --test-id db-inventory --with-db
+```
+
+기존 `.env` 연결로 하드웨어 기본 스키마와 `buildwise_interior`를 조회합니다.
+기본 테이블 수, 컬럼 수 합계, 데이터 행 합계와 테이블별 컬럼·데이터 건수를 기록합니다.
+고정된 과거 개수와 비교하지 않으며 0건도 유효한 현재값입니다. 데이터 내용의 정확성 검증과 구분합니다.
+6개 pytest 항목 아래에 현재 테이블 수에 따른 개별 측정값이 XML·Excel에 표시됩니다.
+동일 리포트 폴더의 `db_inventory.json`에 조회 시작·종료 시각과 현재 개수를 남깁니다.
+접속·스키마 접근 조건 미충족은 Blocked이며 DB 쓰기·임시 데이터 생성은 하지 않습니다.
+`--with-db`가 없는 실행은 DB를 연결하지 않습니다. BASE 단위테스트에는 포함하지 않습니다.

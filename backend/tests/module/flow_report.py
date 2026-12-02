@@ -57,9 +57,20 @@ class ModuleFlow:
         self._publish()
 
     def equal(self, field, expected, actual):
+        self._check(field, expected, actual, actual == expected)
+
+    def count(self, field, actual):
+        """과거 고정 개수와 비교하지 않고 현재 조회값을 기록합니다."""
+        self._check(
+            field,
+            "조회 성공·0 이상 정수 (현재값 기록)",
+            actual,
+            type(actual) is int and actual >= 0,
+        )
+
+    def _check(self, field, expected, actual, passed):
         if self.connection is None:
             raise RuntimeError("검증 전에 begin으로 모듈 연결을 지정하세요.")
-        passed = actual == expected
         link = f"{self.connection['source']} → {self.connection['destination']}"
         self.data["checks"].append(
             {
