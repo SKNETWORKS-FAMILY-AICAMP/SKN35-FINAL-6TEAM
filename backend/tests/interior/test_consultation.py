@@ -7,7 +7,12 @@ import pytest
 
 from app.domains.interior.consultation import __main__ as cli
 from app.domains.interior.consultation.layout import parse_plan
-from app.domains.interior.consultation.retrieval import DEFAULT_CARDS, index_cards, open_retriever
+from app.domains.interior.consultation.retrieval import (
+    DEFAULT_CARDS,
+    DEFAULT_SUPPLEMENT,
+    index_cards,
+    open_retriever,
+)
 from app.domains.interior.consultation.service import consult
 from app.rag.embeddings import DIMENSION
 
@@ -105,6 +110,12 @@ def test_layout_uses_supplied_opening_and_passage_and_rejects_stale_plan(
         assert first.status == "checked"
         assert first.layout_check is not None and first.layout_check.status == "passed"
         assert first.layout_check.passage_mm == 900
+        assert "개폐 영역이 통로와 겹쳐요" in first.text
+        separate = parse_plan({**plan_data, "keep_clear": [[0, 0, 300, 300]]})
+        assert (
+            "개폐 영역이 통로와 겹쳐요"
+            not in consult("도면대로 배치해도 될까요?", retriever=retriever, plan=separate).text
+        )
 
         privacy = consult(
             "책상에서 침대를 가리고 싶어요", retriever=retriever, state=first.state, plan=plan
@@ -155,3 +166,147 @@ def test_cli_outputs_sources_and_checks_measured_plan(index, tmp_path, plan_data
     output = capsys.readouterr().out
     assert "keyword" in output and "900mm" in output
     assert "www.codil.or.kr" in output
+
+
+def test_cli_policy_question_preserves_furniture_context(index, tmp_path, capsys, monkeypatch):
+    def policy(question, *, domain, company_id):
+        assert (domain, company_id) == ("interior", 27)
+        if question != "배송비는요?":
+            return None
+        return {
+            "text": "시험용 배송 조건",
+            "sources": [{"title": "시험 정책", "url": "https://example.org/shipping"}],
+        }
+
+    monkeypatch.setattr(cli, "answer_policy", policy)
+    result = cli.main(
+        [
+            "consult",
+            "--company-id",
+            "27",
+            "--index-path",
+            str(index),
+            "--model-cache",
+            str(tmp_path / "empty-model-cache"),
+            "-q",
+            "침대 옆에 놓을 파티션 책상을 찾고 있어요.",
+            "-q",
+            "배송비는요?",
+            "-q",
+            "오른쪽만 가리면 돼요.",
+        ]
+    )
+    assert result == 0
+    output = capsys.readouterr().out
+    before, after = output.split("[1] 시험 정책 — https://example.org/shipping")
+    assert "시험용 배송 조건" in before
+    assert "위치·높이·폭" in after
+
+
+def test_chosen_divider_and_visual_zoning_across_turns(index, tmp_path):
+    with open_retriever(index, tmp_path / "empty-cache") as retriever:
+        first = consult("침대 옆에 놓을 파티션 책상을 찾고 있어요.", retriever=retriever)
+        right = consult("오른쪽만 가리면 돼요.", state=first.state, retriever=retriever)
+        assert [card.key for card in right.sources] == ["interior-07"]
+        assert "위치·높이·폭" in right.text
+
+        no_holes = consult("천장에 구멍을 못 뚫는데 침대를 가리고 싶어요.", retriever=retriever)
+        floor = consult("바닥에 세워도 돼요.", state=no_holes.state, retriever=retriever)
+        assert [card.key for card in floor.sources] == ["interior-04"]
+        assert "받침" in floor.text
+
+        zone = consult("공부하는 곳만 구분할래요.", retriever=retriever)
+        for reply in (zone, consult("침대는 보여도 돼요.", state=zone.state, retriever=retriever)):
+            assert [card.key for card in reply.sources] == ["interior-05"]
+        unrelated = consult("시야를 가릴 필요는 없어요.", retriever=retriever)
+        assert unrelated.status == "out_of_scope"
+
+
+def test_unknown_adhesive_rail_requires_product_evidence(index, tmp_path):
+    with open_retriever(index, tmp_path / "empty-cache") as retriever:
+        first = consult("침대 가리는 커튼을 접착식 레일로 달 수 있을까요?", retriever=retriever)
+        more = consult(
+            "벽지는 그대로고 커튼 무게는 2kg이에요.", state=first.state, retriever=retriever
+        )
+        named = consult("어반콘셉트 제품이에요.", state=more.state, retriever=retriever)
+        for reply in (first, more, named):
+            assert reply.status == "insufficient" and reply.sources == ()
+            assert all(term in reply.text for term in ("제조사", "모델", "부착면", "무게"))
+        changed = consult(
+            "접착식 레일 말고 바닥형 파티션은요?", state=first.state, retriever=retriever
+        )
+        assert [card.key for card in changed.sources] == ["interior-04"]
+        general = consult("침대랑 책상 배치를 도와주세요.", state=more.state, retriever=retriever)
+        assert general.state.divider_topic is None and general.sources
+        assert consult("열차 레일은 어떻게 만들어요?", retriever=retriever).status == "out_of_scope"
+
+
+def test_adhesive_rail_limits_stay_with_the_named_manufacturer(index, tmp_path):
+    index_cards(DEFAULT_SUPPLEMENT, index, FixtureEmbedder())
+    with open_retriever(index, tmp_path / "empty-cache") as retriever:
+        first = consult(
+            "Urban Concepts의 접착식 커튼 레일 설치면을 알려주세요.", retriever=retriever
+        )
+        surface = consult("벽지에도 쓸 수 있나요?", state=first.state, retriever=retriever)
+        weight = consult("커튼 무게는 2kg인데 괜찮나요?", state=surface.state, retriever=retriever)
+        for reply in (first, surface, weight):
+            assert [card.key for card in reply.sources] == ["interior-09"]
+            assert "2.5kg" in reply.text and "3.5kg" in reply.text
+        desk = consult(
+            "어반콘셉트 책상은 침대 옆에 배치할까요?", state=surface.state, retriever=retriever
+        )
+        assert "2.5kg" not in desk.text and desk.state.rail_manufacturer is None
+        for question in (
+            "어반콘셉트 제품이 아니라 다른 접착식 커튼 레일이에요.",
+            "다른 회사 커튼 레일인데 허용 하중은요?",
+            "벽지는 똑같은데 레일 모델을 바꿨어요.",
+            "벽지인데 다른 회사 제품에 Urban Concepts 조건을 써도 되나요?",
+            "벽지인데 가상 타사 것도 되나요?",
+            "벽지에도 다른 제조사 제품을 쓸 수 있나요?",
+        ):
+            unknown = consult(question, state=surface.state, retriever=retriever)
+            assert unknown.status == "insufficient" and not unknown.sources
+            assert "2.5kg" not in unknown.text and "3.5kg" not in unknown.text
+
+
+def test_product_scope_comes_from_each_card_and_ambiguous_aliases_are_not_attributed(
+    index, tmp_path
+):
+    def fixture_card(key, brand, alias):
+        return {
+            "id": key,
+            "category": "침실 상담",
+            "title": f"{brand} 레일 시험용 자료",
+            "text": f"{brand}의 가상 모델 자료입니다.",
+            "topics": ["접착식 커튼 레일"],
+            "manufacturer_names": [brand, alias, "공통 별칭"],
+            "sources": [
+                {"title": "시험용 문서", "url": "https://example.org/fixture", "role": "가상"}
+            ],
+        }
+
+    cards = tmp_path / "rail-fixtures.jsonl"
+    cards.write_text(
+        "\n".join(
+            json.dumps(card, ensure_ascii=False)
+            for card in (
+                fixture_card("fixture-a", "시험사 A", "가상 하나"),
+                fixture_card("fixture-b", "시험사 B", "가상 둘"),
+                {
+                    **fixture_card("fixture-desk", "시험사 A", "가상 하나"),
+                    "topics": ["파티션 책상"],
+                },
+            )
+        ),
+        encoding="utf-8",
+    )
+    index_cards(cards, index, FixtureEmbedder())
+    with open_retriever(index, tmp_path / "empty-cache") as retriever:
+        first = consult("가상하나의 접착식 커튼 레일은 어떤 설치면에 써요?", retriever=retriever)
+        second = consult("시험사 A 말고 가상둘 제품이에요.", state=first.state, retriever=retriever)
+        ambiguous = consult(
+            "공통별칭 접착식 커튼 레일은요?", state=second.state, retriever=retriever
+        )
+        assert [card.key for card in first.sources] == ["fixture-a"]
+        assert [card.key for card in second.sources] == ["fixture-b"]
+        assert ambiguous.status == "insufficient" and ambiguous.sources == ()

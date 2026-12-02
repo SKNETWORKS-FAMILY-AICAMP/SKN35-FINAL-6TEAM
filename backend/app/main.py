@@ -7,6 +7,8 @@ from mysql.connector import Error as MySQLError
 from starlette.concurrency import run_in_threadpool
 
 from app import recorder
+from app.api import customers
+from app.api.customer_auth import CustomerSessions
 from app.api.interior_admin import router as interior_admin_router
 from app.api.interior_admin_ops import router as interior_admin_ops_router
 from app.api.pc_admin import router as pc_admin_router
@@ -40,9 +42,13 @@ def create_app() -> FastAPI:
     )
     app.state.pc_recorder = None
     app.state.pc_sessions = GuestSessions(SHOP_COMPANY_ID)
+    app.state.customer_sessions = {
+        storefront: CustomerSessions() for storefront in customers.STOREFRONTS
+    }
     app.state.pc_admin_sessions = AdminSessions()
     app.state.interior_admin_sessions = AdminSessions()
     app.include_router(router)
+    app.include_router(customers.router)
     app.include_router(pc_admin_router)
     app.include_router(interior_admin_router)
     app.include_router(pc_admin_ops_router)

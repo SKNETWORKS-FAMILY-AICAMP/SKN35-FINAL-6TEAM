@@ -79,7 +79,7 @@
 ### 화면 (`frontend/src/admin/`)
 
 - 업무 순서 메뉴: 오늘 / 처리할 일 / 상담 / 판매·재고 / 기업 설정 / AI 운영. 17개 화면 모두 있다
-- 업종별 용어, 분류, 팀 설명은 `domain/adminDomains.ts` 에만 둔다. 공용 컴포넌트에 PC 용어가 들어가면 vitest 가 실패한다
+- 업종별 용어, 분류, 팀 설명은 `domain/pc.ts`와 `domain/interior.ts`에서 관리한다. 공용 화면은 `domain/adminDomains.ts`를 통해 해당 업종 설정을 읽는다. 공용 컴포넌트에 PC 용어가 들어가면 vitest가 실패한다
 - 되돌리기 어려운 조작(이슈 완료, 승인·반려, 정책 저장)은 바뀌는 내용을 한 번 더 보이고 확인받는다
 - 처리 주체(AI 호출, 규칙, 도구, 사람)는 색만이 아니라 표시 모양과 글자로 같이 나눈다
 
@@ -104,7 +104,7 @@
 
 ```bash
 # 백엔드
-uv run --directory backend --frozen python -m pytest tests/hardware_workflow/test_consultation_recorder.py tests/hardware_workflow/test_pc_admin_ops_api.py tests/hardware_workflow/test_admin_operations.py tests/hardware_workflow/test_interior_admin_ops.py -q
+uv run --directory backend --frozen python -m pytest tests/hardware_workflow/test_consultation_recorder.py tests/hardware_workflow/test_pc_admin_ops_api.py tests/hardware_workflow/test_admin_operations.py tests/interior/test_interior_admin_ops.py -q
 # 프론트
 cd frontend && npx vitest run src/admin
 E2E_BASE_URL=http://localhost:5173 npx playwright test e2e/admin-console.spec.ts e2e/stock-admin.spec.ts e2e/interior-admin.spec.ts
