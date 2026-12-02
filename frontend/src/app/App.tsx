@@ -1,5 +1,12 @@
 /* TailAdmin (MIT) sidebar grouping adapted within the existing shell; pc-consult/THIRD_PARTY_NOTICES.md. */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  getCustomerSession,
+  logoutCustomer,
+  parseCustomerStorefront,
+  type CustomerSession,
+  type CustomerStorefront,
+} from "../api/customerSession";
 import type { ConnectionState } from "../events/eventStream";
 import type { DisplayStatus, OfficeState } from "../features/office/officeState";
 import { StartScreen } from "../features/pc-consult/components/StartScreen";
@@ -15,7 +22,7 @@ import {
   normalizeSellerMenu,
 } from "../features/pc-consult/seller/SellerNavigation";
 import { SellerWorkspace } from "../features/pc-consult/seller/SellerWorkspace";
-import { StockWorkspace } from "../features/pc-consult/seller/StockWorkspace";
+import { AdminConsole } from "../admin/pages/AdminConsole";
 import type { AdminDomain, AdminSession } from "../features/pc-consult/seller/adminSession";
 import type { SellerMenu, SellerSession } from "../features/pc-consult/seller/types";
 import { mockIntervalFromSearch } from "./mockPace";
@@ -24,6 +31,7 @@ import { useConsultation } from "./useConsultation";
 const SEARCH = new URLSearchParams(window.location.search);
 /** ?demo 면 처음부터 스냅샷 시연 데이터로 상담합니다. 기본은 상담 서버(부품 DB)에 붙습니다. */
 const FORCE_DEMO = SEARCH.has("demo");
+const START_STOREFRONT = FORCE_DEMO ? null : parseCustomerStorefront(SEARCH.get("storefront"));
 const PACE_MS = mockIntervalFromSearch(window.location.search);
 /** 개발 서버 전용 음성 엔진 실험 화면. 빌드 결과에는 들어가지 않습니다. */
 const VOICE_LAB = import.meta.env.DEV && SEARCH.has("voice-lab");
@@ -44,8 +52,10 @@ interface ShellStatus {
 }
 
 function adminDomainFor(section: string): AdminDomain | null {
-  if (section === "#admin-pc" || section === "#inventory") return "pc";
-  if (section === "#admin-interior" || section === "#interior-admin") return "interior";
+  // 관리자 화면 안의 메뉴는 `#admin-pc/catalog` 처럼 뒤에 붙는다.
+  const base = section.split("/")[0];
+  if (base === "#admin-pc" || base === "#inventory") return "pc";
+  if (base === "#admin-interior" || base === "#interior-admin") return "interior";
   return null;
 }
 
@@ -79,6 +89,21 @@ function Shell() {
   const [activeSection, setActiveSection] = useState(window.location.hash || "#workspace");
   const [status, setStatus] = useState<ShellStatus | null>(null);
   const [account, setAccount] = useState<"personal" | "business" | null>(null);
+  const [storefront, setStorefront] = useState<CustomerStorefront>(START_STOREFRONT ?? "pc");
+  const [customerEntry, setCustomerEntry] = useState<{
+    storefront: CustomerStorefront;
+    session: CustomerSession;
+  } | null>(null);
+  const [restoringCustomer, setRestoringCustomer] = useState(() =>
+    !window.location.hash ||
+    window.location.hash === "#login" ||
+    adminDomainFor(window.location.hash)
+      ? null
+      : START_STOREFRONT,
+  );
+  const [customerMessage, setCustomerMessage] = useState("");
+  const [logoutPending, setLogoutPending] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
   const [selectedCompany, setSelectedCompany] = useState<AdminDomain>(
     () => adminDomainFor(window.location.hash) ?? "pc",
   );
@@ -100,14 +125,43 @@ function Shell() {
   }, []);
   const adminDomain = adminDomainFor(activeSection);
   const business = account === "business" && sellerSession !== null;
-  const personalLive = account === "personal" && !demo;
-  const live = useConsultation(personalLive, attempt);
+  const personalLive = account === "personal" && !demo && customerEntry?.storefront !== "interior";
+  const live = useConsultation(
+    personalLive ? (customerEntry ? "required" : "guest") : null,
+    attempt,
+  );
+
+  useEffect(() => {
+    if (!restoringCustomer) return;
+    const controller = new AbortController();
+    const request = getCustomerSession(restoringCustomer, controller.signal);
+    void request
+      .then((session) => {
+        if (controller.signal.aborted) return;
+        if (session) {
+          setCustomerEntry({ storefront: restoringCustomer, session });
+          setAccount("personal");
+        } else {
+          setCustomerMessage("로그인이 만료되었습니다. 다시 로그인해 주세요.");
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setCustomerMessage("로그인 상태를 확인할 수 없습니다. 다시 로그인해 주세요.");
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setRestoringCustomer(null);
+      });
+    return () => controller.abort();
+  }, [restoringCustomer]);
 
   useEffect(() => {
     const updateSection = () => {
       const section = window.location.hash || "#workspace";
       setActiveSection(section);
       const domain = adminDomainFor(section);
+      if (domain || section === "#login") setRestoringCustomer(null);
       setAdminEntry((entry) => (entry?.domain === domain ? entry : null));
     };
     window.addEventListener("hashchange", updateSection);
@@ -130,6 +184,8 @@ function Shell() {
   );
   const resetAccount = useCallback(() => {
     setAccount(null);
+    setCustomerEntry(null);
+    setLogoutError("");
     setSellerSession(null);
     setSellerMenu("home");
     setSellerUnread([]);
@@ -138,7 +194,34 @@ function Shell() {
     setDemo(FORCE_DEMO);
     setMobileMenu(false);
   }, []);
-  function logout() {
+  function navigateCustomer(next: CustomerStorefront | null, section: "#workspace" | "#login") {
+    const url = new URL(window.location.href);
+    if (next) url.searchParams.set("storefront", next);
+    else url.searchParams.delete("storefront");
+    url.hash = section;
+    window.history.replaceState(window.history.state, "", url);
+    setActiveSection(section);
+  }
+  function showCustomerLogin(store: CustomerStorefront, message = "") {
+    resetAccount();
+    setCustomerMessage(message);
+    navigateCustomer(store, "#login");
+  }
+  async function logout() {
+    if (customerEntry) {
+      if (logoutPending) return;
+      setLogoutPending(true);
+      setLogoutError("");
+      try {
+        await logoutCustomer(customerEntry.storefront);
+        showCustomerLogin(customerEntry.storefront);
+      } catch {
+        setLogoutError("로그아웃에 실패했습니다. 잠시 후 다시 시도해 주세요.");
+      } finally {
+        setLogoutPending(false);
+      }
+      return;
+    }
     resetAccount();
     window.location.hash = "login";
   }
@@ -148,7 +231,10 @@ function Shell() {
       if (adminDomain) setSelectedCompany(adminDomain);
       setAdminLoginMessage(message);
       setAdminEntry(null);
-      window.history.replaceState(window.history.state, "", "#login");
+      const url = new URL(window.location.href);
+      url.searchParams.delete("storefront");
+      url.hash = "login";
+      window.history.replaceState(window.history.state, "", url);
       setActiveSection("#login");
     },
     [adminDomain, resetAccount],
@@ -166,7 +252,7 @@ function Shell() {
 
   if (adminDomain) {
     return (
-      <StockWorkspace
+      <AdminConsole
         key={adminDomain}
         domain={adminDomain}
         initialSession={adminEntry?.domain === adminDomain ? adminEntry.session : undefined}
@@ -180,33 +266,96 @@ function Shell() {
     return (
       <main className="entry-shell">
         <section className="shell-entry pc-app" id="login" aria-label="계정 선택과 로그인">
-          <StartScreen
-            onEnter={() => {
-              setAccount("personal");
-              window.location.hash = "workspace";
-            }}
-            onBusinessEnter={(session) => {
-              setSellerSession(session);
-              setPersonalCompany(session.companyCode);
-              setAccount("business");
-              setSellerMenu("home");
-              window.location.hash = "workspace";
-            }}
-            admin={{
-              domain: selectedCompany,
-              message: adminLoginMessage,
-              onDomainChange: (domain) => {
-                setSelectedCompany(domain);
-                setAdminLoginMessage("");
-              },
-              onEnter: (domain, session) => {
-                setSelectedCompany(domain);
-                setAdminLoginMessage("");
-                setAdminEntry({ domain, session });
-                window.location.hash = `admin-${domain}`;
-              },
-            }}
-          />
+          {restoringCustomer ? (
+            <div className="pc-loading customer-account">
+              <p role="status">로그인 상태를 확인하고 있습니다.</p>
+              <button
+                type="button"
+                className="pc-button pc-secondary"
+                onClick={() => {
+                  setRestoringCustomer(null);
+                  navigateCustomer(restoringCustomer, "#login");
+                }}
+              >
+                로그인 화면으로 이동
+              </button>
+            </div>
+          ) : (
+            <StartScreen
+              onEnter={() => {
+                setAccount("personal");
+                setCustomerMessage("");
+                navigateCustomer(null, "#workspace");
+              }}
+              onBusinessEnter={(session) => {
+                setSellerSession(session);
+                setPersonalCompany(session.companyCode);
+                setAccount("business");
+                setSellerMenu("home");
+                navigateCustomer(null, "#workspace");
+              }}
+              admin={{
+                domain: selectedCompany,
+                message: adminLoginMessage,
+                onDomainChange: (domain) => {
+                  setSelectedCompany(domain);
+                  setAdminLoginMessage("");
+                },
+                onEnter: (domain, session) => {
+                  setSelectedCompany(domain);
+                  setAdminLoginMessage("");
+                  setAdminEntry({ domain, session });
+                  window.location.hash = `admin-${domain}`;
+                },
+              }}
+              customer={
+                FORCE_DEMO
+                  ? undefined
+                  : {
+                      storefront,
+                      preferPersonal:
+                        parseCustomerStorefront(
+                          new URLSearchParams(window.location.search).get("storefront"),
+                        ) !== null,
+                      message: customerMessage,
+                      onStorefrontChange: (next) => {
+                        setStorefront(next);
+                        setCustomerMessage("");
+                      },
+                      onEnter: (next, session) => {
+                        setCustomerEntry({ storefront: next, session });
+                        setCustomerMessage("");
+                        setAccount("personal");
+                        navigateCustomer(next, "#workspace");
+                      },
+                    }
+              }
+            />
+          )}
+        </section>
+      </main>
+    );
+  }
+
+  if (customerEntry?.storefront === "interior") {
+    return (
+      <main className="entry-shell">
+        <section
+          className="pc-app pc-empty customer-account"
+          aria-labelledby="customer-account-title"
+        >
+          <h1 id="customer-account-title">{customerEntry.session.company_name}</h1>
+          <p>{customerEntry.session.login_id} 님</p>
+          <p>이 판매점의 온라인 상담을 준비 중입니다.</p>
+          {logoutError && <p role="alert">{logoutError}</p>}
+          <button
+            type="button"
+            className="pc-button pc-secondary"
+            disabled={logoutPending}
+            onClick={() => void logout()}
+          >
+            {logoutPending ? "로그아웃 중" : "로그아웃"}
+          </button>
         </section>
       </main>
     );
@@ -333,11 +482,18 @@ function Shell() {
                     </small>
                   </span>
                 </span>
+              ) : customerEntry ? (
+                <span className="shell-user">
+                  <span>
+                    <strong>{customerEntry.session.login_id}</strong>
+                    <small>{customerEntry.session.company_name}</small>
+                  </span>
+                </span>
               ) : (
                 <span>{demo ? "개인 상담 · 시연 데이터" : "개인 상담"}</span>
               )}
-              <button type="button" onClick={logout}>
-                로그아웃
+              <button type="button" disabled={logoutPending} onClick={() => void logout()}>
+                {logoutPending ? "로그아웃 중" : "로그아웃"}
               </button>
             </div>
           )}
@@ -368,10 +524,11 @@ function Shell() {
             </label>
           )}
         </header>
+        {logoutError && <p role="alert">{logoutError}</p>}
         {business ? (
           <SellerWorkspace
             session={sellerSession}
-            onLogout={logout}
+            onLogout={() => void logout()}
             embedded
             menu={sellerMenu}
             onNavigate={setSellerMenu}
@@ -388,6 +545,17 @@ function Shell() {
             intervalMs={PACE_MS}
             onOffice={showOfficeStatus}
           />
+        ) : live.loginRequired && customerEntry ? (
+          <section className="pc-empty" role="alert">
+            <h2>로그인이 만료되었습니다.</h2>
+            <button
+              type="button"
+              className="pc-button pc-primary"
+              onClick={() => showCustomerLogin(customerEntry.storefront, "다시 로그인해 주세요.")}
+            >
+              다시 로그인
+            </button>
+          </section>
         ) : live.error ? (
           <section className="pc-empty" role="alert">
             <h2>상담 서버에 연결하지 못했습니다.</h2>
@@ -399,9 +567,11 @@ function Shell() {
               >
                 다시 시도
               </button>
-              <button className="pc-button pc-secondary" onClick={() => setDemo(true)}>
-                시연 데이터로 계속
-              </button>
+              {!customerEntry && (
+                <button className="pc-button pc-secondary" onClick={() => setDemo(true)}>
+                  시연 데이터로 계속
+                </button>
+              )}
             </div>
           </section>
         ) : live.session ? (
@@ -416,7 +586,9 @@ function Shell() {
             ? "가상 기업·고객·판매 데이터 · 시연"
             : demo
               ? "테스트 가격 · 스냅샷 시연 · DB에 기록되지 않습니다"
-              : "부품 DB 기록 가격(달러 환산 테스트 가격) · 견적은 상담 세션에만 보관"}
+              : customerEntry
+                ? "부품 DB 기록 가격(달러 환산 테스트 가격) · 고객 계정으로 상담 중"
+                : "부품 DB 기록 가격(달러 환산 테스트 가격) · 견적은 상담 세션에만 보관"}
         </footer>
       </main>
     </div>

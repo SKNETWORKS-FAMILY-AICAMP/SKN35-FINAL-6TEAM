@@ -20,6 +20,8 @@ LABELS = {
     "case": "케이스",
 }
 CATEGORY_ORDER = tuple(LABELS)
+# Catalog units used by the survey-specific minimum checks.
+SCREEN_FIELDS = {"cpu": "cores", "gpu": "vram_gb", "ram": "capacity_gb", "storage": "capacity_gb"}
 
 
 def _catalog_capacity(selected):

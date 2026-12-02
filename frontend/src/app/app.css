@@ -1158,6 +1158,10 @@ tfoot th {
 .app-shell-personal .shell-account > span {
   display: none;
 }
+.app-shell-personal .shell-account > .shell-user {
+  display: flex;
+  overflow-wrap: anywhere;
+}
 .app-shell-personal .brand-wordmark {
   flex: 1;
 }
@@ -1212,6 +1216,11 @@ tfoot th {
 }
 .entry-shell .pc-start {
   margin-block: 0;
+}
+.customer-account {
+  width: min(100%, 460px);
+  margin-inline: auto;
+  overflow-wrap: anywhere;
 }
 @media (max-width: 1199px) {
   .app-shell-personal > main {

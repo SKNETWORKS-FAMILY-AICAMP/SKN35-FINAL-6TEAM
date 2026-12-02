@@ -9,7 +9,7 @@ from mysql.connector.abstracts import MySQLConnectionAbstract
 from qdrant_client import QdrantClient
 
 from app.db.catalog import list_parts
-from app.db.connection import get_connection
+from app.db.connection import get_pooled_connection as get_connection
 from app.domains.hardware.check_assembly import check_catalog_assembly
 from app.rag.__main__ import DEFAULT_INDEX_PATH
 from app.rag.embeddings import LocalEmbedder

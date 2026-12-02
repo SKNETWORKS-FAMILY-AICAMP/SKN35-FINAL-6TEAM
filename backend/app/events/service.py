@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from threading import Lock
 from typing import TYPE_CHECKING, Any
@@ -41,6 +42,9 @@ class SessionEventLog:
     current_requirement_version: int = 0
     events: list[AgentEventOut] = field(default_factory=list)
     lock: Lock = field(default_factory=Lock)
+    customer_id: int | None = None
+    # The recorder callback only enqueues work while the event lock preserves sequence order.
+    record: Callable[[str, Callable[[], Any]], bool] | None = None
 
     def after(self, cursor: int) -> list[AgentEventOut]:
         with self.lock:
@@ -101,6 +105,8 @@ def append_event(
         with session_row.lock:
             event = AgentEventOut(seq=len(session_row.events) + 1, **fields)
             session_row.events.append(event)
+            if session_row.record is not None:
+                session_row.record("event", lambda: event)
             return event
 
     from app.db.models import AgentEvent
