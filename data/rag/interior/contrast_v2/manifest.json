@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "corpus": "기존 가구 상담 카드 고정. 새 문항은 가상의 고객 상황이며 출처나 제품 사양을 추가하지 않았다.",
+  "original_inputs_sha256": {
+    "consultation_cards.jsonl": "9e6ee321792a39c64df6a230d024df8382f37a5d7e309d5f2dd013e396cdf66d",
+    "consultation_split_manifest.json": "c4a87346154838dfda8841df0205717d016d1172828144f52d06fa44fe5b7ce5",
+    "consultation_train.jsonl": "577179dab51029e27134ad13d6a5b80f9ff0ca5d2451eadb8b97a96a0ffb437d",
+    "consultation_validation.jsonl": "d63770488d1928932b7be00f29597c6634f8dcd232bdc7c7c55885b5017ecfd2",
+    "consultation_final_eval.jsonl": "fa6efbc47e014614f87d9d3ddd5ffa2771ee3dbf465c46aea3089d4367efed86"
+  },
+  "candidate_card_ids": [
+    "interior-01",
+    "interior-02",
+    "interior-03",
+    "interior-04",
+    "interior-05",
+    "interior-06",
+    "interior-07"
+  ],
+  "partition": "공통 첫 발화를 공유하는 대조 쌍은 같은 분할에 유지한다. 각 분할의 시나리오와 첫 발화는 서로 다르며 카드 묶음은 공유한다. 판단 유형은 여러 분할에서 공유하며 홀드아웃은 새로운 발화와 상황 조합 일부를 확인한다.",
+  "training": {
+    "original_seed_questions": [
+      "F02-01",
+      "F02-03",
+      "F02-04",
+      "F02-07"
+    ],
+    "batch_size": 1,
+    "label_scope": "유사 오답은 이 후속 조건에서 직접 답하지 못하는 카드다. 조건부 근거는 명시적 오답에 넣지 않는다."
+  },
+  "model_selection_split": "validation",
+  "single_run_evaluation_splits": [
+    "holdout",
+    "legacy_final_eval"
+  ],
+  "splits": {
+    "train": {
+      "file": "train.jsonl",
+      "sha256": "db31afedc9d95a123548e8886cc0041c8442f675475f92219f5bb3315a07a813",
+      "rows": 64,
+      "pairs": 30,
+      "pairs_by_family": {
+        "mounting": 10,
+        "sightline": 10,
+        "clearance": 10
+      }
+    },
+    "validation": {
+      "file": "validation.jsonl",
+      "sha256": "da8c3fb37465fa4df3c927269359c2b198c3840bcc77053e0a22e8fbeafacb4a",
+      "rows": 12,
+      "pairs": 6,
+      "pairs_by_family": {
+        "mounting": 2,
+        "sightline": 2,
+        "clearance": 2
+      }
+    },
+    "holdout": {
+      "file": "holdout.jsonl",
+      "sha256": "e528129db2dcdb7de236ddc351a297a10669141f8ac4b77ddef4f7705799f030",
+      "rows": 12,
+      "pairs": 6,
+      "pairs_by_family": {
+        "mounting": 2,
+        "sightline": 2,
+        "clearance": 2
+      }
+    }
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "train_file": "train.jsonl",
+  "train_count": 888,
+  "train_sha256": "4491ff2d38579c429428c637be2ce7fd2b722bb6d92dc9927c2190020efbc0e2",
+  "validation_file": "validation.jsonl",
+  "validation_count": 160,
+  "validation_sha256": "55aa77f1a4548d314a2a125600e5986fab89bafceda9a79005974394cfc86749",
+  "total_count": 1048,
+  "counts_by_query_style": {
+    "reviewed_symptom": 44,
+    "reviewed_constraints": 44,
+    "reviewed_contrast": 43,
+    "staging_authored": 34,
+    "staging_topic_probe": 34,
+    "same_model_fit_vs_power": 180,
+    "same_model_power_vs_fit": 180,
+    "sibling_gpu_spec": 52,
+    "sibling_case_spec": 70,
+    "sibling_cpu_spec": 65,
+    "sibling_motherboard_spec": 65,
+    "sibling_cooler_spec": 39,
+    "sibling_psu_spec": 54,
+    "sibling_ram_spec": 55,
+    "sibling_storage_spec": 9,
+    "gpu_chipset_power": 80
+  },
+  "leakage_audit": {
+    "total_examples": 1048,
+    "unique_questions": 1048,
+    "unique_gold_passages": 870,
+    "unique_negatives": 710,
+    "reserved_questions_checked": 60,
+    "reserved_passages_checked": 29,
+    "passage_isolation_enforced": true,
+    "zero_leakage": true
+  },
+  "domain": "hardware",
+  "seed": 20261202,
+  "eligible_corpus_points": 3201,
+  "total_corpus_points": 3236,
+  "validation_isolation": {
+    "validation_gold_passages": 134,
+    "train_negatives_replaced_for_validation_gold_source_overlap": 29,
+    "train_rows_removed_for_validation_gold_source_overlap": 19
+  },
+  "seen_probe_passage_policy": "shared_reference_passages",
+  "heldout_passage_policy": "excluded_by_key_source_url_or_normalized_text"
+}

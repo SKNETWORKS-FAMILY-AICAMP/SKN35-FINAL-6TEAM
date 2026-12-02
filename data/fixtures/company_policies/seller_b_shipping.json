@@ -1,0 +1,7 @@
+{
+  "topic": "shipping_fee",
+  "version": 1,
+  "title": "가상 판매사 B 배송비 정책 (시험용)",
+  "text": "가상 판매사 B의 기본 배송비는 주문당 5,000원입니다.",
+  "source_url": "https://seller-b.example/policies/shipping"
+}

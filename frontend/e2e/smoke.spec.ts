@@ -4,7 +4,7 @@ import { fixturePart } from "../src/features/pc-consult/fixtures/demoSnapshot.fi
 async function enterPersonal(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "개인용", exact: true }).click();
-  await page.getByRole("button", { name: "개인용 시연으로 시작" }).click();
+  await page.getByRole("button", { name: "로그인 없이 PC 상담 시작" }).click();
 }
 
 test("GPU 첫 후보는 추가 조회 전부터 선택할 수 있다", async ({ page }) => {

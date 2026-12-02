@@ -1,5 +1,7 @@
 """Mock 상담 엔진이 요청할 때 해당 도메인 팩을 불러옵니다."""
 
+from __future__ import annotations
+
 from functools import cache
 from typing import TYPE_CHECKING
 
