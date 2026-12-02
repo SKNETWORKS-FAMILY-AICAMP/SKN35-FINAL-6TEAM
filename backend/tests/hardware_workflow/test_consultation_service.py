@@ -328,12 +328,33 @@ def test_replacement_only_charges_chosen_parts_and_keeps_unknown_owned_models(sh
 def test_absent_ids_incomplete_quotes_and_out_of_scope_roles_are_rejected(shop):
     with pytest.raises(InputError):
         service.validate(SURVEY, {"cpu": 123456})
-    with pytest.raises(InputError):
+    with pytest.raises(InputError, match="메인보드, RAM, GPU, 저장소, 쿨러, 파워, 케이스"):
         service.quote(SURVEY, {"cpu": 101})
     with pytest.raises(InputError):
         service.quote({**SURVEY, "mode": "replacement", "problems": ["heat"]}, {"cpu": 101})
     with pytest.raises(InputError):
         service.plan({**SURVEY, "budget": -1})
+
+
+def test_a_selected_part_below_the_design_floor_is_flagged_before_the_next_step(shop):
+    survey = {
+        **SURVEY,
+        "_design": {**SURVEY["_design"], "minimum_specs": {"ram": 16}},
+    }
+    ram = next(row for row in shop.parts if row["id"] == BUILD["ram"])
+    original_capacity = ram["specs"]["capacity_gb"]
+    ram["specs"]["capacity_gb"] = 4
+    request = dict(survey=survey, category="gpu", budget=500_000)
+    selected = {role: BUILD[role] for role in ("cpu", "motherboard", "ram")}
+
+    with pytest.raises(InputError, match=r"RAM.*capacity_gb 16.*4"):
+        service.candidates({**request, "selected": selected})
+    with pytest.raises(InputError, match=r"capacity_gb 16.*4"):
+        service.quote(survey, BUILD)
+
+    ram["specs"]["capacity_gb"] = original_capacity
+    assert service.candidates({**request, "selected": selected})["passed"]
+    assert len(service.quote(survey, BUILD)["items"]) == 8
 
 
 def test_candidates_are_server_validated_and_rebalancing_does_not_change_selection(shop):
@@ -455,6 +476,22 @@ def test_slow_shortlist_preserves_ranking_and_reuses_decisions(
         assert [r["part"]["part_id"] for r in result["passed"]] == list(range(1010, 1020))
         assert set(batches[0]).isdisjoint(batches[1])
     assert len(batches) == (1 if first_page_passes else 2)
+
+
+def test_new_cpu_lookup_returns_one_ranked_page_without_another_model_call(shop, monkeypatch):
+    example = next(row for row in shop.parts if row["category"] == "cpu")
+    shop.parts[:] = [
+        {**example, "id": 1000 + i, "name": f"fixture CPU {i}", "sold_units": 30 - i}
+        for i in range(20)
+    ]
+    generate = Mock(wraps=designer.generate)
+    monkeypatch.setattr(designer, "generate", generate)
+    monkeypatch.setattr(service, "monotonic", lambda: 0)
+
+    result = service.candidates(dict(survey=SURVEY, category="cpu", budget=500_000, selected={}))
+
+    assert [row["part"]["part_id"] for row in result["passed"]] == list(range(1000, 1010))
+    generate.assert_called_once()
 
 
 def test_upgrade_requires_measured_improvement_and_compatible_fit(shop):

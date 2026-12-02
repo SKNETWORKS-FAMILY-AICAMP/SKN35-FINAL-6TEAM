@@ -89,8 +89,58 @@ def test_platform_query_scopes_all_three_products_and_binds_the_selected_cpu():
     for alias in ("cpu", "board", "kit"):
         assert f"{alias}.specs->>'$._provenance.source'=shop.source" in sql
         assert f"{alias}.current_price>0" in sql
+        assert f"{alias}.current_price=FLOOR({alias}.current_price)" in sql
     assert "c.check_type='CPU_SUPPORT'" in sql and "m.check_type='MEMORY_QVL'" in sql
     assert "cpu.part_id=%s" in sql and "board.part_id=%s" not in sql
+
+
+def test_candidates_require_a_compatible_platform_with_room_for_the_rest_of_the_build(monkeypatch):
+    db = MagicMock()
+    cursor = db.cursor.return_value.__enter__.return_value
+    bought_gpu = case_record(400, "Black") | {"category": "gpu", "current_price": 500_000}
+    cursor.fetchall.side_effect = [[bought_gpu], []]
+    monkeypatch.setattr(parts_db, "get_connection", lambda: db)
+    monkeypatch.setattr(parts_db, "list_compatibility", lambda *args, **kwargs: [])
+
+    parts_db.load_catalog(
+        1,
+        category="cpu",
+        part_ids=[400],
+        budget=300_000,
+        all_candidates=True,
+        survey={
+            "mode": "new",
+            "budget": 1_200_000,
+            "_design": {"minimum_prices": {"gpu": 400_000, "case": 50_000, "psu": 80_000}},
+        },
+    )
+
+    statement, params = cursor.execute.call_args.args
+    assert "cpu.current_price + board.current_price + kit.current_price<=%s" in statement
+    assert params[-2:] == (570_000, 300_000)
+
+
+def test_market_prices_respect_the_designed_floor_and_ssd_before_taking_the_minimum(monkeypatch):
+    db = MagicMock()
+    cursor = db.cursor.return_value.__enter__.return_value
+    cursor.fetchall.return_value = []
+    monkeypatch.setattr(parts_db, "get_connection", lambda: db)
+
+    parts_db.load_catalog(
+        1,
+        include_market=True,
+        survey={
+            "mode": "replacement",
+            "_design": {"minimum_specs": {"gpu": 8}, "requires_ssd": True},
+        },
+    )
+
+    statement, params = cursor.execute.call_args.args
+    assert "p.category<>%s" in statement
+    assert "JSON_EXTRACT(p.specs,'$.vram_gb')" in statement
+    assert "p.category<>'storage' OR UPPER" in statement
+    assert statement.index("$.vram_gb") < statement.index("ranked WHERE pos=1")
+    assert params == (1, parts_db.SHOP_SOURCE, 1, "gpu", 8)
 
 
 def test_failed_connection_cannot_fall_back_to_a_snapshot(monkeypatch):

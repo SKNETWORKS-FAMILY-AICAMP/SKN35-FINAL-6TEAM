@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/interior-admin/catalog/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Catalog Health */
+        get: operations["read_catalog_health_api_interior_admin_catalog_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/interior-admin/items": {
         parameters: {
             query?: never;
@@ -74,6 +91,142 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pc-admin/catalog/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Catalog Health */
+        get: operations["read_catalog_health_api_pc_admin_catalog_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pc-admin/consultations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Consultation List */
+        get: operations["consultation_list_api_pc_admin_consultations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pc-admin/consultations/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Consultation Summary */
+        get: operations["consultation_summary_api_pc_admin_consultations_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pc-admin/consultations/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Consultation Detail */
+        get: operations["consultation_detail_api_pc_admin_consultations__session_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pc-admin/consultations/{session_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Consultation Events */
+        get: operations["consultation_events_api_pc_admin_consultations__session_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pc-admin/feedback/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Feedback Summary */
+        get: operations["feedback_summary_api_pc_admin_feedback_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pc-admin/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Issue List */
+        get: operations["issue_list_api_pc_admin_issues_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pc-admin/issues/{issue_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Issue Update */
+        patch: operations["issue_update_api_pc_admin_issues__issue_id__patch"];
+        trace?: never;
+    };
     "/api/pc-admin/parts": {
         parameters: {
             query?: never;
@@ -108,6 +261,40 @@ export interface paths {
         patch: operations["update_stock_api_pc_admin_parts__part_id__stock_patch"];
         trace?: never;
     };
+    "/api/pc-admin/quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quote List */
+        get: operations["quote_list_api_pc_admin_quotes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pc-admin/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Run List */
+        get: operations["run_list_api_pc_admin_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pc-admin/session": {
         parameters: {
             query?: never;
@@ -122,6 +309,23 @@ export interface paths {
         post: operations["login_api_pc_admin_session_post"];
         /** Logout */
         delete: operations["logout_api_pc_admin_session_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pc-admin/teams/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Team Stats */
+        get: operations["team_stats_api_pc_admin_teams_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -493,6 +697,63 @@ export interface components {
             /** Sortlabel */
             sortLabel: string;
         };
+        /** CatalogCategoryHealth */
+        CatalogCategoryHealth: {
+            /** Category */
+            category: string;
+            /** In Stock */
+            in_stock: number;
+            /** Priced */
+            priced: number;
+            /**
+             * Reviewed
+             * @description 사람이 확인한 칸이 있는 상품 수. 상품마다 확인 기록이 없는 카탈로그는 null
+             */
+            reviewed: number | null;
+            /** Stock Known */
+            stock_known: number;
+            /** Total */
+            total: number;
+            /** With Image */
+            with_image: number;
+        };
+        /**
+         * CatalogHealthOut
+         * @description Coverage of the connected catalog.
+         *
+         *     Counts in `categories` and `total` are counted from the shared DB. For a catalog whose
+         *     provenance is not stored per row, `provenance_note` says that source, price basis, FX date
+         *     and data status are catalog-level facts from its load record.
+         */
+        CatalogHealthOut: {
+            /** Categories */
+            categories: components["schemas"]["CatalogCategoryHealth"][];
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Compatibility */
+            compatibility: components["schemas"]["ValueCount"][];
+            /** Data Status */
+            data_status: components["schemas"]["ValueCount"][];
+            /** Fx Date Max */
+            fx_date_max: string | null;
+            /** Fx Date Min */
+            fx_date_min: string | null;
+            /** Price Basis */
+            price_basis: components["schemas"]["ValueCount"][];
+            /** Price Status */
+            price_status: components["schemas"]["ValueCount"][];
+            /** Provenance Note */
+            provenance_note?: string | null;
+            /** Revisions */
+            revisions: components["schemas"]["ValueCount"][];
+            /** Source */
+            source: string;
+            /** Total */
+            total: number;
+        };
         /** @enum {string} */
         Category: "cpu" | "motherboard" | "ram" | "gpu" | "storage" | "cooler" | "psu" | "case";
         /** ConfirmIn */
@@ -501,6 +762,142 @@ export interface components {
             accept_conditions: boolean;
             /** Quote Id */
             quote_id: string;
+        };
+        /** ConsultationDetailOut */
+        ConsultationDetailOut: {
+            /**
+             * Activity
+             * @enum {string}
+             */
+            activity: "confirmed" | "expired" | "failed" | "running" | "waiting" | "new";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Events */
+            events: components["schemas"]["EventRow"][];
+            /** Issues */
+            issues: components["schemas"]["IssueOut"][];
+            /**
+             * Last Activity At
+             * Format: date-time
+             */
+            last_activity_at: string;
+            last_quote: components["schemas"]["QuoteBrief"] | null;
+            /** Last Run Status */
+            last_run_status: string | null;
+            /** Messages */
+            messages: number;
+            /** Messages List */
+            messages_list: components["schemas"]["MessageRow"][];
+            /**
+             * Missing Events
+             * @description 메모리 순번보다 적게 기록된 이벤트 수
+             */
+            missing_events: number;
+            /** Open Issues */
+            open_issues: number;
+            /** Quotes */
+            quotes: components["schemas"]["QuoteSnapshot"][];
+            /**
+             * Recorder Gap
+             * @description 이 서버가 이 상담의 기록을 일부 버렸으면 true
+             */
+            recorder_gap: boolean;
+            /** Runs */
+            runs: components["schemas"]["RunRow"][];
+            /** Session Id */
+            session_id: string;
+            /** Status */
+            status: string;
+            survey: components["schemas"]["SurveyBrief"] | null;
+            /** Survey Detail */
+            survey_detail: {
+                [key: string]: unknown;
+            } | null;
+            /** Traffic */
+            traffic: string;
+            /** Validations */
+            validations: components["schemas"]["ValidationRow"][];
+        };
+        /** ConsultationPage */
+        ConsultationPage: {
+            /** Items */
+            items: components["schemas"]["ConsultationRow"][];
+            /** Next Before */
+            next_before: string | null;
+        };
+        /** ConsultationRow */
+        ConsultationRow: {
+            /**
+             * Activity
+             * @enum {string}
+             */
+            activity: "confirmed" | "expired" | "failed" | "running" | "waiting" | "new";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Last Activity At
+             * Format: date-time
+             */
+            last_activity_at: string;
+            last_quote: components["schemas"]["QuoteBrief"] | null;
+            /** Last Run Status */
+            last_run_status: string | null;
+            /** Messages */
+            messages: number;
+            /**
+             * Missing Events
+             * @description 메모리 순번보다 적게 기록된 이벤트 수
+             */
+            missing_events: number;
+            /** Open Issues */
+            open_issues: number;
+            /** Session Id */
+            session_id: string;
+            /** Status */
+            status: string;
+            survey: components["schemas"]["SurveyBrief"] | null;
+            /** Traffic */
+            traffic: string;
+        };
+        /** ConsultationSummaryOut */
+        ConsultationSummaryOut: {
+            /** Failed Runs */
+            failed_runs: components["schemas"]["FailedRunOut"][];
+            /** Failed Runs Today */
+            failed_runs_today: number;
+            /** Include Test */
+            include_test: boolean;
+            /** Open Issues */
+            open_issues: components["schemas"]["IssueOut"][];
+            /**
+             * Open Issues Total
+             * @description 열린 이슈 전체 수. open_issues 는 최근 20건만 담는다
+             */
+            open_issues_total: number;
+            quotes_today: components["schemas"]["QuoteCounts"];
+            recorder: components["schemas"]["RecorderStatus"];
+            /** Runs Today */
+            runs_today: {
+                [key: string]: number;
+            };
+            /** Sessions Today */
+            sessions_today: number;
+            /** Sessions Total */
+            sessions_total: number;
+            /**
+             * Since
+             * Format: date-time
+             * @description 오늘(한국 시간 0시)의 시작 시각
+             */
+            since: string;
+            /** System Failures Today */
+            system_failures_today: number;
         };
         /** Cooling */
         Cooling: {
@@ -525,16 +922,93 @@ export interface components {
             /** Retryable */
             retryable: boolean;
         };
+        /** EventRow */
+        EventRow: {
+            /** Artifact Kind */
+            artifact_kind: string | null;
+            /** Error */
+            error: {
+                [key: string]: unknown;
+            } | null;
+            /** Message */
+            message: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Run Id */
+            run_id: string | null;
+            /** Seq */
+            seq: number;
+            /** Status */
+            status: string;
+            /** Team */
+            team: string | null;
+            /** Type */
+            type: string;
+        };
         /**
          * EventType
          * @enum {string}
          */
         EventType: "requirements.updated" | "run.started" | "run.completed" | "run.failed" | "run.needs_input" | "run.needs_revision" | "run.superseded" | "task.started" | "task.progress" | "task.retrying" | "task.completed" | "task.failed" | "task.needs_input" | "order.created";
+        /** FailedRunOut */
+        FailedRunOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Message */
+            message: string;
+            /** Run Id */
+            run_id: string;
+            /** Session Id */
+            session_id: string;
+            /**
+             * System
+             * @description 서버·외부 서비스 오류면 true, 고객 입력 문제면 false
+             */
+            system: boolean;
+        };
         /** FanLine */
         FanLine: {
             part_id: components["schemas"]["PositiveId"];
             /** Quantity */
             quantity: number;
+        };
+        /** FeedbackSummaryOut */
+        FeedbackSummaryOut: {
+            /** Budget Bands */
+            budget_bands: components["schemas"]["ValueCount"][];
+            /** Confirmed */
+            confirmed: number;
+            /** Include Test */
+            include_test: boolean;
+            /** Issue Kinds */
+            issue_kinds: components["schemas"]["ValueCount"][];
+            /** Modes */
+            modes: components["schemas"]["ValueCount"][];
+            /** Purposes */
+            purposes: components["schemas"]["ValueCount"][];
+            /** Quoted Not Confirmed */
+            quoted_not_confirmed: number;
+            /** Recorded Since */
+            recorded_since: string | null;
+            /**
+             * Satisfaction
+             * @description 고객이 직접 남긴 평가. 아직 받지 않아 null
+             */
+            satisfaction: number | null;
+            /** Sessions */
+            sessions: number;
+            /** Stopped At */
+            stopped_at: components["schemas"]["ValueCount"][];
+            /** Uncollected */
+            uncollected: string[];
+            /** Without Survey */
+            without_survey: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -558,6 +1032,73 @@ export interface components {
             company_id: number;
             /** Company Name */
             company_name: string;
+        };
+        /** IssueOut */
+        IssueOut: {
+            /** Assignee Id */
+            assignee_id?: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Issue Id */
+            issue_id: number;
+            /** Kind */
+            kind: string;
+            /** Reason */
+            reason: string;
+            /** Session Id */
+            session_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "received" | "classified" | "working" | "done";
+        };
+        /** IssueRow */
+        IssueRow: {
+            /** Assignee Id */
+            assignee_id: number | null;
+            /** Assignee Label */
+            assignee_label: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Issue Id */
+            issue_id: number;
+            /** Kind */
+            kind: string;
+            /** Reason */
+            reason: string;
+            /** Session Id */
+            session_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "received" | "classified" | "working" | "done";
+            /** Traffic */
+            traffic: string;
+        };
+        /**
+         * IssueUpdateIn
+         * @description 화면이 본 상태와 담당자를 함께 보낸다. 그 사이 다른 관리자가 바꿨으면 409.
+         */
+        IssueUpdateIn: {
+            /** Assign */
+            assign?: ("self" | "release") | null;
+            /** Expected Assignee Id */
+            expected_assignee_id: number | null;
+            /**
+             * Expected Status
+             * @enum {string}
+             */
+            expected_status: "received" | "classified" | "working" | "done";
+            /** Status */
+            status?: ("received" | "classified" | "working" | "done") | null;
         };
         /** MessageIn */
         MessageIn: {
@@ -584,6 +1125,25 @@ export interface components {
             role: "user" | "assistant";
             /** Sources */
             sources?: components["schemas"]["Source"][];
+        };
+        /** MessageRow */
+        MessageRow: {
+            /**
+             * Author
+             * @enum {string}
+             */
+            author: "customer" | "ai" | "system" | "tool";
+            /** Channel */
+            channel: string;
+            /** Content */
+            content: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Message Id */
+            message_id: number;
         };
         Money: number;
         /** OwnedPart */
@@ -682,6 +1242,26 @@ export interface components {
             steps: components["schemas"]["Category"][];
         };
         PositiveId: number;
+        /** QuoteBrief */
+        QuoteBrief: {
+            /** Items */
+            items: number;
+            /** Quote Id */
+            quote_id: string | null;
+            /** Status */
+            status: string | null;
+            /** Total Amount */
+            total_amount: number | null;
+            /** Version */
+            version: number | null;
+        };
+        /** QuoteCounts */
+        QuoteCounts: {
+            /** Confirmed */
+            confirmed: number;
+            /** Drafted */
+            drafted: number;
+        };
         /** QuoteIn */
         QuoteIn: {
             cooling?: components["schemas"]["Cooling"] | null;
@@ -707,6 +1287,29 @@ export interface components {
             source_key: string;
             /** Unit Price */
             unit_price: number;
+        };
+        /** QuoteItemRow */
+        QuoteItemRow: {
+            /** Category */
+            category: string | null;
+            /** Current Price */
+            current_price?: number | null;
+            /** Current Stock */
+            current_stock?: number | null;
+            /** Part Id */
+            part_id: number;
+            /** Part Name Snapshot */
+            part_name_snapshot: string | null;
+            /** Price Basis */
+            price_basis?: string | null;
+            /** Price Checked At */
+            price_checked_at?: string | null;
+            /** Price Status */
+            price_status?: string | null;
+            /** Quantity */
+            quantity: number | null;
+            /** Unit Price */
+            unit_price: number | null;
         };
         /** QuoteOut */
         QuoteOut: {
@@ -735,6 +1338,67 @@ export interface components {
             total_amount: number;
             validation: components["schemas"]["ValidationOut"];
             version: components["schemas"]["PositiveId"];
+        };
+        /** QuoteRow */
+        QuoteRow: {
+            /** Fees Applied */
+            fees_applied: boolean;
+            /** Items */
+            items: number;
+            /** Quote Id */
+            quote_id: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Run Id */
+            run_id: string | null;
+            /** Session Id */
+            session_id: string;
+            /** Status */
+            status: string;
+            /** Total Amount */
+            total_amount: number;
+            /** Validation Status */
+            validation_status: string | null;
+            /** Version */
+            version: number;
+            /** Workflow Status */
+            workflow_status: string | null;
+        };
+        /** QuoteSnapshot */
+        QuoteSnapshot: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Fees Applied */
+            fees_applied: boolean;
+            /** Items */
+            items: components["schemas"]["QuoteItemRow"][];
+            /** Quote Id */
+            quote_id: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Run Id */
+            run_id: string;
+            /** Status */
+            status: string;
+            /** Total Amount */
+            total_amount: number;
+            /** Validation */
+            validation: {
+                [key: string]: unknown;
+            };
+            /** Version */
+            version: number;
         };
         /**
          * ReadingEntry
@@ -800,6 +1464,50 @@ export interface components {
              */
             storage: "session";
         };
+        /**
+         * RecorderStatus
+         * @description 이 서버 프로세스의 상담 기록기 상태. 꺼져 있으면 enabled 만 false 로 온다.
+         */
+        RecorderStatus: {
+            /**
+             * Dead Letters
+             * @default 0
+             */
+            dead_letters: number;
+            /**
+             * Dropped
+             * @default 0
+             */
+            dropped: number;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Failures
+             * @default 0
+             */
+            failures: number;
+            /** Last Error */
+            last_error?: string | null;
+            /** Last Ok At */
+            last_ok_at?: string | null;
+            /**
+             * Queued
+             * @default 0
+             */
+            queued: number;
+            /**
+             * Sessions With Gaps
+             * @default 0
+             */
+            sessions_with_gaps: number;
+            /** Traffic */
+            traffic?: string | null;
+            /**
+             * Written
+             * @default 0
+             */
+            written: number;
+        };
         /** ReplyOut */
         ReplyOut: {
             /** Messages */
@@ -808,6 +1516,46 @@ export interface components {
             sources: components["schemas"]["Source"][];
             /** Text */
             text: string;
+        };
+        /** RunListRow */
+        RunListRow: {
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Failure */
+            failure: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Label */
+            label: string;
+            /** Run Id */
+            run_id: string;
+            /** Session Id */
+            session_id: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Status */
+            status: string;
+            /** System Failure */
+            system_failure: boolean;
+            /** Team */
+            team: string | null;
+        };
+        /** RunRow */
+        RunRow: {
+            /** Finished At */
+            finished_at: string | null;
+            /** Run Id */
+            run_id: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Status */
+            status: string;
         };
         Selection: {
             [key: string]: components["schemas"]["PositiveId"];
@@ -899,12 +1647,48 @@ export interface components {
              */
             workScale: "basic" | "large";
         };
+        /** SurveyBrief */
+        SurveyBrief: {
+            /** Budget */
+            budget: number | null;
+            /** Mode */
+            mode: string | null;
+            /** Purposes */
+            purposes: string[];
+        };
         /**
          * Team
          * @description 업무팀. 제품 설명용 논리 역할이며 서버가 따로 있는 것은 아닙니다.
          * @enum {string}
          */
         Team: "consultation" | "design" | "validation" | "quotation";
+        /** TeamStat */
+        TeamStat: {
+            /** Failed */
+            failed: number;
+            /** Finished */
+            finished: number;
+            /** P50 Ms */
+            p50_ms: number | null;
+            /** P95 Ms */
+            p95_ms: number | null;
+            /** Tasks */
+            tasks: number;
+            /** Team */
+            team: string;
+        };
+        /** TeamStatsOut */
+        TeamStatsOut: {
+            /** Include Test */
+            include_test: boolean;
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Teams */
+            teams: components["schemas"]["TeamStat"][];
+        };
         Text: string;
         /** TranscriptCheckOut */
         TranscriptCheckOut: {
@@ -1098,6 +1882,33 @@ export interface components {
             /** Workflow Status */
             workflow_status?: ("completed" | "needs_input" | "needs_revision") | null;
         };
+        /** ValidationRow */
+        ValidationRow: {
+            /** Check Type */
+            check_type: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Quote Id */
+            quote_id: string | null;
+            /** Reason */
+            reason: string;
+            /** Run Id */
+            run_id: string;
+            /** Severity */
+            severity: string;
+            /** Verdict */
+            verdict: string;
+        };
+        /** ValueCount */
+        ValueCount: {
+            /** Count */
+            count: number;
+            /** Value */
+            value: string | null;
+        };
         /**
          * WorkStatus
          * @description 작업·실행 상태. 화면 애니메이션도 이 값만 따릅니다.
@@ -1130,6 +1941,47 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HealthOut"];
                 };
+            };
+        };
+    };
+    read_catalog_health_api_interior_admin_catalog_health_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogHealthOut"];
+                };
+            };
+            /** @description 가구 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 가구 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -1392,6 +2244,452 @@ export interface operations {
             };
         };
     };
+    read_catalog_health_api_pc_admin_catalog_health_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogHealthOut"];
+                };
+            };
+            /** @description 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    consultation_list_api_pc_admin_consultations_get: {
+        parameters: {
+            query?: {
+                /** @description 시험 상담도 포함 */
+                include_test?: boolean;
+                before?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsultationPage"];
+                };
+            };
+            /** @description 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    consultation_summary_api_pc_admin_consultations_summary_get: {
+        parameters: {
+            query?: {
+                /** @description 시험 상담도 포함 */
+                include_test?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsultationSummaryOut"];
+                };
+            };
+            /** @description 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    consultation_detail_api_pc_admin_consultations__session_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsultationDetailOut"];
+                };
+            };
+            /** @description 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 기록된 상담 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    consultation_events_api_pc_admin_consultations__session_id__events_get: {
+        parameters: {
+            query?: {
+                after?: number;
+            };
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventRow"][];
+                };
+            };
+            /** @description 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 기록된 상담 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    feedback_summary_api_pc_admin_feedback_summary_get: {
+        parameters: {
+            query?: {
+                /** @description 시험 상담도 포함 */
+                include_test?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackSummaryOut"];
+                };
+            };
+            /** @description 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    issue_list_api_pc_admin_issues_get: {
+        parameters: {
+            query?: {
+                /** @description 시험 상담도 포함 */
+                include_test?: boolean;
+                open_only?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueRow"][];
+                };
+            };
+            /** @description 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    issue_update_api_pc_admin_issues__issue_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-PC-Admin-Request"?: string | null;
+            };
+            path: {
+                issue_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueRow"];
+                };
+            };
+            /** @description 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 이 기업의 이슈 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 다른 관리자가 먼저 바꿈 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 허용되지 않는 상태 변경 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     parts_api_pc_admin_parts_get: {
         parameters: {
             query?: {
@@ -1495,6 +2793,115 @@ export interface operations {
             };
             /** @description 저장 전 재고가 변경됨 */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quote_list_api_pc_admin_quotes_get: {
+        parameters: {
+            query?: {
+                /** @description 시험 상담도 포함 */
+                include_test?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteRow"][];
+                };
+            };
+            /** @description 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    run_list_api_pc_admin_runs_get: {
+        parameters: {
+            query?: {
+                /** @description 시험 상담도 포함 */
+                include_test?: boolean;
+                status?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunListRow"][];
+                };
+            };
+            /** @description 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1648,6 +3055,59 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    team_stats_api_pc_admin_teams_stats_get: {
+        parameters: {
+            query?: {
+                /** @description 시험 상담도 포함 */
+                include_test?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamStatsOut"];
+                };
+            };
+            /** @description 관리자 로그인 필요 또는 세션 만료 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 관리자 권한 없음 또는 쓰기 요청 헤더 누락 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 관리자 DB 연결 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

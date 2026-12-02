@@ -6,8 +6,9 @@ from urllib.error import HTTPError
 
 import pytest
 
-from app.domains.hardware.pc_consultation import advisor
+from app.domains.hardware.pc_consultation import advisor, complete
 from app.domains.hardware.pc_consultation.reviewed_documents import document, manufacturer_points
+from app.domains.hardware.quote_graph.adapters import ServiceUnavailable
 from app.rag.dual_adapter_dpr import DualAdapterDPR
 from app.rag.embeddings import DIMENSION
 from app.rag.loader import load_corpus
@@ -43,6 +44,25 @@ def offline(monkeypatch):
     points = [*build_points(load_corpus()), *manufacturer_points()]
     monkeypatch.setenv("OPENAI_API_KEY", "fixture-key-not-a-credential")
     monkeypatch.setattr(advisor, "_index", lambda: (points, None, None))
+
+
+def test_quote_search_uses_verified_source_payloads_when_the_local_index_is_unavailable(
+    offline, monkeypatch
+):
+    def unavailable(*args):
+        raise ServiceUnavailable("테스트 색인 미설치")
+
+    monkeypatch.setattr(complete.LocalServices, "retrieve", unavailable)
+    build = complete._SelectedBuild([], [])
+    question = "CB16GS4800 노트북용 메모리"
+    filters = {"verification_status": "verified", "brand": "Crucial"}
+
+    hits = build.retrieve(question, filters)
+
+    assert hits[0]["chunk_key"] == "BW20261119:CHK-HW19-014"
+    assert all(hit["verification_status"] == "verified" for hit in hits)
+    assert all(hit["source_key"] and hit["publisher"] and hit["source_url"] for hit in hits)
+    assert build.retrieve(question, {**filters, "brand": "fixture-unmatched-brand"}) == []
 
 
 def test_consultation_indexes_and_searches_with_evaluated_dpr(monkeypatch):

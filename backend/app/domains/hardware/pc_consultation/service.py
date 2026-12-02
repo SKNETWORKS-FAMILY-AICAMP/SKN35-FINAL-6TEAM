@@ -313,6 +313,13 @@ def candidates(
         all_candidates=True,
     )
     known = _resolve(snapshot, ids)
+    for selected_role, row in known.items():
+        if (
+            selected_role in buy
+            and selected_role != role
+            and (reason := designer.below_minimum(survey, row))
+        ):
+            raise InputError(f"{LABELS[selected_role]} 선택을 다시 확인해 주세요. {reason}")
     other_cost = sum(
         known[k]["price"] for k in buy if k != role and known[k]["id"] != survey.get("_free_cooler")
     )
@@ -322,6 +329,7 @@ def candidates(
     reasons = {}
     is_new = survey["mode"] == "new"
     sort_sales = is_new and not lowest_price
+    first_model_page = sort_sales and role in {"cpu", "storage"}
     prefer_m2 = role == "storage" and not lowest_price
     ordered = sorted(
         snapshot.parts,
@@ -482,6 +490,7 @@ def candidates(
             if (
                 len(passed) == parts_db.CANDIDATE_LIMIT
                 or (gpu_target is not None and len(passed) >= gpu_target)
+                or (first_model_page and len(passed) >= _FIRST_PAGE_SIZE)
                 or (
                     gpu_target is None
                     and passed
@@ -724,8 +733,10 @@ def quote(survey, selected, *, validation_stage=nullcontext):
     survey = cooling.resolve(survey, selected, _read)
     roles, _ = flow.steps(survey)
     ids, buy = _ids(survey, selected)
-    if set(buy) != set(roles):
-        raise InputError("구매할 각 분류에서 부품을 선택한 뒤 견적을 만들어 주세요.")
+    if missing := [LABELS[role] for role in roles if role not in buy]:
+        raise InputError(
+            f"다음 분류에서 부품을 선택한 뒤 견적을 만들어 주세요. {', '.join(missing)}"
+        )
     snapshot = _read(part_ids=set(ids.values()) | set(flow.owned(survey).values()))
     rows = _resolve(snapshot, ids)
     with validation_stage():

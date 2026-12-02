@@ -369,6 +369,31 @@ MSI A850GS는 PSU 쪽 포트 수와 GPU용 동봉 케이블 수를 구분하여 
 열린 트랜잭션이 없는 연결을 `save_paid_quote(connection, quote)`에 넘기면 최종 견적과 품목이 한 트랜잭션으로 저장됩니다. 총액은 품목별 단가와 수량으로 확인하며, 동일한 결제 식별값의 재전달은 같은 견적을 반환합니다.
 구매한 품목은 `get_paid_quote(connection, user_id=..., quote_id=...)`에서 해당 사용자의 저장 시점 정보로 조회합니다. 결제 전 초안의 수명은 상담 흐름에서 관리합니다.
 
+## PC 상담 운영 테이블
+
+`dev_database`에 [상담 스키마 012](../../backend/app/db/sql/migrations/012_add_workflow_events.sql)와
+[공용 운영 스키마 013](../../backend/app/db/sql/migrations/013_add_common_operations.sql)을 적용한 뒤,
+[이슈 이력 016](../../backend/app/db/sql/migrations/016_add_issue_history.sql)과
+[견적 버전 범위 017](../../backend/app/db/sql/migrations/017_scope_reference_quote_versions.sql)을 순서대로 적용합니다.
+적용 전후 `SHOW CREATE TABLE`로 `issues`, `issue_history`, `reference_quotes`의 정의를 확인합니다.
+TiDB DDL은 문장별로 커밋하므로 부분 적용 후에는 실제 정의를 읽고 빠진 문장부터 이어갑니다.
+
+- `issue_history`는 `(company_id, issue_id)`로 `issues`를 참조합니다. 작성자와 변경 전후 담당자도 같은 회사의 `accounts`를 참조합니다. `app.db.issues.append_issue_history`로 현재 상태와 이력을 함께 저장하고, `list_issue_history`로 이슈별 순번을 조회합니다.
+- `reference_quotes`는 같은 회사의 상담과 정책을 참조합니다. 새 견적은 `(company_id, session_id, requirement_version, quote_version)` 범위에서 고유합니다. 017 적용 전 견적은 설문 버전 `0`에 보관됩니다. 견적과 품목을 함께 저장하고 확정 시 최초 정책 스냅샷을 유지합니다.
+- 관리 목록은 `app.db.accounts.list_accounts(..., staff_only=True)`로 직원과 관리자를 조회합니다. 계정 목록과 고객 이력은 `system:pc-guest`를 제외합니다. 상담 계정은 서버가 확인한 `CustomerIdentity`를 `request.state.pc_customer`로 넘겨 연결합니다.
+
+정책 등록 명령에는 승인된 요금 JSON과 시간대가 포함된 적용 시각을 전달합니다. JSON 필수 항목은 `shipping_fee`, `free_shipping_over`(조건이 없으면 `null`), `assembly_fee`, `discount_rate`입니다.
+
+```bash
+uv run --directory backend --no-sync python -m app.db.register_pc_policy \
+  --company-id <기업번호> --effective-at <시간대를-포함한-적용시각> --fees-file <승인된-JSON-경로>
+```
+
+위 명령은 입력을 검증합니다. 같은 명령에 `--apply`를 추가하면 v1을 등록합니다.
+현재 PC 견적 화면은 품목 합계를 총액으로 받습니다. 유효 정책에 실제 요금이나 할인이 생기는 견적은 `policy_requires_contract`를 이벤트에 남기며, 화면에 적용하려면 API 계약 변경이 필요합니다.
+
+상담 기록은 `BUILDWISE_RECORDER=on`으로 켭니다. 기록 구분의 기본값은 `test`이며 실제 운영 환경에서 `BUILDWISE_RECORDER_TRAFFIC=live`를 설정합니다. 운영 환경에서 실행하는 시험은 상담 생성 요청에 `X-Buildwise-Traffic: test`를 붙입니다. 시험 견적은 이벤트 기록에 남고 정규 견적 테이블에는 저장되지 않습니다. 기록기의 재시도는 제한되며, 프로세스가 종료되면 DB에 쓰기 전 메모리 큐의 기록을 잃을 수 있습니다.
+
 ## ERD와 테스트
 
 생성된 ERD는 [SVG](erd/schema.svg) 또는 [PNG](erd/schema.png)로 볼 수 있습니다. 재생성에는 Graphviz의 `dot` 명령이 필요합니다.
