@@ -11,7 +11,8 @@ from app.rag.evaluate import QUESTIONS
 from app.rag.loader import load_corpus
 from app.rag.points import build_points
 from app.rag.qdrant_store import QdrantStore
-from app.rag.routing import routed_search
+from app.rag.routing import IdentifierIndex, routed_search
+from app.rag.search import _eligible
 
 
 @pytest.fixture
@@ -60,6 +61,40 @@ def test_symptoms_keep_full_query_and_separate_identifier_evidence(index):
         assert len(seen) == 3
         with pytest.raises(ValueError):
             routed_search(store, "  ", encode)
+
+
+def test_reused_identifier_index_preserves_exact_lookup_and_document_scope():
+    points = build_points(load_corpus())
+    framework = IdentifierIndex(_eligible(points, {"brand": "Framework"}))
+    msi = IdentifierIndex(_eligible(points, {"brand": "MSI"}))
+    for snapshot, query, expected_identifiers, expected_lookup, expected_keys in (
+        (
+            framework,
+            "ｍ425r1gb4bb0-cwm의 검증 목록 보여줘.",
+            ["m425r1gb4bb0-cwm"],
+            True,
+            ["JINBONG:CHK-FW16-002"],
+        ),
+        (framework, "M425R1GB4BB0-CWM-V2 정보", ["m425r1gb4bb0-cwm-v2"], True, []),
+        (msi, "M425R1GB4BB0-CWM", ["m425r1gb4bb0-cwm"], True, []),
+        (
+            framework,
+            "M425R1GB4BB0-CWM으로 바꿨더니 화면이 안 떠요",
+            ["m425r1gb4bb0-cwm"],
+            False,
+            ["JINBONG:CHK-FW16-002"],
+        ),
+        (
+            msi,
+            "MAG B550 TOMAHAWK의 자료 보여줘.",
+            ["mag b550 tomahawk"],
+            True,
+            ["BW20261119:CHK-HW19-006", "BW20261119:CHK-HW19-007"],
+        ),
+    ):
+        identifiers, lookup, matches = snapshot.find(query, limit=3)
+        assert (identifiers, lookup) == (expected_identifiers, expected_lookup)
+        assert [point["chunk_key"] for point in matches] == expected_keys
 
 
 def test_pilot_labels_reference_released_passages():

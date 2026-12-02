@@ -10,7 +10,8 @@ from dataclasses import dataclass, field
 from threading import BoundedSemaphore, Lock
 from time import monotonic
 
-from app.db.connection import get_connection
+from app.db.accounts import reserved_login
+from app.db.connection import get_pooled_connection as get_connection
 from app.domains.hardware.pc_consultation.parts_db import SHOP_COMPANY_ID
 
 MAX_LOGIN_ID_LENGTH = 191
@@ -47,6 +48,7 @@ def valid_login_id(login_id: str) -> bool:
         1 <= len(login_id) <= MAX_LOGIN_ID_LENGTH
         and login_id == login_id.strip()
         and login_id.isprintable()
+        and not reserved_login(login_id)
     )
 
 
@@ -54,32 +56,44 @@ def _derive_password(password: bytes, salt: bytes) -> bytes:
     return hashlib.scrypt(password, salt=salt, n=2**15, r=8, p=3, dklen=32, maxmem=48 * 2**20)
 
 
+def _bounded_derive_password(password: bytes, salt: bytes) -> bytes:
+    if not _HASH_SLOTS.acquire(blocking=False):
+        raise LoginRateLimited
+    try:
+        return _derive_password(password, salt)
+    finally:
+        _HASH_SLOTS.release()
+
+
 def hash_password(password: str) -> str:
     if not 12 <= len(password) <= MAX_PASSWORD_CHARS:
         raise ValueError(f"비밀번호는 12~{MAX_PASSWORD_CHARS}자로 입력해 주세요.")
     salt = secrets.token_bytes(16)
-    digest = _derive_password(password.encode(), salt)
+    digest = _bounded_derive_password(password.encode(), salt)
     return f"scrypt-v1${salt.hex()}${digest.hex()}"
 
 
 def _verify_password(password: bytes, encoded: str) -> bool:
     match = _HASH_FORMAT.fullmatch(encoded)
     salt, expected = (bytes.fromhex(match[1]), bytes.fromhex(match[2])) if match else _DUMMY_HASH
-    if not _HASH_SLOTS.acquire(blocking=False):
-        raise LoginRateLimited
-    try:
-        actual = _derive_password(password, salt)
-    finally:
-        _HASH_SLOTS.release()
+    actual = _bounded_derive_password(password, salt)
     return secrets.compare_digest(actual, expected) and match is not None
 
 
-def _credential_fingerprint(login_id: str, password_hash: str) -> bytes:
+def verify_password(password: bytes, encoded: str) -> bool:
+    """Verify an account password, including dummy work when no hash is available."""
+    return _verify_password(password, encoded)
+
+
+def credential_fingerprint(login_id: str, password_hash: str) -> bytes:
     return hashlib.sha256(login_id.encode() + b"\0" + password_hash.encode("ascii")).digest()
 
 
+_credential_fingerprint = credential_fingerprint
+
+
 def require_current_credentials(identity: AdminIdentity, login_id: str, password_hash: str) -> None:
-    current = _credential_fingerprint(login_id, password_hash)
+    current = credential_fingerprint(login_id, password_hash)
     if not secrets.compare_digest(identity._credential_fingerprint, current):
         raise AdminCredentialsChanged
 
@@ -108,7 +122,7 @@ def authenticate_account(
     return AdminIdentity(
         account_id=row[0],
         company_id=company_id,
-        _credential_fingerprint=_credential_fingerprint(login_id, row[2]),
+        _credential_fingerprint=credential_fingerprint(login_id, row[2]),
     )
 
 
@@ -149,12 +163,12 @@ def read_admin(identity: AdminIdentity) -> str | None:
     return company_name
 
 
-class AdminSessions:
+class AuthSessions[Identity]:
     """Process-local, fixed-expiry sessions and throttling for the single-worker API."""
 
     def __init__(self) -> None:
         self._lock = Lock()
-        self._sessions: OrderedDict[str, tuple[float, AdminIdentity]] = OrderedDict()
+        self._sessions: OrderedDict[str, tuple[float, Identity]] = OrderedDict()
         self._attempts: OrderedDict[tuple[str, str], tuple[float, int]] = OrderedDict()
 
     def check_attempt(self, client_id: str, login_id: str) -> None:
@@ -176,7 +190,7 @@ class AdminSessions:
                 raise LoginRateLimited
             self._attempts.update(pending)
 
-    def create(self, identity: AdminIdentity) -> str:
+    def create(self, identity: Identity) -> str:
         with self._lock:
             now = monotonic()
             while self._sessions and next(iter(self._sessions.values()))[0] <= now:
@@ -187,7 +201,7 @@ class AdminSessions:
             self._sessions[token] = (now + SESSION_TTL, identity)
             return token
 
-    def get(self, token: str | None) -> AdminIdentity | None:
+    def get(self, token: str | None) -> Identity | None:
         if not token:
             return None
         with self._lock:
@@ -204,3 +218,7 @@ class AdminSessions:
         if token:
             with self._lock:
                 self._sessions.pop(token, None)
+
+
+class AdminSessions(AuthSessions[AdminIdentity]):
+    """Session store for an administrator storefront."""

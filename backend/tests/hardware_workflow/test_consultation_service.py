@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from app.domains.hardware.pc_consultation import complete, cooling, designer, service
+from app.domains.hardware.pc_consultation import complete, cooling, designer, quote_answers, service
 from app.domains.hardware.pc_consultation.flow import InputError
 from app.domains.hardware.pc_consultation.parts_db import CatalogSnapshot
 
@@ -107,6 +107,10 @@ def test_cooling_basket_revalidates_price_power_and_remaining_mounts(shop):
     rows[101]["specs"]["included_cooler_source_key"] = rows[601]["source_key"]
     free = service.quote({**survey, "_cooling": {**config, "mode": "bundled"}}, BUILD)
     assert free["total_amount"] == result["total_amount"] - rows[601]["price"]
+    bundled = {**survey, "_cooling": {**config, "mode": "bundled"}}
+    reply = service.chat("현재 견적 얼마예요?", bundled, BUILD, [])
+    assert f"소계는 {free['total_amount']:,}원" in reply["text"]
+    assert f"{rows[601]['name']} 0원" in reply["text"] and "9,000원 × 2개" in reply["text"]
     assert next(i for i in free["items"] if i["part_id"] == 601)["unit_price"] == 0
     with pytest.raises(InputError):
         service.quote(survey, {**BUILD, "cooler": 610})
@@ -311,6 +315,13 @@ def test_replacement_only_charges_chosen_parts_and_keeps_unknown_owned_models(sh
     service.plan(survey)
     result = service.quote(survey, {"gpu": 402, "ram": 302})
     assert result["total_amount"] == 440000
+    summary = service.chat("남은 예산 얼마예요?", survey, {"gpu": 402, "ram": 302}, [])
+    assert "440,000원" in summary["text"] and "760,000원 남았어요" in summary["text"]
+    assert "아직 선택할 부품" not in summary["text"]
+    over = service.chat(
+        "남은 예산 얼마예요?", {**survey, "budget": 430_000}, {"gpu": 402, "ram": 302}, []
+    )
+    assert "10,000원 초과" in over["text"]
     assert [i["category"] for i in result["items"]] == ["ram", "gpu"]
     with pytest.raises(InputError):
         service.quote(survey, {"gpu": 401, "ram": 302})
@@ -325,15 +336,60 @@ def test_replacement_only_charges_chosen_parts_and_keeps_unknown_owned_models(sh
     assert any(c["status"] == "UNKNOWN" and c["code"] == "CPU_SUPPORT" for c in checked["checks"])
 
 
+@pytest.mark.parametrize(
+    "question",
+    [
+        "새 PC 견적 내지 마세요.",
+        "만약 게임용 PC를 150만 원에 맞춘다면 4K가 가능해요?",
+        "150만 원 게임용 노트북 추천해 줘.",
+        "PC에 꽂을 그래픽카드만 30만원 안으로 추천해 주세요.",
+        "새 PC에 꽂을 메모리만 추천해 주세요.",
+        "QHD 144Hz랑 4K 60Hz 차이가 뭐예요?",
+    ],
+)
+def test_technical_hypothetical_and_negated_messages_do_not_start_a_build(question):
+    assert quote_answers.intake(question, []) is None
+
+
+def test_component_allowance_is_distinct_from_new_desktop_budget():
+    opening = quote_answers.intake("그래픽카드 예산 50만원으로 조립 PC 견적 내줘", [])
+    assert "그래픽카드 예산 50만원" in opening and "본체에 쓸 총예산은" in opening
+    history = [{"role": "assistant", "content": opening}]
+    assert "본체에 쓸 총예산은" in quote_answers.intake("게임용이에요", history)
+    complete = quote_answers.intake("CPU 포함 예산 150만원으로 게임용 새 PC 견적 내줘", [])
+    assert "예산 150만원" in complete and "본체에 쓸 총예산은" not in complete
+
+
 def test_absent_ids_incomplete_quotes_and_out_of_scope_roles_are_rejected(shop):
     with pytest.raises(InputError):
         service.validate(SURVEY, {"cpu": 123456})
-    with pytest.raises(InputError):
+    with pytest.raises(InputError, match="메인보드, RAM, GPU, 저장소, 쿨러, 파워, 케이스"):
         service.quote(SURVEY, {"cpu": 101})
     with pytest.raises(InputError):
         service.quote({**SURVEY, "mode": "replacement", "problems": ["heat"]}, {"cpu": 101})
     with pytest.raises(InputError):
         service.plan({**SURVEY, "budget": -1})
+
+
+def test_a_selected_part_below_the_design_floor_is_flagged_before_the_next_step(shop):
+    survey = {
+        **SURVEY,
+        "_design": {**SURVEY["_design"], "minimum_specs": {"ram": 16}},
+    }
+    ram = next(row for row in shop.parts if row["id"] == BUILD["ram"])
+    original_capacity = ram["specs"]["capacity_gb"]
+    ram["specs"]["capacity_gb"] = 4
+    request = dict(survey=survey, category="gpu", budget=500_000)
+    selected = {role: BUILD[role] for role in ("cpu", "motherboard", "ram")}
+
+    with pytest.raises(InputError, match=r"RAM.*capacity_gb 16.*4"):
+        service.candidates({**request, "selected": selected})
+    with pytest.raises(InputError, match=r"capacity_gb 16.*4"):
+        service.quote(survey, BUILD)
+
+    ram["specs"]["capacity_gb"] = original_capacity
+    assert service.candidates({**request, "selected": selected})["passed"]
+    assert len(service.quote(survey, BUILD)["items"]) == 8
 
 
 def test_candidates_are_server_validated_and_rebalancing_does_not_change_selection(shop):
@@ -455,6 +511,22 @@ def test_slow_shortlist_preserves_ranking_and_reuses_decisions(
         assert [r["part"]["part_id"] for r in result["passed"]] == list(range(1010, 1020))
         assert set(batches[0]).isdisjoint(batches[1])
     assert len(batches) == (1 if first_page_passes else 2)
+
+
+def test_new_cpu_lookup_returns_one_ranked_page_without_another_model_call(shop, monkeypatch):
+    example = next(row for row in shop.parts if row["category"] == "cpu")
+    shop.parts[:] = [
+        {**example, "id": 1000 + i, "name": f"fixture CPU {i}", "sold_units": 30 - i}
+        for i in range(20)
+    ]
+    generate = Mock(wraps=designer.generate)
+    monkeypatch.setattr(designer, "generate", generate)
+    monkeypatch.setattr(service, "monotonic", lambda: 0)
+
+    result = service.candidates(dict(survey=SURVEY, category="cpu", budget=500_000, selected={}))
+
+    assert [row["part"]["part_id"] for row in result["passed"]] == list(range(1000, 1010))
+    generate.assert_called_once()
 
 
 def test_upgrade_requires_measured_improvement_and_compatible_fit(shop):

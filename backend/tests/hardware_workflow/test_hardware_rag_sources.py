@@ -1,0 +1,99 @@
+"""Verify extended hardware RAG sources (staging + reviewed fit/power/GPU tables)."""
+
+from app.domains.hardware.pc_consultation import advisor
+from app.domains.hardware.rag_sources import (
+    hardware_corpus_summary,
+    load_extended_hardware_points,
+    load_fit_spec_points,
+    load_gpu_power_points,
+    load_power_spec_points,
+    load_staging_points,
+)
+from app.rag.chunker import estimate_tokens
+from app.rag.search import search
+
+
+def test_extended_hardware_corpus_counts_provenance_and_token_limits():
+    summary = hardware_corpus_summary()
+    assert summary["staging_total"] == 38
+    assert summary["staging_verified"] == 34
+    assert summary["fit_specs"] == 2033
+    assert summary["power_specs"] == 940
+    assert summary["gpu_power_references"] == 130
+    assert summary["extended_total"] == 3141
+    assert summary["extended_verified"] == 3137
+
+    points = load_extended_hardware_points()
+    assert len({p.id for p in points}) == len(points) == 3141
+    assert len({p.payload["chunk_key"] for p in points}) == 3141
+    assert all(p.payload["source_url"].startswith("https://") for p in points)
+    assert all(p.payload["domain"] == "hardware" for p in points)
+    assert all(p.payload["visibility"] == "public" for p in points)
+    assert all(estimate_tokens(p.payload["chunk_text"]) <= 128 for p in points)
+
+
+def test_staging_preserves_unverified_derived_fit_status():
+    staging = load_staging_points()
+    unverified = [p for p in staging if p.payload["verification_status"] != "verified"]
+    assert len(unverified) == 4
+    assert all(p.payload["verification_status"] == "unverified" for p in unverified)
+    assert all(p.payload["document_type"] == "derived_fit" for p in unverified)
+
+
+def test_reviewed_fit_power_and_gpu_specs_are_searchable():
+    fit_hits = search(
+        load_fit_spec_points(),
+        "NZXT H5 Flow (2024) 최대 GPU 길이 쿨러 높이",
+        filters={"verification_status": "verified"},
+        limit=3,
+    )
+    assert fit_hits
+    assert "410mm" in fit_hits[0].point.payload["chunk_text"]
+    assert "170mm" in fit_hits[0].point.payload["chunk_text"]
+
+    power_hits = search(
+        load_power_spec_points(),
+        "Intel Core i3-12100 최대 전력",
+        filters={"verification_status": "verified"},
+        limit=3,
+    )
+    assert power_hits
+    assert "89W" in power_hits[0].point.payload["chunk_text"]
+
+    gpu_hits = search(
+        load_gpu_power_points(),
+        "Arc A770 소비전력",
+        filters={"verification_status": "verified"},
+        limit=3,
+    )
+    assert gpu_hits
+    assert "Arc A770" in gpu_hits[0].point.payload["chunk_text"]
+
+
+def test_advisor_retrieves_extended_verified_specs_and_blocks_unverified(monkeypatch):
+    advisor._start_index.cache_clear()
+    # Keep dense builder idle so this test exercises the full verified corpus deterministically.
+    monkeypatch.setattr(advisor, "_build_index", lambda points: (points, None, None))
+    try:
+        points, _, _ = advisor._index()
+        assert len(points) == 85 + 14 + 3141
+
+        _, nzxt_sources = advisor._retrieve("NZXT H5 Flow (2024) 최대 GPU 길이가 몇 mm인가요?", {})
+        assert any(
+            s["chunk_key"].startswith("HWFIT:")
+            and "NZXT H5 Flow" in s["text"]
+            and "410mm" in s["text"]
+            for s in nzxt_sources
+        )
+        assert all(s["url"].startswith("https://") for s in nzxt_sources)
+
+        _, gn_sources = advisor._retrieve("RTX 5070 FE 사이버펑크 2077 1440p Ultra 실측", {})
+        assert any(s["chunk_key"] == "BW20261119FIT:CHK-FIT-007" for s in gn_sources)
+
+        # Unverified derived_fit staging chunks must never surface under _VERIFIED filter.
+        _, fit_sources = advisor._retrieve(
+            "North Mesh RTX 4080 SUPER VENTUS Liquid Freezer III 240", {}
+        )
+        assert all(s["chunk_key"] != "BW20261119FIT:CHK-FIT-021" for s in fit_sources)
+    finally:
+        advisor._start_index.cache_clear()

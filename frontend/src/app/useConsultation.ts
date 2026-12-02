@@ -1,30 +1,42 @@
 import { useEffect, useRef, useState } from "react";
 import type { ConnectionState } from "../events/eventStream";
-import { createApiSource, openSession, type PcApi } from "../features/pc-consult/data/apiSource";
+import {
+  createApiSource,
+  openSession,
+  PcConsultRequestError,
+  type PcApi,
+  type PcCustomerSessionMode,
+} from "../features/pc-consult/data/apiSource";
 import { initialOfficeState, officeReducer } from "../features/office/officeState";
 
-export function useConsultation(enabled: boolean, attempt: number) {
-  const opening = useRef<ReturnType<typeof openSession> | null>(null);
+export function useConsultation(mode: PcCustomerSessionMode | null, attempt: number) {
+  const opening = useRef<{
+    mode: PcCustomerSessionMode;
+    attempt: number;
+    request: ReturnType<typeof openSession>;
+  } | null>(null);
   const [session, setSession] = useState<{
     id: string;
     api: PcApi;
     office: ReturnType<typeof initialOfficeState>;
   } | null>(null);
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState<Error | null>(null);
   const [connection, setConnection] = useState<ConnectionState>("connecting");
   useEffect(() => {
-    if (!enabled) {
+    if (!mode) {
       opening.current = null;
       setSession(null);
-      setError("");
+      setFailure(null);
       return;
     }
     let active = true;
     let unsubscribe: (() => void) | undefined;
     setConnection("connecting");
-    setError("");
-    opening.current ??= openSession();
-    void opening.current
+    setFailure(null);
+    if (opening.current?.mode !== mode || opening.current.attempt !== attempt) {
+      opening.current = { mode, attempt, request: openSession(mode) };
+    }
+    void opening.current.request
       .then(({ session_id: id }) => {
         if (!active) return;
         const api = createApiSource(id);
@@ -42,12 +54,18 @@ export function useConsultation(enabled: boolean, attempt: number) {
       .catch((cause: unknown) => {
         if (!active) return;
         opening.current = null;
-        setError(cause instanceof Error ? cause.message : "상담 세션을 열지 못했습니다.");
+        setFailure(cause instanceof Error ? cause : new Error("상담 세션을 열지 못했습니다."));
       });
     return () => {
       active = false;
       unsubscribe?.();
     };
-  }, [enabled, attempt]);
-  return { session, error, connection };
+  }, [mode, attempt]);
+  return {
+    session,
+    error: failure?.message ?? "",
+    loginRequired:
+      mode === "required" && failure instanceof PcConsultRequestError && failure.status === 401,
+    connection,
+  };
 }

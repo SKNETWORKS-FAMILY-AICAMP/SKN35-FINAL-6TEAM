@@ -26,6 +26,45 @@ test("한 기업 로그인 폼을 통해 가구 관리자 안에서 재고를 �
     return route.fulfill(authenticated ? { json: company } : { status: 401 });
   });
   await page.route("**/api/pc-admin/session", (route) => route.fulfill({ status: 401 }));
+  await page.route("**/api/interior-admin/catalog/health", (route) => {
+    expect(authenticated).toBe(true);
+    return route.fulfill({
+      json: {
+        checked_at: "2026-12-01T09:00:00Z",
+        source: "IKEA UK 카탈로그 스냅샷",
+        total: 3322,
+        categories: [
+          {
+            category: "wardrobe",
+            total: 3000,
+            priced: 3000,
+            stock_known: 3000,
+            in_stock: 2990,
+            with_image: 3000,
+            reviewed: null,
+          },
+          {
+            category: "desk",
+            total: 322,
+            priced: 322,
+            stock_known: 322,
+            in_stock: 322,
+            with_image: 322,
+            reviewed: null,
+          },
+        ],
+        price_status: [],
+        data_status: [{ value: "unverified", count: 3322 }],
+        price_basis: [{ value: "GBP_ECB_REFERENCE", count: 3322 }],
+        revisions: [],
+        fx_date_min: "2026-11-30",
+        fx_date_max: "2026-11-30",
+        compatibility: [],
+        provenance_note:
+          "출처, 가격 기준, 환율 기준일, 검증 상태는 카탈로그를 적재할 때 기록한 값입니다.",
+      },
+    });
+  });
   await page.route("**/api/interior-admin/items?**", (route) => {
     expect(authenticated).toBe(true);
     return route.fulfill({ json: { items: [item], next_after: null } });
@@ -63,6 +102,18 @@ test("한 기업 로그인 폼을 통해 가구 관리자 안에서 재고를 �
   await row.getByRole("button", { name: `${item.name} 재고 1개 증가` }).click();
   await row.getByRole("button", { name: "저장", exact: true }).click();
   await expect(row.getByRole("cell", { name: "31개", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "상품 데이터", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "상품 데이터" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "분류별 채움 상태" })).toContainText("옷장");
+  await expect(page.getByText("영국 표시가 환산")).toBeVisible();
+  await expect(page.getByText("3,322개가 미검증 상태입니다", { exact: false })).toBeVisible();
+  await expect(
+    page.getByText("상품마다 사람이 확인한 기록은 저장돼 있지 않습니다", { exact: false }),
+  ).toBeVisible();
+  await expect(page.getByRole("table", { name: "분류별 채움 상태" })).toContainText("기록 없음");
+  await expect(
+    page.getByText("카탈로그를 적재할 때 기록한 값입니다", { exact: false }),
+  ).toBeVisible();
 
   await page.evaluate(() => (window.location.hash = "admin-pc"));
   await expect(chooser).toHaveValue("pc");
