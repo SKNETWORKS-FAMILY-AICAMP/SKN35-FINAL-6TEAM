@@ -1,0 +1,199 @@
+{
+  "seed": 20261203,
+  "training_n": 26,
+  "training_passages": 24,
+  "validation_n": 8,
+  "fit_split_sha256": "8c70b1c6b8a2d684f9e123ecc05d34ea825daa88370c82f84082c555b12b836a",
+  "validation_split_sha256": "cc25353c5db0687bc474398200e144e9f0c883b5a4d72772654614c9070ee244",
+  "baseline_validation": {
+    "hybrid": {
+      "n": 8,
+      "hit_at_1_count": 8,
+      "hit_at_3_count": 8,
+      "recall_at_3": 1.0,
+      "all_gold_at_3_count": 8,
+      "mrr": 1.0,
+      "gold_precedes_negative_count": 8,
+      "contrast_n": 8,
+      "source_location_at_3_count": 8
+    },
+    "dense": {
+      "n": 8,
+      "hit_at_1_count": 7,
+      "hit_at_3_count": 8,
+      "recall_at_3": 1.0,
+      "all_gold_at_3_count": 8,
+      "mrr": 0.9375,
+      "gold_precedes_negative_count": 8,
+      "contrast_n": 8,
+      "source_location_at_3_count": 8
+    }
+  },
+  "selected_trial": 0,
+  "trials": [
+    {
+      "configuration": {
+        "rank": 16,
+        "alpha": 1.0,
+        "dropout": 0.1,
+        "lr": 0.0005,
+        "weight_decay": 0.02,
+        "epochs": 3,
+        "temperature": 0.08,
+        "batch_size": 8,
+        "query_only": true
+      },
+      "validation": {
+        "hybrid": {
+          "n": 8,
+          "hit_at_1_count": 8,
+          "hit_at_3_count": 8,
+          "recall_at_3": 1.0,
+          "all_gold_at_3_count": 8,
+          "mrr": 1.0,
+          "gold_precedes_negative_count": 8,
+          "contrast_n": 8,
+          "source_location_at_3_count": 8
+        },
+        "dense": {
+          "n": 8,
+          "hit_at_1_count": 7,
+          "hit_at_3_count": 8,
+          "recall_at_3": 1.0,
+          "all_gold_at_3_count": 8,
+          "mrr": 0.9375,
+          "gold_precedes_negative_count": 8,
+          "contrast_n": 8,
+          "source_location_at_3_count": 8
+        }
+      },
+      "losses": [
+        0.6477247839893545,
+        1.1192782864822515,
+        0.619696415641272,
+        0.2948470445019924,
+        0.5010315255753867,
+        0.5585641875208802,
+        1.0124696741331158,
+        0.18452186534047954,
+        0.5107463313227562,
+        0.5392106958228099,
+        0.7394145585806148,
+        0.8682399743552017
+      ]
+    },
+    {
+      "configuration": {
+        "rank": 16,
+        "alpha": 1.0,
+        "dropout": 0.1,
+        "lr": 0.0005,
+        "weight_decay": 0.02,
+        "epochs": 4,
+        "temperature": 0.08,
+        "batch_size": 8,
+        "query_only": false
+      },
+      "validation": {
+        "hybrid": {
+          "n": 8,
+          "hit_at_1_count": 8,
+          "hit_at_3_count": 8,
+          "recall_at_3": 1.0,
+          "all_gold_at_3_count": 8,
+          "mrr": 1.0,
+          "gold_precedes_negative_count": 8,
+          "contrast_n": 8,
+          "source_location_at_3_count": 8
+        },
+        "dense": {
+          "n": 8,
+          "hit_at_1_count": 7,
+          "hit_at_3_count": 8,
+          "recall_at_3": 1.0,
+          "all_gold_at_3_count": 8,
+          "mrr": 0.9375,
+          "gold_precedes_negative_count": 8,
+          "contrast_n": 8,
+          "source_location_at_3_count": 8
+        }
+      },
+      "losses": [
+        0.6477247839893545,
+        1.1182938539423315,
+        0.6168316109655422,
+        0.29182517871981395,
+        0.7692284431381435,
+        0.5531050639042066,
+        0.4498148410253799,
+        0.7997044557409138,
+        0.7678643442783438,
+        0.38614176532156075,
+        0.7284145985671735,
+        0.07857613000025232,
+        0.6174469309351764,
+        0.695794095528713,
+        0.5390115134706877,
+        0.38662359275191704
+      ]
+    },
+    {
+      "configuration": {
+        "rank": 32,
+        "alpha": 1.0,
+        "dropout": 0.1,
+        "lr": 0.001,
+        "weight_decay": 0.02,
+        "epochs": 6,
+        "temperature": 0.08,
+        "batch_size": 12,
+        "query_only": false
+      },
+      "validation": {
+        "hybrid": {
+          "n": 8,
+          "hit_at_1_count": 8,
+          "hit_at_3_count": 8,
+          "recall_at_3": 1.0,
+          "all_gold_at_3_count": 8,
+          "mrr": 1.0,
+          "gold_precedes_negative_count": 8,
+          "contrast_n": 8,
+          "source_location_at_3_count": 8
+        },
+        "dense": {
+          "n": 8,
+          "hit_at_1_count": 7,
+          "hit_at_3_count": 8,
+          "recall_at_3": 1.0,
+          "all_gold_at_3_count": 8,
+          "mrr": 0.9375,
+          "gold_precedes_negative_count": 8,
+          "contrast_n": 8,
+          "source_location_at_3_count": 8
+        }
+      },
+      "losses": [
+        0.8153496879732174,
+        0.792516078498664,
+        0.2832918317017169,
+        0.88653293966297,
+        0.48721243431274713,
+        0.6830615137372713,
+        0.5934992672927405,
+        1.02574464560675,
+        0.02086931405228498,
+        0.6815684733820024,
+        0.5247491415438464,
+        0.6424614128836597,
+        0.4463292137572235,
+        0.6358052657909847,
+        0.5429498152180936,
+        0.4227603263388962,
+        0.5490632096791769,
+        0.7685325137951182
+      ]
+    }
+  ],
+  "checkpoint_sha256": "5eb54edcf9a535db8793ac46e9b5e205ae303c1a51abee70215ff1f2bd65ae51"
+}

@@ -1,0 +1,22 @@
+{
+  "status": "offline_only",
+  "official_eval_sha256": "4c11da91b61fde1a9966443ffe933128c65d71e376829b6a867fd5aefda9c40f",
+  "consultation_meets_76_2_reference": true,
+  "official_above_32_3_reference": true,
+  "files": {
+    "sealed-hashes.json": "5c2ff0e5716a03249f0b92a0ede2bc8f4477dbc7818cca369401102ad5914e86",
+    "blind-audit.json": "610322209d388516aebf7dc262355fdb461fbf56af8d30dadd2c4cb1bfe65e5e",
+    "cue_profiles.json": "753c465e2c1edcbba025eff7e5f5c133a1659befdeff8d003b4130a704d397a8",
+    "condition-cues.json": "387c1426175f17f0731194d91a057b11e530a3dd1ba6555746e3a5741a8b447e",
+    "consultation-head.npz": "f5669cd3b40247e460e2bb37055262c97e3ec9b77b2ee1dc7786fbd13664f6c9",
+    "첫_상담_실패_진단.md": "4a0653455899df25894eebe52bb023b089ecf3b444f5368bc4cd80c72e6d540f",
+    "validation.jsonl": "a4c7b2ca99f9708c082a8217d74eb00b3259eb888455181a93307d692021cb67",
+    "training_references.jsonl": "ad143525c377832b6d6c57b9a73c06e83902ab91fb521f89a76273bc6fecd6b6",
+    "locked.json": "b852df4feb9da85ad79fe6da0673a3ac78eda2230b246eaf3912e787fb22f3dd",
+    "validation-results.json": "0c12fe18b773c91aa57d2955c20ced3d9677b1255e2ffbbf9f5fcacb09cdadc0",
+    "independent-author-audit.json": "33a119304be0fb8f7227325e171161adb69ff8b297fc9a218154c4d278f3990c",
+    "blind.jsonl": "166c470e00e31da309610856d471f06964f2555a327b8f73f7137d1cf41dd846",
+    "evaluation.json": "4108709fcd62e3a41e3ef49690e38683916cbdb4a810ff2e081a5e4b9c374627",
+    "integrated_reranker_scores.jsonl": "c9ac9a34889f1a6186d1cdc63b64858132ed44e3b0a7c02c3d82fe129f94aa44"
+  }
+}

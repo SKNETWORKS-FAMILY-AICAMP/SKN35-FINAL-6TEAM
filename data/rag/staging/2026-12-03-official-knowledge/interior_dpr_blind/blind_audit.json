@@ -1,0 +1,43 @@
+{
+  "audit": {
+    "new": {
+      "sealed_rows": 31,
+      "retained": 31,
+      "excluded": [],
+      "max_jaccard": 0.11956521739130435,
+      "sources": {
+        "kr-vdt-guideline": 3,
+        "kr-workstation-safety": 2,
+        "kr-housing-electric": 3,
+        "kr-fire-corridors-finish": 3,
+        "kr-kec": 2,
+        "intl-uk-ad-k": 3,
+        "intl-uk-ad-o": 3,
+        "intl-uk-ad-p": 2,
+        "intl-uk-ad-7": 2,
+        "intl-uk-hse-hsg264": 2,
+        "intl-uk-hse-l108": 2,
+        "intl-us-gsa-cbs-2026": 2,
+        "intl-cn-light-fatigue-2022": 2
+      }
+    },
+    "consultation": {
+      "sealed_rows": 42,
+      "retained": 42,
+      "excluded": [],
+      "max_jaccard": 0.09090909090909091,
+      "sources": {
+        "interior-01": 6,
+        "interior-02": 6,
+        "interior-03": 6,
+        "interior-04": 6,
+        "interior-05": 6,
+        "interior-06": 6,
+        "interior-07": 6
+      }
+    }
+  },
+  "prototype": "정규화 전문 및 이전 복수 발화 첫 문장 중복 확인, 정규화 문자 3그램 Jaccard 0.75 이상 제외",
+  "locked_model_sha256_at_unseal": "0c9023e0d4f2b1f210c8987c36d118b427fa778563a1f743fc5fd087da56ea32",
+  "new_questions_sha256": "e8f7bfeefc1336bb2c9869ea18e4d55b729a1ba48066a481d25c035250331433"
+}
