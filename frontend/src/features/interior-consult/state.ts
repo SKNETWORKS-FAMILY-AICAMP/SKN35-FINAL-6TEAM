@@ -1,0 +1,360 @@
+/** 가구 상담 한 건의 화면 상태. 서버에 저장하지 않고 이 탭에만 둔다. */
+import {
+  autoArrange,
+  clampTo,
+  DEFAULT_RULES,
+  evaluate,
+  findSpot,
+  wallLength,
+  type ArrangeRules,
+  type Verdict,
+} from "./arrange";
+import type { Needs } from "./parseNeeds";
+import {
+  ROLE_LABELS,
+  ROLES,
+  type Opening,
+  type Placement,
+  type Product,
+  type Role,
+  type Room,
+  type Size,
+} from "./types";
+
+export const STEPS = ["room", "pick", "place", "quote"] as const;
+export type Step = (typeof STEPS)[number];
+export const STEP_LABELS: Record<Step, string> = {
+  room: "방",
+  pick: "가구",
+  place: "배치",
+  quote: "견적",
+};
+
+export interface ConsultState {
+  step: Step;
+  room: Room;
+  /** 고객이 방 크기를 직접 넣었는가. 넣기 전에는 예시 크기로 그린다 */
+  measured: boolean;
+  /** 새로 살 가구 */
+  buy: Role[];
+  /** 이미 있는 가구의 크기 */
+  own: Partial<Record<Role, Size>>;
+  budget: number | null;
+  rules: ArrangeRules;
+  picks: Partial<Record<Role, Product>>;
+  items: Placement[];
+  /** 자동 배치를 누르기 전 자리. 되돌릴 때 쓴다 */
+  beforeAuto: Placement[] | null;
+  confirmedAt: string | null;
+}
+
+export const EXAMPLE_ROOM: Room = {
+  width: 3000,
+  depth: 4000,
+  height: 2300,
+  openings: [
+    { id: "door", kind: "door", wall: "south", offset: 150, width: 800, clear: 800 },
+    { id: "window", kind: "window", wall: "north", offset: 850, width: 1300, clear: 0 },
+  ],
+};
+
+export const initialState = (): ConsultState => ({
+  step: "room",
+  room: EXAMPLE_ROOM,
+  measured: false,
+  buy: [],
+  own: {},
+  budget: null,
+  rules: DEFAULT_RULES,
+  picks: {},
+  items: [],
+  beforeAuto: null,
+  confirmedAt: null,
+});
+
+export type ConsultAction =
+  | { type: "GO"; step: Step }
+  | { type: "ROOM"; size: Partial<Size>; measured?: boolean }
+  | { type: "OPENING"; id: string; change: Partial<Opening> | null }
+  | { type: "BUY"; role: Role; on: boolean }
+  | { type: "OWN"; role: Role; size: Size | null }
+  | { type: "BUDGET"; budget: number | null }
+  | { type: "RULES"; change: Partial<ArrangeRules> }
+  | { type: "PICK"; product: Product }
+  | { type: "DROP"; role: Role }
+  | { type: "MOVE"; item: Placement }
+  | { type: "AUTO"; items: Placement[] }
+  | { type: "UNDO_AUTO" }
+  | { type: "NEEDS"; needs: Needs }
+  | { type: "CONFIRM"; at: string }
+  | { type: "RESTORE"; state: ConsultState }
+  | { type: "RESET" };
+
+const usable = (value: number | null) => value !== null && value > 0;
+
+export function productPlacement(product: Product): Placement | null {
+  const { width_mm: width, depth_mm: depth, height_mm: height } = product;
+  if (!usable(width) || !usable(depth) || !usable(height)) return null;
+  return {
+    id: product.role,
+    role: product.role,
+    label: ROLE_LABELS[product.role],
+    width: width!,
+    depth: depth!,
+    height: height!,
+    x: 0,
+    y: 0,
+    turn: 0,
+    sku: product.sku,
+    color: product.color,
+    productType: product.product_type,
+  };
+}
+
+function ownPlacement(role: Role, size: Size): Placement {
+  return {
+    ...size,
+    id: role,
+    role,
+    label: `${ROLE_LABELS[role]}(있는 것)`,
+    x: 0,
+    y: 0,
+    turn: 0,
+    sku: null,
+    color: "oak",
+    productType: null,
+  };
+}
+
+/** 같은 종류가 있으면 그 자리에, 없으면 빈 자리를 찾아 놓는다. 빈 자리가 없으면 방 가운데. */
+export function place(state: ConsultState, item: Placement): Placement[] {
+  const before = state.items.find((other) => other.role === item.role);
+  const others = state.items.filter((other) => other.role !== item.role);
+  if (before) {
+    const kept = clampTo(state.room, { ...item, x: before.x, y: before.y, turn: before.turn });
+    if (!evaluate(state.room, [...others, kept], state.rules).blocked)
+      return state.items.map((other) => (other === before ? kept : other));
+  }
+  const found =
+    findSpot(state.room, others, item, state.rules) ??
+    clampTo(state.room, {
+      ...item,
+      x: (state.room.width - item.width) / 2,
+      y: (state.room.depth - item.depth) / 2,
+    });
+  const next = [...others, found];
+  // 다른 가구를 옮기면 걸리지 않게 놓을 수 있으면 그렇게 한다. 고객이 자리를 잡은 뒤에는 하지 않는다.
+  if (!before && evaluate(state.room, next, state.rules).blocked)
+    return autoArrange(state.room, next, state.rules, { nodes: 3000, checks: 30 }) ?? next;
+  return next;
+}
+
+function withRoom(state: ConsultState, room: Room): ConsultState {
+  const openings = room.openings.map((opening) => {
+    const long = wallLength(opening.wall, room);
+    const width = Math.min(opening.width, long);
+    return { ...opening, width, offset: Math.min(Math.max(0, opening.offset), long - width) };
+  });
+  const next = { ...room, openings };
+  return {
+    ...state,
+    room: next,
+    items: state.items.map((item) => clampTo(next, item)),
+    beforeAuto: null,
+  };
+}
+
+/** 조건이 바뀌면 확정한 견적은 더 이상 이 배치의 견적이 아니다 */
+const reopened = (state: ConsultState): ConsultState =>
+  state.confirmedAt ? { ...state, confirmedAt: null } : state;
+
+export function reducer(state: ConsultState, action: ConsultAction): ConsultState {
+  switch (action.type) {
+    case "GO":
+      return canOpen(state, action.step) ? { ...state, step: action.step } : state;
+    case "ROOM":
+      return reopened({
+        ...withRoom(state, { ...state.room, ...action.size }),
+        measured: action.measured ?? true,
+      });
+    case "OPENING": {
+      const { openings } = state.room;
+      const exists = openings.some((opening) => opening.id === action.id);
+      const next =
+        action.change === null
+          ? openings.filter((opening) => opening.id !== action.id)
+          : exists
+            ? openings.map((opening) =>
+                opening.id === action.id ? { ...opening, ...action.change } : opening,
+              )
+            : [
+                ...openings,
+                {
+                  ...EXAMPLE_ROOM.openings.find((opening) => opening.id === action.id)!,
+                  ...action.change,
+                },
+              ];
+      return reopened(withRoom(state, { ...state.room, openings: next }));
+    }
+    case "BUY": {
+      const { role, on } = action;
+      if (on === state.buy.includes(role)) return state;
+      const own = { ...state.own };
+      const picks = { ...state.picks };
+      delete own[role];
+      delete picks[role];
+      return reopened({
+        ...state,
+        own,
+        picks,
+        buy: on
+          ? ROLES.filter((item) => item === role || state.buy.includes(item))
+          : state.buy.filter((item) => item !== role),
+        items: state.items.filter((item) => item.role !== role),
+        beforeAuto: null,
+      });
+    }
+    case "OWN": {
+      const { role, size } = action;
+      const own = { ...state.own };
+      const picks = { ...state.picks };
+      delete own[role];
+      delete picks[role];
+      const base = {
+        ...state,
+        own: size ? { ...own, [role]: size } : own,
+        picks,
+        buy: state.buy.filter((item) => item !== role),
+        beforeAuto: null,
+      };
+      if (!size)
+        return reopened({ ...base, items: state.items.filter((item) => item.role !== role) });
+      return reopened({ ...base, items: place(state, ownPlacement(role, size)) });
+    }
+    case "BUDGET":
+      return reopened({ ...state, budget: action.budget });
+    case "RULES":
+      return reopened({ ...state, rules: { ...state.rules, ...action.change }, beforeAuto: null });
+    case "PICK": {
+      const item = productPlacement(action.product);
+      const { role } = action.product;
+      return reopened({
+        ...state,
+        buy: ROLES.filter((other) => other === role || state.buy.includes(other)),
+        picks: { ...state.picks, [role]: action.product },
+        items: item ? place(state, item) : state.items.filter((other) => other.role !== role),
+        beforeAuto: null,
+      });
+    }
+    case "DROP": {
+      const picks = { ...state.picks };
+      delete picks[action.role];
+      return reopened({
+        ...state,
+        picks,
+        items: state.items.filter((item) => item.role !== action.role),
+        beforeAuto: null,
+      });
+    }
+    case "MOVE":
+      return reopened({
+        ...state,
+        items: state.items.map((item) => (item.id === action.item.id ? action.item : item)),
+      });
+    case "AUTO":
+      return reopened({ ...state, items: action.items, beforeAuto: state.items });
+    case "UNDO_AUTO":
+      return state.beforeAuto ? { ...state, items: state.beforeAuto, beforeAuto: null } : state;
+    case "NEEDS": {
+      const { needs } = action;
+      let next = state;
+      if (needs.room) next = reducer(next, { type: "ROOM", size: needs.room });
+      if (needs.budget) next = reducer(next, { type: "BUDGET", budget: needs.budget });
+      if (needs.passage)
+        next = reducer(next, { type: "RULES", change: { passage: needs.passage } });
+      for (const role of needs.add)
+        if (!next.own[role] && !next.buy.includes(role))
+          next = reducer(next, { type: "BUY", role, on: true });
+      for (const role of needs.remove) next = reducer(next, { type: "BUY", role, on: false });
+      return next;
+    }
+    case "CONFIRM":
+      return { ...state, confirmedAt: action.at };
+    case "RESTORE":
+      return action.state;
+    case "RESET":
+      return initialState();
+  }
+}
+
+/** 다음 단계를 열 수 있는가. 뒤로는 언제나 갈 수 있다 */
+export function canOpen(state: ConsultState, step: Step): boolean {
+  switch (step) {
+    case "room":
+      return true;
+    case "pick":
+      return state.measured && state.buy.length > 0;
+    case "place":
+      return state.measured && state.items.length > 0;
+    case "quote":
+      return state.measured && Object.keys(state.picks).length > 0;
+  }
+}
+
+export interface QuoteLine {
+  role: Role;
+  product: Product;
+}
+
+export function quoteOf(state: ConsultState) {
+  const lines: QuoteLine[] = state.buy.flatMap((role) => {
+    const product = state.picks[role];
+    return product ? [{ role, product }] : [];
+  });
+  const total = lines.reduce((sum, line) => sum + line.product.price, 0);
+  return {
+    lines,
+    total,
+    left: state.budget === null ? null : state.budget - total,
+    missing: state.buy.filter((role) => !state.picks[role]),
+  };
+}
+
+export type Quote = ReturnType<typeof quoteOf>;
+
+export function judge(state: ConsultState): Verdict {
+  return evaluate(state.room, state.items, state.rules);
+}
+
+/* ── 새로고침해도 남게 ─────────────────────────────────────────────── */
+
+const KEY = "buildwise.interior.v1";
+
+export function saveDraft(owner: string, state: ConsultState) {
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify({ owner, state }));
+  } catch {
+    // 저장 공간을 못 쓰는 창에서도 상담은 된다.
+  }
+}
+
+export function loadDraft(owner: string): ConsultState | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(KEY) ?? "null") as {
+      owner: string;
+      state: ConsultState;
+    } | null;
+    if (saved?.owner !== owner || !STEPS.includes(saved.state.step)) return null;
+    return { ...initialState(), ...saved.state };
+  } catch {
+    return null;
+  }
+}
+
+export function clearDraft() {
+  try {
+    sessionStorage.removeItem(KEY);
+  } catch {
+    // 지울 것이 없다.
+  }
+}

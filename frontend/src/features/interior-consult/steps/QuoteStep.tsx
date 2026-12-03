@@ -1,0 +1,177 @@
+import type { Dispatch } from "react";
+import type { Verdict } from "../arrange";
+import { PlanSketch } from "../PlanSketch";
+import { colorText, seriesName, typeText, unfolds } from "../productText";
+import { quoteOf, type ConsultAction, type ConsultState } from "../state";
+import { cm, ROLE_LABELS, ROLES, sizeText, won } from "../types";
+import { StepHeading } from "./fields";
+import { ProductPhoto } from "./PickStep";
+
+const dateTime = new Intl.DateTimeFormat("ko-KR", { dateStyle: "long", timeStyle: "short" });
+
+export function QuoteStep({
+  state,
+  dispatch,
+  verdict,
+  companyName,
+  example,
+  onConfirm,
+}: {
+  state: ConsultState;
+  dispatch: Dispatch<ConsultAction>;
+  verdict: Verdict;
+  companyName: string;
+  example: boolean;
+  onConfirm: () => void;
+}) {
+  const quote = quoteOf(state);
+  const own = ROLES.filter((role) => state.own[role]);
+  const bed = quote.lines.some((line) => line.role === "bed");
+  const folding = quote.lines.some((line) => unfolds(line.product));
+  const { room } = state;
+  const priceNotes = new Set(quote.lines.flatMap(({ product }) => product.price_note ?? []));
+  return (
+    <div className="ic-step ic-quote print-area">
+      <StepHeading title="견적">
+        {companyName} 가구 상담, 방 {cm(room.width)} × {cm(room.depth)}cm
+      </StepHeading>
+
+      <div className="ic-total">
+        <span>가구 {quote.lines.length}개 합계</span>
+        <strong data-testid="quote-total">{won(quote.total)}</strong>
+        {quote.left === null ? (
+          <p>예산을 정하지 않았습니다.</p>
+        ) : quote.left >= 0 ? (
+          <p>
+            예산 {won(state.budget!)}에서 {won(quote.left)} 남습니다.
+          </p>
+        ) : (
+          <p data-over="">
+            예산 {won(state.budget!)}보다 {won(-quote.left)} 많습니다.
+          </p>
+        )}
+      </div>
+
+      <ul className="ic-lines">
+        {quote.lines.map(({ role, product }) => (
+          <li key={role}>
+            <ProductPhoto product={product} />
+            <div>
+              <small>{ROLE_LABELS[role]}</small>
+              <strong title={product.name}>
+                {seriesName(product)} {typeText(product)}
+              </strong>
+              <span>
+                {sizeText({
+                  width: product.width_mm ?? 0,
+                  depth: product.depth_mm ?? 0,
+                  height: product.height_mm ?? 0,
+                })}
+                , {colorText(product.color)}
+              </span>
+              <span className="ic-sku">상품 번호 {product.sku}</span>
+            </div>
+            <div>
+              <strong>{won(product.price)}</strong>
+              <button
+                type="button"
+                className="pc-inline-button no-print"
+                onClick={() => dispatch({ type: "GO", step: "pick" })}
+              >
+                바꾸기
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {quote.missing.length > 0 && (
+        <p className="ic-warning" role="status">
+          아직 고르지 않은 가구가 있습니다:{" "}
+          {quote.missing.map((role) => ROLE_LABELS[role]).join(", ")}
+        </p>
+      )}
+
+      <section
+        className="ic-verdict"
+        data-blocked={verdict.blocked ? "" : undefined}
+        aria-labelledby="ic-quote-layout"
+      >
+        <h2 id="ic-quote-layout">
+          {verdict.blocked
+            ? `배치에 걸리는 곳 ${verdict.issues.length}군데`
+            : "배치에 걸리는 곳이 없습니다"}
+        </h2>
+        {verdict.blocked ? (
+          <>
+            <ul>
+              {verdict.issues.map((issue) => (
+                <li key={issue.key}>{issue.text}</li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              className="pc-inline-button no-print"
+              onClick={() => dispatch({ type: "GO", step: "place" })}
+            >
+              배치 고치기
+            </button>
+          </>
+        ) : (
+          <p>
+            적어 주신 방 크기와 상품 크기로 계산한 결과입니다. 콘센트와 걸레받이는 보지 않습니다.
+          </p>
+        )}
+        {own.length > 0 && (
+          <p>집에 있는 {own.map((role) => ROLE_LABELS[role]).join(", ")}도 함께 놓아 봤습니다.</p>
+        )}
+      </section>
+
+      <div className="ic-print-plan">
+        <PlanSketch room={room} items={state.items} />
+      </div>
+
+      <section className="ic-excluded" aria-labelledby="ic-excluded">
+        <h2 id="ic-excluded">금액에 들어 있지 않은 것</h2>
+        <ul>
+          <li>배송비와 설치비</li>
+          {bed && <li>매트리스. 상품 이름에 매트리스 포함이라고 적힌 것만 들어 있습니다.</li>}
+          {folding && (
+            <li>펼치는 가구는 접은 크기로 놓았습니다. 펼친 크기는 상품 쪽에서 확인해 주세요.</li>
+          )}
+        </ul>
+        {[...priceNotes].map((note) => (
+          <p key={note} className="pc-fineprint">
+            {note}
+          </p>
+        ))}
+      </section>
+
+      <div className="ic-actions">
+        {state.confirmedAt ? (
+          <p className="ic-confirmed" role="status" data-testid="quote-confirmed">
+            <strong>이 구성으로 확인했습니다.</strong>
+            {dateTime.format(new Date(state.confirmedAt))}, 이 브라우저에만 남고 판매점에는 보내지
+            않았습니다.
+          </p>
+        ) : (
+          <p>
+            확인을 눌러도 주문이나 결제가 되지 않습니다.
+            {example && " 예시 상품이라 저장도 되지 않습니다."}
+          </p>
+        )}
+        <button
+          type="button"
+          className="pc-button pc-secondary no-print"
+          onClick={() => window.print()}
+        >
+          인쇄
+        </button>
+        {!state.confirmedAt && (
+          <button type="button" className="pc-button pc-primary no-print" onClick={onConfirm}>
+            이 구성으로 확인
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
