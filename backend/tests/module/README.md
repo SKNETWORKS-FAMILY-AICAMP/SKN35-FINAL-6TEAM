@@ -73,3 +73,29 @@ python -B backend/tests/module/run.py --test-id db-inventory --with-db
 동일 리포트 폴더의 `db_inventory.json`에 조회 시작·종료 시각과 현재 개수를 남깁니다.
 접속·스키마 접근 조건 미충족은 Blocked이며 DB 쓰기·임시 데이터 생성은 하지 않습니다.
 `--with-db`가 없는 실행은 DB를 연결하지 않습니다. BASE 단위테스트에는 포함하지 않습니다.
+
+
+## 2026-12-03 계정·관리자 연결 추가
+
+기존 고객 인증·PC/가구 관리자·업무·계정 변경 테스트 8개 파일을 카탈로그에 등록했습니다. 이 테스트는 실제 API/인증 코드와 Mock DB를 연결합니다. 모의 가입·재고 수정·트랜잭션 검사는 실제 TiDB에 쓰지 않습니다.
+
+`account-db`는 기존 계정 PK→고객 조회(PC·가구), 회사 계정 목록, 고객 소유 상담 목록을 직접 SELECT와 대조합니다. 비밀번호/해시·토큰은 리포트에 기록하지 않습니다. 기존 고객/상담이 없으면 해당 검사를 Blocked로 남깁니다. `db-inventory`의 전체 테이블·컬럼·행 수 기록은 유지합니다.
+
+```powershell
+python -B backend/tests/module/run.py --test-id customer-auth --test-id pc-admin-api --test-id interior-admin-api
+python -B backend/tests/module/run.py --test-id account-db --with-db
+```
+
+실제 DB 모드는 SELECT만 허용합니다. 계정 생성·수정·재적재·쓰기 후 rollback 검사는 추가하지 않습니다. 기존 계정 데이터를 이용한 로그인 비밀번호 검증은 이번 `account-db`의 PK 조회 대조와 별도 범위입니다.
+
+
+## 도메인 변경은 모듈 테스트에서 검증
+
+`domain-switch`는 PC→가구와 가구→PC를 모두 검사합니다. 고객 쿠키 분리, 대상 도메인 로그인 필요, 기업 ID 조작 방어, 로그아웃 영향, 관리자 쿠키 재사용 거부, 동일 상품 PK의 도메인별 반환 및 PC 상담 접근 차단을 확인합니다. 알 수 없는 도메인은 PC로 대체하지 않고 거부해야 합니다.
+
+실제 HTTP 라우트·세션 저장소와 명시적 Mock DB를 사용합니다. 실제 상품 자료 전환·브라우저 화면 전환·가구 상담 엔진 완주를 통과했다고 주장하지 않습니다. 실제 DB 도메인 연결은 기존 account-db의 SELECT 대조로 별도 검증합니다.
+
+```powershell
+python -B backend/tests/module/run.py --test-id domain-switch
+python -B backend/tests/module/run.py --test-id account-db --with-db
+```

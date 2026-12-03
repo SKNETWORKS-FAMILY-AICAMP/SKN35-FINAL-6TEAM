@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from tests.unit.discover import discover_declared_routes, discover_openapi_contract
 
 
@@ -64,3 +66,29 @@ def test_pc_consult_openapi_is_merged_with_primary_contract(tmp_path: Path) -> N
         "pc-consult::Shared",
     ]
     assert contract["error"] is None
+
+
+@pytest.mark.parametrize(
+    "prefix,alias",
+    [
+        ("/api/pc-admin", "PREFIX"),
+        ("/api/interior-admin", "PREFIX"),
+        ("/api/pc-admin", "ADMIN_PREFIX"),
+    ],
+)
+def test_imported_literal_prefix_is_resolved_without_executing_module(tmp_path, prefix, alias):
+    api = tmp_path / "backend/app/api"
+    api.mkdir(parents=True)
+    (api / "base.py").write_text(
+        f'PREFIX = "{prefix}"\nraise RuntimeError("must never execute imported source")\n',
+        encoding="utf-8",
+    )
+    route = api / "ops.py"
+    route.write_text(
+        f"from app.api.base import PREFIX as {alias}\n"
+        f"router = APIRouter(prefix={alias})\n"
+        '@router.get("/catalog/health")\ndef health(): pass\n',
+        encoding="utf-8",
+    )
+    routes = discover_declared_routes(tmp_path, [route])
+    assert [item["key"] for item in routes] == [f"GET {prefix}/catalog/health"]

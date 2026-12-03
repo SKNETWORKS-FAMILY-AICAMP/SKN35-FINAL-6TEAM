@@ -1,0 +1,38 @@
+"""Customer wire contract invariants; no application or external service calls."""
+
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+from app.contracts.customer import CustomerLoginIn, CustomerSessionOut, CustomerSignupIn
+
+
+def _saved():
+    root = Path(os.environ.get("TEST_PROJECT_PATH", Path(__file__).resolve().parents[4]))
+    return json.loads((root / "contracts/pc-consult.openapi.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("operation", ["get", "post", "delete"])
+def test_saved_customer_session_declares_supported_operation(operation):
+    assert operation in _saved()["paths"]["/api/customers/{storefront}/session"]
+
+
+def test_saved_customer_signup_declares_created_response():
+    responses = _saved()["paths"]["/api/customers/{storefront}/signup"]["post"]["responses"]
+    assert "201" in responses
+
+
+@pytest.mark.parametrize("model", [CustomerLoginIn, CustomerSignupIn])
+def test_customer_password_is_write_only_in_saved_and_current_schema(model):
+    generated = model.model_json_schema()
+    stored = _saved()["components"]["schemas"][model.__name__]
+    for schema in (generated, stored):
+        assert schema["properties"]["password"]["writeOnly"] is True
+
+
+def test_customer_session_response_contains_only_public_identity_fields():
+    expected = {"company_id", "company_name", "login_id"}
+    assert set(CustomerSessionOut.model_json_schema()["properties"]) == expected
+    assert set(_saved()["components"]["schemas"]["CustomerSessionOut"]["properties"]) == expected

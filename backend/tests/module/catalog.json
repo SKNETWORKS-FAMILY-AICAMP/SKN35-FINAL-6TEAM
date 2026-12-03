@@ -67,6 +67,66 @@
       "label": "하드웨어·인테리어 DB 테이블·컬럼·데이터 건수 (현재값 기록)",
       "testPath": "backend/tests/module/db_inventory.py",
       "mode": "실제 DB SELECT / BASE TABLE 현황 기록"
+    },
+    {
+      "id": "customer-auth",
+      "label": "고객 요청 → 인증·저장소 → 세션·상담 소유권",
+      "testPath": "backend/tests/hardware_workflow/test_customer_api.py",
+      "mode": "실제 API·인증 모듈 + Mock DB / 운영 DB 쓰기 없음"
+    },
+    {
+      "id": "pc-admin-auth",
+      "label": "관리자 계정 조회 → 인증·만료·권한 변경",
+      "testPath": "backend/tests/hardware_workflow/test_pc_admin_auth.py",
+      "mode": "실제 API·인증 모듈 + Mock DB / 운영 DB 쓰기 없음"
+    },
+    {
+      "id": "pc-admin-api",
+      "label": "PC 관리자 인증 → 재고 조회·오류 반환",
+      "testPath": "backend/tests/hardware_workflow/test_pc_admin_api.py",
+      "mode": "실제 API·인증 모듈 + Mock DB / 운영 DB 쓰기 없음"
+    },
+    {
+      "id": "pc-admin-ops",
+      "label": "PC 관리자 → 상담·이슈·상품 현황 조회",
+      "testPath": "backend/tests/hardware_workflow/test_pc_admin_ops_api.py",
+      "mode": "실제 API·인증 모듈 + Mock DB / 운영 DB 쓰기 없음"
+    },
+    {
+      "id": "admin-operations",
+      "label": "이슈·견적·업무 요청 → SQL·응답",
+      "testPath": "backend/tests/hardware_workflow/test_admin_operations.py",
+      "mode": "실제 API·인증 모듈 + Mock DB / 운영 DB 쓰기 없음"
+    },
+    {
+      "id": "admin-credentials",
+      "label": "계정 변경 요청 → 저장소 인수·트랜잭션",
+      "testPath": "backend/tests/hardware_workflow/test_change_admin_credentials.py",
+      "mode": "실제 API·인증 모듈 + Mock DB / 운영 DB 쓰기 없음"
+    },
+    {
+      "id": "interior-admin-api",
+      "label": "가구 관리자 인증 → 재고 조회·권한",
+      "testPath": "backend/tests/interior/test_interior_admin_api.py",
+      "mode": "실제 API·인증 모듈 + Mock DB / 운영 DB 쓰기 없음"
+    },
+    {
+      "id": "interior-admin-ops",
+      "label": "가구 관리자 → 도메인 상품 현황",
+      "testPath": "backend/tests/interior/test_interior_admin_ops.py",
+      "mode": "실제 API·인증 모듈 + Mock DB / 운영 DB 쓰기 없음"
+    },
+    {
+      "id": "account-db",
+      "label": "기존 PC·가구 고객 PK → 계정·상담 SELECT 대조",
+      "testPath": "backend/tests/module/account_db_flow.py",
+      "mode": "실제 DB SELECT / 기존 자료 없으면 Blocked"
+    },
+    {
+      "id": "domain-switch",
+      "label": "PC↔가구 변경 → 고객/관리자 세션·기업·상품·상담 범위",
+      "testPath": "backend/tests/module/test_domain_switch.py",
+      "mode": "실제 API·세션 저장소 + 명시적 Mock DB / 운영 DB 쓰기 없음"
     }
   ],
   "excluded": [

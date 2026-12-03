@@ -158,6 +158,42 @@
         "backend/tests/unit/discover.py",
         "backend/tests/unit/harness/test_route_discovery.py"
       ]
+    },
+    {
+      "id": "unit-all-account-rules-013",
+      "label": "인증 입력·세션·계정 변경 규칙",
+      "targetRoot": "project",
+      "testPath": "backend/tests/unit/auth/test_account_rules.py",
+      "requirementId": "ALL",
+      "subject": "account-rules",
+      "sequence": "013",
+      "requiredProjectPaths": [
+        "backend/tests/unit/auth/test_account_rules.py"
+      ]
+    },
+    {
+      "id": "unit-all-inventory-contract-014",
+      "label": "관리자 재고 입력 계약",
+      "targetRoot": "project",
+      "testPath": "backend/tests/hardware_workflow/test_pc_inventory_contract.py",
+      "requirementId": "ALL",
+      "subject": "inventory-contract",
+      "sequence": "014",
+      "requiredProjectPaths": [
+        "backend/tests/hardware_workflow/test_pc_inventory_contract.py"
+      ]
+    },
+    {
+      "id": "unit-all-domain-connections-015",
+      "label": "도메인별 연결 대상 선택 (실접속 아님)",
+      "targetRoot": "project",
+      "testPath": "backend/tests/unit/auth/test_domain_connections.py",
+      "requirementId": "ALL",
+      "subject": "domain-connections",
+      "sequence": "015",
+      "requiredProjectPaths": [
+        "backend/tests/unit/auth/test_domain_connections.py"
+      ]
     }
   ],
   "classifiedElsewhere": [
@@ -195,6 +231,51 @@
       "testPath": "backend/tests/hardware_workflow/test_consultation_service.py",
       "testType": "module",
       "reason": "설문 → 설계 / 선택 → 검증·견적 / 로컬 답변"
+    },
+    {
+      "testPath": "backend/tests/hardware_workflow/test_customer_api.py",
+      "testType": "module",
+      "reason": "고객 요청 → 인증·저장소 → 세션·상담 소유권 (DB 대역 사용·다중 컴포넌트 연결)"
+    },
+    {
+      "testPath": "backend/tests/hardware_workflow/test_pc_admin_auth.py",
+      "testType": "module",
+      "reason": "관리자 계정 조회 → 인증·만료·권한 변경 (DB 대역 사용·다중 컴포넌트 연결)"
+    },
+    {
+      "testPath": "backend/tests/hardware_workflow/test_pc_admin_api.py",
+      "testType": "module",
+      "reason": "PC 관리자 인증 → 재고 조회·오류 반환 (DB 대역 사용·다중 컴포넌트 연결)"
+    },
+    {
+      "testPath": "backend/tests/hardware_workflow/test_pc_admin_ops_api.py",
+      "testType": "module",
+      "reason": "PC 관리자 → 상담·이슈·상품 현황 조회 (DB 대역 사용·다중 컴포넌트 연결)"
+    },
+    {
+      "testPath": "backend/tests/hardware_workflow/test_admin_operations.py",
+      "testType": "module",
+      "reason": "이슈·견적·업무 요청 → SQL·응답 (DB 대역 사용·다중 컴포넌트 연결)"
+    },
+    {
+      "testPath": "backend/tests/hardware_workflow/test_change_admin_credentials.py",
+      "testType": "module",
+      "reason": "계정 변경 요청 → 저장소 인수·트랜잭션 (DB 대역 사용·다중 컴포넌트 연결)"
+    },
+    {
+      "testPath": "backend/tests/interior/test_interior_admin_api.py",
+      "testType": "module",
+      "reason": "가구 관리자 인증 → 재고 조회·권한 (DB 대역 사용·다중 컴포넌트 연결)"
+    },
+    {
+      "testPath": "backend/tests/interior/test_interior_admin_ops.py",
+      "testType": "module",
+      "reason": "가구 관리자 → 도메인 상품 현황 (DB 대역 사용·다중 컴포넌트 연결)"
+    },
+    {
+      "testPath": "backend/tests/module/test_domain_switch.py",
+      "testType": "module",
+      "reason": "PC↔가구 변경 이후 쿠키·기업·상품·상담 접근 범위 검증"
     }
   ]
 }
