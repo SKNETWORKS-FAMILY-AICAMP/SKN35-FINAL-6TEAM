@@ -71,14 +71,21 @@ def open_encoder(cache, python, *, fetch_model=False):
     # The alternate interpreter only needs the encoder dependencies and this source tree.
     backend = str(Path(__file__).resolve().parents[4])
     python_path = os.pathsep.join(filter(None, (backend, os.environ.get("PYTHONPATH"))))
-    with subprocess.Popen(
-        command,
-        env={**os.environ, "PYTHONPATH": python_path},
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        text=True,
-        encoding="utf-8",
-    ) as process:
+    try:
+        process = subprocess.Popen(
+            command,
+            env={**os.environ, "PYTHONPATH": python_path},
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+        )
+    except FileNotFoundError as error:
+        # Windows can omit the executable path from the launch error.
+        if error.filename is None:
+            error.filename = command[0]
+        raise
+    with process:
         try:
             encoder = EncoderProcess(process)
             yield encoder, encoder.request("info")
