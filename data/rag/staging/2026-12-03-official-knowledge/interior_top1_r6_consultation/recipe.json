@@ -1,0 +1,11 @@
+{
+  "semantic_runs": 3,
+  "rank_scores": [
+    4,
+    2,
+    1
+  ],
+  "top1_consensus": "two or more first-place votes override the points order",
+  "tie_break": "prior rule-assisted search top 3, then card ID",
+  "scope": "independent language-model reranking of seven existing reviewed consultation cards after fixed routing"
+}

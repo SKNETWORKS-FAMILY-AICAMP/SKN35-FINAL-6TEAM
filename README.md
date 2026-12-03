@@ -40,6 +40,16 @@ npm --prefix frontend run dev
 
 대화 답은 `POST /api/interior-consult/messages` 가 아래 명령창 상담과 같은 엔진을 불러 만듭니다. 상담 자료 색인이 없는 컴퓨터에서는 503 을 주고, 화면은 그 사실을 알린 채 상품, 배치, 견적을 계속 씁니다.
 
+### 가구 상담 색인 만들기
+
+백엔드 의존성을 설치한 뒤 저장소 루트에서 실행합니다. 아래 명령은 루트 `.venv`를 사용하는 VS Code 터미널 기준입니다.
+
+```sh
+uv run --directory backend --no-sync python -m app.domains.interior.consultation index --fetch-model
+```
+
+상담 API가 읽는 `backend/.cache/qdrant-interior`에 기본·보조 카드를 적재합니다. 모델이 이미 캐시에 있으면 `--fetch-model`을 생략할 수 있습니다. 백엔드 Python에서 ONNX Runtime을 쓸 수 없다면 FastEmbed와 ONNX Runtime이 설치된 Python의 절대 경로를 `--encoder-python`으로 지정합니다. 색인이 생성되면 백엔드는 키워드 검색으로도 상담 자료를 조회할 수 있습니다. [인코더 재현 환경](docs/database/rag-consultation-audit.md#재현)
+
 ## 가구 고객 견적 상담
 
 저장소 루트에서 다음 명령을 실행하면 방 크기와 예산에 맞춰 데모 판매사의 가구를 조회합니다. 이어서 예산을 바꾸거나 보유 가구를 알려주면 구입할 품목만 다시 계산합니다. `-q`를 생략하면 대화형으로 진행합니다. 다른 판매사는 `--company-id`로 선택합니다.

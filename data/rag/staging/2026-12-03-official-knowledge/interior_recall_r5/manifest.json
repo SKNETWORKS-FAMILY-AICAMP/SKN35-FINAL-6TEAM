@@ -1,0 +1,27 @@
+{
+  "status": "offline_only",
+  "previous_evaluation_hashes": {
+    "official": "4c11da91b61fde1a9966443ffe933128c65d71e376829b6a867fd5aefda9c40f",
+    "consultation": "4108709fcd62e3a41e3ef49690e38683916cbdb4a810ff2e081a5e4b9c374627"
+  },
+  "goals": {
+    "official_top1_gte_26_of_39": true,
+    "consultation_top1_gte_33_of_42": false,
+    "consultation_recall3_gte_37_of_42": true
+  },
+  "official_heldout_rankings_identical": true,
+  "files": {
+    "consultation-author-audit.json": "148caa4b73e188569f9b7593f49d1734e5dcc44894950e8c0213c5700b43822b",
+    "blind_audit.json": "ba625e2b14982655453841ec346295c57a6b0d65470a5e852038278d52bece17",
+    "development.json": "bd04f4ccd4be7eb1f0fa12d66a61a4d372e070bd2fc5885fd82c4434aaad50d7",
+    "blind_reranker_scores.jsonl": "e151f38e315dea13a26711d96c18be6e38cf00c14528883b18bba099101d93b1",
+    "official-author-audit.json": "bc465fb41f60e7cf9d46173c0a39427dbe4969c602d3ff906fa97c3c9c465434",
+    "locked.json": "8b7a83d567445180ed2016ae9de73662564679393f2a6e42e70c1b40ebaafcd6",
+    "sealed_hashes.json": "fd65fe579503b9354cc17aa9770f4807c119725d6b6a8f6bf055dfabaa102ca6",
+    "blind.jsonl": "b84f9f8fe2812f4297a895bbbe5a0766aa5e827141ae63bef6d017683c8cf331",
+    "이전_상담_Recall3_진단.md": "c24a9aeff51c8bbcfa16eed95d986459d66af287159da60b3b5fb7577875d1ed",
+    "locked_evaluation.json": "284e21a507f6a14260fbb9e4b21c5a9885f14c71c7d4219fe81b9fcd4d6d63e8",
+    "consultation-router-override.npz": "ca4a17bb0cd764e73addf5d7fd6d5fd802af8690a86f5302004adcd3d0935db4",
+    "evaluation.json": "f707eacd6dd9327581231d74e852c618269c2501c815f71a91ad877b58e820c3"
+  }
+}

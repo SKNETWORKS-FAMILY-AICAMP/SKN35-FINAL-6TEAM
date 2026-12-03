@@ -1,0 +1,16 @@
+{
+  "settings": {
+    "cross": 0.5,
+    "margin": 0
+  },
+  "files": {
+    "/tmp/buildwise-full-rag/recall_r5c.py": "ea8bc93cf9c61ffc6e7a325d258ea0bb24aea8314b6f692b3b9114bab2b7a3e2",
+    "/tmp/buildwise-full-rag/cross_r5c.py": "73f63bae2bcf3956447c614eb79105bf9b342b7efb53919f341385e76d042de2",
+    "/tmp/buildwise-full-rag/recall_r5c/development.json": "59bdbba37523dc83a6747d2aab29c736da2ad9b2f9ae9d6e28afb1f22ad23f3c",
+    "/tmp/buildwise-full-rag/recall_r5c/validation_features.jsonl": "7f865fe9111eaf6f0cd22ed292f77fcd3633a0659379c5b6ed6f05a4d0f95aee",
+    "/tmp/buildwise-full-rag/recall_r5c/validation_reranker_scores.jsonl": "804cb406d18fc344714daa1775ee6be44140f4e3f0f8d701077290a2ad89ca3b",
+    "/Users/kimgyeongmin/skn35/SKN35-FINAL-6TEAM/data/rag/staging/2026-12-03-official-knowledge/interior_dpr_consultation_blind/cue_profiles.json": "753c465e2c1edcbba025eff7e5f5c133a1659befdeff8d003b4130a704d397a8",
+    "/tmp/buildwise-full-rag/recall_r5b/locked.json": "3b290b23174c60d88e4083cada50a02a4e01525e54cf10e3231906e73b1e327f",
+    "/tmp/buildwise-full-rag/official_r4/locked.json": "1209f6104e123353b5c659f9eb471fd088c74f1a4977037c8a67f3a537593e8c"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "model_lock": "8b7a83d567445180ed2016ae9de73662564679393f2a6e42e70c1b40ebaafcd6",
+  "scoring_files": {
+    "/tmp/buildwise-full-rag/recall_r5_eval.py": "9b359edae321a79675c1b979e96ebeb83c37b6b5fdd1830baea3fc11730d821b",
+    "/tmp/buildwise-full-rag/cross_r5.py": "4593ae5bc83d9f24b1d507157087ead413b675ead608e88d350773650d49a02f"
+  },
+  "prior_official_lock": "1209f6104e123353b5c659f9eb471fd088c74f1a4977037c8a67f3a537593e8c",
+  "exclude_prior_question_exact_opening_or_trigram_jaccard_at_least": 0.75
+}

@@ -1,0 +1,11 @@
+{
+  "seal": {
+    "count": 42,
+    "sha256": "74e306dbc13df017429736996373896b075e96c6d9ae7590b8b1490d1c549003"
+  },
+  "retained": 42,
+  "excluded": [],
+  "max_jaccard": 0.08176100628930817,
+  "lock_sha256": "8228f44a3d7810905e2dfb28d8b672ad5e5229e564b7819e5fd071efec514ada",
+  "blind_sha256": "49f791ab351afa029daca3eaa3c99ec55ae017e6978c468b5e2097d92a99b04a"
+}

@@ -1,0 +1,42 @@
+{"key": "q-02fa928388ab", "ranking": ["interior-07", "interior-03", "interior-05"], "decision": "새 책상의 좌우 옆판 옵션 중 앉아서 몸을 돌려도 침대 방향만 가리고 벽 쪽 창은 볼 수 있는 방향과 가림 범위를 확인한다."}
+{"key": "q-06fbd3d181dd", "ranking": ["interior-02", "interior-06", "interior-01"], "decision": "두 배치에서 비스듬히 빼서 실제로 앉은 의자 외곽과 침대 사이의 가장 좁은 보행 폭을 비교한다."}
+{"key": "q-09cfb7812094", "ranking": ["interior-03", "interior-06", "interior-02"], "decision": "허용된 벽 상단 레일에서 커튼을 닫을 때 필요한 시야가 가려지는지와 접어 모은 천이 창이나 통로에 겹치는지 확인한다."}
+{"key": "q-1154a0694343", "ranking": ["interior-01", "interior-02", "interior-07"], "decision": "한 번의 현장 방문에서 방 안쪽 가로·세로, 방문·창 위치와 침대 프레임 및 책상 돌출부를 포함한 실제 가구 외곽 치수를 기록한다."}
+{"key": "q-13b3d0540be2", "ranking": ["interior-03", "interior-06", "interior-02"], "decision": "위쪽에 레일을 고정할 수 있는 위치를 바탕으로 닫은 천의 가림 범위와 열린 천이 창이나 통로를 차지하는 범위를 확인한다."}
+{"key": "q-1803948fa8a8", "ranking": ["interior-03", "interior-06", "interior-02"], "decision": "기존 벽에 레일을 고정할 수 있는지와 닫았을 때 침대를 가리는 범위, 접었을 때 창이나 통로의 간섭을 확인한다."}
+{"key": "q-1bc7efd5d206", "ranking": ["interior-02", "interior-01", "interior-06"], "decision": "두 평면에서 의자를 돌려 빼는 동안 차지할 영역을 포함해 빨래통을 들고 지나갈 자리에 남는 최소 폭을 비교한다."}
+{"key": "q-1c6d52c1d641", "ranking": ["interior-02", "interior-06", "interior-01"], "decision": "책상을 마주 보게 놓거나 옆 벽으로 옮겼을 때 등받이가 뒤로 움직인 의자 외곽부터 침대까지 남는 보행 폭을 비교한다."}
+{"key": "q-208a56ef52cf", "ranking": ["interior-04", "interior-02", "interior-07"], "decision": "독립형 판을 설 자리에 놓고 받침이나 안정대가 돌출되는 범위와 의자를 뺀 상태의 보행 폭을 함께 확인한다."}
+{"key": "q-2c115818e945", "ranking": ["interior-05", "interior-02", "interior-07"], "decision": "침대가 보이는 상태에서 러그의 위치나 책상에 비추는 작업등으로 공부 자리만 구분할 수 있는지 본다."}
+{"key": "q-34e11cbe835f", "ranking": ["interior-07", "interior-04", "interior-02"], "decision": "조여 붙이는 부속이 기존 상판 모서리에 맞는지와 두 사람의 착석 시선에서 필요한 방향을 가릴 판의 높이와 방향을 비교한다."}
+{"key": "q-40c6ffe01271", "ranking": ["interior-04", "interior-02", "interior-06"], "decision": "독립형 접이식 가림대를 원하는 상태로 펼쳤을 때 판과 받침, 안정대까지 포함한 바닥 외곽 치수를 확인한다."}
+{"key": "q-4cf8ca54aa2a", "ranking": ["interior-07", "interior-04", "interior-02"], "decision": "짧은 상판 면의 두께와 턱에 고정부가 맞는지와 앉은 위치에서 필요한 구석을 가리는 판의 높이와 방향을 함께 확인한다."}
+{"key": "q-5296bcd07834", "ranking": ["interior-01", "interior-02", "interior-06"], "decision": "걸레받이 돌출을 반영한 방 안쪽 유효 가로·세로, 방문·창 위치와 기존 책상의 실제 가로·깊이를 잰다."}
+{"key": "q-55d791ae4c89", "ranking": ["interior-06", "interior-02", "interior-01"], "decision": "방문이 여닫히는 방향과 끝부분이 지나가는 궤적을 평면에 표시하고 책상 외곽과 겹치는지 확인한다."}
+{"key": "q-7748be41d656", "ranking": ["interior-02", "interior-01", "interior-06"], "decision": "일어날 때 의자를 뒤로 뺀 범위를 두 배치에 반영해 여행 가방을 끌고 지나는 구간에 남는 최소 폭을 비교한다."}
+{"key": "q-88eb2ced541f", "ranking": ["interior-03", "interior-06", "interior-02"], "decision": "천을 닫았을 때 잠자리가 가려지는지와 낮에 한쪽으로 모은 천이 창빛이나 통로를 막지 않는지 본다."}
+{"key": "q-8a8dbb050234", "ranking": ["interior-04", "interior-02", "interior-06"], "decision": "접이식 독립형 판을 실제 사용할 각도로 펼친 모습에서 판과 받침의 전체 외곽 및 라디에이터 쪽 돌출을 확인한다."}
+{"key": "q-8cc83a0fc3df", "ranking": ["interior-01", "interior-02", "interior-06"], "decision": "방 안쪽 가로·세로, 방문·창의 위치와 옮길 침대 프레임 및 업무용 상의 외곽 치수를 실제 방과 가구에서 기록한다."}
+{"key": "q-93715180fa70", "ranking": ["interior-01", "interior-06", "interior-02"], "decision": "실제 호실의 안쪽 가로·세로와 방문·창 위치를 재고 난간과 펼친 보조판을 포함한 침대·간이상의 외곽 치수를 확인한다."}
+{"key": "q-a61634b3cb44", "ranking": ["interior-07", "interior-04", "interior-02"], "decision": "책상 옆면에서 평평한 부분의 두께와 폭이 집게에 맞는지와 오른쪽에 앉아 볼 때 침대를 가리는 판의 위치를 확인한다."}
+{"key": "q-ab93aaa25699", "ranking": ["interior-06", "interior-02", "interior-01"], "decision": "하단 수납 칸을 평소처럼 완전히 앞으로 인출할 때의 거리와 움직이는 범위가 펼친 업무상 다리와 겹치는지 잰다."}
+{"key": "q-abb36ea9cd96", "ranking": ["interior-03", "interior-06", "interior-02"], "decision": "설치가 허용된 위쪽 레일에서 직물을 폈을 때 작업물이 가려지는지와 걷어 모았을 때 창이나 통로에 걸리는지 확인한다."}
+{"key": "q-aeb24a32b1ee", "ranking": ["interior-02", "interior-01", "interior-05"], "decision": "두 배치에서 의자에 앉은 사람이 차지하는 외곽부터 맞은편 침대나 가구까지 남는 가장 좁은 통행 폭을 계산한다."}
+{"key": "q-b5c2ffe68818", "ranking": ["interior-06", "interior-01", "interior-02"], "decision": "침대 밑 바퀴 달린 서랍이 끝까지 나오기까지 움직이는 전체 범위를 도면에 더해 교구장 다리와 겹치는지 본다."}
+{"key": "q-b5dcd742c6c6", "ranking": ["interior-01", "interior-02", "interior-06"], "decision": "방 하나의 실제 안쪽 가로·세로와 방문·창 위치를 기록하고 가구가 있는 곳에서 침대 프레임 외곽 및 공부상의 가로·깊이를 잰다."}
+{"key": "q-b8344081a9b2", "ranking": ["interior-05", "interior-02", "interior-01"], "decision": "기존 가구를 그대로 두고 독서하는 자리 주변에 러그나 작업등을 배치해 시야가 이어진 채 공간을 구분한다."}
+{"key": "q-bd1db6bfb693", "ranking": ["interior-06", "interior-01", "interior-02"], "decision": "환기창이 안으로 완전히 기울 때 창 끝이 지나가는 범위를 책상 표면과 그 위의 물건 높이까지 포함해 비교한다."}
+{"key": "q-c2088c536b24", "ranking": ["interior-03", "interior-02", "interior-06"], "decision": "허용된 벽 상단 레일 위치에서 직물을 닫으면 책상에서 침대가 가려지는지와 한쪽에 모으면 창이나 통로에 겹치는지 확인한다."}
+{"key": "q-c2e8f6250ce1", "ranking": ["interior-06", "interior-01", "interior-02"], "decision": "낮은 장의 문이 바깥으로 완전히 회전하며 지나가는 범위를 바닥에 표시하고 책상 다리와 겹치는지 확인한다."}
+{"key": "q-c47a9def6154", "ranking": ["interior-05", "interior-02", "interior-01"], "decision": "기존 배치와 시야를 유지하면서 작업등이나 러그로 코딩하는 책상 쪽만 다르게 보이게 한다."}
+{"key": "q-c4a257f9898a", "ranking": ["interior-06", "interior-01", "interior-03"], "decision": "환기창을 안으로 끝까지 열 때 창과 손잡이가 지나가는 각 위치를 기준으로 수납함이 닿지 않는지 확인한다."}
+{"key": "q-d6fb5c0ddd14", "ranking": ["interior-01", "interior-02", "interior-06"], "decision": "실제 호실에서는 방 안쪽 가로·세로와 방문·창 위치를, 집에서는 매트리스와 구분한 침대 프레임 외곽 및 책상 가로·깊이를 확인한다."}
+{"key": "q-dfbe5e0e0079", "ranking": ["interior-07", "interior-04", "interior-02"], "decision": "왼쪽 상판 측면의 두께와 모양이 고정부에 맞는지와 앉은 눈높이에서 침대 발치만 가리는 판의 위치와 높이를 확인한다."}
+{"key": "q-e4374a4454b4", "ranking": ["interior-07", "interior-04", "interior-05"], "decision": "새 책상의 결합판을 오른쪽에 둘 수 있는지와 그 높이와 방향이 채광을 유지하면서 앉은 자리에서 침대 시야를 가리는지 확인한다."}
+{"key": "q-e4e98cdc8556", "ranking": ["interior-04", "interior-02", "interior-06"], "decision": "화면에 잡히는 침대를 가리는 위치에서 자립식 스크린을 세웠을 때 받침의 뒤쪽 돌출까지 포함한 바닥 외곽을 잰다."}
+{"key": "q-e5ce1828a800", "ranking": ["interior-05", "interior-02", "interior-01"], "decision": "기존 가구 사이에서 서로 표정을 볼 수 있게 두고 러그나 작업등으로 화상 강의 자리의 분위기를 구분한다."}
+{"key": "q-e5d871eba8a3", "ranking": ["interior-05", "interior-02", "interior-01"], "decision": "아기 침대가 계속 보이도록 시야를 유지하면서 그림 그리는 자리에 러그를 두거나 그 시간에만 작업등을 켠다."}
+{"key": "q-e6be06acf10f", "ranking": ["interior-04", "interior-02", "interior-06"], "decision": "독립형 스크린을 넓게 펼쳤을 때 받침까지 포함한 외곽과 청소 도구가 지나갈 자리에 남는 폭을 잰다."}
+{"key": "q-ed7a4d762314", "ranking": ["interior-02", "interior-01", "interior-06"], "decision": "마주 보는 배치와 엇갈린 배치에서 실제로 빼서 앉은 의자의 가장 바깥쪽까지 포함해 밥그릇을 들고 지날 최소 폭을 비교한다."}
+{"key": "q-f161193f225a", "ranking": ["interior-05", "interior-02", "interior-01"], "decision": "가구와 잠자리 쪽 시야를 그대로 두고 장부를 쓰는 자리에 작업등이나 러그를 배치해 작업 시간의 분위기를 구분한다."}
+{"key": "q-fce16d5b2ee6", "ranking": ["interior-04", "interior-02", "interior-06"], "decision": "삼면 가리개를 실제 각도로 펼쳤을 때 각 판과 받침, 안정대의 돌출을 포함한 전체 폭과 깊이를 확인한다."}

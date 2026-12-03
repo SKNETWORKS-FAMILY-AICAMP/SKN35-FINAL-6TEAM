@@ -1,0 +1,43 @@
+{
+  "earlier_distinct_questions": 758,
+  "groups": {
+    "official": {
+      "sealed": 39,
+      "kept": 39,
+      "excluded": [],
+      "max_jaccard": 0.19090909090909092,
+      "sources": {
+        "kr-housing-electric": 3,
+        "kr-fire-corridors-finish": 3,
+        "kr-workstation-safety": 3,
+        "kr-vdt-guideline": 3,
+        "kr-kec": 3,
+        "intl-uk-ad-p": 3,
+        "intl-uk-ad-7": 3,
+        "intl-uk-ad-k": 3,
+        "intl-uk-ad-o": 3,
+        "intl-uk-hse-l108": 3,
+        "intl-cn-light-fatigue-2022": 3,
+        "intl-uk-hse-hsg264": 3,
+        "intl-us-gsa-cbs-2026": 3
+      }
+    },
+    "consultation": {
+      "sealed": 42,
+      "kept": 42,
+      "excluded": [],
+      "max_jaccard": 0.06965174129353234,
+      "sources": {
+        "interior-01": 6,
+        "interior-02": 6,
+        "interior-03": 6,
+        "interior-04": 6,
+        "interior-05": 6,
+        "interior-06": 6,
+        "interior-07": 6
+      }
+    }
+  },
+  "sealed_sha256": "d3b6951d099daf48bc5161cd5a1fd707c76d5b56af605f435d3b226d049a82bf",
+  "lock_at_unseal": "f4f6da8cedf5816f3821d08b4e8ff0a95e9574e1b295e94517a6f0c3bd577d8d"
+}

@@ -66,6 +66,14 @@ class QuoteRequest:
     pending_constraint: bool = False
 
 
+@dataclass(frozen=True)
+class QuoteReply:
+    state: QuoteRequest
+    text: str
+    recommended_skus: tuple[str, ...] = ()
+    no_matching_products: bool | None = None  # None means matching could not be evaluated.
+
+
 def _categories(text: str, current: tuple[str, ...]) -> tuple[str, ...]:
     mentions = list(_ITEM.finditer(text))
     included = []
@@ -121,6 +129,26 @@ def quote_turn(
     room_updated: bool = False,
     physical_check: bool = False,
 ) -> tuple[QuoteRequest, str] | None:
+    reply = build_quote_reply(
+        question,
+        state,
+        company_id=company_id,
+        room_mm=room_mm,
+        room_updated=room_updated,
+        physical_check=physical_check,
+    )
+    return (reply.state, reply.text) if reply is not None else None
+
+
+def build_quote_reply(
+    question: str,
+    state: QuoteRequest,
+    *,
+    company_id: int,
+    room_mm: tuple[int, int] | None,
+    room_updated: bool = False,
+    physical_check: bool = False,
+) -> QuoteReply | None:
     text = unicodedata.normalize("NFKC", question).strip()
     amounts = list(_MONEY.finditer(text))
     if physical_check and not (amounts or "견적" in text or "예산" in text):
@@ -163,14 +191,17 @@ def quote_turn(
     )
     if extra or feature or size_constraint or _TOTAL_COST.search(text):
         condition = (extra or feature)[0] if extra or feature else "요청하신 치수 또는 부대비용"
-        return replace(quote, pending_constraint=True), (
+        return QuoteReply(
+            replace(quote, pending_constraint=True),
             f"‘{condition}’ 조건까지 충족하는 금액은 현재 상품 자료만으로 확정하기 어려워요. "
             "침대 프레임·책상·의자·옷장·소파·식탁 중 각 1개씩의 기본 상품가로 비교하려면 "
-            "‘기본형으로’라고 알려주세요."
+            "‘기본형으로’라고 알려주세요.",
         )
     if quote.pending_constraint:
         if not _BASIC.search(text):
-            return quote, "앞서 요청하신 조건을 확인해야 해요. 조건 없이 각 1개씩 상품가를 볼까요?"
+            return QuoteReply(
+                quote, "앞서 요청하신 조건을 확인해야 해요. 조건 없이 각 1개씩 상품가를 볼까요?"
+            )
         quote = replace(quote, pending_constraint=False)
     if not categories or budget is None:
         prompts = []
@@ -180,21 +211,25 @@ def quote_turn(
             )
         if budget is None:
             prompts.append("전체 상품 예산은 얼마인가요? 예를 들어 ‘50만 원’처럼 알려주세요.")
-        return quote, " ".join(prompts)
+        return QuoteReply(quote, " ".join(prompts))
     try:
         items = find_quote_items(company_id, categories, room_mm=room_mm)
     except MySQLError, OSError, ValueError:
-        return quote, "판매사의 상품 가격·재고를 조회할 수 없어 지금은 금액을 확인할 수 없어요."
+        return QuoteReply(
+            quote, "판매사의 상품 가격·재고를 조회할 수 없어 지금은 금액을 확인할 수 없어요."
+        )
 
     lines = [f"총예산 {budget:,}원 · 요청 품목 각 1개 기준"]
     subtotal = 0
     missing = []
+    quoted_skus = []
     for key in categories:
         item = items.get(key)
         if item is None:
             missing.append(_LABELS[key])
             continue
         subtotal += item.price
+        quoted_skus.append(item.sku)
         size = f", {item.width_mm:,}×{item.depth_mm:,}mm" if item.width_mm and item.depth_mm else ""
         color = f", {item.color}" if item.color else ""
         lines.append(
@@ -241,4 +276,5 @@ def quote_turn(
             lines.append(
                 "IKEA UK 2026-11-30 표시가를 원화로 환산한 참고 견적이며 재고는 시연 수량이에요."
             )
-    return quote, "\n".join(lines)
+    recommended_skus = tuple(quoted_skus) if subtotal <= budget else ()
+    return QuoteReply(quote, "\n".join(lines), recommended_skus, not recommended_skus)
