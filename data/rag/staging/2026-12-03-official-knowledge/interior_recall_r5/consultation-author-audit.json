@@ -1,0 +1,63 @@
+{
+  "봉인_파일": "/tmp/buildwise-blind-consultation-r5.jsonl",
+  "SHA256": "4d69f9d39c7ec0f7833a82125b9494168a481dc461346aec4838f4fe701d6663",
+  "문항": 42,
+  "발화_개수별_문항": {
+    "1": 28,
+    "2": 14
+  },
+  "골드_카드별_문항": {
+    "interior-01": 6,
+    "interior-02": 6,
+    "interior-03": 6,
+    "interior-04": 6,
+    "interior-05": 6,
+    "interior-06": 6,
+    "interior-07": 6
+  },
+  "근거_카드": "data/rag/interior/consultation_cards.jsonl",
+  "근거_카드_SHA256": "9e6ee321792a39c64df6a230d024df8382f37a5d7e309d5f2dd013e396cdf66d",
+  "정답_유사오답_검증": "상담 카드 7개의 본문으로 기대 답변과 유사 오답 배제 조건을 검토했다.",
+  "중복_대조한_이전_공식_및_상담_고유_질문": 593,
+  "중복_대조_파일": [
+    "data/rag/interior/consultation_final_eval.jsonl",
+    "data/rag/interior/consultation_train.jsonl",
+    "data/rag/interior/consultation_validation.jsonl",
+    "data/rag/interior/contrast_v2/holdout.jsonl",
+    "data/rag/interior/contrast_v2/train.jsonl",
+    "data/rag/interior/contrast_v2/validation.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/full_experiment/holdout.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/full_experiment/regression.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/full_experiment/train.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/full_experiment/validation.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/interior_dpr_blind/blind_questions.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/interior_dpr_blind/train.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/interior_dpr_blind/validation.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/interior_dpr_consultation_blind/blind.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/interior_dpr_consultation_blind/training_references.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/interior_dpr_consultation_blind/validation.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/interior_dpr_official_blind/blind.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/interior_dpr_official_blind/train.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/interior_dpr_official_blind/validation.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/interior_dpr_retrain/train.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/interior_dpr_retrain/validation.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/pilot/questions.jsonl",
+    "/tmp/buildwise-full-rag/queries-eval.jsonl",
+    "/tmp/buildwise-full-rag/queries-fit.jsonl",
+    "/tmp/buildwise-full-rag/queries-r3-blind.jsonl",
+    "/tmp/buildwise-full-rag/queries-r3-fit.jsonl",
+    "/tmp/buildwise-full-rag/queries-r4-blind.jsonl",
+    "/tmp/buildwise-full-rag/queries-r4b-blind-dev.jsonl",
+    "/tmp/buildwise-full-rag/queries-r4b-blind-final.jsonl",
+    "/tmp/buildwise-full-rag/queries-replay.jsonl"
+  ],
+  "이전_질문의_정규화_완전일치": 0,
+  "이전_질문의_첫_문장_완전일치": 0,
+  "이전_상황군_이름_정규화_완전일치": 0,
+  "새_세트_내_질문_첫문장_상황군_중복": 0,
+  "유사도": {
+    "3그램 최대 자카드": 0.113475,
+    "5그램 최대 자카드": 0.042683
+  },
+  "작성_독립성": "새 질문을 작성하면서 검색 실행, 순위, 모델 결과를 사용하지 않았다. 기존 JSONL의 질문과 상황 이름은 중복 검사에만 사용했다."
+}

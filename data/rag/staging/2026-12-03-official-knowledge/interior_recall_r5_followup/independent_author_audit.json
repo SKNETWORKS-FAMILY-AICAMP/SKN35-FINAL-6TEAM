@@ -1,0 +1,29 @@
+{
+  "status": "sealed_before_model_result_access",
+  "sha256": "6bbfb8ca1c13d86a5af30034ab40599fa0ac33efa4cd0c24b8ed077b7a16282b",
+  "count": 42,
+  "card_counts": {
+    "interior-01": 6,
+    "interior-02": 6,
+    "interior-03": 6,
+    "interior-04": 6,
+    "interior-05": 6,
+    "interior-06": 6,
+    "interior-07": 6
+  },
+  "single_turn": 28,
+  "multi_turn": 14,
+  "source_reference_sha256": "9e6ee321792a39c64df6a230d024df8382f37a5d7e309d5f2dd013e396cdf66d",
+  "earlier_question_files": 34,
+  "earlier_unique_question_count": 716,
+  "normalized_exact_overlap": {
+    "question": 0,
+    "first": 0,
+    "scenario_group": 0
+  },
+  "maximum_jaccard": {
+    "3": 0.092105,
+    "5": 0.067797
+  },
+  "label_verification": "원본 상담 카드의 정답·유사 오답 조건 및 기대 답변 요지를 대조했다. 숫자 가정은 문항 안에 제시했고 라이브 모델 응답과 순위는 참조하지 않았다."
+}
