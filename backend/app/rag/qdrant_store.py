@@ -38,20 +38,22 @@ def _sparse_vector(text: str, *, document: bool) -> models.SparseVector:
     return models.SparseVector(indices=indices, values=values)
 
 
-def _dense_vector(vector: Iterable[float]) -> list[float]:
+def _dense_vector(vector: Iterable[float], expected_dim: int = DIMENSION) -> list[float]:
     values = unit_vector(vector)
-    if len(values) != DIMENSION:
-        raise ValueError(f"Expected a dense embedding with {DIMENSION} dimensions")
+    if len(values) != expected_dim:
+        raise ValueError(f"Expected a dense embedding with {expected_dim} dimensions")
     return [float(value) for value in values]
 
 
-def _query_filter(filters: Mapping[str, str | Sequence[str]] | None) -> models.Filter | None:
+def _query_filter(
+    filters: Mapping[str, str | int | Sequence[str | int]] | None,
+) -> models.Filter | None:
     conditions = []
     for key, value in (filters or {}).items():
         if key not in _FILTER_FIELDS:
             raise ValueError(f"Unknown search filter: {key}")
-        choices = [value] if isinstance(value, str) else value
-        normalized = [_normalize(choice) for choice in choices]
+        choices = [value] if isinstance(value, (str, int)) else value
+        normalized = [_normalize(str(choice)) for choice in choices]
         conditions.append(
             models.FieldCondition(key=f"{_FILTER}.{key}", match=models.MatchAny(any=normalized))
         )
@@ -71,6 +73,7 @@ class QdrantStore:
         self.client = client
         self.collection = collection
         self.model_schema = dict(_SCHEMA if model_schema is None else model_schema)
+        self.dense_dimensions = int(self.model_schema.get("dense_dimensions", DIMENSION))
 
     def _check_collection(self) -> None:
         config = self.client.get_collection(self.collection).config
@@ -79,7 +82,7 @@ class QdrantStore:
         sparse = (config.params.sparse_vectors or {}).get(_SPARSE)
         if (
             dense is None
-            or dense.size != DIMENSION
+            or dense.size != self.dense_dimensions
             or dense.distance != models.Distance.COSINE
             or sparse is None
             or sparse.modifier != models.Modifier.IDF
@@ -95,14 +98,19 @@ class QdrantStore:
                 self.client.create_collection(
                     self.collection,
                     vectors_config={
-                        _DENSE: models.VectorParams(size=DIMENSION, distance=models.Distance.COSINE)
+                        _DENSE: models.VectorParams(
+                            size=self.dense_dimensions, distance=models.Distance.COSINE
+                        )
                     },
                     sparse_vectors_config={
                         _SPARSE: models.SparseVectorParams(modifier=models.Modifier.IDF)
                     },
                     metadata={"buildwise": self.model_schema},
                 )
-            except ValueError, UnexpectedResponse:
+            except (
+                ValueError,
+                UnexpectedResponse,
+            ):
                 # A concurrent indexer may have just created it. Validate its schema below.
                 if not self.client.collection_exists(self.collection):
                     raise
@@ -117,10 +125,12 @@ class QdrantStore:
                 raise ValueError(f"Point ID does not match chunk key {payload['chunk_key']}")
             tags = {}
             for field, key in _FILTER_FIELDS.items():
-                value = payload[key]
-                tags[field] = [
-                    _normalize(tag) for tag in ([value] if isinstance(value, str) else value)
-                ]
+                value = payload.get(key)
+                if value is None:
+                    tags[field] = []
+                else:
+                    items = [value] if isinstance(value, (str, int)) else value
+                    tags[field] = [_normalize(str(tag)) for tag in items]
             fields = [
                 payload["chunk_text"],
                 payload["target"],
@@ -133,7 +143,7 @@ class QdrantStore:
                 models.PointStruct(
                     id=str(point.id),
                     vector={
-                        _DENSE: _dense_vector(vector),
+                        _DENSE: _dense_vector(vector, self.dense_dimensions),
                         _SPARSE: _sparse_vector(" ".join(fields), document=True),
                     },
                     payload={**payload, _FILTER: tags},
@@ -177,7 +187,7 @@ class QdrantStore:
             raise ValueError("Use mode 'hybrid' or 'vector' and a nonnegative limit")
         self._check_collection()
         condition = _query_filter(filters)
-        dense = _dense_vector(query_vector)
+        dense = _dense_vector(query_vector, self.dense_dimensions)
         if limit == 0:
             return []
         lexical = _sparse_vector(query, document=False) if mode == "hybrid" else None

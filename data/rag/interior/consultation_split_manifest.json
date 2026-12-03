@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "label_status": "2단계 검수표의 후보 라벨을 유지한 초기 분할",
+  "inputs": {
+    "consultation_cards.jsonl": "9e6ee321792a39c64df6a230d024df8382f37a5d7e309d5f2dd013e396cdf66d",
+    "consultation_review.md": "3a7363b69c71bae141b186e5815a0f4c968f3673db66535a44c07a2e87d83ccc"
+  },
+  "corpus": {
+    "scope": "현재 상담 카드 고정. 분할 단위는 질문의 상황 그룹이며 카드나 출처 단위의 일반화를 측정하지 않는다.",
+    "consultation_card_ids": [
+      "interior-01",
+      "interior-02",
+      "interior-03",
+      "interior-04",
+      "interior-05",
+      "interior-06",
+      "interior-07"
+    ],
+    "layout_reference_card_ids": [
+      "interior-08"
+    ]
+  },
+  "question_format": "검색에는 두 고객 발화 사이에 줄바꿈을 넣은 question을 사용한다. 상담 상태 검사는 turns를 순서대로 전달한다.",
+  "splits": {
+    "train": {
+      "file": "consultation_train.jsonl",
+      "sha256": "577179dab51029e27134ad13d6a5b80f9ff0ca5d2451eadb8b97a96a0ffb437d",
+      "scenario_groups": [
+        "방 실측",
+        "시선 차단",
+        "시각적 구역 구분"
+      ],
+      "ids": [
+        "F02-01",
+        "F02-03",
+        "F02-04",
+        "F02-07"
+      ],
+      "retrieval_count": 4,
+      "behavior_count": 0
+    },
+    "validation": {
+      "file": "consultation_validation.jsonl",
+      "sha256": "d63770488d1928932b7be00f29597c6634f8dcd232bdc7c7c55885b5017ecfd2",
+      "scenario_groups": [
+        "의자 공간",
+        "치수 정정"
+      ],
+      "ids": [
+        "F02-02",
+        "F02-09",
+        "F02-10"
+      ],
+      "retrieval_count": 1,
+      "behavior_count": 2
+    },
+    "final_eval": {
+      "file": "consultation_final_eval.jsonl",
+      "sha256": "fa6efbc47e014614f87d9d3ddd5ffa2771ee3dbf465c46aea3089d4367efed86",
+      "scenario_groups": [
+        "타공 제한",
+        "개폐 충돌"
+      ],
+      "ids": [
+        "F02-05",
+        "F02-06",
+        "F02-08"
+      ],
+      "retrieval_count": 2,
+      "behavior_count": 1
+    }
+  },
+  "evaluation": {
+    "model_selection_split": "validation",
+    "held_out_split": "final_eval",
+    "rank_metrics": [
+      "Hit@1",
+      "Hit@3"
+    ],
+    "rank_metric_denominator": "gold가 있는 검색 문항만 포함한다.",
+    "behavior_cases": "gold가 비어 있는 문항에서 근거 부족 안내나 상담 상태 처리를 각각 확인한다.",
+    "limitation": "검증 검색 문항 1개와 최종 검색 문항 2개는 초기 동작 확인용이다."
+  },
+  "training": {
+    "required_fields": [
+      "id",
+      "question",
+      "gold",
+      "negative"
+    ],
+    "batch_size_for_current_trainer": 1,
+    "batch_size_reason": "다른 문항의 정답이 해당 문항의 조건부 근거와 겹쳐 배치 내부 오답으로 취급될 수 있다."
+  }
+}

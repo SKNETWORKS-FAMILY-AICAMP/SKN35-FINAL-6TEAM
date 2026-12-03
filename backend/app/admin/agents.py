@@ -9,7 +9,7 @@ OpenAI(기본)가 실패하거나 키가 없으면 같은 출력 모양의 로�
 import logging
 import re
 
-from app.admin import abuse, llm, policy_rag
+from app.admin import abuse, company_policy_rag, llm
 from app.admin.departments import TEAM_CODES, TEAM_DESCRIPTIONS, TYPE_TO_TEAM
 
 log = logging.getLogger(__name__)
@@ -165,7 +165,7 @@ _RULES = (
 )
 
 
-def _local_triage(handoff: dict, evidence: list[policy_rag.Evidence]) -> dict:
+def _local_triage(handoff: dict, evidence: list[company_policy_rag.Evidence]) -> dict:
     text = " ".join(
         [handoff["summary"], handoff["customer_request"], *handoff.get("check_points", [])]
     )
@@ -204,7 +204,7 @@ def _local_triage(handoff: dict, evidence: list[policy_rag.Evidence]) -> dict:
 def triage_agent(connection, handoff: dict) -> tuple[dict, list[dict], str]:
     """(분류 결과, 인용 근거 목록, 분류 주체)."""
     query = f"{handoff['customer_request']} {' '.join(handoff.get('check_points', []))}"
-    evidence = policy_rag.retrieve(connection, query, limit=4)
+    evidence = company_policy_rag.retrieve(connection, query, limit=4)
     by = "local-rules"
     result = None
     if llm.provider() == "openai":

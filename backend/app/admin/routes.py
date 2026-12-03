@@ -299,9 +299,9 @@ class RagQuery(BaseModel):
 
 @router.post("/api/admin/documents/search")
 def document_search(body: RagQuery, staff=Depends(require_admin), db=Depends(get_db)):
-    from app.admin import policy_rag
+    from app.admin import company_policy_rag
 
-    return [e.as_dict() for e in policy_rag.retrieve(db, body.query, limit=5)]
+    return [e.as_dict() for e in company_policy_rag.retrieve(db, body.query, limit=5)]
 
 
 @router.get("/api/admin/policy")

@@ -34,6 +34,117 @@ def test_published_contract_matches_the_running_app():
     assert create_app().openapi() == json.loads(path.read_text(encoding="utf-8"))
 
 
+def test_messages_cite_the_reviewed_product_scope_before_general_search(monkeypatch):
+    from app.domains.hardware.pc_consultation import advisor, designer, official_references
+
+    assert (
+        official_references.retrieve(
+            "블렌더 렌더링용 PC인데 NZXT H5 Flow (2024) 최대 GPU 길이가 몇 mm인가요?"
+        )
+        is None
+    )
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("공식 문헌 상담에서 전체 검색이나 외부 모델을 호출했습니다.")
+
+    monkeypatch.setattr(advisor, "search_passages", unexpected)
+    monkeypatch.setattr(designer, "enabled", unexpected)
+    client = TestClient(create_app())
+    session = client.post("/api/pc-consult/sessions").json()["session_id"]
+    path = f"/api/pc-consult/sessions/{session}/messages"
+
+    for question, url_part, expected in [
+        ("ThinkPad T14 Gen 4 인텔 모델 RAM 슬롯은 몇 개예요?", "Gen_4_Intel", "슬롯 1개"),
+        ("T14 5세대 인텔 램 슬롯은 몇 개예요?", "Gen_5_Intel", "슬롯 2개"),
+        ("ThinkPad T14 Gen5 (Intel) RAM 슬롯은 몇 개야?", "Gen_5_Intel", "슬롯 2개"),
+        ("B650 토마호크 Ryzen 8500G 조합에서 M2_2를 쓸 수 있나요?", "msi.com", "M2_2"),
+        ("발로란트 144FPS 권장 사양이 어떻게 돼요?", "playvalorant.com", "144 FPS"),
+        ("롤 권장 사양 알려 주세요.", "riotgames.com", "1920×1080"),
+        ("배그 권장 사양 알려 주세요.", "support.pubg.com", "16GB"),
+        ("배그가 아니라 발로란트 권장 사양만 알려줘", "playvalorant.com", "144 FPS"),
+        ("프리미어로 4K 편집할 건데 메모리 16GB면 될까요?", "helpx.adobe.com", "32GB"),
+        ("OBS에서 하드웨어 인코딩하려면 어떤 GPU가 필요한가요?", "obsproject.com", "NVENC"),
+        ("AutoCAD 2027에서 대형 3D 작업 사양은요?", "autodesk.com", "12GB"),
+        ("블렌더 렌더링 권장 사양은요?", "blender.org", "32GB"),
+        (
+            "ThinkPad에서 여분의 메모리 자리가 있는지 보고 부품 번호도 대조하려면 어떤 조회 방법을 써요?",
+            "support.lenovo.com",
+            "Parts Lookup",
+        ),
+    ]:
+        response = client.post(path, json={"text": question})
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert len(result["sources"]) == 1 and url_part in result["sources"][0]["url"]
+        assert expected in result["text"]
+        assert result["messages"][-1]["sources"] == result["sources"]
+
+    for question in [
+        "ThinkPad T14 Gen 5 AMD의 RAM 슬롯이 몇 개예요?",
+        "ThinkPad T14 Gen 5 (Intel)용 AS 부품 번호는?",
+        "B650 토마호크 MAX의 M2_2 슬롯을 쓸 수 있나요?",
+        "맥북에서 프리미어 4K 편집에 메모리 얼마나 필요해요?",
+        "맥에서 프리미어 4K 편집에 메모리 얼마나 필요해요?",
+        "프리미어 24.0 4K 편집 RAM 요구사항 알려 주세요.",
+        "26.0 버전의 프리미어 4K 편집 메모리는?",
+        "AutoCAD LT 3D 권장 사양 알려 주세요.",
+        "AutoCAD 2027 LT의 권장 GPU는?",
+        "모바일 배틀그라운드 최소 사양 알려 주세요.",
+        "크롬북에서 리그 오브 레전드 권장 사양 알려 주세요.",
+        "프리미어 말고 다빈치 4K 편집 사양 알려줘",
+    ]:
+        response = client.post(path, json={"text": question})
+        assert response.status_code == 200, response.text
+        assert response.json()["sources"] == []
+
+
+def test_customer_starts_quote_and_checks_partial_budget_by_message(catalog_snapshot, monkeypatch):
+    from app.domains.hardware.pc_consultation import advisor, designer
+    from app.domains.hardware.pc_consultation.parts_db import CatalogSnapshot
+
+    def read(**options):
+        if options.get("include_market"):
+            return catalog_snapshot
+        return CatalogSnapshot(
+            [row for row in catalog_snapshot.parts if row["id"] in options["part_ids"]], []
+        )
+
+    monkeypatch.setattr(service, "_read", read)
+    client = TestClient(create_app())
+    session = client.post("/api/pc-consult/sessions").json()["session_id"]
+    path = f"/api/pc-consult/sessions/{session}"
+
+    def ask(text, **fields):
+        reply = client.post(path + "/messages", json={"text": text, **fields})
+        assert reply.status_code == 200, reply.text
+        result = reply.json()
+        assert result["sources"] == [] and result["messages"][-1]["content"] == result["text"]
+        return result["text"]
+
+    opened = ask("150만 원으로 PC 한 대 맞춰줘.")
+    assert "예산 150만 원" in opened and "어떤 작업" in opened
+    next_turn = ask("게임용이에요.")
+    assert "150만 원" in next_turn and "게임" in next_turn and "해상도" in next_turn
+    display = ask("QHD 144Hz로 할게요")
+    assert all(t in display for t in ("150만 원", "용도 게임", "QHD 144Hz", "조건 입력"))
+    survey = {**SURVEY, "mode": "new", "owned": {}, "purposes": ["gaming"], "budget": 1_500_000}
+    assert client.post(path + "/plan", json={"survey": survey}).status_code == 200
+    monkeypatch.setattr(
+        designer, "generate", lambda *_: pytest.fail("금액 계산에서 설계 모델을 호출했습니다.")
+    )
+    monkeypatch.setattr(
+        advisor, "_retrieve", lambda *_: pytest.fail("금액 계산에서 문서 검색을 호출했습니다.")
+    )
+    empty = ask("남은 예산 얼마예요?")
+    assert "소계는 0원" in empty and "1,500,000원 남았어요" in empty
+    assert "아직 선택할 부품은 CPU" in empty
+    cpu = next(row for row in catalog_snapshot.parts if row["id"] == 101)
+    partial = ask("선택한 부품 합계 알려줘", selected={"cpu": 101})
+    assert f"{cpu['name']} {cpu['price']:,}원" in partial
+    assert f"{survey['budget'] - cpu['price']:,}원 남았어요" in partial
+    assert "아직 선택할 부품은 메인보드" in partial
+
+
 @pytest.mark.parametrize("reject_first", [0, 10])
 def test_gpu_first_response_matches_full_ranking_and_extends_on_demand(
     catalog_snapshot, monkeypatch, reject_first

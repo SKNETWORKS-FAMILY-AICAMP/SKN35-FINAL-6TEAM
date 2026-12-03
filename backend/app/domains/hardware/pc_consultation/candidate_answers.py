@@ -2,7 +2,7 @@
 
 import re
 
-from . import parts_db
+from . import advisor, parts_db
 from .catalog import LABELS
 
 _MISSING = re.compile(
@@ -73,6 +73,8 @@ def answer_question(question, snapshots, survey):
     topic = re.search(r"추천|후보|목록|이\s*(?:거|제품|부품)", text)
     hidden = re.search(r"안\s*(?:보|떠|뜨|나와|나오)|제외|누락", text)
     if not (_ASK.search(text) or hidden) or not (topic or hidden or (missing and (role or model))):
+        return None
+    if advisor.seller_answer(text):
         return None
     if not role and model and model[0].startswith(("rtx", "gtx", "rx")):
         role = "gpu"

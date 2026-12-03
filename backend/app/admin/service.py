@@ -12,7 +12,7 @@ import secrets
 from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
 
-from app.admin import events, policy_rag, store
+from app.admin import company_policy_rag, events, store
 from app.admin.departments import TEAM_CODES, TEAM_DESCRIPTIONS
 from app.admin.team_tables import CONSULTATION_STATUS_SQL, CUSTOMER_CODE_SQL, CUSTOMER_STATUS_SQL
 
@@ -749,7 +749,7 @@ def document_detail(db, staff: dict, doc_id: int) -> dict:
     found = store.row(db.execute("SELECT * FROM admin_documents WHERE doc_id = ?", (doc_id,)))
     if found is None:
         raise NotFound("문서를 찾을 수 없습니다.")
-    found["chunks"] = policy_rag.split_document(found["content"])
+    found["chunks"] = company_policy_rag.split_document(found["content"])
     return found
 
 
@@ -776,7 +776,7 @@ def save_document(
                        status = 'UPLOADED', uploaded_by = ?, updated_at = ? WHERE doc_id = ?""",
                 (title, kind, content, staff["user_id"], store.now(), doc_id),
             )
-    chunks = policy_rag.index_document(db, doc_id)
+    chunks = company_policy_rag.index_document(db, doc_id)
     with store.transaction(db):
         events.append(
             db,

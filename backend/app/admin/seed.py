@@ -17,7 +17,7 @@ import os
 import random
 from datetime import UTC, datetime, timedelta
 
-from app.admin import parts_source, pipeline, policy_rag, scenarios, security, store
+from app.admin import company_policy_rag, parts_source, pipeline, scenarios, security, store
 from app.admin.departments import seed_departments
 from app.core.config import REPO_ROOT
 
@@ -141,7 +141,7 @@ def add_documents(connection, shop: dict) -> None:
                 "INSERT INTO admin_documents (title, kind, content, uploaded_by, updated_at) VALUES (?, ?, ?, ?, ?)",
                 (doc["title"], doc["kind"], doc["content"], shop["staff"]["ADMIN"], store.now()),
             ).lastrowid
-        policy_rag.index_document(connection, doc_id)
+        company_policy_rag.index_document(connection, doc_id)
 
 
 def progress_ticket(
