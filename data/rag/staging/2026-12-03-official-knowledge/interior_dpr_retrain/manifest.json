@@ -1,0 +1,32 @@
+{
+  "mode": "offline_only",
+  "revision": "faf4aa4225822f3bc6376869cb1164e8e3feedd0",
+  "method": "bounded",
+  "replay_sha256": "9b974fdcc91585ac084a9d9686eb1876cfe3bcde1864d3b9333389e076add3df",
+  "prior_dpr_sha256": "323745cc30afe4e9783e2fa0c80f1eb4e351cd00c7eeca535148ef34bd7f907c",
+  "parent_experiment_manifest_sha256": "8ae540b60021a97e941ce1d8e04646264d6d7cd8089486dd4c71c672b9ad85ab",
+  "candidate_embeddings_sha256": {
+    "legacy-interior": "0fa88f942ab89258472c41856acbaf67fd482fcd3af364b479c556258bf66bfc",
+    "new-kr": "fd045cbc8661f95e3ef0e98e9b9ca14119db3943fd72b56a0267080ad686d8dc",
+    "new-intl": "7a324f87ce3b2f316c22a1fe6818810c4d9a46ea870c37026f05821a3052e689"
+  },
+  "eval_input_sha256": {
+    "new": "5a46bf8bdad91caa9a3828480ebfedc9815f724265223d55e37d7a64a4b9e788",
+    "consultation": "d020e7994501c7eeab52cb684b6826828c368d253bd7f51cad3e7c6a210a6578"
+  },
+  "files_sha256": {
+    "consultation-router.npz": "25db55fbfab93512bc0b191d0834e7beb68db2f2d75b3d9bbc8cf4dc8225b115",
+    "train.jsonl": "80135635f230305833bb039150562c53378ff601a4d821ddfd7671e5ac0cd66e",
+    "routed_validation_trials.json": "fc617af9fdbe0cefde4626bb31eda0e5e0afc504086e2748f4f7c70449047ddf",
+    "unbounded_selected.json": "636205778f5a3cde4f90007dee3c11b9a79de1901e8cd25a72cebc4dc93fa525",
+    "replay_audit.json": "2aaaf272b3ed4e11a9cef1e379d5686af90c0318704c6e422dac71cd397c58cf",
+    "selected.json": "fc197b4285b0b6f78c9385127099a5ba6c6ec78fc7069097066e597f59ee9b3f",
+    "bounded_validation_trials.json": "8fd78cfd55714e6630aa41995876793431a9c40ba3380f6724ecbf8d3cdbc986",
+    "validation.jsonl": "600874bbac77534eccfd1684d0e893841e6fa1f91ef618f4e7b36bef1d91faf2",
+    "interior-dpr-minilm.npz": "2a04e957910d6c3bddacda0480f85fe2e2d3568c9ae165f281c0cb12832e51b3",
+    "validation_trials.json": "bd3b92f7b8e1e06fc2c7685139896dc8979d6a9bddb822b60597973afa3b36a6",
+    "unbounded-interior-dpr-minilm.npz": "2a04e957910d6c3bddacda0480f85fe2e2d3568c9ae165f281c0cb12832e51b3",
+    "evaluation.json": "7ba04f1ff87da9687ed1aaffed306107b657fab781feada153dfccd0eb22ccc7",
+    "unbounded_evaluation.json": "91ccd4782d51c86171c122785338633fa6d3837fc49e7aded51eced5ee0ae4ac"
+  }
+}

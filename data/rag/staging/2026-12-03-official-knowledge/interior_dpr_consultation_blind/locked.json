@@ -1,0 +1,62 @@
+{
+  "settings": {
+    "weights": [
+      0.65,
+      0.35,
+      0
+    ],
+    "margin": 0,
+    "validation": {
+      "earlier": {
+        "n": 42,
+        "hit_at_1_count": 36,
+        "hit_at_3_count": 40,
+        "recall_at_3": 0.9523809523809523,
+        "all_gold_at_3_count": 40,
+        "mrr": 0.9133597883597885,
+        "gold_precedes_negative_count": 39,
+        "contrast_n": 42,
+        "source_location_at_3_count": null,
+        "hit_at_1": 0.8571428571428571,
+        "recall_at_1": 0.8571428571428571,
+        "hit_at_2": 0.9523809523809523,
+        "recall_at_2": 0.9523809523809523,
+        "hit_at_3": 0.9523809523809523,
+        "ndcg_at_3": 0.9172314051020436
+      },
+      "current_attempt": {
+        "n": 42,
+        "hit_at_1_count": 40,
+        "hit_at_3_count": 41,
+        "recall_at_3": 0.9761904761904762,
+        "all_gold_at_3_count": 41,
+        "mrr": 0.961352657004831,
+        "gold_precedes_negative_count": 41,
+        "contrast_n": 42,
+        "source_location_at_3_count": null,
+        "hit_at_1": 0.9523809523809523,
+        "recall_at_1": 0.9523809523809523,
+        "hit_at_2": 0.9523809523809523,
+        "recall_at_2": 0.9523809523809523,
+        "hit_at_3": 0.9761904761904762,
+        "ndcg_at_3": 0.9642857142857143
+      }
+    },
+    "eligible": true
+  },
+  "available_files": {
+    "/tmp/buildwise-full-rag/consult_r4b/consultation-head.npz": "f5669cd3b40247e460e2bb37055262c97e3ec9b77b2ee1dc7786fbd13664f6c9",
+    "/tmp/buildwise-full-rag/consult_r4b/training_references.jsonl": "ad143525c377832b6d6c57b9a73c06e83902ab91fb521f89a76273bc6fecd6b6",
+    "/tmp/buildwise-full-rag/consult_r4b/validation-results.json": "0c12fe18b773c91aa57d2955c20ced3d9677b1255e2ffbbf9f5fcacb09cdadc0",
+    "/tmp/buildwise-full-rag/consult_r4b/validation.jsonl": "a4c7b2ca99f9708c082a8217d74eb00b3259eb888455181a93307d692021cb67",
+    "/tmp/buildwise-full-rag/consult_r4b/cue_profiles.json": "753c465e2c1edcbba025eff7e5f5c133a1659befdeff8d003b4130a704d397a8",
+    "/tmp/buildwise-full-rag/consult_r4b.py": "a0efd350ca7c0cb07938ca18c67ab3440e601b6d90c357db0698efacf3ab4487",
+    "/tmp/buildwise-full-rag/official_r4/locked.json": "1209f6104e123353b5c659f9eb471fd088c74f1a4977037c8a67f3a537593e8c",
+    "/Users/kimgyeongmin/skn35/SKN35-FINAL-6TEAM/data/rag/staging/2026-12-03-official-knowledge/interior_dpr_blind/locked.json": "0c9023e0d4f2b1f210c8987c36d118b427fa778563a1f743fc5fd087da56ea32",
+    "/Users/kimgyeongmin/skn35/SKN35-FINAL-6TEAM/data/rag/staging/2026-12-03-official-knowledge/interior_dpr_blind/consultation-dpr.npz": "a414f7cbdb716513c126a746d3d07d497e599242d617e766f8c436ff2c3db1f0",
+    "/Users/kimgyeongmin/skn35/SKN35-FINAL-6TEAM/data/rag/staging/2026-12-03-official-knowledge/interior_dpr_blind/consultation-router.npz": "c0b778688cbef52a65aced290edc461fe112065b2ed379e913a88d765b64e168",
+    "/Users/kimgyeongmin/skn35/SKN35-FINAL-6TEAM/data/rag/staging/2026-12-03-official-knowledge/interior_dpr_blind/consultation-kernel.npz": "b26c6558900c8a25b55059aa65c88fe68da36e86735b932d949d5ce36a1dfb99",
+    "/private/tmp/buildwise-full-rag/blind_interior.py": "4636661bf4481d25980a5ccaa545f847cacd9a0c9da4e6d87f0c9f61fc41f46c"
+  },
+  "planned_exact_and_similar_question_filter": 0.75
+}
