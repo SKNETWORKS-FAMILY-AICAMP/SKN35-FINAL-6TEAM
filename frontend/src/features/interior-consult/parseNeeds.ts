@@ -1,0 +1,175 @@
+/** 고객이 쓴 글에서 방 크기·예산·살 가구를 읽어 칸을 채운다. 규칙이고 AI 를 부르지 않는다. */
+import { ROLES, type Role } from "./types";
+
+const WORDS: Record<Role, RegExp> = {
+  bed: /침대|데이베드/,
+  desk: /책상|데스크/,
+  chair: /의자|체어/,
+  wardrobe: /옷장|장롱|붙박이장/,
+  sofa: /소파|쇼파/,
+  table: /테이블|식탁/,
+};
+const FURNITURE = ROLES.map((role) => WORDS[role].source).join("|");
+const ROOM = "방|원룸|거실|공간";
+
+const NUMBER = String.raw`(\d+(?:\.\d+)?)\s*(mm|밀리|cm|센티(?:미터)?|m|미터)?`;
+const SIZE = new RegExp(
+  String.raw`${NUMBER}\s*(?:x|×|\*|곱하기|by)\s*${NUMBER}|가로\s*${NUMBER}[^0-9]{0,8}세로\s*${NUMBER}`,
+  "gi",
+);
+const PASSAGE = new RegExp(String.raw`(?:통로|지나다닐|지나갈)[^0-9]{0,10}${NUMBER}`, "i");
+
+const ROOM_BEFORE = new RegExp(
+  String.raw`(?:${ROOM})\s*(?:크기|사이즈|치수)?\s*[은는이가을를]?\s*$`,
+);
+const ROOM_AFTER = new RegExp(
+  String.raw`^\s*(?:짜리|크기|사이즈|정도)?\s*(?:의|되는|인)?\s*(?:${ROOM})`,
+);
+/** "160x200 침대", "160x200짜리 퀸 침대" */
+const FURNITURE_AFTER = new RegExp(
+  String.raw`^\s*(?:짜리|크기의?|사이즈의?)?\s+(?:[^\s,.]{1,6}\s+)?(?:${FURNITURE})`,
+);
+const NOUN = new RegExp(`(${FURNITURE})|(?:${ROOM})`, "g");
+
+export const ROOM_MIN = 1500;
+export const ROOM_MAX = 8000;
+/** 짧은 쪽이 이보다 길면 가구 이름이 근처에 있어도 방으로 본다 */
+const WIDER_THAN_FURNITURE = 2300;
+/** 긴 쪽이 이보다 짧으면 방이라는 말 없이는 방으로 보지 않는다. 매트리스 크기다 */
+const MATTRESS = 2200;
+
+export interface Needs {
+  room: { width: number; depth: number } | null;
+  budget: number | null;
+  passage: number | null;
+  add: Role[];
+  remove: Role[];
+  /** 이미 집에 있다고 한 가구. 크기를 모르니 놓지는 않는다 */
+  owned: Role[];
+}
+
+function toMm(value: string, unit: string | undefined) {
+  const number = Number(value);
+  if (/^(mm|밀리)/i.test(unit ?? "")) return Math.round(number);
+  if (/^(cm|센티)/i.test(unit ?? "")) return Math.round(number * 10);
+  if (unit) return Math.round(number * 1000);
+  // 단위가 없으면 사람이 흔히 쓰는 크기로 본다: 3 → 3m, 300 → 300cm, 3000 → 3000mm
+  if (number < 10) return Math.round(number * 1000);
+  return Math.round(number < 1000 ? number * 10 : number);
+}
+
+/** 네모 하나가 방 크기인가. 방이라고 말했으면 named, 말은 없지만 방 같으면 guess */
+function roomness(before: string, after: string, short: number, long: number) {
+  if (ROOM_BEFORE.test(before) || ROOM_AFTER.test(after)) return "named";
+  const wide = short >= WIDER_THAN_FURNITURE;
+  if (!wide && FURNITURE_AFTER.test(after)) return null;
+  const last = [...before.matchAll(NOUN)].at(-1);
+  if (!last) return long > MATTRESS ? "guess" : null;
+  if (!last[1]) return "named";
+  // "침대 90x200" 은 가구, "침대 놓을 건데 300x400" 은 방이다.
+  const gap = before.length - last.index - last[0].length;
+  return wide && gap > 4 ? "guess" : null;
+}
+
+function readRoom(text: string, known: boolean): Needs["room"] {
+  for (const match of text.matchAll(SIZE)) {
+    const [first, firstUnit, second, secondUnit] = match[1] ? match.slice(1, 5) : match.slice(5, 9);
+    const width = toMm(first, firstUnit ?? secondUnit);
+    const depth = toMm(second, secondUnit ?? firstUnit);
+    const [short, long] = [Math.min(width, depth), Math.max(width, depth)];
+    if (short < ROOM_MIN || long > ROOM_MAX) continue;
+    const end = match.index + match[0].length;
+    const found = roomness(
+      text.slice(Math.max(0, match.index - 14), match.index),
+      text.slice(end, end + 16),
+      short,
+      long,
+    );
+    // 이미 잰 방은 방이라고 말했을 때만 바꾼다.
+    if (found === "named" || (found && !known)) return { width, depth };
+  }
+  return null;
+}
+
+/** "1,200만", "30만 5천", "30만 5000원" */
+const TENS = String.raw`(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*만(?:\s*(\d(?:\.\d)?)\s*천|\s*(\d{1,4})(?=\s*원))?`;
+const TENS_FROM = new RegExp(String.raw`${TENS}\s*원?\s*(?:~|-|에서|부터)\s*(?=\d[\d,.]*\s*만)`);
+
+function readBudget(text: string) {
+  // "20만~30만 원", "100만 원에서 80만 원으로" 는 뒤의 금액이다.
+  const from = TENS_FROM.exec(text);
+  const tens = new RegExp(TENS).exec(from ? text.slice(from.index + from[0].length) : text);
+  if (tens) {
+    const [, man, thousands, rest] = tens;
+    return Math.round(
+      Number(man.replaceAll(",", "")) * 10_000 + Number(thousands ?? 0) * 1000 + Number(rest ?? 0),
+    );
+  }
+  const plain = /(\d{1,3}(?:,\d{3})+|\d{5,9})\s*원/.exec(text);
+  return plain ? Number(plain[1].replaceAll(",", "")) : null;
+}
+
+const JOINED = /^\s*(?:이?랑|[와과]|하고|및|그리고|[,·/])?\s*$/;
+/** 가구가 아니라 그 가구의 배치나 설치를 말한 것 */
+const ABOUT =
+  /^\s*(?:의\s*)?(?:설치|배송|조립|배치(?!하고\s*싶|할)|머리|문|서랍|앞|옆|뒤|위치|자리)/;
+const LEAVE_OUT = /빼|제외|말고|없이|필요\s*없|필요하지\s*않|안\s*(?:사|살)|사지\s*않/;
+const OWNED = /이미|쓰던|쓰고\s*있|보유|가지고|갖고|있(?:고|는데|어요|어서|습니다|음)/;
+/** "침대를 어디에 두면 좋을까요?" 처럼 묻기만 한 가구는 살 가구로 옮기지 않는다 */
+const ASKING = /\?|까요|나요|어때|어떻|어디|언제|왜/;
+const BUYING =
+  /사(?:려|고|야|요|줘|자)|살\s*(?:건|거|게|래|까|수|가구|예정|생각)|구매|구입|추가|골라|고를|추천|찾|견적|예산|안에서/;
+const NEEDED = /(?<!얼마나\s*)필요(?!\s*없|하지\s*않)/;
+const PLACING =
+  /(?:놓|넣|배치하)고\s*싶|놓으려|놓을|넣으려|넣을|배치할|들이|들일|들어갈|원해|원합|할게|할래/;
+/** 이름만 적은 것: "침대, 책상이요", "책상 하나 주세요" */
+const LISTED =
+  /^\s*[은는이가을를도만]?\s*(?:하나|[한두]\s*개|\d\s*개)?\s*(?:이?요|이?에요|예요|입니다|주세요|부탁\S*)?\s*[.!,]*\s*$/;
+
+type Wish = "add" | "remove" | "owned" | null;
+
+function wishOf(tail: string, text: string): Wish {
+  if (ABOUT.test(tail)) return null;
+  const asking = ASKING.test(tail) && !/[주줄]/.test(tail);
+  if (LEAVE_OUT.test(tail.slice(0, 14))) return asking ? null : "remove";
+  if (OWNED.test(tail) && !asking) return "owned";
+  if (BUYING.test(text) || NEEDED.test(text)) return "add";
+  if (ASKING.test(text)) return null;
+  return PLACING.test(text) || LISTED.test(tail) ? "add" : null;
+}
+
+function readWishes(text: string): Pick<Needs, "add" | "remove" | "owned"> {
+  const found = ROLES.flatMap((role) =>
+    [...text.matchAll(new RegExp(WORDS[role].source, "g"))].map((match) => ({
+      role,
+      from: match.index,
+      to: match.index + match[0].length,
+    })),
+  ).sort((a, b) => a.from - b.from);
+  const wishes = new Map<Role, Wish>();
+  let next: Wish = null;
+  for (let index = found.length - 1; index >= 0; index -= 1) {
+    const { role, to } = found[index];
+    const tail = text.slice(to, found[index + 1]?.from);
+    // "침대랑 책상은 빼 주세요" 는 둘 다 뺀다.
+    next = index < found.length - 1 && JOINED.test(tail) ? next : wishOf(tail, text);
+    // 같은 가구를 두 번 말했으면 뒤의 말을 따른다.
+    if (!wishes.get(role)) wishes.set(role, next);
+  }
+  const all = (kind: Wish) => ROLES.filter((role) => wishes.get(role) === kind);
+  return { add: all("add"), remove: all("remove"), owned: all("owned") };
+}
+
+export const mentionedRoles = (text: string) => ROLES.filter((role) => WORDS[role].test(text));
+
+/** known: 고객이 방 크기를 이미 적었는가 */
+export function parseNeeds(text: string, known = false): Needs {
+  const passage = PASSAGE.exec(text);
+  const passageMm = passage ? toMm(passage[1], passage[2] ?? "cm") : null;
+  return {
+    room: readRoom(text, known),
+    budget: readBudget(text),
+    passage: passageMm && passageMm >= 300 && passageMm <= 1500 ? passageMm : null,
+    ...readWishes(text),
+  };
+}

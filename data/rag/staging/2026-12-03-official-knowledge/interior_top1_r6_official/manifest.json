@@ -1,0 +1,27 @@
+{
+  "mode": "offline_only",
+  "domain": "official",
+  "files": {
+    "review_locked.json": "e3c99759b72c5a3e5ea7908d3b1600bea56028b1aeffe4f49fc010b16e0ab529",
+    "blind_audit.json": "1ff052cc4991cf6138f2fb1c9c94064d7b2d0bebbcc79bb0eead973c9cfd476c",
+    "lock.json": "99fd5580e9394f7527b9917e0a5a9927c6279e6578d53dbb1581d7b1a892c0c6",
+    "rows_with_locations.jsonl": "b6e8216e3e5380767280812c31e2cc07701cc6816eaf631db2c88cc9ed52d7b3",
+    "sealed_hash.json": "b0a3d1143668807e77b55b6624bb09c6d876fe24f34285b116c91619ff59a622",
+    "independent_author_audit.json": "adf39a160ebed488629282fe412fb1bcf3824f1c7b551a9baa0fe5f23e53b230",
+    "review_lookup.json": "c109b4b1f287a1888d2150a0f4dcd99731dd63fe25e837ea901eee36636d4563",
+    "두번째_공식문서_봉인검사.json": "2825bb1894d9b54ed7173e705d702e2c2f5f9c793618ef095e79d4caf98bcce4",
+    "blind_reranker_scores.jsonl": "4dcb18c2dc26c3197bdf34bb1c581a5495e5d6c99214f55f32d67d2fda8118bc",
+    "두번째_공식문서_평가.json": "f5e140292720453cb8427b3911fb3cd24144b5e16bd5ca3911d6f859f75938bf",
+    "question_shard_2.jsonl": "88fdbc726c7f45a499c33a41109b465404998f122837c056eb057649ca397b0a",
+    "source_prompt.md": "f0ba790ed11686d78cd622c00f08eb0e1c59466147ea5ba09ad53b92baf41562",
+    "review_input_hashes.json": "4276730dab3d90bee336d35a1255a28bb407754956ea6685d6bce42a21142b5d",
+    "review_2.jsonl": "fe4b4fe722cfd2fea221eaba02ba0df01416641bbcf09ddbdd7dcd58970d533a",
+    "question_shard_3.jsonl": "24f2f9f9d5baf227076510a387916e9de96a4c0e52876013eba7b9a00afc1c31",
+    "blind.jsonl": "7aa19135eeddbb39cee8a5cd61e9757a2a108901788654cd4231de551c3cdd95",
+    "question_shard_1.jsonl": "948a200a04f6d06aec4d3a3ebf920bced2a0ecf5449cf980577c27a3ce0d4b24",
+    "review_3.jsonl": "a402b0433ec74506d289ad5d207e9b24623adbbb9348869bf7ca1ad81113ddab",
+    "evaluation.json": "3184395f1a6b2d62fe253326f9e4a203716e6c8cfd2b8b3f6c974b40abbfaec2",
+    "review_1.jsonl": "6ff93c01622a9e07f40962a96f546411aa97d8c60efc13d37648531defb96332",
+    "route_audit.json": "92a9de77e699673327b0766e52a39a31815cf4955ec6a9ebd1d99076cf3f1d28"
+  }
+}

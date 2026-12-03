@@ -1,0 +1,10 @@
+{
+  "rule": "stable union of first four from clause and BGE, then further hits capped to seven; anonymize and honor independent ranks 1 to 3, preserve tail",
+  "files": {
+    "/tmp/buildwise-full-rag/r6c_official_review.py": "4b87c53be6bc2472505ee5f7855f0eb674fd12cc001cafdcc15e595da7571062",
+    "/tmp/buildwise-full-rag/r6c_official_review/source_prompt.md": "f0ba790ed11686d78cd622c00f08eb0e1c59466147ea5ba09ad53b92baf41562",
+    "/tmp/buildwise-full-rag/cross_r6c_official.py": "118a9d0b761fd37d7a71fac4f82c5e8e769f92e400385cfce6566698e5ecd973",
+    "/tmp/buildwise-full-rag/r6_official/locked.json": "11a24e8eec632bde12e536a47078726d602873b44b7bbae47f594dcb32d0ea28",
+    "/tmp/buildwise-full-rag/official_r4/locked.json": "1209f6104e123353b5c659f9eb471fd088c74f1a4977037c8a67f3a537593e8c"
+  }
+}

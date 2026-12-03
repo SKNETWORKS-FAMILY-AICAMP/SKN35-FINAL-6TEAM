@@ -1,6 +1,8 @@
-import { useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { lazy, Suspense, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { WelcomeVisual } from "./WelcomeVisual";
 import "./welcomeStage.css";
+
+const WelcomeRoom = lazy(() => import("../../interior-consult/WelcomeRoom"));
 
 const TEAMS = [
   {
@@ -43,6 +45,14 @@ const TEAMS = [
 
 type TeamKey = (typeof TEAMS)[number]["key"];
 
+/** 가구 판매점에서 하는 일. 상담과 배치 계산은 실제 화면과 같은 범위만 적는다 */
+const INTERIOR_DETAILS: Record<TeamKey, string> = {
+  consultation: "방 크기와 예산을 듣고, 필요한 가구를 함께 정리해요.",
+  design: "판매점 상품 가운데 방에 들어가는 것을 크기로 찾아요.",
+  validation: "겹치는 가구와 막히는 문, 지나다닐 폭을 확인해요.",
+  quotation: "고른 가구와 가격을 견적으로 정리하고, 고객의 확인을 기다려요.",
+};
+
 function PixelFace({ team }: { team: (typeof TEAMS)[number] }) {
   return (
     <svg
@@ -73,7 +83,7 @@ function PixelFace({ team }: { team: (typeof TEAMS)[number] }) {
 }
 
 /** 팀의 역할을 소개하는 장식 장면입니다. 실제 상담 진행이나 AgentEvent를 재현하지 않습니다. */
-export function WelcomeStage() {
+export function WelcomeStage({ domain = "pc" }: { domain?: "pc" | "interior" }) {
   const [selected, setSelected] = useState<TeamKey>("consultation");
   const [paused, setPaused] = useState(false);
   const stageRef = useRef<HTMLElement>(null);
@@ -151,8 +161,14 @@ export function WelcomeStage() {
             </g>
           ))}
         </svg>
-        <div className="bw-stage-product">
-          <WelcomeVisual frameless showCaption={false} />
+        <div className="bw-stage-product" data-domain={domain}>
+          {domain === "interior" ? (
+            <Suspense fallback={null}>
+              <WelcomeRoom paused={paused} />
+            </Suspense>
+          ) : (
+            <WelcomeVisual frameless showCaption={false} />
+          )}
         </div>
         {TEAMS.map((team, index) => (
           <button
@@ -183,7 +199,7 @@ export function WelcomeStage() {
         </span>
         <p>
           <strong>{current.name}</strong>
-          <span>{current.detail}</span>
+          <span>{domain === "interior" ? INTERIOR_DETAILS[current.key] : current.detail}</span>
         </p>
         <span className="bw-stage-description-dots" aria-hidden="true">
           {TEAMS.map((team) => (

@@ -1,0 +1,25 @@
+{
+  "sealed": {
+    "count": 39,
+    "sha256": "7aa19135eeddbb39cee8a5cd61e9757a2a108901788654cd4231de551c3cdd95"
+  },
+  "retained": 39,
+  "excluded": [],
+  "sources": {
+    "kr-housing-electric": 3,
+    "kr-vdt-guideline": 3,
+    "kr-fire-corridors-finish": 3,
+    "kr-workstation-safety": 3,
+    "kr-kec": 3,
+    "intl-uk-ad-7": 3,
+    "intl-uk-ad-k": 3,
+    "intl-uk-ad-o": 3,
+    "intl-uk-ad-p": 3,
+    "intl-uk-hse-hsg264": 3,
+    "intl-uk-hse-l108": 3,
+    "intl-us-gsa-cbs-2026": 3,
+    "intl-cn-light-fatigue-2022": 3
+  },
+  "lock_sha256_at_unseal": "99fd5580e9394f7527b9917e0a5a9927c6279e6578d53dbb1581d7b1a892c0c6",
+  "blind_sha256": "7aa19135eeddbb39cee8a5cd61e9757a2a108901788654cd4231de551c3cdd95"
+}

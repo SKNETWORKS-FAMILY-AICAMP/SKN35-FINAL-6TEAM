@@ -1,0 +1,101 @@
+{
+  "settings": {
+    "lexical_weight": 0.38,
+    "reference_weight": 0,
+    "reranker_weight": 1.0,
+    "depth": 28
+  },
+  "files": {
+    "dpr": {
+      "path": "/tmp/buildwise-full-rag/official_r4/official-dpr.npz",
+      "sha256": "998537e3f9a33feb42664d72d27a0073b5a10c84d3e266d2dee78290342c3e32"
+    },
+    "official_train": {
+      "path": "/tmp/buildwise-full-rag/official_r4/train.jsonl",
+      "sha256": "cdc83d5e2dde15851b8c7254cd1106370a2a388638be51fad6e14ec70c8703a1"
+    },
+    "official_validation": {
+      "path": "/tmp/buildwise-full-rag/official_r4/validation.jsonl",
+      "sha256": "6e1322cf7850be900379a3707888034a23e6dbac903e6314263c76ced88441f8"
+    },
+    "validation_results": {
+      "path": "/tmp/buildwise-full-rag/official_r4/validation-results.json",
+      "sha256": "0176aba66a910e872e26e23d6902f527323d4b061a26bc5a9f0e37e69ffe8073"
+    },
+    "candidate_validation": {
+      "path": "/tmp/buildwise-full-rag/official_r4/validation_reranker_input.jsonl",
+      "sha256": "ff48d0a0facfc47193ec0f31a7882f25e7cf023aae4b950920bad0ca1a9ecbe0"
+    },
+    "reranker_scores_validation": {
+      "path": "/tmp/buildwise-full-rag/official_r4/validation_reranker_scores.jsonl",
+      "sha256": "0c08ccd62e23594733deddc554c513655e4e531cb0e2acf16112ace1a3e5e51e"
+    },
+    "reranker": {
+      "path": "/Users/kimgyeongmin/skn35/SKN35-FINAL-6TEAM/backend/.cache/rag-model-cache/models--onnx-community--bge-reranker-v2-m3-ONNX/snapshots/6f5ff65298512715a1e669753bc754d2bc8f367b/onnx/model_int8.onnx",
+      "sha256": "912fc1215c2dbff6499700534bd8d31253af01573861abbfc43afd1fab6cce5d"
+    },
+    "reranker_tokenizer": {
+      "path": "/Users/kimgyeongmin/skn35/SKN35-FINAL-6TEAM/backend/.cache/rag-model-cache/models--onnx-community--bge-reranker-v2-m3-ONNX/snapshots/6f5ff65298512715a1e669753bc754d2bc8f367b/tokenizer.json",
+      "sha256": "8bf8afbfd11306bd872018c53bfdf2e160a56f8edbcf49933324404791c148d3"
+    },
+    "consultation_config": {
+      "path": "/Users/kimgyeongmin/skn35/SKN35-FINAL-6TEAM/data/rag/staging/2026-12-03-official-knowledge/interior_dpr_blind/locked.json",
+      "sha256": "0c9023e0d4f2b1f210c8987c36d118b427fa778563a1f743fc5fd087da56ea32"
+    },
+    "consultation_dpr": {
+      "path": "/Users/kimgyeongmin/skn35/SKN35-FINAL-6TEAM/data/rag/staging/2026-12-03-official-knowledge/interior_dpr_blind/consultation-dpr.npz",
+      "sha256": "a414f7cbdb716513c126a746d3d07d497e599242d617e766f8c436ff2c3db1f0"
+    },
+    "consultation_kernel": {
+      "path": "/Users/kimgyeongmin/skn35/SKN35-FINAL-6TEAM/data/rag/staging/2026-12-03-official-knowledge/interior_dpr_blind/consultation-kernel.npz",
+      "sha256": "b26c6558900c8a25b55059aa65c88fe68da36e86735b932d949d5ce36a1dfb99"
+    },
+    "consultation_router": {
+      "path": "/Users/kimgyeongmin/skn35/SKN35-FINAL-6TEAM/data/rag/staging/2026-12-03-official-knowledge/interior_dpr_blind/consultation-router.npz",
+      "sha256": "c0b778688cbef52a65aced290edc461fe112065b2ed379e913a88d765b64e168"
+    },
+    "consultation_train": {
+      "path": "/Users/kimgyeongmin/skn35/SKN35-FINAL-6TEAM/data/rag/staging/2026-12-03-official-knowledge/interior_dpr_blind/train.jsonl",
+      "sha256": "08c48b98c08f213d810337e3da57451d07d08413997706ca85371e88aff74706"
+    },
+    "source_catalog": {
+      "path": "/Users/kimgyeongmin/skn35/SKN35-FINAL-6TEAM/data/rag/staging/2026-12-03-official-knowledge/full_experiment/source_coverage.json",
+      "sha256": "4601992af1a407a0eb4b0b716402bf3ef4d1213d2544be97a078b733854d9182"
+    },
+    "first_dpr": {
+      "path": "/Users/kimgyeongmin/skn35/SKN35-FINAL-6TEAM/data/rag/staging/2026-12-03-official-knowledge/full_experiment/interior-dpr-minilm.npz",
+      "sha256": "323745cc30afe4e9783e2fa0c80f1eb4e351cd00c7eeca535148ef34bd7f907c"
+    },
+    "script": {
+      "path": "/tmp/buildwise-full-rag/official_r4.py",
+      "sha256": "9f6957ad15b28547bf9fb49bf92636db80ed2c57a36dcd9d05b1eebf4a23f889"
+    },
+    "reranker_script": {
+      "path": "/tmp/buildwise-full-rag/cross_r4.py",
+      "sha256": "3368d35939caac1c0c0d42fe953e1bcfe0c2024b7cc5c826f517eedbf5d06292"
+    },
+    "consultation_scoring_code": {
+      "path": "/private/tmp/buildwise-full-rag/blind_interior.py",
+      "sha256": "4636661bf4481d25980a5ccaa545f847cacd9a0c9da4e6d87f0c9f61fc41f46c"
+    },
+    "legacy-interior": {
+      "path": "/tmp/buildwise-full-rag/vectors-legacy-interior.npz",
+      "sha256": "0fa88f942ab89258472c41856acbaf67fd482fcd3af364b479c556258bf66bfc"
+    },
+    "new-kr": {
+      "path": "/tmp/buildwise-full-rag/vectors-new-kr.npz",
+      "sha256": "fd045cbc8661f95e3ef0e98e9b9ca14119db3943fd72b56a0267080ad686d8dc"
+    },
+    "new-intl": {
+      "path": "/tmp/buildwise-full-rag/vectors-new-intl.npz",
+      "sha256": "7a324f87ce3b2f316c22a1fe6818810c4d9a46ea870c37026f05821a3052e689"
+    }
+  },
+  "evaluation_dedup_before_scoring": {
+    "normalized_exact": true,
+    "same_opening_of_multiturn": true,
+    "trigram_jaccard_limit": 0.75
+  },
+  "reranker_revision": "6f5ff65298512715a1e669753bc754d2bc8f367b",
+  "consultation_method": "archived round 3 checkpoint, features, and decision threshold"
+}

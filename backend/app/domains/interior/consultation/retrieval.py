@@ -1,6 +1,7 @@
 """Load and search the furniture domain's own source-checked consultation cards."""
 
 import json
+import logging
 import os
 from collections.abc import Iterator, Sequence
 from contextlib import ExitStack, closing, contextmanager
@@ -30,6 +31,7 @@ COLLECTION = "buildwise_interior_consultation"
 _CONSULTATION = "침실 상담"
 _LAYOUT_REFERENCE = "배치 테스트 참고"
 _SOURCE_CHECKED = "source_checked"
+_LOG = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -173,6 +175,7 @@ class ConsultationRetriever:
         embedder: LocalEmbedder | EncoderProcess | None,
         *,
         reranker: Reranker | None = None,
+        local_preview: bool = False,
     ):
         self._store = store
         self._embedder = embedder
@@ -182,6 +185,46 @@ class ConsultationRetriever:
             else create_reranker(os.getenv("BUILDWISE_RERANKER", "lexical"))
         )
         self.mode = "hybrid" if embedder is not None else "keyword"
+        self._local_preview = local_preview
+        self._preview_order: dict[str, dict[str, int]] = {}
+
+    def search_official(self, question: str) -> list[Evidence] | None:
+        if not self._local_preview:
+            return None
+        from .dpr_preview import is_official_question, search_preview
+
+        try:
+            if is_official_question(question):
+                return search_preview(question, lane="official")
+        except (OSError, ImportError, RuntimeError, ValueError, KeyError) as error:
+            _LOG.warning("Local official reference preview unavailable (%s)", type(error).__name__)
+        return None
+
+    def rank_consultation(self, question: str, evidence: list[Evidence]) -> list[Evidence]:
+        if not self._local_preview:
+            return evidence
+
+        # Preserve exact topic eligibility and the order of specialized supplemental cards.
+        evaluated_cards = {f"interior-{i:02}" for i in range(1, 8)}
+        slots = [i for i, card in enumerate(evidence) if card.key in evaluated_cards]
+        if len(slots) < 2:
+            return evidence
+        from .dpr_preview import search_preview
+
+        try:
+            if question not in self._preview_order:
+                order = search_preview(question, lane="consultation", limit=len(evaluated_cards))
+                self._preview_order[question] = {card.key: i for i, card in enumerate(order)}
+        except (OSError, ImportError, RuntimeError, ValueError, KeyError) as error:
+            _LOG.warning("Local consultation DPR preview unavailable (%s)", type(error).__name__)
+            return evidence
+        ranks = self._preview_order[question]
+        sorted_cards = sorted(
+            (evidence[i] for i in slots), key=lambda card: ranks.get(card.key, len(ranks))
+        )
+        for slot, card in zip(slots, sorted_cards, strict=True):
+            evidence[slot] = card
+        return evidence
 
     def product_cards(self, topic: str) -> list[Evidence]:
         """Read manufacturer-scoped evidence for an exact installation topic."""
@@ -216,8 +259,14 @@ class ConsultationRetriever:
             )
             payloads = [hit.payload for hit in hits]
         if self._reranker is not None and len(payloads) > 1:
-            payloads = self._reranker.rerank(query, payloads, limit=limit)
-        return [Evidence.from_payload(payload) for payload in payloads[:limit]]
+            payloads = self._reranker.rerank(
+                query, payloads, limit=fetch_limit if self._local_preview else limit
+            )
+        evidence = [Evidence.from_payload(payload) for payload in payloads]
+        if self._local_preview and len(evidence) > 1:
+            question = query.removeprefix(f"{topics[0]} ") if len(topics) == 1 else query
+            evidence = self.rank_consultation(question, evidence)
+        return evidence[:limit]
 
 
 @contextmanager
@@ -246,4 +295,9 @@ def open_retriever(
             if encoder_python is not None:
                 raise
             embedder = None
-        yield ConsultationRetriever(store, embedder)
+        yield ConsultationRetriever(
+            store,
+            embedder,
+            local_preview=index_path == DEFAULT_INDEX
+            and os.getenv("BUILDWISE_RAG_LOCAL_PREVIEW") == "1",
+        )

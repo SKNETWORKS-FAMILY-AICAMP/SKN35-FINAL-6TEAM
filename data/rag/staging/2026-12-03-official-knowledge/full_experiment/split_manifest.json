@@ -1,0 +1,129 @@
+{
+  "seed": 20261203,
+  "source_assignments": {
+    "train": [
+      "pc-epa-energystar-computers9",
+      "PC-021",
+      "PC-022",
+      "PC-023",
+      "PC-025",
+      "kr-iaq-new-homes",
+      "kr-iaq-maintenance",
+      "kr-material-emissions",
+      "kr-ventilation-dwellings",
+      "kr-ventilation-public",
+      "kr-mechanical-standard",
+      "kr-furniture-safety",
+      "kr-apartment-noise",
+      "intl-uk-ad-f1",
+      "intl-uk-ad-f2",
+      "intl-uk-ad-f1-2026",
+      "intl-uk-hse-indg36",
+      "intl-uk-hse-hsg57",
+      "intl-us-cpsc-anchor",
+      "intl-uk-ad-e",
+      "intl-uk-bb93"
+    ],
+    "validation": [
+      "PC-026",
+      "kr-access-facilities",
+      "kr-accessible-home",
+      "kr-accessible-home-safety",
+      "kr-led-label",
+      "intl-uk-ad-m1",
+      "intl-uk-ad-m2",
+      "intl-us-ada-2010",
+      "intl-uk-hse-l24"
+    ],
+    "holdout": [
+      "PC-024",
+      "pc-khronos-vulkan-versions",
+      "kr-housing-electric",
+      "kr-kec",
+      "kr-workstation-safety",
+      "kr-vdt-guideline",
+      "kr-fire-corridors-finish",
+      "intl-uk-ad-k",
+      "intl-uk-ad-o",
+      "intl-uk-ad-p",
+      "intl-uk-ad-7",
+      "intl-cn-light-fatigue-2022",
+      "intl-us-gsa-cbs-2026",
+      "intl-uk-hse-hsg264",
+      "intl-uk-hse-l108"
+    ]
+  },
+  "source_group_split": {
+    "epa-energy-star-computers": "train",
+    "mlperf-client": "holdout",
+    "linux-cpufreq": "train",
+    "khronos-vulkan": "holdout",
+    "intel-presentmon": "validation",
+    "phoronix-pts": "train",
+    "kr-furniture": "train",
+    "kr-fire": "holdout",
+    "kr-accessibility": "validation",
+    "kr-noise": "train",
+    "kr-air-quality": "train",
+    "kr-workstation": "holdout",
+    "kr-electrical": "holdout",
+    "kr-led-label": "validation",
+    "kr-ventilation": "train",
+    "intl-workplace-welfare": "validation",
+    "intl-uk-ad-m": "validation",
+    "intl-us-ada": "validation",
+    "intl-building-acoustics": "train",
+    "intl-workstation-ergonomics": "train",
+    "intl-uk-ad-f": "train",
+    "intl-asbestos-survey": "holdout",
+    "intl-materials-workmanship": "holdout",
+    "intl-fall-protection": "holdout",
+    "intl-occupational-noise": "holdout",
+    "intl-overheating": "holdout",
+    "intl-electrical-safety-uk": "holdout",
+    "intl-light-computer-study": "holdout",
+    "intl-us-gsa-cbs": "holdout",
+    "intl-furniture-tipover": "train"
+  },
+  "rows_by_split": {
+    "train": {
+      "hardware": 26,
+      "interior": 61
+    },
+    "validation": {
+      "hardware": 8,
+      "interior": 28
+    },
+    "holdout": {
+      "hardware": 12,
+      "interior": 34
+    }
+  },
+  "regression_rows": {
+    "hardware": 50,
+    "interior": 14
+  },
+  "regression_excluded": {
+    "hardware": {
+      "answerability_only": 10
+    },
+    "interior": {
+      "answerability_only": 1
+    }
+  },
+  "for_optimizer": "train.jsonl only",
+  "selected_checkpoint_on": "validation.jsonl hybrid MRR, then Recall@3, then listed recipe order",
+  "leakage_checks": {
+    "question_fingerprint_unique": true,
+    "scenario_group_disjoint": true,
+    "source_group_disjoint": true,
+    "gold_and_negative_chunk_ids_disjoint": true,
+    "labelled_body_fingerprint_disjoint": true
+  },
+  "sha256": {
+    "train": "8c70b1c6b8a2d684f9e123ecc05d34ea825daa88370c82f84082c555b12b836a",
+    "validation": "cc25353c5db0687bc474398200e144e9f0c883b5a4d72772654614c9070ee244",
+    "holdout": "5a46bf8bdad91caa9a3828480ebfedc9815f724265223d55e37d7a64a4b9e788",
+    "regression": "d020e7994501c7eeab52cb684b6826828c368d253bd7f51cad3e7c6a210a6578"
+  }
+}

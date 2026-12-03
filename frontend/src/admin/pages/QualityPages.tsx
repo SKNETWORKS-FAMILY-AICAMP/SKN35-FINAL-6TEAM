@@ -65,45 +65,52 @@ export function QualityPage({
                     {run.environment} · 표본 {formatCount(run.samples)} · 실패{" "}
                     {formatCount(run.failed)}
                   </p>
-                  <table className="adm-table adm-table-compact" aria-label={`${run.suite} 지표`}>
-                    <thead>
-                      <tr>
-                        <th scope="col">지표</th>
-                        <th scope="col" className="adm-num">
-                          값
-                        </th>
-                        <th scope="col" className="adm-num">
-                          목표
-                        </th>
-                        <th scope="col">판정</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {run.metrics.map((metric) => {
-                        const ok = passes(metric);
-                        return (
-                          <tr key={metric.name}>
-                            <th scope="row">{metric.name}</th>
-                            <td className="adm-num">{metricText(metric.value, metric.unit)}</td>
-                            <td className="adm-num">
-                              {metric.target === null
-                                ? "–"
-                                : `${metric.better === "higher" ? "≥" : "≤"} ${metricText(metric.target, metric.unit)}`}
-                            </td>
-                            <td>
-                              {ok === null ? (
-                                "–"
-                              ) : (
-                                <StatusText tone={ok ? "ok" : "attn"}>
-                                  {ok ? "목표 안" : "목표 밖"}
-                                </StatusText>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                  <div
+                    className="adm-table-wrap"
+                    tabIndex={0}
+                    role="region"
+                    aria-label={`${run.suite} 결과`}
+                  >
+                    <table className="adm-table adm-table-compact" aria-label={`${run.suite} 지표`}>
+                      <thead>
+                        <tr>
+                          <th scope="col">지표</th>
+                          <th scope="col" className="adm-num">
+                            값
+                          </th>
+                          <th scope="col" className="adm-num">
+                            목표
+                          </th>
+                          <th scope="col">판정</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {run.metrics.map((metric) => {
+                          const ok = passes(metric);
+                          return (
+                            <tr key={metric.name}>
+                              <th scope="row">{metric.name}</th>
+                              <td className="adm-num">{metricText(metric.value, metric.unit)}</td>
+                              <td className="adm-num">
+                                {metric.target === null
+                                  ? "–"
+                                  : `${metric.better === "higher" ? "≥" : "≤"} ${metricText(metric.target, metric.unit)}`}
+                              </td>
+                              <td>
+                                {ok === null ? (
+                                  "–"
+                                ) : (
+                                  <StatusText tone={ok ? "ok" : "attn"}>
+                                    {ok ? "목표 안" : "목표 밖"}
+                                  </StatusText>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </Panel>
               ))}
             </div>
@@ -167,7 +174,7 @@ export function VoicePage({
               </div>
             </dl>
             <Panel title="단계별 응답 시간" meta={`${formatDateTime(data.since)}부터`}>
-              <table className="adm-table" aria-label="단계별 응답 시간">
+              <table className="adm-table adm-stages" aria-label="단계별 응답 시간">
                 <thead>
                   <tr>
                     <th scope="col">단계</th>

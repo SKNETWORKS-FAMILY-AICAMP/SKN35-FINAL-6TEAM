@@ -17,6 +17,8 @@ import "./office.css";
 interface Props {
   state: OfficeState;
   onRetry?: () => void;
+  /** 마지막 견적 옆에 적는 금액 기준 */
+  quoteNote?: string;
 }
 
 type IconKind = "working" | "done" | "attention" | "revision" | "failed" | "idle" | "stopped";
@@ -114,7 +116,7 @@ function TeamIcon({ team }: { team: Team }) {
   );
 }
 
-export function OfficeBoard({ state, onRetry }: Props) {
+export function OfficeBoard({ state, onRetry, quoteNote = "DB 기준 참고 견적" }: Props) {
   const [open, setOpen] = useState<Team | null>(null);
   const [paused, setPaused] = useState(false);
   const [visible, setVisible] = useState(true);
@@ -370,7 +372,7 @@ export function OfficeBoard({ state, onRetry }: Props) {
               <TeamIcon team="quotation" />
             </span>
             <strong className="office-quote-value">{quote.message}</strong>
-            <span className="office-quote-note">DB 기준 참고 견적</span>
+            <span className="office-quote-note">{quoteNote}</span>
             <a className="office-quote-link" href="#results">
               결과 보기
             </a>

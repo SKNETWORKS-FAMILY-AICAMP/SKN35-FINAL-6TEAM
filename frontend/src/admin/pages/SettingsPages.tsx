@@ -32,7 +32,7 @@ const FIELDS: {
 }[] = [
   { key: "shipping_fee", label: "기본 배송비", unit: "원", min: 0, max: 100_000 },
   { key: "free_shipping_threshold", label: "무료 배송 기준", unit: "원", min: 0, max: 100_000_000 },
-  { key: "assembly_fee", label: "조립비", unit: "원", min: 0, max: 1_000_000 },
+  { key: "assembly_fee", label: "", unit: "원", min: 0, max: 1_000_000 },
   { key: "discount_rate", label: "할인율", unit: "%", min: 0, max: 50, hint: "소수 첫째 자리까지" },
   { key: "quote_valid_days", label: "견적 유효기간", unit: "일", min: 1, max: 90 },
   {
@@ -44,6 +44,11 @@ const FIELDS: {
     hint: "법정 7일 이상",
   },
 ];
+
+const fieldLabel = (key: NumberKey | "categories", config: AdminDomainConfig) =>
+  key === "assembly_fee"
+    ? config.terms.assemblyFee
+    : (FIELDS.find((field) => field.key === key)?.label ?? "취급 분야");
 
 const toForm = (values: PolicyValues) =>
   Object.fromEntries(
@@ -81,8 +86,8 @@ export function PolicyPage({
       <header className="adm-page-head">
         <h2>판매 정책</h2>
         <p>
-          배송비, 조립비, 할인, 유효기간, 반품 기간, 취급 분야를 정합니다. 바꾼 값은 다음 견적부터
-          적용됩니다.
+          배송비, {config.terms.assemblyFee}, 할인, 유효기간, 반품 기간, 취급 분야를 정합니다. 바꾼
+          값은 다음 견적부터 적용됩니다.
         </p>
       </header>
       <ResourceView
@@ -160,7 +165,7 @@ function PolicyForm({
     if (Object.keys(next).length) return;
     const changes = [
       ...FIELDS.filter((field) => values[field.key] !== policy.values[field.key]).map((field) => ({
-        label: field.label,
+        label: fieldLabel(field.key, config),
         from: display(field.key, policy.values[field.key], config),
         to: display(field.key, values[field.key], config),
       })),
@@ -228,7 +233,7 @@ function PolicyForm({
               {FIELDS.map((field) => (
                 <Field
                   key={field.key}
-                  label={`${field.label} (${field.unit})`}
+                  label={`${fieldLabel(field.key, config)} (${field.unit})`}
                   hint={field.hint}
                   error={errors[field.key]}
                 >
@@ -324,8 +329,7 @@ function PolicyForm({
                     <strong>v{entry.version}</strong> {entry.who}
                     {entry.changes.map((change) => (
                       <span key={change.field} className="adm-history-change">
-                        {FIELDS.find((field) => field.key === change.field)?.label ?? "취급 분야"}{" "}
-                        {change.from} → {change.to}
+                        {fieldLabel(change.field, config)} {change.from} → {change.to}
                       </span>
                     ))}
                   </span>
@@ -361,8 +365,8 @@ export function DocumentsPage({
       <header className="adm-page-head">
         <h2>기업 문서</h2>
         <p>
-          정책, 매뉴얼, 자주 묻는 질문, 제조사 근거를 올립니다. 올린 문서는 색인이 끝나야 AI
-          상담원이 근거로 찾습니다.
+          정책, 매뉴얼, 자주 묻는 질문, 제조사 근거를 올립니다. 올린 문서는 색인이 끝나야 상담에서
+          근거로 찾습니다.
         </p>
       </header>
       <ResourceView
@@ -379,7 +383,7 @@ export function DocumentsPage({
           const currentId = selected ?? rows[0]?.document_id ?? null;
           return (
             <>
-              <Panel title="문서 찾아보기" meta="AI 가 근거로 찾는 것과 같은 문단">
+              <Panel title="문서 찾아보기" meta="상담에서 근거로 찾는 것과 같은 문단">
                 <form
                   className="adm-inline-form"
                   role="search"
@@ -393,7 +397,7 @@ export function DocumentsPage({
                     <input
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
-                      placeholder="예: 반품, 봉인"
+                      placeholder="예: 반품, 배송비"
                     />
                   </label>
                   <button type="submit" className="adm-button" disabled={query.trim().length < 2}>
@@ -505,7 +509,7 @@ function SearchResults({
       {(rows) =>
         rows.length === 0 ? (
           <p className="adm-state">
-            '{query}' 가 들어간 문단이 없습니다. 이 질문에는 AI 가 문서 근거를 찾지 못합니다.
+            '{query}' 가 들어간 문단이 없습니다. 이 질문에는 상담이 문서 근거를 찾지 못합니다.
           </p>
         ) : (
           <ol className="adm-hits">
@@ -566,8 +570,8 @@ function DocumentDetail({
               {data.index_status !== "indexed" && (
                 <p className="adm-stale" role="status">
                   {data.index_status === "failed"
-                    ? "색인에 실패해서 AI 가 이 문서를 근거로 찾지 못합니다. 문서를 다시 저장해 주세요."
-                    : "색인이 끝나기 전이라 AI 가 아직 이 문서를 근거로 찾지 못합니다."}
+                    ? "색인에 실패해서 상담이 이 문서를 근거로 찾지 못합니다. 문서를 다시 저장해 주세요."
+                    : "색인이 끝나기 전이라 상담이 아직 이 문서를 근거로 찾지 못합니다."}
                 </p>
               )}
               <h4>문단 {data.passages.length}개</h4>
@@ -706,7 +710,7 @@ function DocumentEditor({
             </p>
           )}
           <p className="adm-small">
-            저장하면 색인을 다시 만듭니다. 색인이 끝날 때까지 AI 는 이전 판을 근거로 씁니다.
+            저장하면 색인을 다시 만듭니다. 색인이 끝날 때까지 상담은 이전 판을 근거로 씁니다.
           </p>
         </form>
       </div>

@@ -71,7 +71,7 @@ test("PC 고객 가입은 확인된 계정으로 상담을 열고 새로고침 �
   await expect.poll(() => consultationModes).toEqual(["required", "required", "guest"]);
 });
 
-test("인테리어 고객은 해당 판매점에 로그인하고 계정 화면을 본다", async ({ page }) => {
+test("인테리어 고객은 해당 판매점에 로그인하고 가구 상담을 연다", async ({ page }) => {
   await page.route("**/api/customers/interior/session", async (route) => {
     const request = route.request();
     expect(request.method()).toBe("POST");
@@ -94,8 +94,8 @@ test("인테리어 고객은 해당 판매점에 로그인하고 계정 화면�
   await expect(page.getByRole("alert")).toContainText("아이디 또는 비밀번호");
   await fillCustomerCredentials(page);
   await login.click();
-  await expect(page.getByRole("heading", { name: "테스트 인테리어 판매점" })).toBeVisible();
-  await expect(page.getByText("이 판매점의 온라인 상담을 준비 중입니다.")).toBeVisible();
+  await expect(page.getByText("테스트 인테리어 판매점의 가구 상담실")).toBeVisible();
+  await expect(page.getByTestId("test-data-badge")).toContainText("판매점 상품");
   await expect(page).toHaveURL(/storefront=interior/);
 });
 
