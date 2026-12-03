@@ -5,10 +5,10 @@ import { useAdminResource } from "../api/useAdminResource";
 import { Panel, ResourceView, StatusText } from "../components/AdminParts";
 import { BarList, Columns, History, Segmented, UnavailableNote } from "../components/Kit";
 import type { PurchaseOrder, SalesSummary } from "../contracts";
-import { categoryLabel, type AdminDomainConfig } from "../domain/adminDomains";
+import { callsAi, categoryLabel, type AdminDomainConfig } from "../domain/adminDomains";
 import { formatCount, formatDateTime, formatWon, shortId } from "../format";
 import type { AdminPage } from "./adminMenu";
-import { PO_STATUS } from "./statusText";
+import { PO_STATUS, VERDICT } from "./statusText";
 
 type QuoteRow = components["schemas"]["QuoteRow"];
 type Navigate = (page: AdminPage, id?: string | null) => void;
@@ -19,11 +19,13 @@ const rate = (value: number | null) => (value === null ? "미측정" : `${(value
 
 export function QuotesPage({
   domain,
+  config,
   includeTest,
   onAccessLost,
   onOpenConsultation,
 }: {
   domain: AdminDomain;
+  config: AdminDomainConfig;
   includeTest: boolean;
   onAccessLost: (status: number) => void;
   onOpenConsultation: (sessionId: string) => void;
@@ -38,8 +40,8 @@ export function QuotesPage({
       <header className="adm-page-head">
         <h2>견적</h2>
         <p>
-          AI 상담이 만든 견적입니다. 결제 기능이 없어 고객이 확정한 견적까지만 다룹니다. 금액에는
-          배송비·조립비·할인이 들어가 있지 않습니다.
+          상담에서 만든 견적입니다. 결제 기능이 없어 고객이 확정한 견적까지만 다룹니다. 금액에는
+          배송비·{config.terms.assemblyFee}·할인이 들어가 있지 않습니다.
         </p>
       </header>
       <ResourceView
@@ -118,7 +120,7 @@ export function QuotesPage({
                       <tbody>
                         {shown.map((row) => (
                           <tr key={`${row.quote_id}-${row.recorded_at}`}>
-                            <td className="adm-num">{formatDateTime(row.recorded_at)}</td>
+                            <td className="adm-when">{formatDateTime(row.recorded_at)}</td>
                             <th scope="row">
                               <StatusText tone={row.status === "CONFIRMED" ? "ok" : "idle"}>
                                 {row.status === "CONFIRMED" ? "확정" : "초안"} v{row.version}
@@ -126,7 +128,11 @@ export function QuotesPage({
                             </th>
                             <td className="adm-num">{formatWon(row.total_amount)}</td>
                             <td className="adm-num">{row.items}</td>
-                            <td>{row.validation_status ?? "–"}</td>
+                            <td>
+                              {row.validation_status
+                                ? (VERDICT[row.validation_status] ?? row.validation_status)
+                                : "–"}
+                            </td>
                             <td>
                               <button
                                 type="button"
@@ -225,9 +231,11 @@ export function SalesPage({
               <div>
                 <dt>상담당 AI 비용</dt>
                 <dd className="adm-num">
-                  {data.kpis.ai_cost_per_consult === null
-                    ? "미측정"
-                    : formatWon(data.kpis.ai_cost_per_consult)}
+                  {!callsAi(config)
+                    ? "AI 를 부르지 않음"
+                    : data.kpis.ai_cost_per_consult === null
+                      ? "미측정"
+                      : formatWon(data.kpis.ai_cost_per_consult)}
                 </dd>
               </div>
             </dl>

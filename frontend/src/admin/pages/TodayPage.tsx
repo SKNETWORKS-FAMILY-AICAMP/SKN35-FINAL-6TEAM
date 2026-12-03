@@ -3,7 +3,7 @@ import type { components } from "../../api/pcSchema";
 import type { AdminDomain, AdminSession } from "../../features/pc-consult/seller/adminSession";
 import { useAdminResource } from "../api/useAdminResource";
 import { ActorMark, Panel, ResourceView, StatusText } from "../components/AdminParts";
-import type { AdminDomainConfig } from "../domain/adminDomains";
+import { callsAi, type AdminDomainConfig } from "../domain/adminDomains";
 import { formatClock, formatCount, formatDateTime, shortId } from "../format";
 import type { AdminPage } from "./adminMenu";
 import { APPROVAL_KIND, ISSUE_STATUS } from "./statusText";
@@ -114,7 +114,8 @@ export function TodayPage({
             )}
             {!config.connected.consultations ? (
               <p className="adm-state adm-state-pending">
-                이 업종은 아직 AI 상담이 연결되지 않아 사람에게 넘어오는 일이 생기지 않습니다.
+                이 업종의 상담은 아직 기록으로 저장하지 않아 사람에게 넘어온 일을 여기서 볼 수
+                없습니다.
               </p>
             ) : (
               <ResourceView
@@ -134,12 +135,12 @@ export function TodayPage({
             )}
           </Panel>
           <Panel
-            title="AI 가 한 일"
+            title={callsAi(config) ? "AI 가 한 일" : "자동으로 처리한 일"}
             meta={data ? `오늘 0시부터 · ${formatClock(Date.now())} 기준` : undefined}
           >
             {!config.connected.consultations ? (
               <p className="adm-state adm-state-pending">
-                이 업종에는 아직 AI 상담 실행이 없습니다.
+                이 업종의 상담은 아직 실행 기록을 저장하지 않습니다. 0건이 아니라 미측정입니다.
               </p>
             ) : (
               <ResourceView state={summary.state} onRetry={summary.reload} unavailable={null}>
@@ -167,7 +168,7 @@ export function TodayPage({
               <li>
                 <span>상담 기록 저장</span>
                 {!config.connected.consultations ? (
-                  <StatusText tone="idle">상담 연결 전</StatusText>
+                  <StatusText tone="idle">아직 저장하지 않음</StatusText>
                 ) : !data ? (
                   <StatusText tone="run">확인 중</StatusText>
                 ) : recording ? (
@@ -224,9 +225,9 @@ export function TodayPage({
                     <div>
                       <dt>가격</dt>
                       <dd>
-                        {health.price_status
+                        {(health.price_status.length ? health.price_status : health.price_basis)
                           .map((item) => `${provenanceText(item.value)} ${formatCount(item.count)}`)
-                          .join(", ")}
+                          .join(", ") || "기록 없음"}
                       </dd>
                     </div>
                     <div>

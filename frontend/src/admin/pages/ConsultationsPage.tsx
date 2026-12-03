@@ -53,7 +53,8 @@ export function ConsultationsPage({
       <header className="adm-page-head">
         <h2>상담 기록</h2>
         <p>
-          고객이 한 말, AI 상담원이 만든 답, 각 업무팀이 처리한 단계와 견적을 상담 하나씩 봅니다.
+          고객이 한 말, {config.terms.answeredBy}, 각 업무팀이 처리한 단계와 견적을 상담 하나씩
+          봅니다.
           {includeTest ? " 시험 상담을 포함해 보고 있습니다." : ""}
         </p>
       </header>
@@ -216,7 +217,7 @@ function ConsultationDetail({
                   </p>
                 )}
                 <h4>대화</h4>
-                <MessageThread messages={data.messages_list} />
+                <MessageThread answeredBy={config.terms.answeredBy} messages={data.messages_list} />
                 <h4>처리 단계</h4>
                 <RunTimeline runs={data.runs} events={data.events} team={team} />
               </div>
@@ -360,7 +361,9 @@ function QuoteView({ quote, config }: { quote: Quote; config: AdminDomainConfig 
         {changed.length
           ? `견적 뒤 가격이 바뀐 항목 ${changed.length}개. 승인된 견적은 견적 때 가격을 따릅니다.`
           : "견적 뒤 가격 변동 없음."}{" "}
-        {quote.fees_applied ? "" : "배송비·조립비·할인은 적용되지 않은 금액입니다."}
+        {quote.fees_applied
+          ? ""
+          : `배송비·${config.terms.assemblyFee}·할인은 적용되지 않은 금액입니다.`}
       </p>
     </>
   );

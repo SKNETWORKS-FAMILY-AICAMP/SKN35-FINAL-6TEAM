@@ -276,7 +276,7 @@ export function FeedbackPage({
       {!config.connected.consultations ? (
         <Panel title="고객 반응">
           <p className="adm-state adm-state-pending">
-            이 업종에는 아직 AI 상담이 없어 셀 상담이 없습니다.
+            이 업종의 상담은 아직 기록으로 저장하지 않아 셀 수 없습니다. 0건이 아니라 미측정입니다.
           </p>
         </Panel>
       ) : (
@@ -321,9 +321,9 @@ export function FeedbackPage({
                 </p>
               )}
               <div className="adm-two">
-                <Panel title="상담 목적" meta="고객이 설문에서 고른 값">
+                <Panel title={config.terms.purpose} meta={config.terms.purposeFrom}>
                   <BarList
-                    label="상담 목적"
+                    label={config.terms.purpose}
                     rows={data.purposes.map((row) => ({
                       key: row.value ?? "-",
                       label: label(row.value),
@@ -332,7 +332,7 @@ export function FeedbackPage({
                     }))}
                   />
                 </Panel>
-                <Panel title="예산대" meta="고객이 설문에 적은 값">
+                <Panel title="예산대" meta={config.terms.budgetFrom}>
                   <BarList
                     label="예산대"
                     rows={data.budget_bands.map((row) => ({

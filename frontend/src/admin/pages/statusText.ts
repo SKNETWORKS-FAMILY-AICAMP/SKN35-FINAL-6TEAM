@@ -53,6 +53,12 @@ export const DECISION_LABEL: Record<string, string> = {
   reprocess: "다시 처리",
 };
 
+export const DECISION_DONE: Record<string, string> = {
+  approve: "승인했습니다.",
+  reject: "반려했습니다.",
+  reprocess: "다시 처리하도록 했습니다.",
+};
+
 export const PO_STATUS: Record<string, { text: string; tone: Tone }> = {
   draft: { text: "승인 대기", tone: "attn" },
   approved: { text: "확정", tone: "ok" },
