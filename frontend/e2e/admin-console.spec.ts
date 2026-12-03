@@ -323,8 +323,8 @@ test("인계 이슈를 내게 배정하고 완료는 한 번 더 묻고, 다른 
     expected_assignee_id: null,
     assign: "self",
   });
-  await page.getByRole("button", { name: "분류됨(으)로" }).click();
-  await expect(page.getByText("이슈 #7: 분류됨(으)로 옮겼습니다.")).toBeVisible();
+  await page.getByRole("button", { name: "분류됨으로" }).click();
+  await expect(page.getByText("이슈 #7: 분류됨으로 옮겼습니다.")).toBeVisible();
   await page.getByRole("button", { name: "완료", exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: "완료 처리" });
   await expect(confirm).toBeVisible();
@@ -358,7 +358,7 @@ test("화면 견본: 반려는 사유가 있어야 하고 정책 저장은 범�
   await page.getByLabel(/결정 메모/).fill("단종 예정이라 보류");
   await page.getByRole("button", { name: "반려", exact: true }).click();
   await page.getByRole("button", { name: "반려 확정" }).click();
-  await expect(page.getByText("을(를) 반려 했습니다.", { exact: false })).toBeVisible();
+  await expect(page.getByText("그래픽카드 5개 발주를 반려했습니다.")).toBeVisible();
   await page.getByRole("button", { name: /처리한 일/ }).click();
   await expect(page.getByRole("list", { name: "승인 요청 목록" })).toContainText(
     "그래픽카드 5개 발주",

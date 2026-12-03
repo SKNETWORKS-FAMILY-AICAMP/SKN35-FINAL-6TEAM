@@ -1,0 +1,225 @@
+"""Furniture products and consultation answers for a signed-in interior customer.
+
+The consultation engine is called in the same order as its CLI. Conditions travel with each
+request, so the server keeps nothing about the conversation.
+"""
+
+import json
+import logging
+import unicodedata
+from contextlib import closing
+from dataclasses import asdict, replace
+from decimal import Decimal
+from threading import Lock
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from fastapi.routing import APIRoute
+from mysql.connector import Error as MySQLError
+from pydantic import ValidationError
+
+from app.api.customers import session_from_cookie
+from app.companies.policy_consultation import answer_policy
+from app.contracts import interior_consult as c
+from app.db.connection import get_pooled_connection
+from app.domains.interior.admin_inventory import INTERIOR_COMPANY_ID
+from app.domains.interior.consultation import quote_catalog as catalog
+from app.domains.interior.consultation.layout import LayoutPlan, parse_plan
+from app.domains.interior.consultation.quote_dialogue import QuoteRequest, quote_turn
+from app.domains.interior.consultation.requirements import Requirements, update_requirements
+from app.domains.interior.consultation.retrieval import open_retriever
+from app.domains.interior.consultation.service import consult, purchase_topics
+
+_LOG = logging.getLogger(__name__)
+_NO_STORE = {"Cache-Control": "no-store"}
+_PRICE_NOTE = (
+    "IKEA 영국 가격을 2026-11-30 유럽중앙은행 환율로 바꾼 참고 금액입니다. "
+    "국내 판매가와 다르고 재고는 시연 수량입니다."
+)
+_ERRORS = {
+    401: {"description": "가구 판매점 고객 로그인이 필요합니다."},
+    503: {"description": "상품 DB나 상담 자료 색인을 쓸 수 없습니다."},
+}
+# Local Qdrant allows one client per directory, so turns that search the cards run one at a time.
+_index_lock = Lock()
+
+
+class _ConsultRoute(APIRoute):
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def handle(request: Request):
+            try:
+                response = await handler(request)
+            except HTTPException as error:
+                error.headers = {**(error.headers or {}), **_NO_STORE}
+                raise
+            response.headers.update(_NO_STORE)
+            return response
+
+        return handle
+
+
+router = APIRouter(
+    prefix="/api/interior-consult", tags=["가구 상담"], route_class=_ConsultRoute, responses=_ERRORS
+)
+
+
+def _company(request: Request) -> int:
+    session = session_from_cookie(request, "interior", revalidate=True)
+    if session is None:
+        raise HTTPException(401, "로그인이 만료되었습니다. 다시 로그인해 주세요.")
+    return session.identity.company_id
+
+
+type Company = Annotated[int, Depends(_company)]
+
+
+def _check_request(
+    marker: Annotated[str | None, Header(alias="X-Buildwise-Customer-Request")] = None,
+) -> None:
+    if marker != "1":
+        raise HTTPException(403, "가구 상담 화면에서 다시 요청해 주세요.")
+
+
+def _read_products(company_id: int, role: c.FurnitureRole) -> list[c.FurnitureProductOut]:
+    category = catalog._CATEGORIES[role]
+    categories = (category, "chair") if role == "chair" else (category,)
+    with closing(get_pooled_connection()) as connection, connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT i.category,i.sku,i.name,i.price,i.color,i.stock,i.specs,i.image_url "
+            "FROM buildwise_interior.catalog_items i "
+            "JOIN buildwise_interior.companies c ON c.company_id=i.company_id "
+            "WHERE i.company_id=%s AND CAST(c.domain_id AS BINARY)='interior' "
+            f"AND i.category IN ({', '.join(['%s'] * len(categories))}) "
+            "AND i.stock>0 AND i.price>0 ORDER BY i.price,i.sku",
+            (company_id, *categories),
+        )
+        rows = cursor.fetchall()
+    urls = catalog._demo_urls() if company_id == INTERIOR_COMPANY_ID and rows else {}
+    products = []
+    for stored, sku, name, price, color, stock, raw, image in rows:
+        specs = json.loads(raw) if isinstance(raw, (str, bytes)) else raw
+        if not isinstance(specs, dict):
+            continue
+        product_type = str(specs.get("product_type") or "").strip()
+        # The quote engine applies the same rule, so the shelf and its quote list agree.
+        if not catalog._is_requested_item(role, stored, product_type.casefold()):
+            continue
+        products.append(
+            c.FurnitureProductOut(
+                sku=sku,
+                role=role,
+                name=name,
+                product_type=product_type or None,
+                color=color or "",
+                price=int(price),
+                width_mm=catalog._measure(specs, "width_mm"),
+                depth_mm=catalog._measure(specs, "depth_mm"),
+                height_mm=catalog._measure(specs, "height_mm"),
+                image_url=image if image and image.startswith("https://") else None,
+                source_url=urls.get(sku),
+                stock=stock,
+            )
+        )
+    return products
+
+
+@router.get("/products", response_model=c.FurnitureProductsOut)
+def list_products(
+    company_id: Company, role: Annotated[c.FurnitureRole, Query()]
+) -> c.FurnitureProductsOut:
+    try:
+        items = _read_products(company_id, role)
+    except (MySQLError, OSError, ValueError) as error:
+        raise HTTPException(503, "판매점의 상품을 불러올 수 없습니다.") from error
+    return c.FurnitureProductsOut(
+        price_note=_PRICE_NOTE if company_id == INTERIOR_COMPANY_ID else None, items=items
+    )
+
+
+def _requirements(memory: c.FurnitureMemory) -> Requirements:
+    values = memory.requirements.model_dump()
+    area = values["area_pyeong"]
+    return Requirements(**{**values, "area_pyeong": Decimal(area) if area else None})
+
+
+def _memory(state: Requirements, basket: QuoteRequest) -> c.FurnitureMemory:
+    area = state.area_pyeong
+    try:
+        return c.FurnitureMemory.model_validate(
+            {
+                "requirements": {
+                    **asdict(state),
+                    "area_pyeong": None if area is None else format(area, "f"),
+                },
+                "basket": asdict(basket),
+            }
+        )
+    except ValidationError as error:
+        raise HTTPException(422, "방 크기와 예산을 다시 확인해 주세요.") from error
+
+
+def _answer_from_cards(
+    question: str, state: Requirements, basket: QuoteRequest, plan: LayoutPlan | None
+) -> c.FurnitureAnswerOut:
+    try:
+        with _index_lock, open_retriever() as retriever:
+            reply = consult(question, retriever=retriever, state=state, plan=plan)
+    except Exception as error:
+        # ONNX and the local Qdrant backend raise their own error types.
+        _LOG.warning("Furniture consultation cards are unavailable (%s)", type(error).__name__)
+        raise HTTPException(503, "상담 자료를 아직 연결하지 않았습니다.") from error
+    return c.FurnitureAnswerOut(
+        kind="consultation",
+        text=reply.text,
+        sources=[
+            c.FurnitureSourceOut(title=source["title"], url=source["url"], text=card.title)
+            for card in reply.sources
+            for source in card.sources
+        ],
+        memory=_memory(reply.state, basket),
+    )
+
+
+@router.post(
+    "/messages",
+    response_model=c.FurnitureAnswerOut,
+    dependencies=[Depends(_check_request)],
+    responses={403: {"description": "가구 상담 화면의 요청 헤더가 필요합니다."}},
+)
+def ask(company_id: Company, body: c.FurnitureMessageIn) -> c.FurnitureAnswerOut:
+    question = unicodedata.normalize("NFC", body.question).strip()
+    if not question:
+        raise HTTPException(422, "질문을 적어 주세요.")
+    memory = body.memory or c.FurnitureMemory()
+    state = _requirements(memory)
+    basket = QuoteRequest(**memory.basket.model_dump())
+    plan = parse_plan(body.plan.model_dump()) if body.plan else None
+
+    sizing = replace(state, active=True) if basket.active else state
+    room = update_requirements(sizing, question).room_mm
+    priced = quote_turn(
+        question,
+        basket,
+        company_id=company_id,
+        room_mm=room or (plan.room_mm if plan else None),
+        room_updated=room != state.room_mm,
+        physical_check=bool(purchase_topics(question)),
+    )
+    if priced is not None:
+        basket, text = priced
+        if room is not None:
+            state = replace(state, active=True, room_mm=room)
+        return c.FurnitureAnswerOut(
+            kind="quote", text=text, sources=[], memory=_memory(state, basket)
+        )
+    policy = answer_policy(question, domain="interior", company_id=company_id)
+    if policy is not None:
+        return c.FurnitureAnswerOut(
+            kind="policy",
+            text=policy["text"],
+            sources=[c.FurnitureSourceOut(**source) for source in policy["sources"]],
+            memory=_memory(state, basket),
+        )
+    return _answer_from_cards(question, state, basket, plan)

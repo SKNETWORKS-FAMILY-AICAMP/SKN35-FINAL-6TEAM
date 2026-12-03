@@ -6,7 +6,7 @@ import { useAdminResource } from "../api/useAdminResource";
 import { useSubmit } from "../api/useSubmit";
 import { ActorMark, Panel, ResourceView, StatusText } from "../components/AdminParts";
 import { ConfirmBox, Segmented, UnavailableNote } from "../components/Kit";
-import { formatDateTime, shortId } from "../format";
+import { formatDateTime, josa, shortId } from "../format";
 import { ISSUE_KIND, ISSUE_STATUS } from "./statusText";
 
 type Summary = components["schemas"]["ConsultationSummaryOut"];
@@ -19,7 +19,7 @@ const NEXT: Partial<Record<Issue["status"], Issue["status"]>> = {
   working: "done",
 };
 
-/** AI 상담이 스스로 끝내지 못한 상담을 사람이 이어받는다. 담당 지정과 상태 변경은 바로 저장된다. */
+/** 업무팀이 스스로 끝내지 못한 상담을 사람이 이어받는다. 담당 지정과 상태 변경은 바로 저장된다. */
 export function HandoffsPage({
   domain,
   includeTest,
@@ -50,7 +50,7 @@ export function HandoffsPage({
       <header className="adm-page-head">
         <h2>인계·이슈</h2>
         <p>
-          AI 상담이 스스로 끝내지 못한 상담입니다. 담당을 정하고, 처리 단계를 앞으로 옮기고, 상담을
+          업무팀이 스스로 끝내지 못한 상담입니다. 담당을 정하고, 처리 단계를 앞으로 옮기고, 상담을
           열어 고객이 한 말과 멈춘 단계를 봅니다.
         </p>
       </header>
@@ -291,10 +291,13 @@ function IssueDetail({
                   className="adm-button"
                   disabled={submit.pending}
                   onClick={() =>
-                    void change({ status: next }, `${ISSUE_STATUS[next]}(으)로 옮겼습니다.`)
+                    void change(
+                      { status: next },
+                      `${josa(ISSUE_STATUS[next], "으로", "로")} 옮겼습니다.`,
+                    )
                   }
                 >
-                  {ISSUE_STATUS[next]}(으)로
+                  {josa(ISSUE_STATUS[next], "으로", "로")}
                 </button>
               )}
               <button
