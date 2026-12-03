@@ -36,6 +36,31 @@ def run_cli(capsys, *questions, company=None):
     return capsys.readouterr().out.split("상담> ")[1:]
 
 
+@pytest.mark.parametrize(
+    ("question", "skus", "no_match"),
+    [
+        ("책상과 침대 견적 25만 원으로 해주세요.", ("TEST-DESK", "TEST-BED"), False),
+        ("책상과 의자 견적 25만 원으로 해주세요.", ("TEST-DESK",), False),
+        ("침대와 책상 견적 20만 원으로 해주세요.", (), True),
+        ("의자 견적 25만 원으로 해주세요.", (), True),
+        ("침대 견적 내주세요.", (), None),
+    ],
+)
+def test_quote_reply_reports_only_matching_skus(shop, question, skus, no_match):
+    state = quote_dialogue.QuoteRequest()
+    options = {"company_id": 17, "room_mm": (3200, 4000)}
+    reply = quote_dialogue.build_quote_reply(question, state, **options)
+
+    assert reply is not None
+    assert reply.recommended_skus == skus
+    assert reply.no_matching_products is no_match
+    assert quote_dialogue.quote_turn(question, state, **options) == (reply.state, reply.text)
+    if no_match is None:
+        assert shop == []
+    else:
+        assert shop[0] == (17, reply.state.categories, (3200, 4000))
+
+
 def test_asks_budget_then_prices_basket_and_revises_items_and_budget(shop, capsys):
     clarify, first, over, owned = run_cli(
         capsys,
@@ -110,8 +135,14 @@ def test_quote_unavailable_has_no_total_or_products(monkeypatch, capsys):
         raise OSError("test connection unavailable")
 
     monkeypatch.setattr(quote_dialogue, "find_quote_items", unavailable)
-    [reply] = run_cli(capsys, "50만 원으로 침대랑 책상 견적 내줘")
+    question = "50만 원으로 침대랑 책상 견적 내줘"
+    [reply] = run_cli(capsys, question)
     assert "조회할 수 없어" in reply and "상품 합계" not in reply
+    result = quote_dialogue.build_quote_reply(
+        question, quote_dialogue.QuoteRequest(), company_id=17, room_mm=None
+    )
+    assert result is not None
+    assert result.recommended_skus == () and result.no_matching_products is None
 
 
 def test_item_policy_question_is_answered_between_two_quote_turns(shop, capsys, monkeypatch):

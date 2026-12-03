@@ -1,0 +1,820 @@
+{
+  "cohorts": {
+    "r3": 42,
+    "r4_first": 42,
+    "r4_second": 42
+  },
+  "official_guard_queries": 193,
+  "consultation_rescued": 1,
+  "results": [
+    {
+      "settings": {
+        "method": "latest"
+      },
+      "consultation": {
+        "r3": {
+          "n": 42,
+          "hit_at_1_count": 36,
+          "hit_at_3_count": 40,
+          "recall_at_3": 0.9523809523809523,
+          "all_gold_at_3_count": 40,
+          "mrr": 0.9133597883597885,
+          "gold_precedes_negative_count": 39,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8571428571428571,
+          "recall_at_1": 0.8571428571428571,
+          "hit_at_2": 0.9523809523809523,
+          "recall_at_2": 0.9523809523809523,
+          "hit_at_3": 0.9523809523809523,
+          "ndcg_at_3": 0.9172314051020436
+        },
+        "r4_first": {
+          "n": 42,
+          "hit_at_1_count": 40,
+          "hit_at_3_count": 41,
+          "recall_at_3": 0.9761904761904762,
+          "all_gold_at_3_count": 41,
+          "mrr": 0.961352657004831,
+          "gold_precedes_negative_count": 41,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.9523809523809523,
+          "recall_at_1": 0.9523809523809523,
+          "hit_at_2": 0.9523809523809523,
+          "recall_at_2": 0.9523809523809523,
+          "hit_at_3": 0.9761904761904762,
+          "ndcg_at_3": 0.9642857142857143
+        },
+        "r4_second": {
+          "n": 42,
+          "hit_at_1_count": 34,
+          "hit_at_3_count": 36,
+          "recall_at_3": 0.8571428571428571,
+          "all_gold_at_3_count": 36,
+          "mrr": 0.8577380952380952,
+          "gold_precedes_negative_count": 35,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8095238095238095,
+          "recall_at_1": 0.8095238095238095,
+          "hit_at_2": 0.8333333333333334,
+          "recall_at_2": 0.8333333333333334,
+          "hit_at_3": 0.8571428571428571,
+          "ndcg_at_3": 0.836450708418368
+        }
+      },
+      "preserved_consultation_top1": true
+    },
+    {
+      "settings": {
+        "method": "prior_sequence",
+        "anchors": 1
+      },
+      "consultation": {
+        "r3": {
+          "n": 42,
+          "hit_at_1_count": 36,
+          "hit_at_3_count": 41,
+          "recall_at_3": 0.9761904761904762,
+          "all_gold_at_3_count": 41,
+          "mrr": 0.9153439153439153,
+          "gold_precedes_negative_count": 39,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8571428571428571,
+          "recall_at_1": 0.8571428571428571,
+          "hit_at_2": 0.9523809523809523,
+          "recall_at_2": 0.9523809523809523,
+          "hit_at_3": 0.9761904761904762,
+          "ndcg_at_3": 0.9291361670068055
+        },
+        "r4_first": {
+          "n": 42,
+          "hit_at_1_count": 40,
+          "hit_at_3_count": 41,
+          "recall_at_3": 0.9761904761904762,
+          "all_gold_at_3_count": 41,
+          "mrr": 0.961352657004831,
+          "gold_precedes_negative_count": 41,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.9523809523809523,
+          "recall_at_1": 0.9523809523809523,
+          "hit_at_2": 0.9523809523809523,
+          "recall_at_2": 0.9523809523809523,
+          "hit_at_3": 0.9761904761904762,
+          "ndcg_at_3": 0.9642857142857143
+        },
+        "r4_second": {
+          "n": 42,
+          "hit_at_1_count": 34,
+          "hit_at_3_count": 40,
+          "recall_at_3": 0.9523809523809523,
+          "all_gold_at_3_count": 40,
+          "mrr": 0.8785714285714286,
+          "gold_precedes_negative_count": 35,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8095238095238095,
+          "recall_at_1": 0.8095238095238095,
+          "hit_at_2": 0.8809523809523809,
+          "recall_at_2": 0.8809523809523809,
+          "hit_at_3": 0.9523809523809523,
+          "ndcg_at_3": 0.890304506207485
+        }
+      },
+      "preserved_consultation_top1": true
+    },
+    {
+      "settings": {
+        "method": "prior_sequence",
+        "anchors": 2
+      },
+      "consultation": {
+        "r3": {
+          "n": 42,
+          "hit_at_1_count": 36,
+          "hit_at_3_count": 40,
+          "recall_at_3": 0.9523809523809523,
+          "all_gold_at_3_count": 40,
+          "mrr": 0.9133597883597885,
+          "gold_precedes_negative_count": 39,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8571428571428571,
+          "recall_at_1": 0.8571428571428571,
+          "hit_at_2": 0.9523809523809523,
+          "recall_at_2": 0.9523809523809523,
+          "hit_at_3": 0.9523809523809523,
+          "ndcg_at_3": 0.9172314051020436
+        },
+        "r4_first": {
+          "n": 42,
+          "hit_at_1_count": 40,
+          "hit_at_3_count": 40,
+          "recall_at_3": 0.9523809523809523,
+          "all_gold_at_3_count": 40,
+          "mrr": 0.9593685300207039,
+          "gold_precedes_negative_count": 41,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.9523809523809523,
+          "recall_at_1": 0.9523809523809523,
+          "hit_at_2": 0.9523809523809523,
+          "recall_at_2": 0.9523809523809523,
+          "hit_at_3": 0.9523809523809523,
+          "ndcg_at_3": 0.9523809523809523
+        },
+        "r4_second": {
+          "n": 42,
+          "hit_at_1_count": 34,
+          "hit_at_3_count": 40,
+          "recall_at_3": 0.9523809523809523,
+          "all_gold_at_3_count": 40,
+          "mrr": 0.8785714285714286,
+          "gold_precedes_negative_count": 35,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8095238095238095,
+          "recall_at_1": 0.8095238095238095,
+          "hit_at_2": 0.8809523809523809,
+          "recall_at_2": 0.8809523809523809,
+          "hit_at_3": 0.9523809523809523,
+          "ndcg_at_3": 0.890304506207485
+        }
+      },
+      "preserved_consultation_top1": true
+    },
+    {
+      "settings": {
+        "method": "fusion",
+        "condition": 1.0,
+        "original": 0.0,
+        "past": 0.0,
+        "anchors": 0
+      },
+      "consultation": {
+        "r3": {
+          "n": 42,
+          "hit_at_1_count": 36,
+          "hit_at_3_count": 41,
+          "recall_at_3": 0.9761904761904762,
+          "all_gold_at_3_count": 41,
+          "mrr": 0.9186507936507937,
+          "gold_precedes_negative_count": 40,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8571428571428571,
+          "recall_at_1": 0.8571428571428571,
+          "hit_at_2": 0.9523809523809523,
+          "recall_at_2": 0.9523809523809523,
+          "hit_at_3": 0.9761904761904762,
+          "ndcg_at_3": 0.9291361670068055
+        },
+        "r4_first": {
+          "n": 42,
+          "hit_at_1_count": 40,
+          "hit_at_3_count": 41,
+          "recall_at_3": 0.9761904761904762,
+          "all_gold_at_3_count": 41,
+          "mrr": 0.9690476190476192,
+          "gold_precedes_negative_count": 41,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.9523809523809523,
+          "recall_at_1": 0.9523809523809523,
+          "hit_at_2": 0.9761904761904762,
+          "recall_at_2": 0.9761904761904762,
+          "hit_at_3": 0.9761904761904762,
+          "ndcg_at_3": 0.967403089370749
+        },
+        "r4_second": {
+          "n": 42,
+          "hit_at_1_count": 34,
+          "hit_at_3_count": 41,
+          "recall_at_3": 0.9761904761904762,
+          "all_gold_at_3_count": 41,
+          "mrr": 0.8843537414965987,
+          "gold_precedes_negative_count": 35,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8095238095238095,
+          "recall_at_1": 0.8095238095238095,
+          "hit_at_2": 0.9047619047619048,
+          "recall_at_2": 0.9047619047619048,
+          "hit_at_3": 0.9761904761904762,
+          "ndcg_at_3": 0.9053266431972816
+        }
+      },
+      "preserved_consultation_top1": true
+    },
+    {
+      "settings": {
+        "method": "fusion",
+        "condition": 0.65,
+        "original": 0.0,
+        "past": 0.35,
+        "anchors": 0
+      },
+      "consultation": {
+        "r3": {
+          "n": 42,
+          "hit_at_1_count": 36,
+          "hit_at_3_count": 40,
+          "recall_at_3": 0.9523809523809523,
+          "all_gold_at_3_count": 40,
+          "mrr": 0.9093915343915343,
+          "gold_precedes_negative_count": 39,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8571428571428571,
+          "recall_at_1": 0.8571428571428571,
+          "hit_at_2": 0.9285714285714286,
+          "recall_at_2": 0.9285714285714286,
+          "hit_at_3": 0.9523809523809523,
+          "ndcg_at_3": 0.9141140300170089
+        },
+        "r4_first": {
+          "n": 42,
+          "hit_at_1_count": 40,
+          "hit_at_3_count": 40,
+          "recall_at_3": 0.9523809523809523,
+          "all_gold_at_3_count": 40,
+          "mrr": 0.9581780538302278,
+          "gold_precedes_negative_count": 40,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.9523809523809523,
+          "recall_at_1": 0.9523809523809523,
+          "hit_at_2": 0.9523809523809523,
+          "recall_at_2": 0.9523809523809523,
+          "hit_at_3": 0.9523809523809523,
+          "ndcg_at_3": 0.9523809523809523
+        },
+        "r4_second": {
+          "n": 42,
+          "hit_at_1_count": 34,
+          "hit_at_3_count": 42,
+          "recall_at_3": 1.0,
+          "all_gold_at_3_count": 42,
+          "mrr": 0.8968253968253967,
+          "gold_precedes_negative_count": 35,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8095238095238095,
+          "recall_at_1": 0.8095238095238095,
+          "hit_at_2": 0.9523809523809523,
+          "recall_at_2": 0.9523809523809523,
+          "hit_at_3": 1,
+          "ndcg_at_3": 0.923466155272113
+        }
+      },
+      "preserved_consultation_top1": true
+    },
+    {
+      "settings": {
+        "method": "fusion",
+        "condition": 0.45,
+        "original": 0.1,
+        "past": 0.45,
+        "anchors": 0
+      },
+      "consultation": {
+        "r3": {
+          "n": 42,
+          "hit_at_1_count": 36,
+          "hit_at_3_count": 40,
+          "recall_at_3": 0.9523809523809523,
+          "all_gold_at_3_count": 40,
+          "mrr": 0.9133597883597885,
+          "gold_precedes_negative_count": 39,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8571428571428571,
+          "recall_at_1": 0.8571428571428571,
+          "hit_at_2": 0.9523809523809523,
+          "recall_at_2": 0.9523809523809523,
+          "hit_at_3": 0.9523809523809523,
+          "ndcg_at_3": 0.9172314051020436
+        },
+        "r4_first": {
+          "n": 42,
+          "hit_at_1_count": 40,
+          "hit_at_3_count": 40,
+          "recall_at_3": 0.9523809523809523,
+          "all_gold_at_3_count": 40,
+          "mrr": 0.9593685300207039,
+          "gold_precedes_negative_count": 41,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.9523809523809523,
+          "recall_at_1": 0.9523809523809523,
+          "hit_at_2": 0.9523809523809523,
+          "recall_at_2": 0.9523809523809523,
+          "hit_at_3": 0.9523809523809523,
+          "ndcg_at_3": 0.9523809523809523
+        },
+        "r4_second": {
+          "n": 42,
+          "hit_at_1_count": 34,
+          "hit_at_3_count": 40,
+          "recall_at_3": 0.9523809523809523,
+          "all_gold_at_3_count": 40,
+          "mrr": 0.8865079365079366,
+          "gold_precedes_negative_count": 35,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8095238095238095,
+          "recall_at_1": 0.8095238095238095,
+          "hit_at_2": 0.9285714285714286,
+          "recall_at_2": 0.9285714285714286,
+          "hit_at_3": 0.9523809523809523,
+          "ndcg_at_3": 0.8965392563775545
+        }
+      },
+      "preserved_consultation_top1": true
+    },
+    {
+      "settings": {
+        "method": "fusion",
+        "condition": 0.6,
+        "original": 0.25,
+        "past": 0.15,
+        "anchors": 0
+      },
+      "consultation": {
+        "r3": {
+          "n": 42,
+          "hit_at_1_count": 36,
+          "hit_at_3_count": 40,
+          "recall_at_3": 0.9523809523809523,
+          "all_gold_at_3_count": 40,
+          "mrr": 0.9093915343915343,
+          "gold_precedes_negative_count": 39,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8571428571428571,
+          "recall_at_1": 0.8571428571428571,
+          "hit_at_2": 0.9285714285714286,
+          "recall_at_2": 0.9285714285714286,
+          "hit_at_3": 0.9523809523809523,
+          "ndcg_at_3": 0.9141140300170089
+        },
+        "r4_first": {
+          "n": 42,
+          "hit_at_1_count": 40,
+          "hit_at_3_count": 41,
+          "recall_at_3": 0.9761904761904762,
+          "all_gold_at_3_count": 41,
+          "mrr": 0.961352657004831,
+          "gold_precedes_negative_count": 41,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.9523809523809523,
+          "recall_at_1": 0.9523809523809523,
+          "hit_at_2": 0.9523809523809523,
+          "recall_at_2": 0.9523809523809523,
+          "hit_at_3": 0.9761904761904762,
+          "ndcg_at_3": 0.9642857142857143
+        },
+        "r4_second": {
+          "n": 42,
+          "hit_at_1_count": 34,
+          "hit_at_3_count": 42,
+          "recall_at_3": 1.0,
+          "all_gold_at_3_count": 42,
+          "mrr": 0.8968253968253967,
+          "gold_precedes_negative_count": 35,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8095238095238095,
+          "recall_at_1": 0.8095238095238095,
+          "hit_at_2": 0.9523809523809523,
+          "recall_at_2": 0.9523809523809523,
+          "hit_at_3": 1,
+          "ndcg_at_3": 0.923466155272113
+        }
+      },
+      "preserved_consultation_top1": true
+    },
+    {
+      "settings": {
+        "method": "fusion",
+        "condition": 0.5,
+        "original": 0.25,
+        "past": 0.25,
+        "anchors": 0
+      },
+      "consultation": {
+        "r3": {
+          "n": 42,
+          "hit_at_1_count": 36,
+          "hit_at_3_count": 40,
+          "recall_at_3": 0.9523809523809523,
+          "all_gold_at_3_count": 40,
+          "mrr": 0.9093915343915343,
+          "gold_precedes_negative_count": 39,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8571428571428571,
+          "recall_at_1": 0.8571428571428571,
+          "hit_at_2": 0.9285714285714286,
+          "recall_at_2": 0.9285714285714286,
+          "hit_at_3": 0.9523809523809523,
+          "ndcg_at_3": 0.9141140300170089
+        },
+        "r4_first": {
+          "n": 42,
+          "hit_at_1_count": 40,
+          "hit_at_3_count": 41,
+          "recall_at_3": 0.9761904761904762,
+          "all_gold_at_3_count": 41,
+          "mrr": 0.961352657004831,
+          "gold_precedes_negative_count": 41,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.9523809523809523,
+          "recall_at_1": 0.9523809523809523,
+          "hit_at_2": 0.9523809523809523,
+          "recall_at_2": 0.9523809523809523,
+          "hit_at_3": 0.9761904761904762,
+          "ndcg_at_3": 0.9642857142857143
+        },
+        "r4_second": {
+          "n": 42,
+          "hit_at_1_count": 34,
+          "hit_at_3_count": 41,
+          "recall_at_3": 0.9761904761904762,
+          "all_gold_at_3_count": 41,
+          "mrr": 0.8896825396825397,
+          "gold_precedes_negative_count": 35,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8095238095238095,
+          "recall_at_1": 0.8095238095238095,
+          "hit_at_2": 0.9285714285714286,
+          "recall_at_2": 0.9285714285714286,
+          "hit_at_3": 0.9761904761904762,
+          "ndcg_at_3": 0.9084440182823164
+        }
+      },
+      "preserved_consultation_top1": true
+    },
+    {
+      "settings": {
+        "method": "fusion",
+        "condition": 0.25,
+        "original": 0.15,
+        "past": 0.6,
+        "anchors": 0
+      },
+      "consultation": {
+        "r3": {
+          "n": 42,
+          "hit_at_1_count": 36,
+          "hit_at_3_count": 40,
+          "recall_at_3": 0.9523809523809523,
+          "all_gold_at_3_count": 40,
+          "mrr": 0.9093915343915343,
+          "gold_precedes_negative_count": 39,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8571428571428571,
+          "recall_at_1": 0.8571428571428571,
+          "hit_at_2": 0.9285714285714286,
+          "recall_at_2": 0.9285714285714286,
+          "hit_at_3": 0.9523809523809523,
+          "ndcg_at_3": 0.9141140300170089
+        },
+        "r4_first": {
+          "n": 42,
+          "hit_at_1_count": 40,
+          "hit_at_3_count": 40,
+          "recall_at_3": 0.9523809523809523,
+          "all_gold_at_3_count": 40,
+          "mrr": 0.9593685300207039,
+          "gold_precedes_negative_count": 41,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.9523809523809523,
+          "recall_at_1": 0.9523809523809523,
+          "hit_at_2": 0.9523809523809523,
+          "recall_at_2": 0.9523809523809523,
+          "hit_at_3": 0.9523809523809523,
+          "ndcg_at_3": 0.9523809523809523
+        },
+        "r4_second": {
+          "n": 42,
+          "hit_at_1_count": 34,
+          "hit_at_3_count": 40,
+          "recall_at_3": 0.9523809523809523,
+          "all_gold_at_3_count": 40,
+          "mrr": 0.8785714285714286,
+          "gold_precedes_negative_count": 35,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8095238095238095,
+          "recall_at_1": 0.8095238095238095,
+          "hit_at_2": 0.8809523809523809,
+          "recall_at_2": 0.8809523809523809,
+          "hit_at_3": 0.9523809523809523,
+          "ndcg_at_3": 0.890304506207485
+        }
+      },
+      "preserved_consultation_top1": true
+    },
+    {
+      "settings": {
+        "method": "fusion",
+        "condition": 0.65,
+        "original": 0.1,
+        "past": 0.25,
+        "anchors": 1
+      },
+      "consultation": {
+        "r3": {
+          "n": 42,
+          "hit_at_1_count": 36,
+          "hit_at_3_count": 40,
+          "recall_at_3": 0.9523809523809523,
+          "all_gold_at_3_count": 40,
+          "mrr": 0.9121693121693122,
+          "gold_precedes_negative_count": 39,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8571428571428571,
+          "recall_at_1": 0.8571428571428571,
+          "hit_at_2": 0.9523809523809523,
+          "recall_at_2": 0.9523809523809523,
+          "hit_at_3": 0.9523809523809523,
+          "ndcg_at_3": 0.9172314051020436
+        },
+        "r4_first": {
+          "n": 42,
+          "hit_at_1_count": 40,
+          "hit_at_3_count": 40,
+          "recall_at_3": 0.9523809523809523,
+          "all_gold_at_3_count": 40,
+          "mrr": 0.9581780538302278,
+          "gold_precedes_negative_count": 40,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.9523809523809523,
+          "recall_at_1": 0.9523809523809523,
+          "hit_at_2": 0.9523809523809523,
+          "recall_at_2": 0.9523809523809523,
+          "hit_at_3": 0.9523809523809523,
+          "ndcg_at_3": 0.9523809523809523
+        },
+        "r4_second": {
+          "n": 42,
+          "hit_at_1_count": 34,
+          "hit_at_3_count": 41,
+          "recall_at_3": 0.9761904761904762,
+          "all_gold_at_3_count": 41,
+          "mrr": 0.8817460317460317,
+          "gold_precedes_negative_count": 35,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8095238095238095,
+          "recall_at_1": 0.8095238095238095,
+          "hit_at_2": 0.8809523809523809,
+          "recall_at_2": 0.8809523809523809,
+          "hit_at_3": 0.9761904761904762,
+          "ndcg_at_3": 0.902209268112247
+        }
+      },
+      "preserved_consultation_top1": true
+    },
+    {
+      "settings": {
+        "method": "fusion",
+        "condition": 0.45,
+        "original": 0.25,
+        "past": 0.3,
+        "anchors": 1
+      },
+      "consultation": {
+        "r3": {
+          "n": 42,
+          "hit_at_1_count": 36,
+          "hit_at_3_count": 41,
+          "recall_at_3": 0.9761904761904762,
+          "all_gold_at_3_count": 41,
+          "mrr": 0.9153439153439153,
+          "gold_precedes_negative_count": 39,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8571428571428571,
+          "recall_at_1": 0.8571428571428571,
+          "hit_at_2": 0.9523809523809523,
+          "recall_at_2": 0.9523809523809523,
+          "hit_at_3": 0.9761904761904762,
+          "ndcg_at_3": 0.9291361670068055
+        },
+        "r4_first": {
+          "n": 42,
+          "hit_at_1_count": 40,
+          "hit_at_3_count": 40,
+          "recall_at_3": 0.9523809523809523,
+          "all_gold_at_3_count": 40,
+          "mrr": 0.9593685300207039,
+          "gold_precedes_negative_count": 41,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.9523809523809523,
+          "recall_at_1": 0.9523809523809523,
+          "hit_at_2": 0.9523809523809523,
+          "recall_at_2": 0.9523809523809523,
+          "hit_at_3": 0.9523809523809523,
+          "ndcg_at_3": 0.9523809523809523
+        },
+        "r4_second": {
+          "n": 42,
+          "hit_at_1_count": 34,
+          "hit_at_3_count": 40,
+          "recall_at_3": 0.9523809523809523,
+          "all_gold_at_3_count": 40,
+          "mrr": 0.8785714285714286,
+          "gold_precedes_negative_count": 35,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8095238095238095,
+          "recall_at_1": 0.8095238095238095,
+          "hit_at_2": 0.8809523809523809,
+          "recall_at_2": 0.8809523809523809,
+          "hit_at_3": 0.9523809523809523,
+          "ndcg_at_3": 0.890304506207485
+        }
+      },
+      "preserved_consultation_top1": true
+    },
+    {
+      "settings": {
+        "method": "fusion",
+        "condition": 0.25,
+        "original": 0.1,
+        "past": 0.65,
+        "anchors": 1
+      },
+      "consultation": {
+        "r3": {
+          "n": 42,
+          "hit_at_1_count": 36,
+          "hit_at_3_count": 40,
+          "recall_at_3": 0.9523809523809523,
+          "all_gold_at_3_count": 40,
+          "mrr": 0.9133597883597885,
+          "gold_precedes_negative_count": 39,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8571428571428571,
+          "recall_at_1": 0.8571428571428571,
+          "hit_at_2": 0.9523809523809523,
+          "recall_at_2": 0.9523809523809523,
+          "hit_at_3": 0.9523809523809523,
+          "ndcg_at_3": 0.9172314051020436
+        },
+        "r4_first": {
+          "n": 42,
+          "hit_at_1_count": 40,
+          "hit_at_3_count": 40,
+          "recall_at_3": 0.9523809523809523,
+          "all_gold_at_3_count": 40,
+          "mrr": 0.9593685300207039,
+          "gold_precedes_negative_count": 41,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.9523809523809523,
+          "recall_at_1": 0.9523809523809523,
+          "hit_at_2": 0.9523809523809523,
+          "recall_at_2": 0.9523809523809523,
+          "hit_at_3": 0.9523809523809523,
+          "ndcg_at_3": 0.9523809523809523
+        },
+        "r4_second": {
+          "n": 42,
+          "hit_at_1_count": 34,
+          "hit_at_3_count": 40,
+          "recall_at_3": 0.9523809523809523,
+          "all_gold_at_3_count": 40,
+          "mrr": 0.8785714285714286,
+          "gold_precedes_negative_count": 35,
+          "contrast_n": 42,
+          "source_location_at_3_count": null,
+          "hit_at_1": 0.8095238095238095,
+          "recall_at_1": 0.8095238095238095,
+          "hit_at_2": 0.8809523809523809,
+          "recall_at_2": 0.8809523809523809,
+          "hit_at_3": 0.9523809523809523,
+          "ndcg_at_3": 0.890304506207485
+        }
+      },
+      "preserved_consultation_top1": true
+    }
+  ],
+  "selected": {
+    "settings": {
+      "method": "fusion",
+      "condition": 1.0,
+      "original": 0.0,
+      "past": 0.0,
+      "anchors": 0
+    },
+    "consultation": {
+      "r3": {
+        "n": 42,
+        "hit_at_1_count": 36,
+        "hit_at_3_count": 41,
+        "recall_at_3": 0.9761904761904762,
+        "all_gold_at_3_count": 41,
+        "mrr": 0.9186507936507937,
+        "gold_precedes_negative_count": 40,
+        "contrast_n": 42,
+        "source_location_at_3_count": null,
+        "hit_at_1": 0.8571428571428571,
+        "recall_at_1": 0.8571428571428571,
+        "hit_at_2": 0.9523809523809523,
+        "recall_at_2": 0.9523809523809523,
+        "hit_at_3": 0.9761904761904762,
+        "ndcg_at_3": 0.9291361670068055
+      },
+      "r4_first": {
+        "n": 42,
+        "hit_at_1_count": 40,
+        "hit_at_3_count": 41,
+        "recall_at_3": 0.9761904761904762,
+        "all_gold_at_3_count": 41,
+        "mrr": 0.9690476190476192,
+        "gold_precedes_negative_count": 41,
+        "contrast_n": 42,
+        "source_location_at_3_count": null,
+        "hit_at_1": 0.9523809523809523,
+        "recall_at_1": 0.9523809523809523,
+        "hit_at_2": 0.9761904761904762,
+        "recall_at_2": 0.9761904761904762,
+        "hit_at_3": 0.9761904761904762,
+        "ndcg_at_3": 0.967403089370749
+      },
+      "r4_second": {
+        "n": 42,
+        "hit_at_1_count": 34,
+        "hit_at_3_count": 41,
+        "recall_at_3": 0.9761904761904762,
+        "all_gold_at_3_count": 41,
+        "mrr": 0.8843537414965987,
+        "gold_precedes_negative_count": 35,
+        "contrast_n": 42,
+        "source_location_at_3_count": null,
+        "hit_at_1": 0.8095238095238095,
+        "recall_at_1": 0.8095238095238095,
+        "hit_at_2": 0.9047619047619048,
+        "recall_at_2": 0.9047619047619048,
+        "hit_at_3": 0.9761904761904762,
+        "ndcg_at_3": 0.9053266431972816
+      }
+    },
+    "preserved_consultation_top1": true
+  }
+}

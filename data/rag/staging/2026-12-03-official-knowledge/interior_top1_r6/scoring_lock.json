@@ -1,0 +1,11 @@
+{
+  "model": "c17395184cf84aafc33ff2bd8dae9eb19436520287fdce56bf49cda3060ba246",
+  "files": {
+    "/tmp/buildwise-full-rag/top1_r6_eval.py": "49c474d082f7cf23a98e113da020a3b6d44194c378ca588850dcc755acc270af",
+    "/tmp/buildwise-full-rag/cross_r6.py": "ca850e7ce3900f1ad740f1d8f2710f927eeeab3205fe7a907e17038ebdec7aad",
+    "/tmp/buildwise-full-rag/official_r4/locked.json": "1209f6104e123353b5c659f9eb471fd088c74f1a4977037c8a67f3a537593e8c",
+    "/Users/kimgyeongmin/skn35/SKN35-FINAL-6TEAM/data/rag/staging/2026-12-03-official-knowledge/interior_dpr_consultation_blind/cue_profiles.json": "753c465e2c1edcbba025eff7e5f5c133a1659befdeff8d003b4130a704d397a8"
+  },
+  "near_duplicate_threshold": 0.75,
+  "official_path": "exact previous locked settings"
+}

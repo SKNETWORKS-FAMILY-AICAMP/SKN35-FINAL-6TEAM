@@ -1,0 +1,25 @@
+{
+  "mode": "offline_only",
+  "goals": {
+    "official_top1_94_9": false,
+    "consultation_top1_90": false,
+    "consultation_recall3_100": false
+  },
+  "official_ranking_identical": true,
+  "files": {
+    "blind_audit.json": "33906a14bb47cf63b6dd0cb0f48be4945ea0e0004f9cc0f5afef7fb50c59aa3f",
+    "model_lock.json": "c17395184cf84aafc33ff2bd8dae9eb19436520287fdce56bf49cda3060ba246",
+    "scoring_lock.json": "5efbaaf180f239f5ae54d571a93f65b4e36f62b3b6cc8da4995d1f13cd55cf6d",
+    "development.json": "aa67826f3223bd85f43d24b525fe26339d14add576cf9898bc92d41e8b47de27",
+    "prior_eight_rescore.json": "e2ec969a5f03e994b9194f7b7eb3cb6daaa5470f43edbda1e2167f4e480e6b01",
+    "blind_reranker_scores.jsonl": "983d053c8641f157026f78b17692dc95cdf15f7151c023439301878443781134",
+    "official_author_audit.json": "e0c3a33053a300fb2fa87feb97251feff96707c4d45c22d80a97493657c02e3e",
+    "original_blind_audit.json": "72f461cbe2a752fe12d17e27dad30001eb8aa53fb745adfa4153cb8234f78eec",
+    "이전_상담_1위_실패_진단.md": "44c392344206b07df409647847266cded9d1fe4eee57a1568891e954bb354ada",
+    "sealed_hashes.json": "c04b949787ddf3e49c2f3e4819fb4405ddfd7e4fbc28c1eb2e0c1da6a3cda7ea",
+    "original_scoring_lock.json": "f4f6da8cedf5816f3821d08b4e8ff0a95e9574e1b295e94517a6f0c3bd577d8d",
+    "blind.jsonl": "d3b6951d099daf48bc5161cd5a1fd707c76d5b56af605f435d3b226d049a82bf",
+    "consultation_author_audit.json": "8d24d9dd8ee0b4bb4c0535a4c7bc4b511d0dac95548e93c2d342053c78d10f1b",
+    "evaluation.json": "3171d2704fedd5e5424e26f699abac5f0416ff2fc5dc005dbd6e58e7806fee5a"
+  }
+}
