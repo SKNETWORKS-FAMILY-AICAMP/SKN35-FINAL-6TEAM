@@ -4,7 +4,9 @@ import hashlib
 import json
 import os
 import re
+from atexit import register
 from concurrent.futures import Future
+from contextlib import ExitStack
 from decimal import Decimal
 from functools import cache
 from http.client import HTTPException
@@ -28,7 +30,7 @@ from app.rag.reranker import create_reranker
 from app.rag.routing import IdentifierIndex, identifier_evidence
 from app.rag.search import _eligible, search
 
-from . import official_references
+from . import official_references, preview
 from .reviewed_documents import ORIGIN, manufacturer_points
 
 MODEL = "gpt-5-mini"
@@ -177,26 +179,42 @@ class _Reply(BaseModel):
 
 
 def _build_index(points):
-    try:
-        backbone = LocalEmbedder(
-            cache_dir=os.getenv("BUILDWISE_RAG_MODEL_CACHE"), local_files_only=True
-        )
-        with _DPR_CHECKPOINT.open("rb") as checkpoint:
-            revision = hashlib.file_digest(checkpoint, "sha256").hexdigest()
-            checkpoint.seek(0)
-            encoder = DualAdapterDPR.load(checkpoint, embedder=backbone)
-        store = QdrantStore(
-            QdrantClient(":memory:"),
-            model_schema={
-                "schema_version": 1,
-                "embedding_model": "dpr_minilm_dual",
-                "embedding_revision": revision,
-                "token_limit": encoder.token_limit,
-            },
-        )
-        store.upsert(points, encoder.embed_documents(p.payload["chunk_text"] for p in points))
-    except OSError, ImportError, RuntimeError, ValueError:
-        return points, None, None
+    local_preview = preview.enabled()
+    with ExitStack() as resources:
+        try:
+            if local_preview:
+                encoder, revision = resources.enter_context(preview.open_encoder())
+                encoder.embed_query("PC 상담 검색 준비")
+                vectors = preview.document_vectors(encoder, points)
+            else:
+                backbone = LocalEmbedder(
+                    cache_dir=os.getenv("BUILDWISE_RAG_MODEL_CACHE"), local_files_only=True
+                )
+                with _DPR_CHECKPOINT.open("rb") as checkpoint:
+                    revision = hashlib.file_digest(checkpoint, "sha256").hexdigest()
+                    checkpoint.seek(0)
+                    encoder = DualAdapterDPR.load(checkpoint, embedder=backbone)
+                vectors = encoder.embed_documents(p.payload["chunk_text"] for p in points)
+
+            client = QdrantClient(":memory:")
+            resources.callback(client.close)
+            store = QdrantStore(
+                client,
+                model_schema={
+                    "schema_version": 1,
+                    "embedding_model": "dpr_minilm_dual",
+                    "embedding_revision": revision,
+                    "token_limit": encoder.token_limit,
+                },
+            )
+            store.upsert(points, vectors)
+        except OSError, ImportError, RuntimeError, ValueError:
+            if local_preview:
+                raise
+            return points, None, None
+        lifetime = resources.pop_all()
+        if local_preview:
+            register(lifetime.close)
     return points, encoder, store
 
 
@@ -207,6 +225,8 @@ def _start_index():
         *manufacturer_points(),
         *load_extended_hardware_points(),
     ]
+    if preview.enabled():
+        points.extend(preview.load_points())
     ready = Future()
 
     def build():
@@ -223,7 +243,7 @@ def _index():
     # _retrieve serializes initialization and searches. The worker only publishes
     # a finished index; meanwhile keyword searches use the same verified corpus.
     points, ready = _start_index()
-    return ready.result() if ready.done() else (points, None, None)
+    return ready.result() if preview.enabled() or ready.done() else (points, None, None)
 
 
 @cache
@@ -313,6 +333,8 @@ _EXTENDED_SPEC_TYPES = {
 def _origin_label(document_type: str) -> str:
     if document_type == "consultation_manufacturer_spec":
         return ORIGIN
+    if document_type == preview.DOCUMENT_TYPE:
+        return "공식 기술 자료"
     if document_type in _EXTENDED_SPEC_TYPES:
         return "검증 부품 규격·전력 문서"
     if document_type in {

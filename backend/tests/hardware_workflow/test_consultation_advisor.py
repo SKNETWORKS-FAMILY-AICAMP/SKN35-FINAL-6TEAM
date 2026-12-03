@@ -1,8 +1,10 @@
 """Exercise the live-call boundary without any credentials or external requests."""
 
 import json
+from contextlib import contextmanager
 from threading import Event
 from urllib.error import HTTPError
+from uuid import uuid5
 
 import pytest
 
@@ -12,7 +14,7 @@ from app.domains.hardware.quote_graph.adapters import ServiceUnavailable
 from app.rag.dual_adapter_dpr import DualAdapterDPR
 from app.rag.embeddings import DIMENSION
 from app.rag.loader import load_corpus
-from app.rag.points import build_points
+from app.rag.points import POINT_NAMESPACE, Point, build_points
 
 
 def response(**overrides):
@@ -114,6 +116,54 @@ def test_first_search_uses_verified_corpus_while_dense_index_is_building(monkeyp
         assert len(calls) == 1
     finally:
         finish.set()
+        advisor._start_index.cache_clear()
+
+
+def test_local_preview_uses_its_adapter_and_cites_the_official_page(monkeypatch):
+    point = manufacturer_points()[0]
+    key = "preview:test-energy-standard"
+    url = "https://example.test/computers.pdf#page=5"
+    preview_point = Point(
+        uuid5(POINT_NAMESPACE, key),
+        point.payload
+        | {
+            "chunk_key": key,
+            "chunk_text": "데스크톱 유휴 전력 시험 예시 문단",
+            "source_url": url,
+            "document_type": advisor.preview.DOCUMENT_TYPE,
+            "metadata": {},
+        },
+        None,
+    )
+
+    class Encoder:
+        token_limit = 128
+
+        def embed_query(self, text):
+            return [1.0] + [0.0] * (DIMENSION - 1)
+
+        def embed_documents(self, texts):
+            return (self.embed_query(text) for text in texts)
+
+    @contextmanager
+    def open_encoder():
+        yield Encoder(), "preview-checkpoint"
+
+    monkeypatch.setenv("BUILDWISE_RAG_LOCAL_PREVIEW", "1")
+    monkeypatch.delenv("BUILDWISE_RAG_PREVIEW_VECTORS_DIR", raising=False)
+    monkeypatch.setattr(advisor.preview, "open_encoder", open_encoder)
+    monkeypatch.setattr(advisor.preview, "load_points", lambda: [preview_point])
+    monkeypatch.setattr(advisor, "build_points", lambda corpus: [])
+    monkeypatch.setattr(advisor, "manufacturer_points", list)
+    monkeypatch.setattr(advisor, "load_extended_hardware_points", list)
+    advisor._start_index.cache_clear()
+    try:
+        mode, sources = advisor._retrieve("데스크톱 유휴 전력 시험 조건이 뭔가요?", {})
+        assert mode == "hybrid"
+        assert sources[0]["url"] == url and sources[0]["origin"] == "공식 기술 자료"
+        _, _, store = advisor._index()
+        assert store.model_schema["embedding_revision"] == "preview-checkpoint"
+    finally:
         advisor._start_index.cache_clear()
 
 
