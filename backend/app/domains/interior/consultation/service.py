@@ -239,6 +239,24 @@ def consult(
             ),
             evidence,
         )
+    if (
+        not checking_plan
+        and isinstance(retriever, ConsultationRetriever)
+        and (official := retriever.search_official(question))
+    ):
+        sections = []
+        for number, card in enumerate(official, 1):
+            source = card.sources[0]
+            attribution = " · ".join(
+                value
+                for value in (source["publisher"], source["title"], source["edition"])
+                if value
+            )
+            sections.append(
+                f"[{number}] {card.title}\n{card.text}\n"
+                f"출처 {attribution}\n이용 조건 {source['license']}"
+            )
+        return Reply(current, "\n\n".join(sections), tuple(official))
     product_cards = (
         retriever.product_cards("접착식 커튼 레일")
         if discusses_adhesive_rail(question, current)
@@ -285,7 +303,10 @@ def consult(
         for card in retriever.search(f"{topic} {question}", topics=(topic,), limit=1):
             used.setdefault(card.key, card)
 
-    evidence = tuple(used.values())
+    cards = list(used.values())
+    if isinstance(retriever, ConsultationRetriever):
+        cards = retriever.rank_consultation(question, cards)
+    evidence = tuple(cards)
     sections: list[str] = []
     result = None
     if plan is not None and not _plan_matches(current, plan):
