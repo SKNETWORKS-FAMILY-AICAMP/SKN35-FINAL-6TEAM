@@ -48,4 +48,13 @@ export const PC_DOMAIN: AdminDomainConfig = {
     video: "영상 편집",
     other: "기타 용도",
   },
+  departments: ["운영", "기술 상담", "교환·반품", "클레임 대응", "영업 후속"],
+  terms: {
+    assemblyFee: "조립비",
+    purpose: "상담 목적",
+    purposeFrom: "고객이 설문에서 고른 값",
+    budgetFrom: "고객이 설문에 적은 값",
+    answeredBy: "AI 상담원이 만든 답",
+    noSurvey: "설문 전",
+  },
 };

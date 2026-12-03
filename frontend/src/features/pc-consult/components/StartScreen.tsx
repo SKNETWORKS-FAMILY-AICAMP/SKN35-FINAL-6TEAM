@@ -63,6 +63,8 @@ export function StartScreen({
     message: string;
     onStorefrontChange: (storefront: CustomerStorefront) => void;
     onEnter: (storefront: CustomerStorefront, session: CustomerSession) => void;
+    /** 로그인 없이 저장소에 담긴 예시 상품으로 가구 상담을 연다 */
+    onInteriorExample: () => void;
   };
 }) {
   const [account, setAccount] = useState<AccountKind>(
@@ -79,6 +81,7 @@ export function StartScreen({
   const companyAdmin = account === "business" ? admin : undefined;
   const customerAccount = account === "personal" ? customer : undefined;
   const realAccount = Boolean(companyAdmin || customerAccount);
+  const interior = (companyAdmin?.domain ?? customerAccount?.storefront) === "interior";
 
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 761px)");
@@ -237,7 +240,7 @@ export function StartScreen({
             <span aria-hidden="true">＋</span>
           </summary>
           <div className="bw-entry-stage-wrap">
-            <WelcomeStage />
+            <WelcomeStage domain={interior ? "interior" : "pc"} />
           </div>
         </details>
         <p className="bw-entry-lobby-note">
@@ -479,7 +482,19 @@ export function StartScreen({
                 </a>
               </div>
             )
-          ) : customerAccount?.storefront !== "interior" ? (
+          ) : customerAccount?.storefront === "interior" ? (
+            <div className="pc-login-demo">
+              <p className="bw-entry-demo-divider">로그인 없이 둘러보기</p>
+              <button
+                type="button"
+                className="pc-button pc-secondary"
+                disabled={pending}
+                onClick={customerAccount.onInteriorExample}
+              >
+                예시 상품으로 가구 상담 <span aria-hidden="true">↗</span>
+              </button>
+            </div>
+          ) : (
             <div className="pc-login-demo">
               <p className="bw-entry-demo-divider">
                 {companyAdmin
@@ -524,7 +539,7 @@ export function StartScreen({
                 </a>
               )}
             </div>
-          ) : null}
+          )}
           {!realAccount && (
             <p className="pc-fineprint bw-entry-privacy">
               원하는 아이디와 비밀번호로 체험하세요.
