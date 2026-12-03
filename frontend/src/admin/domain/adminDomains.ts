@@ -23,6 +23,21 @@ export interface AdminDomainConfig {
   teams: Record<string, TeamInfo>;
   /** 상담 설문 값 → 화면 말 (상담 방식·목적) */
   surveyLabels: Record<string, string>;
+  /** 사람 직원을 나누는 부서 */
+  departments: readonly string[];
+  /** 업종마다 다르게 부르는 말 */
+  terms: {
+    /** 정책의 assembly_fee. PC 는 조립비, 가구는 설치비 */
+    assemblyFee: string;
+    /** 고객이 처음에 고른 것 */
+    purpose: string;
+    purposeFrom: string;
+    budgetFrom: string;
+    /** 상담 답이 어디서 왔는지 */
+    answeredBy: string;
+    /** 고객이 아직 아무것도 고르지 않은 상담 */
+    noSurvey: string;
+  };
 }
 
 export interface TeamInfo {
@@ -35,6 +50,18 @@ export const ADMIN_DOMAINS: Record<AdminDomain, AdminDomainConfig> = {
   pc: PC_DOMAIN,
   interior: INTERIOR_DOMAIN,
 };
+
+const CONNECTED = { catalogHealth: true, consultations: true, stock: true };
+
+/** 화면 견본은 예시 서버가 모든 메뉴에 답하므로 연결된 것으로 연다 */
+export const PREVIEW_DOMAINS: Record<AdminDomain, AdminDomainConfig> = {
+  pc: { ...PC_DOMAIN, connected: CONNECTED },
+  interior: { ...INTERIOR_DOMAIN, connected: CONNECTED },
+};
+
+/** 상담에 글을 만드는 AI 를 부르는 업종인가 */
+export const callsAi = (config: AdminDomainConfig) =>
+  Object.values(config.teams).some((team) => team.actor === "ai");
 
 export function categoryLabel(config: AdminDomainConfig, code: string) {
   return config.categories.find((item) => item.code === code)?.label ?? code;
@@ -54,7 +81,7 @@ export function surveyText(
   config: AdminDomainConfig,
   survey: { mode?: string | null; budget?: number | null; purposes?: string[] } | null,
 ) {
-  if (!survey) return "설문 전";
+  if (!survey) return config.terms.noSurvey;
   const parts = [
     survey.mode ? (config.surveyLabels[survey.mode] ?? survey.mode) : null,
     survey.budget ? `예산 ${survey.budget.toLocaleString("ko-KR")}원` : null,

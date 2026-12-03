@@ -9,8 +9,14 @@ export interface ThreadMessage {
   created_at: string;
 }
 
-/** 고객이 실제로 한 말과 AI 가 만든 답을 글자로 나눠 보인다. 요약이 아니라 기록 그대로다. */
-export function MessageThread({ messages }: { messages: ThreadMessage[] }) {
+/** 고객이 실제로 한 말과 상담이 낸 답을 글자로 나눠 보인다. 요약이 아니라 기록 그대로다. */
+export function MessageThread({
+  messages,
+  answeredBy,
+}: {
+  messages: ThreadMessage[];
+  answeredBy: string;
+}) {
   if (!messages.length) return <p className="adm-state">이 상담에는 주고받은 메시지가 없습니다.</p>;
   return (
     <ol className="adm-thread">
@@ -22,7 +28,7 @@ export function MessageThread({ messages }: { messages: ThreadMessage[] }) {
             className={customer ? "adm-msg adm-msg-customer" : "adm-msg adm-msg-ai"}
           >
             <div className="adm-msg-head">
-              <strong>{customer ? "고객 원문" : "AI 상담원이 만든 답"}</strong>
+              <strong>{customer ? "고객 원문" : answeredBy}</strong>
               <span>
                 {message.channel === "voice" ? "음성 · " : ""}
                 {formatClock(message.created_at)}

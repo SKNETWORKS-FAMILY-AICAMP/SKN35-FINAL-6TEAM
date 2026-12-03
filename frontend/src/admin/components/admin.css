@@ -334,8 +334,12 @@
 .adm-button:hover {
   background: var(--adm-hover);
 }
-.adm-button:disabled {
+.adm-button:disabled,
+.adm-button[type="submit"]:disabled {
+  border-color: var(--adm-line);
+  background: #eef1ee;
   color: var(--muted);
+  opacity: 1;
   cursor: not-allowed;
 }
 .adm-link {
@@ -380,6 +384,9 @@
 }
 .adm-table .adm-num {
   text-align: right;
+}
+.adm-when {
+  font-variant-numeric: tabular-nums;
 }
 .adm-table tbody tr:hover {
   background: var(--adm-hover);
@@ -907,7 +914,7 @@
   }
   .adm-top-company {
     order: 5;
-    flex-basis: 100%;
+    flex: 1 1 calc(100% - 110px);
     min-width: 0;
     margin-left: 0;
     overflow: hidden;
@@ -915,6 +922,12 @@
   }
   .adm-toggle {
     margin-left: auto;
+  }
+  .adm-brand {
+    margin-right: auto;
+  }
+  .adm-logout {
+    order: 6;
   }
   .adm-nav {
     top: auto;
