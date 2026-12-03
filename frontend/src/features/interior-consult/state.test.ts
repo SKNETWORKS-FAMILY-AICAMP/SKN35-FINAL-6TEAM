@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { measureFit } from "./candidates";
 import { parseNeeds } from "./parseNeeds";
 import snapshot from "./data/interiorSnapshot.json";
 import {
@@ -89,6 +90,43 @@ describe("가구 상담 상태", () => {
     expect(confirmed.confirmedAt).not.toBeNull();
     expect(reducer(confirmed, { type: "BUDGET", budget: 1 }).confirmedAt).toBeNull();
     expect(reducer(confirmed, { type: "GO", step: "quote" }).confirmedAt).not.toBeNull();
+  });
+
+  it("자동 배치한 구성을 확인한 뒤 이전 배치로 돌려도 확정이 풀린다", () => {
+    const picked = run([...ready, { type: "PICK", product: product("00228705") }]);
+    const confirmed = run(
+      [
+        { type: "AUTO", items: picked.items.map((item) => ({ ...item, x: 2000 })) },
+        { type: "CONFIRM", at: "2026-12-03T10:00:00Z" },
+      ],
+      picked,
+    );
+    const undone = reducer(confirmed, { type: "UNDO_AUTO" });
+    expect(undone.items).toEqual(picked.items);
+    expect(undone.confirmedAt).toBeNull();
+  });
+
+  it("크기가 같아도 문 여는 방식이 다르면 따로 잰다", () => {
+    // 옷장 앞 문 여는 자리만큼만 모자란 방이다.
+    const closet = (sku: string, product_type: string): Product => ({
+      ...product("00228705"),
+      sku,
+      product_type,
+      role: "wardrobe",
+      width_mm: 1500,
+      depth_mm: 600,
+      height_mm: 2000,
+    });
+    const tight: ConsultState = {
+      ...initialState(),
+      room: { width: 1600, depth: 1000, height: 2300, openings: [] },
+    };
+    const swing = closet("swing", "Wardrobe");
+    const slide = closet("slide", "Wardrobe with sliding doors");
+    const fits = (list: Product[]) =>
+      Object.fromEntries(measureFit(tight, list).map((item) => [item.product.sku, item.fit]));
+    expect(fits([swing, slide])).toEqual({ swing: "blocked", slide: "fits" });
+    expect(fits([slide, swing])).toEqual({ swing: "blocked", slide: "fits" });
   });
 
   it("글에서 읽은 조건을 칸에 옮긴다", () => {

@@ -1,5 +1,5 @@
 import type { Dispatch } from "react";
-import type { Verdict } from "../arrange";
+import { passText, type Verdict } from "../arrange";
 import { PlanSketch } from "../PlanSketch";
 import { colorText, seriesName, typeText, unfolds } from "../productText";
 import { quoteOf, type ConsultAction, type ConsultState } from "../state";
@@ -118,7 +118,8 @@ export function QuoteStep({
           </>
         ) : (
           <p>
-            적어 주신 방 크기와 상품 크기로 계산한 결과입니다. 콘센트와 걸레받이는 보지 않습니다.
+            {passText(verdict, state.rules)} 적어 주신 방 크기와 상품 크기로 계산한 결과이고,
+            콘센트와 걸레받이는 보지 않습니다.
           </p>
         )}
         {own.length > 0 && (

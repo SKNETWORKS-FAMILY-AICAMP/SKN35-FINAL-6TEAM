@@ -6,6 +6,7 @@ import {
   findSpot,
   footprint,
   gapsAround,
+  passText,
   serverPlan,
   snap,
   turned,
@@ -70,6 +71,51 @@ describe("배치 판정", () => {
     const wall = item("sofa", 3000, 600, { y: 2000, turn: 2 });
     const verdict = evaluate(room(), [desk, wall], DEFAULT_RULES);
     expect(verdict.issues.find((issue) => issue.key === "narrow:desk")?.text).toContain("막혔어요");
+  });
+
+  describe("가구 앞이 막히면 옆에 설 수 있어도 닿은 것으로 치지 않는다", () => {
+    const wide = room(4000, 4000);
+    const sofa = item("sofa", 2000, 900, { x: 1000, y: 0 });
+    const widths = (items: Placement[], id: string) =>
+      evaluate(wide, items, DEFAULT_RULES).routes.find((route) => route.id === id)!.width;
+
+    it.each([
+      [0, 0],
+      [100, 100],
+      [400, 400],
+      [600, 600],
+    ])("소파 앞 %dmm 에 같은 너비 테이블", (gap, expected) => {
+      const table = item("table", 2000, 600, { x: 1000, y: 900 + gap });
+      expect(widths([sofa, table], "sofa")).toBe(expected);
+    });
+
+    it("앞면을 벽에 붙이면 길이 없다", () => {
+      expect(widths([{ ...sofa, turn: 2 }], "sofa")).toBe(0);
+      const closet = item("wardrobe", 1500, 600, { turn: 2, productType: "Wardrobe sliding" });
+      expect(widths([closet], "wardrobe")).toBe(0);
+    });
+
+    it("미닫이 옷장 문 앞의 테이블을 잡아낸다", () => {
+      const closet = item("wardrobe", 1500, 600, { productType: "Wardrobe sliding" });
+      const table = item("table", 1500, 800, { y: 600 });
+      expect(widths([closet, table], "wardrobe")).toBe(0);
+    });
+
+    it("테이블이 소파보다 좁아 한쪽 앞이 비면 거기로 앉는다", () => {
+      const table = item("table", 900, 600, { x: 1000, y: 1000 });
+      expect(widths([sofa, table], "sofa")).toBe(600);
+    });
+  });
+
+  it("잰 폭을 그대로 말한다", () => {
+    const narrowDoor = room();
+    narrowDoor.openings[0] = { ...narrowDoor.openings[0], width: 600, clear: 600 };
+    const rules = { ...DEFAULT_RULES, passage: 900 };
+    const said = passText(evaluate(narrowDoor, [bed], rules), rules);
+    expect(said).toContain("60cm 폭으로 걸어갈 수 있습니다");
+    expect(said).not.toContain("90cm");
+    const noDoor = { ...room(), openings: [] };
+    expect(passText(evaluate(noDoor, [bed], rules), rules)).toContain("재지 않았습니다");
   });
 
   it("문 여는 자리와 천장 높이를 본다", () => {
@@ -144,4 +190,19 @@ it("서버에 넘기는 배치는 서버 규칙으로도 같은 판정을 받는
     reasons: [],
   });
   expect(serverPlan(room(), [bed], evaluate(room(), [bed], DEFAULT_RULES))).toBeNull();
+  // 문 여는 자리를 지나가는 길로 넘기면 서버가 "개폐 영역이 통로와 겹친다"고 답한다.
+  const [x, y, width, depth] = plan.passage;
+  expect(
+    plan.keep_clear.some(
+      ([a, b, w, d]) => x < a + w && a < x + width && y < b + d && b < y + depth,
+    ),
+  ).toBe(false);
+});
+
+it("서버가 모르는 가구 때문에 막힌 배치는 넘기지 않는다", () => {
+  const sofa = item("sofa", 1500, 800, { x: 300, y: 1800 });
+  const items = [bed, desk, sofa];
+  const verdict = evaluate(room(), items, DEFAULT_RULES);
+  expect(verdict.blocked).toBe(true);
+  expect(serverPlan(room(), items, verdict)).toBeNull();
 });

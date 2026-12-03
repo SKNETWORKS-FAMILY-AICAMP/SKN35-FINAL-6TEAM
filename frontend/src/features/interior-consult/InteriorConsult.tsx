@@ -22,7 +22,7 @@ import { clearestCorner } from "./camera";
 import { measureFit } from "./candidates";
 import { SourceError, type InteriorSource, type SourceNote } from "./data/source";
 import { parseNeeds } from "./parseNeeds";
-import { answerFromScreen, GREETING, heard, nextHint, NO_MATERIAL } from "./reply";
+import { answerFromScreen, GREETING, heard, nextHint, NO_MATERIAL, settle } from "./reply";
 import { RoomModel, type RoomView } from "./RoomModel";
 import {
   canOpen,
@@ -115,7 +115,7 @@ function useInteriorChat(
         noted && !question
           ? null
           : answerFromScreen(text, stateRef.current, judge(stateRef.current));
-      if (source.ask && question && !local) {
+      if (source.ask && !local && (question || !noted)) {
         setChat((current) => ({ ...current, pending: text, error: null }));
         try {
           const state = stateRef.current;
@@ -264,6 +264,15 @@ export function InteriorConsult({
     }, 500);
     return () => clearTimeout(timer);
   }, [state.step, settled.items, verdict, report]);
+  // 확인한 뒤 무엇이든 바꾸면 위쪽 띠의 "견적 확정"도 풀린다.
+  const confirmed = useRef(state.confirmedAt);
+  useEffect(() => {
+    if (confirmed.current && !state.confirmedAt) {
+      reported.current = { ...reported.current, layout: "", quote: "" };
+      wait("확인한 뒤 구성이 바뀌었습니다. 견적을 다시 확인해 주세요.");
+    }
+    confirmed.current = state.confirmedAt;
+  }, [state.confirmedAt, wait]);
   const total = quoteOf(state).total;
   useEffect(() => {
     if (state.step !== "quote") return;
@@ -276,14 +285,13 @@ export function InteriorConsult({
 
   /* ── 대화 ── */
   const apply = useCallback((text: string) => {
-    const read = parseNeeds(text);
-    const needs = { ...read, add: read.add.filter((role) => !stateRef.current.buy.includes(role)) };
+    const { needs, notes } = settle(parseNeeds(text, stateRef.current.measured), stateRef.current);
     const noted = heard(needs);
     if (noted) {
       stateRef.current = reducer(stateRef.current, { type: "NEEDS", needs });
       dispatch({ type: "NEEDS", needs });
     }
-    return noted;
+    return [noted, ...notes].filter(Boolean).join(" ") || null;
   }, []);
   const { chat, send } = useInteriorChat(source, owner, stateRef, apply, onExpired);
 

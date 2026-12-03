@@ -5,6 +5,7 @@ import {
   footprint,
   gapsAround,
   pairedChair,
+  passText,
   turned,
   type Verdict,
 } from "../arrange";
@@ -84,7 +85,7 @@ export function PlaceStep({
             })}
           </ul>
         ) : (
-          <p>문이 열리고, 모든 가구 앞까지 {cm(rules.passage)}cm 폭으로 걸어갈 수 있습니다.</p>
+          <p>{passText(verdict, rules)}</p>
         )}
         <div className="ic-auto">
           <button type="button" className="pc-button pc-secondary" onClick={arrange}>

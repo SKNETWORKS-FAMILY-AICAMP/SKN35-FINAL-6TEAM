@@ -99,9 +99,11 @@ function Shell() {
   const [attempt, setAttempt] = useState(0);
   const [activeSection, setActiveSection] = useState(window.location.hash || "#workspace");
   const [status, setStatus] = useState<ShellStatus | null>(null);
-  const [interiorExample, setInteriorExample] = useState(START_INTERIOR);
+  const [interiorExample, setInteriorExample] = useState(
+    START_INTERIOR && window.location.hash !== "#login",
+  );
   const [account, setAccount] = useState<"personal" | "business" | null>(
-    START_INTERIOR && window.location.hash !== "#login" ? "personal" : null,
+    interiorExample ? "personal" : null,
   );
   const [storefront, setStorefront] = useState<CustomerStorefront>(
     START_INTERIOR ? "interior" : (START_STOREFRONT ?? "pc"),
@@ -642,7 +644,7 @@ function Shell() {
           {business
             ? "가상 기업·고객·판매 데이터 · 시연"
             : interior
-              ? "IKEA 영국 가격을 원화로 바꾼 참고 금액 · 상담 내용은 이 브라우저에만 남습니다"
+              ? `${interiorExample ? "IKEA 영국 가격을 원화로 바꾼 참고 금액" : "판매점 상품 가격"} · 고른 가구와 배치는 이 탭에만 남고, 대화는 새로고침하면 지워집니다`
               : demo
                 ? "테스트 가격 · 스냅샷 시연 · DB에 기록되지 않습니다"
                 : customerEntry

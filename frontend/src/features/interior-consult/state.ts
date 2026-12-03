@@ -264,7 +264,9 @@ export function reducer(state: ConsultState, action: ConsultAction): ConsultStat
     case "AUTO":
       return reopened({ ...state, items: action.items, beforeAuto: state.items });
     case "UNDO_AUTO":
-      return state.beforeAuto ? { ...state, items: state.beforeAuto, beforeAuto: null } : state;
+      return state.beforeAuto
+        ? reopened({ ...state, items: state.beforeAuto, beforeAuto: null })
+        : state;
     case "NEEDS": {
       const { needs } = action;
       let next = state;
@@ -275,7 +277,10 @@ export function reducer(state: ConsultState, action: ConsultAction): ConsultStat
       for (const role of needs.add)
         if (!next.own[role] && !next.buy.includes(role))
           next = reducer(next, { type: "BUY", role, on: true });
-      for (const role of needs.remove) next = reducer(next, { type: "BUY", role, on: false });
+      for (const role of [...needs.remove, ...needs.owned])
+        next = reducer(next, { type: "BUY", role, on: false });
+      for (const role of needs.remove)
+        if (next.own[role]) next = reducer(next, { type: "OWN", role, size: null });
       return next;
     }
     case "CONFIRM":

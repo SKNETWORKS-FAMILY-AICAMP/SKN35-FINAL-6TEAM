@@ -1,5 +1,5 @@
 /** 후보 목록: 이 방에 들어가는지 재고, 고르기 쉬운 순서로 늘어놓는다. */
-import { hasSpot } from "./arrange";
+import { hasSpot, swingsOpen } from "./arrange";
 import { productPlacement, type ConsultState } from "./state";
 import type { Product } from "./types";
 
@@ -20,13 +20,13 @@ export type Sort = keyof typeof SORTS;
 const area = (product: Product) =>
   product.width_mm && product.depth_mm ? product.width_mm * product.depth_mm : Infinity;
 
-/** 지금 놓인 다른 가구는 그대로 두고 빈 자리가 있는지 본다. 크기가 같으면 한 번만 잰다 */
+/** 지금 놓인 다른 가구는 그대로 두고 빈 자리가 있는지 본다. 크기와 문 여는 방식이 같으면 한 번만 잰다 */
 export function measureFit(state: ConsultState, products: Product[]): Candidate[] {
   const seen = new Map<string, Fit>();
   return products.map((product) => {
     const item = productPlacement(product);
     if (!item) return { product, fit: "unknown" };
-    const key = `${item.width}x${item.depth}x${item.height}`;
+    const key = `${item.width}x${item.depth}x${item.height}:${swingsOpen(item)}`;
     let fit = seen.get(key);
     if (!fit) {
       const others = state.items.filter((other) => other.role !== item.role);

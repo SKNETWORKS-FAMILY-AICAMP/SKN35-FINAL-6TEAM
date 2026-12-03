@@ -10,10 +10,17 @@ export interface Point {
   y: number;
 }
 
+export interface Front {
+  /** 가구 변. 두께 0 인 네모로 적는다 */
+  edge: Rect;
+  /** 사람이 서는 쪽 */
+  side: "north" | "east" | "south" | "west";
+}
+
 export interface Destination {
   id: string;
-  /** 여기에 닿으면 도착. 가구 앞쪽 변을 두께 0 으로 적는다 */
-  edges: Rect[];
+  /** 이 가운데 하나 앞에 서면 도착 */
+  fronts: Front[];
 }
 
 export interface Route {
@@ -58,10 +65,23 @@ function gridLines(size: number, edges: number[], extra: number[]) {
   return [...found].filter((at) => at > 0 && at < size).sort((a, b) => a - b);
 }
 
-function distance(point: Point, rect: Rect) {
-  const dx = Math.max(rect.x - point.x, point.x - (rect.x + rect.width), 0);
-  const dy = Math.max(rect.y - point.y, point.y - (rect.y + rect.depth), 0);
-  return Math.max(dx, dy);
+/** 변의 바깥쪽, 변 너비 안에 서 있고 변까지 사이에 다른 것이 없는가 */
+function standsAt(point: Point, { edge, side }: Front, within: number, blocks: Rect[]) {
+  const upright = side === "east" || side === "west";
+  const [at, from, to] = upright
+    ? [point.y, edge.y, edge.y + edge.depth]
+    : [point.x, edge.x, edge.x + edge.width];
+  const away = {
+    north: edge.y - point.y,
+    south: point.y - edge.y,
+    west: edge.x - point.x,
+    east: point.x - edge.x,
+  }[side];
+  if (at < from || at > to || away <= 0 || away > within) return false;
+  const between = upright
+    ? { x: Math.min(point.x, edge.x), y: at - 1, width: away, depth: 2 }
+    : { x: at - 1, y: Math.min(point.y, edge.y), width: 2, depth: away };
+  return !blocks.some((block) => overlaps(block, between));
 }
 
 /** 길이가 짧은 것부터 꺼내는 힙 */
@@ -166,7 +186,7 @@ export function findRoutes({
 }): Route[] {
   if (!destinations.length) return [];
   const half = wanted / 2;
-  const goals = destinations.flatMap((item) => item.edges);
+  const goals = destinations.flatMap((item) => item.fronts.map((front) => front.edge));
   const startAt = { x: Math.round(start.x), y: Math.round(start.y) };
   const xs = gridLines(
     room.width,
@@ -221,10 +241,10 @@ export function findRoutes({
     }
   }
 
-  return destinations.map(({ id, edges }) => {
+  return destinations.map(({ id, fronts }) => {
     const near = (index: number) => {
       const at = point(index);
-      return edges.some((edge) => distance(at, edge) <= half + REACH);
+      return fronts.some((front) => standsAt(at, front, half + REACH, blocks));
     };
     let width = 0;
     for (let index = 0; index < total; index += 1) {

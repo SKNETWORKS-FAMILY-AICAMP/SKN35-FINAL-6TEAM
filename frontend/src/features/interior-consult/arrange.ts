@@ -2,8 +2,17 @@
  * 놓인 가구에서 바닥 자리·의자 자리·문 여는 자리를 만들고, 걸리는 곳과 걸어갈 길을 판정한다.
  * 자동 배치는 벽을 따라 자리를 찾는 규칙이다. AI 를 부르지 않는다.
  */
-import { findIssues, inside, overlaps, toPlan, type Area, type Issue, type Rect } from "./layout";
-import { findRoutes, type Destination, type Point, type Route } from "./route";
+import {
+  checkBedroomPlan,
+  findIssues,
+  inside,
+  overlaps,
+  toPlan,
+  type Area,
+  type Issue,
+  type Rect,
+} from "./layout";
+import { findRoutes, type Destination, type Front, type Point, type Route } from "./route";
 import { cm, type Opening, type Placement, type Room, type Size, type Turn } from "./types";
 
 /** 끌거나 화살표로 옮길 때의 한 칸 */
@@ -70,6 +79,10 @@ const sliding = (item: Placement) => /sliding|미닫이/i.test(item.productType 
 const openShelf = (item: Placement) =>
   /without|open|reach-in|no door/i.test(item.productType ?? "");
 
+/** 앞으로 문을 열어야 하는 옷장인가 */
+export const swingsOpen = (item: Placement) =>
+  item.role === "wardrobe" && !sliding(item) && !openShelf(item);
+
 /** 책상과 같이 쓰는 의자는 따로 놓지 않고 책상 앞 의자 자리에 그린다 */
 export function pairedChair(items: Placement[]) {
   return items.some((item) => item.role === "desk")
@@ -103,7 +116,7 @@ export function floorOf(room: Room, items: Placement[], rules: ArrangeRules): Fl
       });
       chairs.push([item.id, id]);
     }
-    if (item.role === "wardrobe" && rules.wardrobeDepth && !sliding(item) && !openShelf(item)) {
+    if (rules.wardrobeDepth && swingsOpen(item)) {
       clear.push({
         id: `${item.id}:doors`,
         name: `${item.label} 문 여는 자리`,
@@ -138,7 +151,7 @@ export function doorPoint(room: Room): (Point & { width: number }) | null {
   return { ...at, width: door.width };
 }
 
-function sideEdges(rect: Rect) {
+function sideEdges(rect: Rect): Record<Front["side"], Rect> {
   return {
     north: { x: rect.x, y: rect.y, width: rect.width, depth: 0 },
     south: { x: rect.x, y: rect.y + rect.depth, width: rect.width, depth: 0 },
@@ -147,7 +160,7 @@ function sideEdges(rect: Rect) {
   };
 }
 
-/** 가구를 쓰려면 사람이 닿아야 하는 변 */
+/** 가구를 쓰려면 사람이 앞에 서야 하는 변 */
 function destinations(floor: Floor, items: Placement[]): Destination[] {
   const chair = pairedChair(items);
   return items
@@ -160,18 +173,12 @@ function destinations(floor: Floor, items: Placement[]): Destination[] {
       const edges = sideEdges(zone?.rect ?? footprint(item));
       const front = (["south", "west", "north", "east"] as const)[item.turn];
       const back = (["north", "east", "south", "west"] as const)[item.turn];
-      if (item.role === "wardrobe" || item.role === "sofa")
-        return { id: item.id, edges: [edges[front]] };
-      if (item.role === "bed") {
-        const sides = item.turn % 2 === 1 ? [edges.north, edges.south] : [edges.west, edges.east];
-        return { id: item.id, edges: [...sides, edges[front]] };
-      }
-      return {
-        id: item.id,
-        edges: Object.entries(edges)
-          .filter(([side]) => !(item.role === "desk" && side === back))
-          .map(([, edge]) => edge),
-      };
+      const usable = (["north", "east", "south", "west"] as const).filter((side) =>
+        item.role === "wardrobe" || item.role === "sofa"
+          ? side === front
+          : !((item.role === "desk" || item.role === "bed") && side === back),
+      );
+      return { id: item.id, fronts: usable.map((side) => ({ edge: edges[side], side })) };
     });
 }
 
@@ -181,6 +188,8 @@ export interface Verdict {
   routes: Route[];
   /** 문에서 가구까지 가는 길 가운데 가장 좁은 곳. 문이 없거나 놓인 가구가 없으면 null */
   narrowest: Route | null;
+  /** 길을 이 폭까지 쟀다. 방문이 원하는 폭보다 좁으면 방문 폭이다. 방문이 없으면 null */
+  wanted: number | null;
   blocked: boolean;
 }
 
@@ -235,11 +244,28 @@ export function evaluate(room: Room, items: Placement[], rules: ArrangeRules): V
       key: `narrow:${route.id}`,
       ids: [route.id],
       text: route.width
-        ? `문에서 ${name}까지 가장 좁은 곳이 ${cm(route.width)}cm예요. 원하신 폭은 ${cm(wanted)}cm입니다.`
-        : `문에서 ${name}까지 갈 길이 막혔어요.`,
+        ? `문에서 ${name} 앞까지 가장 좁은 곳이 ${cm(route.width)}cm예요. 원하신 폭은 ${cm(wanted)}cm입니다.`
+        : `문에서 ${name} 앞까지 갈 길이 막혔어요.`,
     });
   }
-  return { floor, issues, routes, narrowest, blocked: issues.length > 0 };
+  return {
+    floor,
+    issues,
+    routes,
+    narrowest,
+    wanted: door ? wanted : null,
+    blocked: issues.length > 0,
+  };
+}
+
+/** 걸리는 곳이 없을 때, 무엇까지 쟀는지 */
+export function passText({ wanted }: Verdict, rules: ArrangeRules) {
+  if (wanted === null)
+    return "가구끼리 겹치지 않습니다. 방문을 적지 않아서 걸어가는 길은 재지 않았습니다.";
+  const text = `문이 열리고, 모든 가구 앞까지 ${cm(wanted)}cm 폭으로 걸어갈 수 있습니다.`;
+  return wanted < rules.passage
+    ? `${text} 방문 폭이 ${cm(wanted)}cm라 길도 그 폭까지만 쟀습니다.`
+    : text;
 }
 
 function issueText(issue: Issue, names: Map<string, string>) {
@@ -265,6 +291,7 @@ const closed = (word: string) => {
   return code >= 0 && code <= 11171 && code % 28 !== 0;
 };
 export const withSubject = (word: string) => `${word}${closed(word) ? "이" : "가"}`;
+export const withTopic = (word: string) => `${word}${closed(word) ? "은" : "는"}`;
 export const withObject = (word: string) => `${word}${closed(word) ? "을" : "를"}`;
 export const withAnd = (word: string) => `${word}${closed(word) ? "과" : "와"}`;
 
@@ -483,6 +510,7 @@ export function gapsAround(room: Room, items: Placement[], item: Placement): Gap
 /**
  * 서버 배치 검사는 침대와 책상이 하나씩 있을 때만 받는다. 통로는 화면이 찾은 길에서
  * 가장 좁은 곳의 네모를 넘긴다. 모자라면 null.
+ * 서버는 옷장·소파·테이블과 원하는 폭을 모른다. 그래서 화면과 판정이 갈리는 배치는 넘기지 않는다.
  */
 export function serverPlan(room: Room, items: Placement[], verdict: Verdict) {
   const bed = items.find((item) => item.role === "bed");
@@ -490,20 +518,32 @@ export function serverPlan(room: Room, items: Placement[], verdict: Verdict) {
   const seat = desk && verdict.floor.furniture.find((area) => area.id === chairZoneId(desk.id));
   const route = verdict.narrowest;
   if (!bed || !desk || !seat || !route?.width) return null;
-  const at = route.narrowest ?? route.points[0];
   const half = Math.floor(route.width / 2);
-  return {
+  const square = (at: Point): Rect => ({
+    x: Math.round(at.x) - half,
+    y: Math.round(at.y) - half,
+    width: half * 2,
+    depth: half * 2,
+  });
+  // 좁은 곳이 없으면 길 위에서 문 여는 자리와 겹치지 않는 곳을 고른다.
+  const along = route.points.flatMap((point, index) => {
+    const before = route.points[index - 1];
+    return before ? [{ x: (before.x + point.x) / 2, y: (before.y + point.y) / 2 }, point] : [point];
+  });
+  const at =
+    route.narrowest ??
+    along.find(
+      (point) => !verdict.floor.clear.some((area) => overlaps(area.rect, square(point))),
+    ) ??
+    along[0];
+  const plan = {
     room_mm: [room.width, room.depth] as [number, number],
     bed: toPlan(footprint(bed)),
     desk: toPlan(footprint(desk)),
     chair_space: toPlan(seat.rect),
     divider: null,
     keep_clear: verdict.floor.clear.map((area) => toPlan(area.rect)),
-    passage: toPlan({
-      x: Math.round(at.x) - half,
-      y: Math.round(at.y) - half,
-      width: half * 2,
-      depth: half * 2,
-    }),
+    passage: toPlan(square(at)),
   };
+  return (checkBedroomPlan(plan).status === "blocked") === verdict.blocked ? plan : null;
 }
