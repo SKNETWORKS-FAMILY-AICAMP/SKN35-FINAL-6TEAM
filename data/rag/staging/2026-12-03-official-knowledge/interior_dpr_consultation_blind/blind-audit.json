@@ -1,0 +1,11 @@
+{
+  "raw": {
+    "count": 42,
+    "sha256": "4dbbd5e62439681073124f7dcaf8f59d6f35e5f9d2fb237f4b1b8cdf34566394"
+  },
+  "kept": 42,
+  "excluded": [],
+  "trigram_similarity_max": 0.0736196319018405,
+  "lock_sha256_at_open": "b852df4feb9da85ad79fe6da0673a3ac78eda2230b246eaf3912e787fb22f3dd",
+  "rows_sha256": "166c470e00e31da309610856d471f06964f2555a327b8f73f7137d1cf41dd846"
+}

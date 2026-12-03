@@ -8,9 +8,11 @@ from time import monotonic
 from uuid import uuid4
 
 from fastapi import HTTPException
+from mysql.connector import Error as MySQLError
 
 from app.contracts.pc_consult import MessageOut, QuoteIn, QuoteOut, Survey
 from app.contracts.schemas import EventError, EventType, Team, WorkStatus
+from app.db.accounts import AccountUnavailable, CustomerIdentity, validate_customer_identity
 from app.events.service import SessionEventLog, append_event
 
 COOKIE = "bw_pc_guest"
@@ -28,6 +30,20 @@ class GuestSession:
     draft: QuoteOut | None = None
     draft_input: QuoteIn | None = None
     messages: list[MessageOut] = field(default_factory=list)
+    design: dict = field(default_factory=dict)
+    assessments: dict = field(default_factory=dict)
+    candidate_preferences: dict[str, str] = field(default_factory=dict)
+    draft_preferences: dict[str, str] = field(default_factory=dict)
+    candidate_explanations: dict[str, dict] = field(default_factory=dict)
+
+    def survey_inputs(self, survey: Survey, cooling=None) -> dict:
+        return {
+            **survey.model_dump(),
+            "_cooling": cooling.model_dump() if cooling else {},
+            "_preferences": self.candidate_preferences.copy(),
+            "_design": self.design,
+            "_assessments": self.assessments,
+        }
 
     def check_survey(self, survey: Survey) -> None:
         if self.survey != survey:
@@ -109,7 +125,19 @@ class GuestSessions:
         self._items: dict[str, GuestSession] = {}
         self._lock = Lock()
 
-    def create(self) -> GuestSession:
+    def create(self, *, customer: CustomerIdentity | None = None) -> GuestSession:
+        customer_id = None
+        if customer is not None:
+            if not isinstance(customer, CustomerIdentity) or customer.company_id != self.company_id:
+                raise HTTPException(403, "이 기업의 고객 계정을 확인할 수 없습니다.")
+            try:
+                customer_id = validate_customer_identity(customer)
+            except AccountUnavailable as error:
+                raise HTTPException(403, str(error)) from error
+            except (MySQLError, OSError, ValueError) as error:
+                raise HTTPException(
+                    503, "고객 계정을 확인할 수 없습니다. 다시 시도해 주세요."
+                ) from error
         with self._lock:
             cutoff = monotonic() - SESSION_TTL
             expired = [k for k, s in self._items.items() if s.touched < cutoff and not s.active]
@@ -118,7 +146,7 @@ class GuestSessions:
             if len(self._items) >= self.capacity:
                 raise HTTPException(503, "현재 상담이 가득 찼습니다. 잠시 후 다시 시도해 주세요.")
             key = str(uuid4())
-            session = GuestSession(SessionEventLog(key, self.company_id))
+            session = GuestSession(SessionEventLog(key, self.company_id, customer_id=customer_id))
             self._items[key] = session
             return session
 

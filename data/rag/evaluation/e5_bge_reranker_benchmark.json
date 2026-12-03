@@ -1,0 +1,347 @@
+{
+  "environment": {
+    "python": "3.13.18",
+    "platform": "macOS-15.8.3-x86_64-i386-64bit-Mach-O",
+    "onnxruntime": "1.23.2",
+    "fastembed": "0.9.1",
+    "host_python": "3.14.10",
+    "qdrant_client": "1.20.0"
+  },
+  "models": {
+    "minilm": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+    "e5_large": "intfloat/multilingual-e5-large",
+    "cross_encoder_reranker": "BAAI/bge-reranker-v2-m3-int8"
+  },
+  "suites": {
+    "pc_consultation_30_base99": {
+      "passages": 99,
+      "questions": 30,
+      "methods": {
+        "bm25": {
+          "questions": 30,
+          "hit_at_1": 27,
+          "hit_at_1_rate": 0.9,
+          "hit_at_3": 29,
+          "hit_at_3_rate": 0.9667,
+          "mrr_at_5": 0.9333,
+          "avg_query_ms": 2.94
+        },
+        "bm25_lexical_rerank": {
+          "questions": 30,
+          "hit_at_1": 28,
+          "hit_at_1_rate": 0.9333,
+          "hit_at_3": 29,
+          "hit_at_3_rate": 0.9667,
+          "mrr_at_5": 0.95,
+          "avg_query_ms": 3.81
+        },
+        "minilm_hybrid": {
+          "questions": 30,
+          "hit_at_1": 23,
+          "hit_at_1_rate": 0.7667,
+          "hit_at_3": 29,
+          "hit_at_3_rate": 0.9667,
+          "mrr_at_5": 0.8611,
+          "avg_query_ms": 37.41,
+          "index_ms": 4430.7
+        },
+        "e5_large_hybrid": {
+          "questions": 30,
+          "hit_at_1": 28,
+          "hit_at_1_rate": 0.9333,
+          "hit_at_3": 29,
+          "hit_at_3_rate": 0.9667,
+          "mrr_at_5": 0.95,
+          "avg_query_ms": 135.03,
+          "index_ms": 47608.3
+        },
+        "e5_large_hybrid_bge_reranker_v2_m3_int8": {
+          "questions": 30,
+          "hit_at_1": 27,
+          "hit_at_1_rate": 0.9,
+          "hit_at_3": 29,
+          "hit_at_3_rate": 0.9667,
+          "mrr_at_5": 0.9333,
+          "avg_query_ms": 3272.55,
+          "index_ms": 47608.3
+        }
+      }
+    },
+    "pc_contrast_20_base99": {
+      "passages": 99,
+      "questions": 20,
+      "methods": {
+        "bm25": {
+          "questions": 20,
+          "hit_at_1": 12,
+          "hit_at_1_rate": 0.6,
+          "hit_at_3": 18,
+          "hit_at_3_rate": 0.9,
+          "mrr_at_5": 0.7458,
+          "avg_query_ms": 2.69,
+          "foil_wins": 16,
+          "foil_questions": 20,
+          "foil_win_rate": 0.8
+        },
+        "bm25_lexical_rerank": {
+          "questions": 20,
+          "hit_at_1": 17,
+          "hit_at_1_rate": 0.85,
+          "hit_at_3": 19,
+          "hit_at_3_rate": 0.95,
+          "mrr_at_5": 0.9,
+          "avg_query_ms": 4.12,
+          "foil_wins": 17,
+          "foil_questions": 20,
+          "foil_win_rate": 0.85
+        },
+        "minilm_hybrid": {
+          "questions": 20,
+          "hit_at_1": 17,
+          "hit_at_1_rate": 0.85,
+          "hit_at_3": 20,
+          "hit_at_3_rate": 1.0,
+          "mrr_at_5": 0.925,
+          "avg_query_ms": 54.11,
+          "foil_wins": 18,
+          "foil_questions": 20,
+          "foil_win_rate": 0.9,
+          "index_ms": 4430.7
+        },
+        "e5_large_hybrid": {
+          "questions": 20,
+          "hit_at_1": 17,
+          "hit_at_1_rate": 0.85,
+          "hit_at_3": 19,
+          "hit_at_3_rate": 0.95,
+          "mrr_at_5": 0.91,
+          "avg_query_ms": 474.19,
+          "foil_wins": 18,
+          "foil_questions": 20,
+          "foil_win_rate": 0.9,
+          "index_ms": 47608.3
+        },
+        "e5_large_hybrid_bge_reranker_v2_m3_int8": {
+          "questions": 20,
+          "hit_at_1": 17,
+          "hit_at_1_rate": 0.85,
+          "hit_at_3": 20,
+          "hit_at_3_rate": 1.0,
+          "mrr_at_5": 0.925,
+          "avg_query_ms": 3907.0,
+          "foil_wins": 18,
+          "foil_questions": 20,
+          "foil_win_rate": 0.9,
+          "index_ms": 47608.3
+        }
+      }
+    },
+    "pc_v2_validation_36": {
+      "passages": 187,
+      "questions": 36,
+      "methods": {
+        "bm25": {
+          "questions": 36,
+          "hit_at_1": 28,
+          "hit_at_1_rate": 0.7778,
+          "hit_at_3": 35,
+          "hit_at_3_rate": 0.9722,
+          "mrr_at_5": 0.875,
+          "avg_query_ms": 5.88,
+          "foil_wins": 31,
+          "foil_questions": 36,
+          "foil_win_rate": 0.8611
+        },
+        "bm25_lexical_rerank": {
+          "questions": 36,
+          "hit_at_1": 27,
+          "hit_at_1_rate": 0.75,
+          "hit_at_3": 35,
+          "hit_at_3_rate": 0.9722,
+          "mrr_at_5": 0.8667,
+          "avg_query_ms": 7.99,
+          "foil_wins": 31,
+          "foil_questions": 36,
+          "foil_win_rate": 0.8611
+        },
+        "minilm_hybrid": {
+          "questions": 36,
+          "hit_at_1": 27,
+          "hit_at_1_rate": 0.75,
+          "hit_at_3": 36,
+          "hit_at_3_rate": 1.0,
+          "mrr_at_5": 0.8657,
+          "avg_query_ms": 37.37,
+          "foil_wins": 29,
+          "foil_questions": 36,
+          "foil_win_rate": 0.8056,
+          "index_ms": 5731.0
+        },
+        "e5_large_hybrid": {
+          "questions": 36,
+          "hit_at_1": 34,
+          "hit_at_1_rate": 0.9444,
+          "hit_at_3": 36,
+          "hit_at_3_rate": 1.0,
+          "mrr_at_5": 0.9722,
+          "avg_query_ms": 163.05,
+          "foil_wins": 34,
+          "foil_questions": 36,
+          "foil_win_rate": 0.9444,
+          "index_ms": 48654.1
+        },
+        "e5_large_hybrid_bge_reranker_v2_m3_int8": {
+          "questions": 36,
+          "hit_at_1": 34,
+          "hit_at_1_rate": 0.9444,
+          "hit_at_3": 36,
+          "hit_at_3_rate": 1.0,
+          "mrr_at_5": 0.9722,
+          "avg_query_ms": 2284.63,
+          "foil_wins": 34,
+          "foil_questions": 36,
+          "foil_win_rate": 0.9444,
+          "index_ms": 48654.1
+        }
+      }
+    },
+    "interior_holdout_12_cards23": {
+      "passages": 26,
+      "questions": 12,
+      "methods": {
+        "bm25": {
+          "questions": 12,
+          "hit_at_1": 4,
+          "hit_at_1_rate": 0.3333,
+          "hit_at_3": 8,
+          "hit_at_3_rate": 0.6667,
+          "mrr_at_5": 0.5278,
+          "avg_query_ms": 1.23,
+          "foil_wins": 10,
+          "foil_questions": 12,
+          "foil_win_rate": 0.8333
+        },
+        "bm25_lexical_rerank": {
+          "questions": 12,
+          "hit_at_1": 4,
+          "hit_at_1_rate": 0.3333,
+          "hit_at_3": 8,
+          "hit_at_3_rate": 0.6667,
+          "mrr_at_5": 0.5278,
+          "avg_query_ms": 1.84,
+          "foil_wins": 10,
+          "foil_questions": 12,
+          "foil_win_rate": 0.8333
+        },
+        "minilm_hybrid": {
+          "questions": 12,
+          "hit_at_1": 6,
+          "hit_at_1_rate": 0.5,
+          "hit_at_3": 11,
+          "hit_at_3_rate": 0.9167,
+          "mrr_at_5": 0.6806,
+          "avg_query_ms": 29.48,
+          "foil_wins": 9,
+          "foil_questions": 12,
+          "foil_win_rate": 0.75,
+          "index_ms": 1842.4
+        },
+        "e5_large_hybrid": {
+          "questions": 12,
+          "hit_at_1": 6,
+          "hit_at_1_rate": 0.5,
+          "hit_at_3": 9,
+          "hit_at_3_rate": 0.75,
+          "mrr_at_5": 0.6528,
+          "avg_query_ms": 254.4,
+          "foil_wins": 9,
+          "foil_questions": 12,
+          "foil_win_rate": 0.75,
+          "index_ms": 9274.1
+        },
+        "e5_large_hybrid_bge_reranker_v2_m3_int8": {
+          "questions": 12,
+          "hit_at_1": 4,
+          "hit_at_1_rate": 0.3333,
+          "hit_at_3": 7,
+          "hit_at_3_rate": 0.5833,
+          "mrr_at_5": 0.5,
+          "avg_query_ms": 4025.87,
+          "foil_wins": 7,
+          "foil_questions": 12,
+          "foil_win_rate": 0.5833,
+          "index_ms": 9274.1
+        }
+      }
+    },
+    "interior_v2_validation_27_cards23": {
+      "passages": 26,
+      "questions": 27,
+      "methods": {
+        "bm25": {
+          "questions": 27,
+          "hit_at_1": 15,
+          "hit_at_1_rate": 0.5556,
+          "hit_at_3": 25,
+          "hit_at_3_rate": 0.9259,
+          "mrr_at_5": 0.7173,
+          "avg_query_ms": 1.17,
+          "foil_wins": 21,
+          "foil_questions": 27,
+          "foil_win_rate": 0.7778
+        },
+        "bm25_lexical_rerank": {
+          "questions": 27,
+          "hit_at_1": 15,
+          "hit_at_1_rate": 0.5556,
+          "hit_at_3": 25,
+          "hit_at_3_rate": 0.9259,
+          "mrr_at_5": 0.7173,
+          "avg_query_ms": 2.08,
+          "foil_wins": 21,
+          "foil_questions": 27,
+          "foil_win_rate": 0.7778
+        },
+        "minilm_hybrid": {
+          "questions": 27,
+          "hit_at_1": 13,
+          "hit_at_1_rate": 0.4815,
+          "hit_at_3": 20,
+          "hit_at_3_rate": 0.7407,
+          "mrr_at_5": 0.6494,
+          "avg_query_ms": 61.36,
+          "foil_wins": 20,
+          "foil_questions": 27,
+          "foil_win_rate": 0.7407,
+          "index_ms": 1842.4
+        },
+        "e5_large_hybrid": {
+          "questions": 27,
+          "hit_at_1": 20,
+          "hit_at_1_rate": 0.7407,
+          "hit_at_3": 25,
+          "hit_at_3_rate": 0.9259,
+          "mrr_at_5": 0.8284,
+          "avg_query_ms": 328.35,
+          "foil_wins": 22,
+          "foil_questions": 27,
+          "foil_win_rate": 0.8148,
+          "index_ms": 9274.1
+        },
+        "e5_large_hybrid_bge_reranker_v2_m3_int8": {
+          "questions": 27,
+          "hit_at_1": 19,
+          "hit_at_1_rate": 0.7037,
+          "hit_at_3": 23,
+          "hit_at_3_rate": 0.8519,
+          "mrr_at_5": 0.7728,
+          "avg_query_ms": 4294.17,
+          "foil_wins": 23,
+          "foil_questions": 27,
+          "foil_win_rate": 0.8519,
+          "index_ms": 9274.1
+        }
+      }
+    }
+  }
+}

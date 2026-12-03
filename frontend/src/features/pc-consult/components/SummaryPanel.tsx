@@ -3,10 +3,12 @@ import {
   CATEGORY_LABELS,
   won,
   priceLabel,
+  selectionLines,
   type Category,
   type SelectionMap,
 } from "../types";
 import { PartGlyph } from "./ui";
+import { PartVisual } from "./PartVisual";
 
 export function SummaryPanel({
   selected,
@@ -21,13 +23,17 @@ export function SummaryPanel({
   steps: Category[];
   onVisit?: (index: number) => void;
 }) {
-  const total = Object.values(selected).reduce((sum, part) => sum + (part.current_price ?? 0), 0);
-  const completePrice = Object.values(selected).every((part) => part.current_price != null);
+  const lines = selectionLines(selected);
+  const total = lines.reduce(
+    (sum, { part, quantity }) => sum + (part.current_price ?? 0) * quantity,
+    0,
+  );
+  const completePrice = lines.every(({ part }) => part.current_price != null);
   const remaining = budget - total;
   return (
     <aside className="pc-summary-panel" aria-label="선택한 부품과 예산">
       <div className="pc-summary-header">
-        <span className="pc-eyebrow">MY BUILD</span>
+        <span className="pc-eyebrow">내 PC 구성</span>
         <h2>지금까지 고른 부품</h2>
         <span>
           {Object.keys(selected).length} / {steps.length}개
@@ -38,7 +44,17 @@ export function SummaryPanel({
           const part = selected[category];
           return (
             <li key={category}>
-              <PartGlyph category={category} />
+              {part ? (
+                <PartVisual
+                  category={category}
+                  name={part.name}
+                  imageUrl={part.image_url}
+                  size="compact"
+                  caption={false}
+                />
+              ) : (
+                <PartGlyph category={category} />
+              )}
               <div>
                 <span className="pc-build-category">{CATEGORY_LABELS[category]}</span>
                 {part ? (
@@ -47,6 +63,11 @@ export function SummaryPanel({
                     <small>
                       {won(part.current_price)} · {priceLabel(part)}
                     </small>
+                    {part.cooling?.fans.map((f) => (
+                      <small key={f.part.part_id}>
+                        {f.part.name} × {f.quantity}
+                      </small>
+                    ))}
                     {needsReview.includes(category) && (
                       <span className="pc-review-label">다시 확인 필요</span>
                     )}

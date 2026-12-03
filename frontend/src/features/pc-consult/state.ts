@@ -1,4 +1,6 @@
-import { CATEGORIES } from "./types";
+import { CATEGORIES, selectionLines, type FanSelection, type Part } from "./types";
+import type { DesignRevision } from "./designRevision";
+import type { QuoteIntake } from "./quoteIntake";
 import type {
   AccountKind,
   BudgetProposal,
@@ -18,11 +20,33 @@ import type {
 export type ConsultScreen =
   "start" | "type" | "survey" | "review" | "selection" | "budget" | "quote" | "saved" | "payment";
 
+type ActivePlan = ConsultPlan & { fixedBudgetCategory?: Category };
+
+export function categoryBudget(
+  survey: Survey,
+  plan: ActivePlan,
+  selected: SelectionMap,
+  category: Category,
+) {
+  const otherCost = selectionLines(selected)
+    .filter(({ part }) => part.category !== category)
+    .reduce((sum, { part, quantity }) => sum + (part.current_price ?? 0) * quantity, 0);
+  const remaining = Math.max(0, survey.budget - otherCost);
+  if (survey.mode === "replacement") return remaining;
+  if (plan.fixedBudgetCategory === category) return Math.min(remaining, plan.allocations[category]);
+  const reserve = plan.steps
+    .filter((step) => step !== category && !selected[step])
+    .reduce((sum, step) => sum + plan.allocations[step], 0);
+  return Math.max(0, remaining - reserve);
+}
+
 export interface ConsultState {
   screen: ConsultScreen;
+  demoPaymentCompleted: boolean;
   account: AccountKind;
   survey: Survey | null;
-  plan: ConsultPlan | null;
+  plan: ActivePlan | null;
+  revision: DesignRevision | null;
   consultationId: string;
   selected: SelectionMap;
   validations: Partial<Record<Category, ValidationResult>>;
@@ -44,22 +68,35 @@ export interface ConsultState {
     selected: SelectionMap;
     validations: Partial<Record<Category, ValidationResult>>;
     needsReview: Category[];
-    plan: ConsultPlan | null;
+    plan: ActivePlan | null;
     receipt: SaveReceipt | null;
   } | null;
 }
 
 export type ConsultEvent =
   | { type: "ENTER"; account: AccountKind }
-  | { type: "CHOOSE_MODE"; mode: ConsultMode }
+  | { type: "CHOOSE_MODE"; mode: ConsultMode; intake?: QuoteIntake }
   | { type: "SURVEY_REVIEW"; survey: Survey }
   | { type: "EDIT_SURVEY" }
-  | { type: "START"; survey: Survey; plan: ConsultPlan; consultationId: string }
+  | {
+      type: "START";
+      survey: Survey;
+      plan: ConsultPlan;
+      consultationId: string;
+      revision?: DesignRevision;
+    }
   | { type: "REQUEST"; requestId: number }
   | { type: "PROGRESS"; requestId: number; progress: Progress }
   | { type: "CANDIDATES"; requestId: number; result: CandidateResult }
+  | { type: "MORE_GPU_CANDIDATES"; previous: CandidateResult; result: CandidateResult }
   | { type: "ERROR"; requestId: number; message: string }
-  | { type: "SELECT"; candidate: Candidate; allowUnknown?: boolean }
+  | {
+      type: "SELECT";
+      candidate: Candidate;
+      allowUnknown?: boolean;
+      fans?: FanSelection[];
+      automatic?: boolean;
+    }
   | { type: "VISIT_STEP"; index: number }
   | { type: "OPEN_BUDGET" }
   | { type: "BUDGET_PROPOSAL"; proposal: BudgetProposal; amount?: number }
@@ -73,6 +110,7 @@ export type ConsultEvent =
   | { type: "CONFIRM_REQUEST"; requestId: number }
   | { type: "CONFIRMED"; requestId: number; receipt: SaveReceipt }
   | { type: "PAYMENT" }
+  | { type: "COMPLETE_DEMO_PAYMENT" }
   | { type: "VIEW_QUOTE" }
   | { type: "SHOW_SAVED" }
   | { type: "RESTART" };
@@ -80,9 +118,11 @@ export type ConsultEvent =
 export function initialConsultState(): ConsultState {
   return {
     screen: "start",
+    demoPaymentCompleted: false,
     account: "personal",
     survey: null,
     plan: null,
+    revision: null,
     consultationId: "",
     selected: {},
     validations: {},
@@ -109,8 +149,8 @@ export function currentCategory(state: ConsultState): Category | null {
 }
 
 export function selectedTotal(state: ConsultState): number {
-  return Object.values(state.selected).reduce(
-    (total, part) => total + (part.current_price ?? 0),
+  return selectionLines(state.selected).reduce(
+    (total, { part, quantity }) => total + (part.current_price ?? 0) * quantity,
     0,
   );
 }
@@ -165,22 +205,45 @@ function copyQuote(quote: Quote): Quote {
       ...quote.validation,
       checks: quote.validation.checks.map((check) => ({ ...check })),
     },
+    ...(quote.reviewItems
+      ? { reviewItems: quote.reviewItems.map((item) => ({ ...item, reasons: [...item.reasons] })) }
+      : {}),
   };
 }
 
+/** Keep acknowledged unknowns on this exact quote version, including after saving. */
+function quoteWithSelectionReviews(state: ConsultState, quote: Quote): Quote {
+  const reviewItems = quote.items.flatMap((item) => {
+    const supplied = quote.reviewItems?.find((review) => review.source_key === item.source_key);
+    const selected = state.selected[item.category];
+    const validation = state.validations[item.category];
+    const selectedReasons =
+      selected?.source_key === item.source_key && validation?.status === "UNKNOWN"
+        ? validation.checks
+            .filter((check) => check.status === "UNKNOWN")
+            .map((check) => check.message)
+        : [];
+    const reasons = [...new Set([...(supplied?.reasons ?? []), ...selectedReasons])];
+    return reasons.length
+      ? [{ source_key: item.source_key, category: item.category, reasons }]
+      : [];
+  });
+  return copyQuote({ ...quote, ...(reviewItems.length ? { reviewItems } : {}) });
+}
+
 function quoteMatchesSelection(state: ConsultState, quote: Quote): boolean {
-  const parts = Object.values(state.selected);
+  const parts = selectionLines(state.selected);
   return (
     quote.consultation_id === state.consultationId &&
     quote.total_amount === selectedTotal(state) &&
     quote.items.length === parts.length &&
-    parts.every((part) =>
+    parts.every(({ part, quantity }) =>
       quote.items.some(
         (item) =>
           item.source_key === part.source_key &&
           item.category === part.category &&
           item.unit_price === part.current_price &&
-          item.quantity === 1,
+          item.quantity === quantity,
       ),
     )
   );
@@ -196,7 +259,7 @@ export function consultReducer(state: ConsultState, event: ConsultEvent): Consul
         ...initialConsultState(),
         account: state.account,
         screen: "survey",
-        survey: blankSurvey(event.mode),
+        survey: { ...blankSurvey(event.mode), ...event.intake },
       };
     case "SURVEY_REVIEW":
       return { ...withoutRequest(state), screen: "review", survey: event.survey };
@@ -208,6 +271,7 @@ export function consultReducer(state: ConsultState, event: ConsultEvent): Consul
         account: state.account,
         screen: "selection",
         consultationId: event.consultationId,
+        revision: event.revision ?? null,
         survey: event.survey,
         plan: {
           ...event.plan,
@@ -231,25 +295,27 @@ export function consultReducer(state: ConsultState, event: ConsultEvent): Consul
         return state;
       return { ...state, progress: event.progress };
     case "CANDIDATES":
-      if (state.requestId !== event.requestId || state.quotePending || state.savePending)
+    case "MORE_GPU_CANDIDATES": {
+      if (event.type === "CANDIDATES") {
+        if (state.requestId !== event.requestId || state.quotePending || state.savePending)
+          return state;
+      } else if (
+        state.screen !== "selection" ||
+        currentCategory(state) !== "gpu" ||
+        state.candidates !== event.previous ||
+        !state.awaitingSelection
+      )
         return state;
+      const total =
+        event.result.passed.length + event.result.needsReview.length + event.result.rejectedCount;
       return {
         ...state,
         candidates: event.result,
         requestId: null,
-        progress: {
-          phase: "ready",
-          completed:
-            event.result.passed.length +
-            event.result.needsReview.length +
-            event.result.rejectedCount,
-          total:
-            event.result.passed.length +
-            event.result.needsReview.length +
-            event.result.rejectedCount,
-        },
+        progress: { phase: "ready", completed: total, total },
         error: null,
       };
+    }
     case "ERROR":
       if (state.requestId !== event.requestId) return state;
       return { ...withoutRequest(state), error: event.message };
@@ -267,13 +333,34 @@ export function consultReducer(state: ConsultState, event: ConsultEvent): Consul
       );
       if (
         !candidate ||
+        (category === "cooler" && candidate.part.specs.cooling_type === "case_fan") ||
         candidate.part.current_price === null ||
         candidate.validation.status === "FAIL"
       )
         return state;
       if (candidate.validation.status === "UNKNOWN" && !event.allowUnknown) return state;
-      const changed = state.selected[category]?.source_key !== candidate.part.source_key;
-      const selected = { ...state.selected, [category]: candidate.part };
+      let part: Part = candidate.part;
+      if (category === "cooler" && event.fans) {
+        const fans: FanSelection[] = [];
+        for (const line of event.fans) {
+          const fan = state.candidates?.fans?.find((p) => p.part_id === line.part.part_id);
+          if (
+            !fan ||
+            !Number.isInteger(line.quantity) ||
+            line.quantity < 1 ||
+            line.quantity > 32 ||
+            fans.some((entry) => entry.part.part_id === fan.part_id)
+          )
+            return state;
+          fans.push({ part: fan, quantity: line.quantity });
+        }
+        part = { ...part, cooling: { mode: candidate.cooling_mode ?? "purchase", fans } };
+      }
+      const previous = state.selected[category];
+      const changed =
+        previous?.source_key !== part.source_key ||
+        JSON.stringify(previous?.cooling) !== JSON.stringify(part.cooling);
+      const selected = { ...state.selected, [category]: part };
       const needsReview = new Set(state.needsReview.filter((entry) => entry !== category));
       if (changed && !state.editingCategory) {
         for (const later of state.plan.steps.slice(state.stepIndex + 1)) {
@@ -356,7 +443,11 @@ export function consultReducer(state: ConsultState, event: ConsultEvent): Consul
         selected,
         validations,
         needsReview: [...needsReview],
-        plan: { ...state.plan, allocations: { ...state.budgetProposal.allocations } },
+        plan: {
+          ...state.plan,
+          allocations: { ...state.budgetProposal.allocations },
+          fixedBudgetCategory: currentCategory(state) ?? undefined,
+        },
         budgetProposal: null,
         candidates: null,
         stepIndex:
@@ -392,7 +483,7 @@ export function consultReducer(state: ConsultState, event: ConsultEvent): Consul
       return {
         ...withoutRequest(state),
         screen: "quote",
-        quotes: [...state.quotes, copyQuote(event.quote)],
+        quotes: [...state.quotes, quoteWithSelectionReviews(state, event.quote)],
         editingCategory: null,
         editBackup: null,
         conditions: { color: "", note: "" },
@@ -462,10 +553,13 @@ export function consultReducer(state: ConsultState, event: ConsultEvent): Consul
         !quoteMatchesSelection(state, event.receipt.quote)
       )
         return state;
-      const savedQuote = copyQuote(event.receipt.quote);
+      const savedQuote = copyQuote({
+        ...event.receipt.quote,
+        ...(quote.reviewItems ? { reviewItems: quote.reviewItems } : {}),
+      });
       return {
         ...withoutRequest(state),
-        screen: "saved",
+        screen: event.receipt.storage === "session" ? "payment" : "saved",
         quotes: state.quotes.map((previous) =>
           previous.version === quote.version ? savedQuote : previous,
         ),
@@ -473,14 +567,17 @@ export function consultReducer(state: ConsultState, event: ConsultEvent): Consul
       };
     }
     case "PAYMENT":
-      if (
-        state.survey?.mode !== "replacement" ||
-        !state.receipt ||
-        currentQuote(state)?.status !== "CONFIRMED" ||
-        state.screen !== "saved"
-      )
+      if (!state.receipt || currentQuote(state)?.status !== "CONFIRMED" || state.screen !== "saved")
         return state;
       return { ...state, screen: "payment" };
+    case "COMPLETE_DEMO_PAYMENT":
+      if (state.screen !== "payment" || state.receipt?.quote.status !== "CONFIRMED") return state;
+      return {
+        ...initialConsultState(),
+        screen: "type",
+        account: state.account,
+        demoPaymentCompleted: true,
+      };
     case "VIEW_QUOTE":
       if (!currentQuote(state) || state.savePending) return state;
       return { ...withoutRequest(state), screen: "quote" };

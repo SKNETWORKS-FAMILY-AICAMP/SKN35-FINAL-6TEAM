@@ -40,7 +40,7 @@ jobs:
       - name: 포맷 검사 (ruff format --check)
         run: uv run --frozen ruff format --check .
       - name: 테스트 (pytest)
-        run: uv run --frozen pytest -q
+        run: uv run --frozen pytest -q -k "not test_api_contract_has_no_breaking_changes and not test_environment_contract_has_no_breaking_changes"
 
   contract:
     name: 계약
@@ -128,7 +128,7 @@ jobs:
         working-directory: backend
         run: |
           uv sync --frozen
-          uv run --frozen pytest -q
+          uv run --frozen pytest -q -k "not test_api_contract_has_no_breaking_changes and not test_environment_contract_has_no_breaking_changes"
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}

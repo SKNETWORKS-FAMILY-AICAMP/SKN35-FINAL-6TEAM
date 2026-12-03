@@ -149,10 +149,10 @@ def print_connections(xml_path: Path) -> None:
         status = next(
             (
                 label
-                for tag, label in [("error", "ERROR"), ("failure", "FAIL"), ("skipped", "SKIP")]
+                for tag, label in [("error", "Fail"), ("failure", "Fail"), ("skipped", "Blocked")]
                 if case.find(tag) is not None
             ),
-            "PASS",
+            "Pass",
         )
         for connection in data["connections"]:
             checks = [c for c in data["checks"] if c["evidence"] == connection]

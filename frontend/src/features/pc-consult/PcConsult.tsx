@@ -13,38 +13,129 @@ import { CandidateScreen } from "./components/CandidateScreen";
 import { BudgetScreen } from "./components/BudgetScreen";
 import { PaymentScreen, QuoteScreen, SavedScreen } from "./components/QuoteScreen";
 import { SummaryPanel } from "./components/SummaryPanel";
+import type { ProductVisualMap } from "./components/PartVisual";
 import {
+  categoryBudget,
   consultReducer,
   currentCategory,
   currentQuote,
   initialConsultState,
   isSelectionComplete,
   type ConsultEvent,
+  type ConsultState,
 } from "./state";
-import { CATEGORY_LABELS, type CandidateRequest, type Survey } from "./types";
+import { CATEGORY_LABELS, selectionLines, type CandidateRequest, type Survey } from "./types";
+import type { DesignRevision } from "./designRevision";
+import type { QuoteIntake } from "./quoteIntake";
 import "./pcConsult.css";
+
 export function PcConsult({
   source,
   sessionId,
+  chatRevision,
   onContext,
+  embedded = false,
+  onTransition,
+  onAcceptedTransition,
   renderLayout,
+  initialSurvey,
+  requestedDiscountPercent,
+  onStateChange,
 }: {
   source: ConsultDataSource;
-  sessionId: string;
-  onContext: (survey: Survey | null, selected: import("./types").SelectionMap) => void;
-  renderLayout: (content: ReactNode, intake: boolean) => ReactNode;
+  /** 상담 서버 세션 번호. 있으면 상담 번호로 그대로 씁니다(실제 백엔드). 없으면 시연용 번호를 만듭니다. */
+  sessionId?: string;
+  chatRevision?: number;
+  /** 서버 대화가 지금 설문과 고른 부품을 알 수 있게 넘겨 줍니다. */
+  onContext?: (survey: Survey | null, selected: import("./types").SelectionMap) => void;
+  embedded?: boolean;
+  onTransition?: (event: ConsultEvent, previous: ConsultState, next: ConsultState) => Promise<void>;
+  onAcceptedTransition?: (event: ConsultEvent, previous: ConsultState, next: ConsultState) => void;
+  /** The shell places intake inside voice consultation without remounting this controller. */
+  renderLayout?: (
+    content: ReactNode,
+    intake: boolean,
+    summary: ReactNode,
+    screen: ConsultState["screen"],
+    revise: (change: DesignRevision, record: () => Promise<boolean>) => Promise<void>,
+    revisionPending: boolean,
+    startIntake: (intake: QuoteIntake, record: () => Promise<boolean>) => Promise<void>,
+  ) => ReactNode;
+  initialSurvey?: Survey;
+  requestedDiscountPercent?: number;
+  onStateChange?: (state: ConsultState) => void;
 }) {
-  const [state, dispatch] = useReducer(consultReducer, undefined, () =>
-    consultReducer(initialConsultState(), { type: "ENTER", account: "personal" }),
-  );
-  const deliver = useCallback(async (event: ConsultEvent) => dispatch(event), []);
-  const [draft, setDraft] = useState<Survey | null>(null);
+  const initial = () => {
+    let initialState = embedded
+      ? consultReducer(initialConsultState(), { type: "ENTER", account: "personal" })
+      : initialConsultState();
+    if (initialSurvey) {
+      initialState = consultReducer(initialState, {
+        type: "CHOOSE_MODE",
+        mode: initialSurvey.mode,
+      });
+      initialState = consultReducer(initialState, { type: "SURVEY_REVIEW", survey: initialSurvey });
+    }
+    return initialState;
+  };
+  const [state, rawDispatch] = useReducer(consultReducer, undefined, initial);
+  // View-only image lookup retains earlier quote products without changing stored quote items.
+  const [productVisuals, setProductVisuals] = useState<ProductVisualMap>({});
+  useEffect(() => {
+    setProductVisuals((previous) => {
+      const additions = selectionLines(state.selected)
+        .map(({ part }) => part)
+        .filter((part) => !previous[part.source_key]);
+      if (!additions.length) return previous;
+      return {
+        ...previous,
+        ...Object.fromEntries(
+          additions.map((part) => [
+            part.source_key,
+            { image_url: part.image_url, brand: part.brand },
+          ]),
+        ),
+      };
+    });
+  }, [state.selected]);
+  useEffect(() => onStateChange?.(state), [state, onStateChange]);
   useEffect(
-    () => onContext(state.plan ? state.survey : null, state.selected),
+    () => onContext?.(state.plan ? state.survey : null, state.selected),
     [onContext, state.plan, state.survey, state.selected],
   );
+  const stateRef = useRef(state);
+  const transition = useRef(onTransition);
+  const acceptedTransition = useRef(onAcceptedTransition);
+  useEffect(() => {
+    transition.current = onTransition;
+    acceptedTransition.current = onAcceptedTransition;
+  }, [onTransition, onAcceptedTransition]);
+  const dispatch = useCallback((event: ConsultEvent) => {
+    const previous = stateRef.current;
+    const next = consultReducer(previous, event);
+    if (previous === next) return;
+    stateRef.current = next;
+    rawDispatch(event);
+    acceptedTransition.current?.(event, previous, next);
+    void transition.current?.(event, previous, next);
+  }, []);
+  // Results enter the consultation after the same completed work has reached the office.
+  const deliver = useCallback(async (event: ConsultEvent) => {
+    const previous = stateRef.current;
+    const next = consultReducer(previous, event);
+    if (previous === next) return;
+    await transition.current?.(event, previous, next);
+    if (stateRef.current !== previous) return;
+    stateRef.current = next;
+    rawDispatch(event);
+    acceptedTransition.current?.(event, previous, next);
+  }, []);
+  const [draft, setDraft] = useState<Survey | null>(null);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState("");
+  const [replanning, setReplanning] = useState(false);
+  const replanLock = useRef(false);
+  const [revisionError, setRevisionError] = useState("");
   const [retry, setRetry] = useState(0);
   const [quoteRetry, setQuoteRetry] = useState(0);
   const requestSequence = useRef(0);
@@ -111,33 +202,30 @@ export function PcConsult({
             ),
           )
         : state.selected;
-    const otherCost = Object.values(selected)
-      .filter((part) => part.category !== category)
-      .reduce((sum, part) => sum + (part.current_price ?? 0), 0);
-    const remaining = Math.max(0, state.survey.budget - otherCost);
     return {
       survey: state.survey,
       category,
       selected,
-      budget:
-        state.survey.mode === "replacement"
-          ? remaining
-          : Math.min(state.plan.allocations[category], remaining),
+      budget: categoryBudget(state.survey, state.plan, selected, category),
       color: state.conditions.color,
       note: state.conditions.note,
+      cpuBrand: state.revision?.cpuBrand,
+      requestedDiscountPercent,
     };
   }, [
     state.survey,
     state.plan,
     state.selected,
     state.conditions,
+    state.revision,
     state.editingCategory,
     state.stepIndex,
     category,
+    requestedDiscountPercent,
   ]);
 
   useEffect(() => {
-    if (state.screen !== "selection" || !state.awaitingSelection || !request) return;
+    if (replanning || state.screen !== "selection" || !state.awaitingSelection || !request) return;
     const requestId = ++requestSequence.current;
     let active = true;
     dispatch({ type: "REQUEST", requestId });
@@ -146,8 +234,28 @@ export function PcConsult({
         if (active) dispatch({ type: "PROGRESS", requestId, progress });
       })
       .then(
-        (result) => {
-          if (active) void deliver({ type: "CANDIDATES", requestId, result });
+        async (result) => {
+          if (!active) return;
+          await deliver({ type: "CANDIDATES", requestId, result });
+          const current = stateRef.current;
+          if (
+            !active ||
+            replanLock.current ||
+            !current.revision ||
+            current.quotes.length ||
+            current.selected[request.category] ||
+            current.candidates !== result ||
+            result.handoff?.required
+          )
+            return;
+          const candidate = result.passed.find((item) => item.recommended) ?? result.passed[0];
+          if (candidate && ["PASS", "CONDITIONAL"].includes(candidate.validation.status))
+            dispatch({
+              type: "SELECT",
+              candidate,
+              automatic: true,
+              ...(request.category === "cooler" ? { fans: [] } : {}),
+            });
         },
         (failure: unknown) => {
           if (active)
@@ -161,10 +269,20 @@ export function PcConsult({
     return () => {
       active = false;
     };
-  }, [source, request, state.screen, state.awaitingSelection, retry, dispatch, deliver]);
+  }, [
+    source,
+    request,
+    state.screen,
+    state.awaitingSelection,
+    replanning,
+    retry,
+    chatRevision,
+    dispatch,
+    deliver,
+  ]);
 
   useEffect(() => {
-    if (state.screen !== "selection" || !complete || !state.survey) return;
+    if (replanning || state.screen !== "selection" || !complete || !state.survey) return;
     const requestId = ++requestSequence.current;
     let active = true;
     dispatch({ type: "QUOTE_REQUEST", requestId });
@@ -174,6 +292,7 @@ export function PcConsult({
         version: state.quotes.length + 1,
         survey: state.survey,
         selected: state.selected,
+        requestedDiscountPercent,
       })
       .then(
         (result) => {
@@ -194,6 +313,7 @@ export function PcConsult({
   }, [
     source,
     complete,
+    replanning,
     state.screen,
     state.survey,
     state.consultationId,
@@ -202,15 +322,22 @@ export function PcConsult({
     quoteRetry,
     dispatch,
     deliver,
+    requestedDiscountPercent,
   ]);
 
   useEffect(() => {
     const position = `${state.screen}:${category ?? ""}`;
-    if (lastFocus.current !== null && lastFocus.current !== position)
+    if (
+      embedded &&
+      !content.current?.closest("dialog") &&
+      lastFocus.current !== null &&
+      lastFocus.current !== position
+    )
       content.current?.scrollIntoView({ block: "start" });
     content.current?.focus({ preventScroll: true });
+    if (!embedded) window.scrollTo({ top: 0, behavior: "instant" });
     lastFocus.current = position;
-  }, [state.screen, category]);
+  }, [state.screen, category, embedded]);
 
   async function start() {
     if (!state.survey || starting) return;
@@ -218,14 +345,73 @@ export function PcConsult({
     setStartError("");
     try {
       const plan = await source.planConsultation(state.survey);
-      dispatch({ type: "START", survey: state.survey, plan, consultationId: sessionId });
+      const consultationId = newConsultationId();
+      dispatch({ type: "START", survey: state.survey, plan, consultationId });
     } catch (failure) {
       setStartError(failure instanceof Error ? failure.message : "상담을 준비하지 못했습니다.");
     } finally {
       setStarting(false);
     }
   }
-  async function confirm(acceptConditions: boolean) {
+  function newConsultationId() {
+    return (
+      sessionId ??
+      (typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `demo-${Date.now()}-${Math.random().toString(36).slice(2)}`)
+    );
+  }
+  async function startIntake(intake: QuoteIntake, record: () => Promise<boolean>) {
+    const current = stateRef.current;
+    if (current.screen !== "type" || !(await record()) || stateRef.current !== current) return;
+    setDraft(null);
+    dispatch({ type: "CHOOSE_MODE", mode: "new", intake });
+  }
+  async function revise(change: DesignRevision, record: () => Promise<boolean>) {
+    const current = stateRef.current;
+    if (
+      replanLock.current ||
+      current.savePending ||
+      !current.survey ||
+      !["selection", "budget", "quote"].includes(current.screen) ||
+      current.receipt
+    )
+      return;
+    replanLock.current = true;
+    setReplanning(true);
+    setRevisionError("");
+    try {
+      if (!(await record())) return;
+      if (
+        change.cpuBrand &&
+        current.survey.mode === "replacement" &&
+        !current.plan?.steps.includes("cpu")
+      ) {
+        setRevisionError(
+          "현재 교체 설계에 CPU가 없습니다. 설문에서 CPU 교체 조건을 확인해 주세요.",
+        );
+        return;
+      }
+      const survey = { ...current.survey, budget: change.budget ?? current.survey.budget };
+      const plan = await source.planConsultation(survey);
+      const consultationId = newConsultationId();
+      dispatch({
+        type: "START",
+        survey,
+        plan,
+        consultationId,
+        revision: { ...current.revision, ...change },
+      });
+    } catch (error) {
+      setRevisionError(
+        error instanceof Error ? error.message : "재설계 요청을 처리하지 못했습니다.",
+      );
+    } finally {
+      replanLock.current = false;
+      setReplanning(false);
+    }
+  }
+  async function confirm(acceptConditions = false) {
     if (!quote || saving.current) return;
     saving.current = true;
     const requestId = ++requestSequence.current;
@@ -263,6 +449,19 @@ export function PcConsult({
   const showSteps =
     state.plan && ["selection", "budget", "quote", "saved", "payment"].includes(state.screen);
   const showSummary = state.survey && state.plan && ["selection", "budget"].includes(state.screen);
+  const selectionSummary = showSummary ? (
+    <SummaryPanel
+      selected={state.selected}
+      budget={state.survey!.budget}
+      steps={state.plan!.steps}
+      needsReview={state.needsReview}
+      onVisit={
+        state.screen === "selection" && !state.quotePending && !state.editingCategory
+          ? (index) => dispatch({ type: "VISIT_STEP", index })
+          : undefined
+      }
+    />
+  ) : null;
   const phaseIndex = ["start", "type"].includes(state.screen)
     ? 0
     : ["survey", "review"].includes(state.screen)
@@ -270,8 +469,9 @@ export function PcConsult({
       : ["selection", "budget"].includes(state.screen)
         ? 2
         : 3;
+  const Content = embedded ? "div" : "main";
   const screen = (
-    <div className="pc-app pc-embedded">
+    <div className={`pc-app${embedded ? " pc-embedded" : ""}`}>
       <a className="pc-skip" href="#pc-main-content">
         본문으로 건너뛰기
       </a>
@@ -289,7 +489,26 @@ export function PcConsult({
           ))}
         </nav>
       )}
-      <div className={`pc-main${state.screen === "start" ? " pc-main-start" : ""}`}>
+      {replanning && <p role="status">변경 요청을 확인하고 새 설계를 준비하고 있습니다.</p>}
+      {revisionError && (
+        <p className="pc-error" role="alert">
+          {revisionError}
+        </p>
+      )}
+      {!replanning && state.revision && state.screen === "selection" && (
+        <p role="status">
+          총예산 {state.survey?.budget.toLocaleString("ko-KR")}원
+          {state.revision.cpuBrand && ` · ${state.revision.cpuBrand} CPU`}으로 다시 구성하고
+          있습니다.
+          {state.candidates &&
+            !state.candidates.passed.length &&
+            " 이 조건에서 자동으로 선택할 후보가 없습니다."}
+        </p>
+      )}
+      <Content
+        inert={replanning}
+        className={`pc-main${state.screen === "start" ? " pc-main-start" : ""}`}
+      >
         {showSteps && (
           <nav className="pc-steps" aria-label="부품 구성 순서">
             {state.plan!.steps.map((step, index) => {
@@ -319,8 +538,13 @@ export function PcConsult({
             })}
           </nav>
         )}
-        <div className={showSummary ? "pc-workspace" : "pc-single"}>
+        <div className={showSummary && !renderLayout ? "pc-workspace" : "pc-single"}>
           <div id="pc-main-content" className="pc-content" tabIndex={-1} ref={content}>
+            {state.screen === "type" && state.demoPaymentCompleted && (
+              <p className="pc-notice" role="status">
+                결제가 되었습니다.
+              </p>
+            )}
             {state.screen === "type" && (
               <TypeScreen
                 onChoose={(mode) => {
@@ -398,11 +622,20 @@ export function PcConsult({
                     pending={state.requestId !== null || (!state.candidates && !state.error)}
                     error={state.error}
                     budget={request.budget}
-                    reason={state.plan?.reasons[category]}
-                    onChoose={(candidate, allowUnknown) =>
-                      dispatch({ type: "SELECT", candidate, allowUnknown })
+                    selectedCooler={state.selected.cooler}
+                    onChoose={(candidate, allowUnknown, fans) =>
+                      dispatch({ type: "SELECT", candidate, allowUnknown, fans })
                     }
                     onRetry={() => setRetry((value) => value + 1)}
+                    onMoreGpu={
+                      category === "gpu"
+                        ? async (previous) => {
+                            const result = await source.getCandidates(request);
+                            dispatch({ type: "MORE_GPU_CANDIDATES", previous, result });
+                            return result;
+                          }
+                        : undefined
+                    }
                     onBudget={() => dispatch({ type: "OPEN_BUDGET" })}
                     onBack={back}
                     onEditSurvey={
@@ -438,6 +671,7 @@ export function PcConsult({
               <QuoteScreen
                 key={quote.version}
                 quotes={state.quotes}
+                products={productVisuals}
                 budget={state.survey.budget}
                 pending={state.savePending}
                 error={state.error}
@@ -453,7 +687,7 @@ export function PcConsult({
             {state.screen === "saved" && state.receipt && state.survey && (
               <SavedScreen
                 receipt={state.receipt}
-                mode={state.survey.mode}
+                products={productVisuals}
                 onQuote={() => dispatch({ type: "VIEW_QUOTE" })}
                 onPayment={() => dispatch({ type: "PAYMENT" })}
               />
@@ -461,26 +695,26 @@ export function PcConsult({
             {state.screen === "payment" && state.receipt && (
               <PaymentScreen
                 receipt={state.receipt}
+                products={productVisuals}
                 onQuote={() => dispatch({ type: "VIEW_QUOTE" })}
+                onPay={() => dispatch({ type: "COMPLETE_DEMO_PAYMENT" })}
               />
             )}
           </div>
-          {showSummary && (
-            <SummaryPanel
-              selected={state.selected}
-              budget={state.survey!.budget}
-              steps={state.plan!.steps}
-              needsReview={state.needsReview}
-              onVisit={
-                state.screen === "selection" && !state.quotePending && !state.editingCategory
-                  ? (index) => dispatch({ type: "VISIT_STEP", index })
-                  : undefined
-              }
-            />
-          )}
+          {!renderLayout && selectionSummary}
         </div>
-      </div>
+      </Content>
     </div>
   );
-  return renderLayout(screen, ["type", "survey", "review"].includes(state.screen));
+  return renderLayout
+    ? renderLayout(
+        screen,
+        ["type", "survey", "review"].includes(state.screen),
+        selectionSummary,
+        state.screen,
+        revise,
+        replanning || state.savePending,
+        startIntake,
+      )
+    : screen;
 }

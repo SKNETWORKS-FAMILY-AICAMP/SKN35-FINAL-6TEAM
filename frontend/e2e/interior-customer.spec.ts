@@ -1,0 +1,220 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const EXAMPLE = "/?demo&storefront=interior";
+const ROLE_NAMES = { bed: "침대", desk: "책상", wardrobe: "옷장" } as const;
+
+// 상품 사진은 판매처 주소라 시험에서는 부르지 않는다. 화면은 종류 그림으로 대신한다.
+test.beforeEach(({ page }) => page.route(/ikea\.com/, (route) => route.abort()));
+
+async function fillRoom(page: Page, width: string, depth: string) {
+  await page.getByTestId("room-width").fill(width);
+  await page.getByTestId("room-depth").fill(depth);
+}
+
+async function buy(page: Page, ...names: string[]) {
+  for (const name of names)
+    await page
+      .locator(".ic-roles li", { hasText: name })
+      .getByRole("button", { name: "살 거예요" })
+      .click();
+}
+
+async function noSidewaysScroll(page: Page) {
+  const extra = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(extra).toBeLessThanOrEqual(0);
+}
+
+test("예시 상품으로 방, 가구, 막힌 배치 고치기, 견적까지 간다", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "개인용", exact: true }).click();
+  await page.getByLabel("판매점 선택").selectOption("interior");
+  await page.getByRole("button", { name: /예시 상품으로 가구 상담/ }).click();
+  await expect(page.getByTestId("test-data-badge")).toContainText("예시 상품 · 저장되지 않음");
+  await expect(page.getByRole("button", { name: "가구 고르기" })).toBeDisabled();
+
+  await fillRoom(page, "330", "420");
+  await buy(page, "침대", "책상");
+  await page.getByLabel("가구에 쓸 돈").fill("300000");
+  await page.getByRole("button", { name: "가구 고르기" }).click();
+
+  await expect(page.getByRole("heading", { name: "침대 고르기" })).toBeVisible();
+  await page.getByTestId("candidate").first().getByRole("button").click();
+  await page.getByRole("button", { name: "책상 고르기" }).click();
+  await page.getByTestId("candidate").first().getByRole("button").click();
+  await page.getByRole("button", { name: "배치 확인하기" }).click();
+  await expect(page.getByTestId("room-status")).toHaveText("걸리는 곳이 없습니다.");
+
+  // 침대를 책상 자리로 옮기면 겹친다고 글로도 알려 준다.
+  const desk = page.locator(".ic-step").getByRole("button", { name: /^책상 [0-9]/ });
+  await desk.click();
+  const left = await page.getByLabel("왼쪽 벽에서").inputValue();
+  const top = await page.getByLabel("위쪽 벽에서").inputValue();
+  await page
+    .locator(".ic-step")
+    .getByRole("button", { name: /^침대 [0-9]/ })
+    .click();
+  await page.getByLabel("왼쪽 벽에서").fill(left);
+  await page.getByLabel("위쪽 벽에서").fill(top);
+  await page.keyboard.press("Tab");
+  await expect(page.getByTestId("room-status")).not.toHaveText("걸리는 곳이 없습니다.");
+  await expect(page.getByRole("heading", { name: /걸리는 곳 \d+군데/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "자동 배치" }).click();
+  await expect(
+    page.getByText("벽을 따라 자리를 찾는 규칙입니다. AI 추천이 아닙니다."),
+  ).toBeVisible();
+  await expect(page.getByTestId("room-status")).toHaveText("걸리는 곳이 없습니다.");
+
+  await page.getByRole("button", { name: "이대로 견적 보기" }).click();
+  await expect(page.getByTestId("quote-total")).toContainText("원");
+  await expect(page.getByText("배송비와 설치비", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /구성으로 확인/ }).click();
+  await expect(page.getByTestId("quote-confirmed")).toContainText("판매점에는 보내지");
+
+  // 새로고침해도 이어지고, 나가면 지워진다.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "견적", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "로그아웃", exact: true }).click();
+  await page.getByRole("button", { name: /예시 상품으로 가구 상담/ }).click();
+  await expect(page.getByTestId("room-width")).toHaveValue("");
+});
+
+test("글쇠만으로 가구를 고르고 화면에서 누른 쪽으로 옮긴다", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(EXAMPLE);
+  await fillRoom(page, "330", "420");
+  await buy(page, "침대");
+  await page.getByRole("button", { name: "가구 고르기" }).press("Enter");
+  await page.getByTestId("candidate").first().getByRole("button").press("Enter");
+  await page.getByRole("button", { name: "배치 확인하기" }).press("Enter");
+
+  const tag = page.getByTestId("room-tag-bed");
+  for (const turn of [false, true]) {
+    if (turn) await page.getByRole("button", { name: "시점 돌리기" }).press("Enter");
+    await tag.focus();
+    const before = (await tag.boundingBox())!;
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect
+      .poll(async () => {
+        const after = (await tag.boundingBox())!;
+        return after.x - before.x + (after.y - before.y);
+      })
+      .toBeGreaterThan(0);
+  }
+  await page.keyboard.press("r");
+  await expect(tag).toBeFocused();
+});
+
+test("휴대폰 폭에서 방이 위에 붙고 옆으로 밀리지 않는다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(EXAMPLE);
+  await fillRoom(page, "300", "400");
+  await buy(page, "침대", "옷장");
+  await noSidewaysScroll(page);
+  await page.getByRole("button", { name: "가구 고르기" }).click();
+  await page.getByTestId("candidate").first().getByRole("button").click();
+  await expect(page.getByTestId("room-tag-bed")).toBeInViewport();
+  await noSidewaysScroll(page);
+  await page.getByRole("button", { name: "옷장 고르기" }).click();
+  await page.getByTestId("candidate").first().getByRole("button").click();
+  await page.getByRole("button", { name: "배치 확인하기" }).click();
+  await noSidewaysScroll(page);
+  await page.getByRole("button", { name: "이대로 견적 보기" }).click();
+  await noSidewaysScroll(page);
+});
+
+test("로그인한 고객은 판매점 상품을 고르고, 상담 자료가 없어도 견적까지 간다", async ({ page }) => {
+  const session = { login_id: "fixture-customer", company_id: 12, company_name: "가상 가구점" };
+  const questions: string[] = [];
+  let productsDown = true;
+  let expired = false;
+  await page.route("**/api/customers/interior/session", (route) =>
+    route.fulfill({ json: session }),
+  );
+  await page.route("**/api/interior-consult/products**", (route) => {
+    if (productsDown) return route.fulfill({ status: 503, json: { detail: "secret" } });
+    const role = new URL(route.request().url()).searchParams.get("role") as keyof typeof ROLE_NAMES;
+    return route.fulfill({
+      json: {
+        price_note: "시험 가격 기준",
+        items: [
+          {
+            sku: `${role}-1`,
+            role,
+            name: `가상 ${ROLE_NAMES[role]}`,
+            product_type: null,
+            color: "white",
+            price: 120_000,
+            width_mm: 1000,
+            depth_mm: 2000,
+            height_mm: 500,
+            image_url: null,
+            source_url: null,
+            stock: 2,
+          },
+        ],
+      },
+    });
+  });
+  await page.route("**/api/interior-consult/messages", (route) => {
+    const request = route.request();
+    expect(request.headers()["x-buildwise-customer-request"]).toBe("1");
+    const body = request.postDataJSON();
+    questions.push(body.question);
+    if (expired) return route.fulfill({ status: 401, json: {} });
+    if (questions.length === 1) {
+      expect(body.memory).toBeNull();
+      return route.fulfill({
+        json: {
+          kind: "policy",
+          text: "3만 원입니다.",
+          sources: [{ title: "배송 정책 (v2)", url: null, text: null }],
+          memory: { requirements: { active: true }, basket: {} },
+        },
+      });
+    }
+    expect(body.memory.requirements.active).toBe(true);
+    return route.fulfill({ status: 503, json: { detail: "secret" } });
+  });
+
+  await page.goto("/?storefront=interior#workspace");
+  await expect(page.getByTestId("test-data-badge")).toContainText("판매점 상품 · 저장되지 않음");
+  await fillRoom(page, "330", "420");
+  await buy(page, "침대");
+  await page.getByRole("button", { name: "가구 고르기" }).click();
+  await expect(page.getByRole("alert")).toContainText("상품을 불러올 수 없습니다");
+  await expect(page.getByText("secret")).toHaveCount(0);
+  productsDown = false;
+  await page.getByRole("button", { name: "다시 불러오기" }).click();
+  await expect(page.getByText("시험 가격 기준")).toBeVisible();
+  await page.getByTestId("candidate").first().getByRole("button").click();
+
+  const input = page.getByLabel("채팅 입력");
+  await input.fill("배송비는 얼마예요?");
+  await input.press("Enter");
+  await expect(page.getByTestId("chat-log")).toContainText("3만 원입니다.");
+  await input.fill("침대 머리는 어디로 두면 좋을까요?");
+  await input.press("Enter");
+  await expect(page.getByTestId("chat-log")).toContainText("상담 자료를 아직 연결하지 않아");
+  await expect(page.getByText("secret")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "배치 확인하기" }).click();
+  await page.getByRole("button", { name: "이대로 견적 보기" }).click();
+  await expect(page.getByTestId("quote-total")).toHaveText("120,000원");
+
+  // 로그인이 끝나도 적어 둔 것은 남아 다시 로그인하면 이어진다.
+  expired = true;
+  await input.fill("매트리스는 어떤 게 좋을까요?");
+  await input.press("Enter");
+  await expect(page.getByRole("form", { name: "개인용 로그인" })).toBeVisible();
+  await expect(page.getByText("로그인이 만료되었습니다.")).toBeVisible();
+  await page.getByLabel("아이디", { exact: true }).fill(session.login_id);
+  await page.getByLabel("비밀번호", { exact: true }).fill("test-password-123");
+  await page.getByRole("button", { name: "로그인", exact: true }).click();
+  await expect(page.getByTestId("quote-total")).toHaveText("120,000원");
+});

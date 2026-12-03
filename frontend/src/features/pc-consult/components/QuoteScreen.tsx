@@ -1,26 +1,37 @@
 import { useState, type FormEvent } from "react";
 import {
   CATEGORY_LABELS,
+  itemCount,
   won,
   priceLabel,
   type Category,
-  type ConsultMode,
   type Quote,
   type SaveReceipt,
 } from "../types";
-import { Modal, StatusBadge, ValidationDetails } from "./ui";
+import { Modal, ValidationDetails } from "./ui";
+import { PartVisual, type ProductVisualMap } from "./PartVisual";
 
 interface Props {
   quotes: Quote[];
   budget: number;
   pending: boolean;
   error: string | null;
+  products?: ProductVisualMap;
   onEdit: (category: Category, color: string, note: string) => void;
   onConfirm: (acceptConditions: boolean) => void;
   onSaved: () => void;
 }
 
-export function QuoteScreen({ quotes, budget, pending, error, onEdit, onConfirm, onSaved }: Props) {
+export function QuoteScreen({
+  quotes,
+  budget,
+  pending,
+  error,
+  products = {},
+  onEdit,
+  onConfirm,
+  onSaved,
+}: Props) {
   const latest = quotes.at(-1)!;
   const [viewVersion, setViewVersion] = useState(latest.version);
   const [editing, setEditing] = useState<Category | null>(null);
@@ -51,9 +62,9 @@ export function QuoteScreen({ quotes, budget, pending, error, onEdit, onConfirm,
       </header>
       <div className="pc-section-heading no-print">
         <div>
-          <p className="pc-eyebrow">YOUR QUOTATION</p>
+          <p className="pc-eyebrow">선택한 구성의 견적</p>
           <h1>이 구성이 어떠세요?</h1>
-          <p className="pc-muted">견적팀이 고른 부품을 한 장에 정리했습니다.</p>
+          <p className="pc-muted">선택한 부품과 확인할 내용을 한눈에 살펴보세요.</p>
         </div>
         <span className="pc-version">견적 v{quote.version}</span>
         <button
@@ -70,7 +81,11 @@ export function QuoteScreen({ quotes, budget, pending, error, onEdit, onConfirm,
         <span
           className={`pc-status ${quote.status === "CONFIRMED" ? "pc-status-pass" : "pc-status-pending"}`}
         >
-          {quote.status === "CONFIRMED" ? "승인 완료" : "승인 대기"}
+          {quote.status === "CONFIRMED"
+            ? "승인 완료"
+            : quote.handoff?.required
+              ? "담당자 확인 대기"
+              : "승인 대기"}
         </span>
       </div>
       {latest.version > 1 && latest.status === "DRAFT" && (
@@ -79,6 +94,18 @@ export function QuoteScreen({ quotes, budget, pending, error, onEdit, onConfirm,
         </p>
       )}
       <div className="pc-quote-table-wrap">
+        <div className="pc-quote-document-head">
+          <div>
+            <p className="pc-eyebrow">견적 · 주문팀</p>
+            <h2>고객님을 위한 PC 견적서</h2>
+            <span className="pc-muted">선택한 {itemCount(quote)}개 부품을 담았습니다.</span>
+          </div>
+          <div className="pc-quote-document-amount">
+            <span>최종 구성 금액</span>
+            <strong>{won(quote.total_amount)}</strong>
+            <small>테스트 가격 · 견적 v{quote.version}</small>
+          </div>
+        </div>
         <table className="pc-quote-table">
           <caption className="pc-sr-only">견적 v{quote.version} 부품과 가격</caption>
           <thead>
@@ -92,39 +119,72 @@ export function QuoteScreen({ quotes, budget, pending, error, onEdit, onConfirm,
             </tr>
           </thead>
           <tbody>
-            {quote.items.map((item) => (
-              <tr key={item.source_key}>
-                <td data-label="분류">{CATEGORY_LABELS[item.category]}</td>
-                <td data-label="부품">
-                  {item.part_name_snapshot}
-                  <small className="print-only">수량 {item.quantity}개</small>
-                </td>
-                <td data-label="가격">
-                  <strong>{won(item.unit_price)}</strong>
-                  <small>{priceLabel(item)}</small>
-                </td>
-                <td className="no-print">
-                  {isLatest && (
-                    <button
-                      className="pc-button pc-secondary pc-small"
-                      disabled={pending}
-                      onClick={() => {
-                        setEditing(item.category);
-                        setColor("");
-                        setNote("");
-                      }}
-                      aria-label={`${CATEGORY_LABELS[item.category]} 변경 요청`}
-                    >
-                      변경 요청
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
+            {quote.items.map((item) => {
+              const review = quote.reviewItems?.find(
+                (entry) => entry.source_key === item.source_key,
+              );
+              return (
+                <tr key={item.source_key}>
+                  <td data-label="분류">{CATEGORY_LABELS[item.category]}</td>
+                  <td data-label="부품">
+                    <div className="pc-quote-product">
+                      <PartVisual
+                        category={item.category}
+                        name={item.part_name_snapshot}
+                        imageUrl={products[item.source_key]?.image_url}
+                        size="thumbnail"
+                      />
+                      <div className="pc-quote-product-copy">
+                        <small className="pc-quote-category">
+                          {!products[item.source_key]?.brand ||
+                          /^(unknown|unconfirmed|unverified)$/i.test(
+                            products[item.source_key].brand,
+                          )
+                            ? "브랜드 미확인"
+                            : products[item.source_key].brand}
+                        </small>
+                        <strong>{item.part_name_snapshot}</strong>
+                        <small>수량 {item.quantity}개</small>
+                        {review && (
+                          <div className="pc-quote-item-review" data-testid="pc-quote-item-review">
+                            <span className="pc-status pc-status-unknown">확인 필요</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </td>
+                  <td data-label="가격">
+                    <strong>{won(item.unit_price * item.quantity)}</strong>
+                    <small>{priceLabel(item)}</small>
+                  </td>
+                  <td className="no-print">
+                    {isLatest && (
+                      <button
+                        className="pc-button pc-secondary pc-small"
+                        disabled={pending}
+                        onClick={() => {
+                          setEditing(item.category);
+                          setColor("");
+                          setNote("");
+                        }}
+                        aria-label={`${CATEGORY_LABELS[item.category]} 변경 요청`}
+                      >
+                        변경 요청
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
+        {quote.items.some((item) => !products[item.source_key]?.image_url) && (
+          <p className="pc-quote-photo-notice">
+            제품 사진이 등록되지 않은 부품은 분류별 예시 그림으로 표시합니다.
+          </p>
+        )}
         <div className="pc-quote-total">
-          <span>총 {quote.items.length}개 부품</span>
+          <span>총 {itemCount(quote)}개 부품</span>
           <strong>{won(quote.total_amount)}</strong>
         </div>
       </div>
@@ -134,66 +194,22 @@ export function QuoteScreen({ quotes, budget, pending, error, onEdit, onConfirm,
       {quote.total_amount > budget && (
         <p className="pc-error">전체 예산보다 {won(quote.total_amount - budget)} 초과했습니다.</p>
       )}
-      <section className="pc-panel pc-quote-checks">
-        <div className="pc-section-heading">
-          <h2>승인 전 확인해 주세요.</h2>
-          <StatusBadge status={quote.validation.status} />
-        </div>
-        <p className="pc-muted">
-          {(
-            [
-              ["PASS", "통과"],
-              ["CONDITIONAL", "조건부"],
-              ["UNKNOWN", "확인 필요"],
-              ["FAIL", "탈락"],
-            ] as const
-          )
-            .map(
-              ([code, label]) =>
-                label +
-                " " +
-                quote.validation.checks.filter((check) => check.status === code).length +
-                "개",
-            )
-            .join(" · ")}
-        </p>
-        <ValidationDetails validation={quote.validation} />
-        {quote.validation.workflow_reason && (
-          <p className={blocked ? "pc-warning" : "pc-footnote"}>
-            {quote.validation.workflow_reason}
-          </p>
-        )}
-        {Boolean(quote.validation.citations?.length) && (
-          <ul aria-label="견적 검증 근거">
-            {quote.validation.citations?.map((citation, index) => {
-              const url =
-                typeof citation.source_url === "string" && /^https?:\/\//i.test(citation.source_url)
-                  ? citation.source_url
-                  : null;
-              const title =
-                typeof citation.source_title === "string"
-                  ? citation.source_title
-                  : typeof citation.publisher === "string"
-                    ? citation.publisher
-                    : url;
-              return (
-                title && (
-                  <li key={index}>
-                    {url ? (
-                      <a href={url} target="_blank" rel="noreferrer">
-                        {title}
-                      </a>
-                    ) : (
-                      title
-                    )}
-                  </li>
-                )
-              );
-            })}
+      {quote.handoff?.required && (
+        <div className="pc-warning" id="pc-quote-handoff" role="status">
+          <strong>담당자가 확인해야 하는 견적입니다.</strong>
+          <p>기업의 정책에 따라 확인을 마치기 전에는 견적을 확정할 수 없습니다.</p>
+          <ul>
+            {quote.handoff.reasons.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
           </ul>
-        )}
-        <p className="pc-footnote">확인이 필요한 부품은 승인 후에도 확인 사항이 남습니다.</p>
-      </section>
+        </div>
+      )}
+      {blocked && (
+        <p className="pc-warning" role="status">
+          {quote.validation.workflow_reason || "구성을 변경한 뒤 다시 확인해 주세요."}
+        </p>
+      )}
       <section className="pc-history no-print">
         <h2>견적 버전 이력</h2>
         <div>
@@ -216,7 +232,11 @@ export function QuoteScreen({ quotes, budget, pending, error, onEdit, onConfirm,
           {error}
         </p>
       )}
-      <p className="pc-notice">견적 승인은 현재 상담 세션에만 보관합니다.</p>
+      <p className="pc-notice">
+        {quote.validation.basis === "demo"
+          ? "시연 데이터 견적입니다. 승인 내역은 이 브라우저에만 남고 DB에 기록되지 않습니다."
+          : "견적 승인은 현재 상담 세션에만 보관합니다."}
+      </p>
       <div className="pc-actions pc-bottom-actions no-print">
         <span className="pc-muted">
           {isLatest ? "현재 버전의 구성과 금액을 확인해 주세요." : "이전 버전을 보고 있습니다."}
@@ -236,7 +256,8 @@ export function QuoteScreen({ quotes, budget, pending, error, onEdit, onConfirm,
               setAcceptConditions(false);
               setConfirming(true);
             }}
-            disabled={pending || blocked}
+            disabled={pending || blocked || quote.handoff?.required}
+            aria-describedby={quote.handoff?.required ? "pc-quote-handoff" : undefined}
           >
             {pending ? "견적을 저장하고 있습니다…" : "이 견적으로 확정"}
           </button>
@@ -290,7 +311,21 @@ export function QuoteScreen({ quotes, budget, pending, error, onEdit, onConfirm,
         <Modal title={`견적 v${latest.version}을 확정할까요?`} onClose={() => setConfirming(false)}>
           <p>총 {latest.items.length}개 부품을 승인합니다.</p>
           <strong className="pc-confirm-total">{won(latest.total_amount)}</strong>
-          <p className="pc-footnote">현재 상담 세션에 견적을 승인합니다.</p>
+          <p className="pc-footnote">
+            {latest.validation.basis === "demo"
+              ? "시연 데이터 견적을 승인합니다(DB에 기록 안 됨)."
+              : "현재 상담 세션에 견적을 승인합니다."}
+          </p>
+          {latest.validation.status !== "PASS" && (
+            <ValidationDetails
+              validation={{
+                ...latest.validation,
+                checks: latest.validation.checks.filter((check) =>
+                  ["CONDITIONAL", "UNKNOWN"].includes(check.status),
+                ),
+              }}
+            />
+          )}
           {latest.validation.status !== "PASS" && (
             <p className="pc-warning">
               <label>
@@ -310,10 +345,17 @@ export function QuoteScreen({ quotes, budget, pending, error, onEdit, onConfirm,
             <button
               className="pc-button pc-primary"
               onClick={() => {
+                if (pending || latest.validation.status === "FAIL" || latest.handoff?.required)
+                  return;
                 setConfirming(false);
                 onConfirm(acceptConditions);
               }}
-              disabled={pending || (latest.validation.status !== "PASS" && !acceptConditions)}
+              disabled={
+                pending ||
+                latest.validation.status === "FAIL" ||
+                latest.handoff?.required ||
+                (latest.validation.status !== "PASS" && !acceptConditions)
+              }
             >
               확인하고 견적 승인
             </button>
@@ -326,12 +368,12 @@ export function QuoteScreen({ quotes, budget, pending, error, onEdit, onConfirm,
 
 export function SavedScreen({
   receipt,
-  mode,
+  products = {},
   onQuote,
   onPayment,
 }: {
   receipt: SaveReceipt;
-  mode: ConsultMode;
+  products?: ProductVisualMap;
   onQuote: () => void;
   onPayment: () => void;
 }) {
@@ -340,43 +382,80 @@ export function SavedScreen({
       <div className="pc-success-mark" aria-hidden="true">
         ✓
       </div>
-      <p className="pc-eyebrow">CONFIRMED · V{receipt.quote.version}</p>
+      <p className="pc-eyebrow">승인 완료 · 견적 v{receipt.quote.version}</p>
       <h1>선택하신 견적을 승인했어요.</h1>
       <p>{receipt.message}</p>
+      <div className="pc-success-parts" aria-label="저장한 구성의 부품 그림">
+        {receipt.quote.items.map((item) => (
+          <PartVisual
+            key={item.source_key}
+            category={item.category}
+            name={item.part_name_snapshot}
+            imageUrl={products[item.source_key]?.image_url}
+            size="compact"
+          />
+        ))}
+      </div>
       <div className="pc-success-summary">
-        <span>{receipt.quote.items.length}개 부품</span>
+        <span>{itemCount(receipt.quote)}개 부품</span>
         <strong>{won(receipt.quote.total_amount)}</strong>
       </div>
-      <p className="pc-notice">상담 세션이 끝나면 견적 승인 내역이 만료됩니다.</p>
+      <p className="pc-notice">
+        {receipt.storage === "memory"
+          ? "시연 저장이라 DB에 기록되지 않습니다. 새로고침하면 내역이 사라집니다."
+          : "상담 세션이 끝나면 견적 승인 내역이 만료됩니다."}
+      </p>
       <div className="pc-actions">
         <button className="pc-button pc-secondary" onClick={onQuote}>
           견적과 버전 이력 보기
         </button>
-        {mode === "replacement" && (
-          <button className="pc-button pc-primary" onClick={onPayment}>
-            결제 안내로 이동 →
-          </button>
-        )}
+        <button className="pc-button pc-primary" onClick={onPayment}>
+          결제 화면으로 이동 →
+        </button>
       </div>
     </section>
   );
 }
 
-export function PaymentScreen({ receipt, onQuote }: { receipt: SaveReceipt; onQuote: () => void }) {
+export function PaymentScreen({
+  receipt,
+  products = {},
+  onQuote,
+  onPay,
+}: {
+  receipt: SaveReceipt;
+  products?: ProductVisualMap;
+  onQuote: () => void;
+  onPay: () => void;
+}) {
   return (
     <section className="pc-payment">
-      <p className="pc-eyebrow">NEXT STEP</p>
-      <h1>결제 연동을 준비하고 있어요.</h1>
+      <p className="pc-eyebrow">승인 완료 · 견적 v{receipt.quote.version}</p>
+      <h1>결제할 견적을 확인해 주세요.</h1>
       <p className="pc-muted">
-        저장한 견적을 확인해 주세요. 현재 실제 주문이나 결제는 진행되지 않습니다.
+        {receipt.storage === "session"
+          ? "승인한 견적은 현재 상담 세션에 보관됩니다. 아래에서 구성과 금액을 확인해 주세요."
+          : "시연에서 승인한 견적의 구성과 금액을 확인해 주세요."}
       </p>
       <div className="pc-panel">
         <h2>주문 요약 · 견적 v{receipt.quote.version}</h2>
         <ul className="pc-order-list">
           {receipt.quote.items.map((item) => (
             <li key={item.source_key}>
-              <span>{item.part_name_snapshot}</span>
-              <strong>{won(item.unit_price)}</strong>
+              <div className="pc-order-product">
+                <PartVisual
+                  category={item.category}
+                  name={item.part_name_snapshot}
+                  imageUrl={products[item.source_key]?.image_url}
+                  size="compact"
+                  caption={false}
+                />
+                <span>
+                  {item.part_name_snapshot}
+                  {item.quantity > 1 && ` × ${item.quantity}`}
+                </span>
+              </div>
+              <strong>{won(item.unit_price * item.quantity)}</strong>
             </li>
           ))}
         </ul>
@@ -387,12 +466,15 @@ export function PaymentScreen({ receipt, onQuote }: { receipt: SaveReceipt; onQu
       </div>
       <div className="pc-payment-placeholder">
         <span aria-hidden="true">▤</span>
-        <h2>결제 연동 예정</h2>
-        <p>결제 수단과 개인정보를 입력하지 않습니다.</p>
+        <h2>모의 결제</h2>
+        <p>시연용으로 실제 금액은 청구되지 않습니다.</p>
       </div>
       <div className="pc-actions pc-bottom-actions">
         <button className="pc-button pc-secondary" onClick={onQuote}>
           견적으로 돌아가기
+        </button>
+        <button type="button" className="pc-button pc-primary" onClick={onPay}>
+          결제하기
         </button>
       </div>
     </section>

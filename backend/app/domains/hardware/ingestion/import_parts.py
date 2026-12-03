@@ -18,7 +18,6 @@ from app.domains.hardware.ingestion.common import (
     read_json,
     read_specs,
     run_cli,
-    sql_time,
     utc_now,
 )
 from app.domains.hardware.ingestion.docyx import REVISION, prepare_parts, read_snapshot
@@ -60,6 +59,8 @@ def upsert_parts(connection, parts, *, power_reviews=None, gpu_estimates=None):
         review = fit_reviews.get(specs.get("_provenance", {}).get("source_key"))
         if review:
             specs = specs | fit_updates(specs, part["category"], part["model_number"], review)
+            if specs.get("cooling_type") == "case_fan":
+                power = specs.get("fan_w")
         rows.append(
             (
                 part["category"],
@@ -68,7 +69,6 @@ def upsert_parts(connection, parts, *, power_reviews=None, gpu_estimates=None):
                 part["model_number"],
                 json_text(specs),
                 part["current_price"],
-                sql_time(part["price_checked_at"]),
                 power,
                 resolve_image_url(part.get("image_url"), None),
             )
@@ -79,8 +79,8 @@ def upsert_parts(connection, parts, *, power_reviews=None, gpu_estimates=None):
     query = f"""
         INSERT INTO parts
             (category,brand,name,model_number,specs,
-             current_price,currency,price_checked_at,power_draw_w,image_url)
-        VALUES (%s,%s,%s,%s,%s,%s,'KRW',%s,%s,%s)
+             current_price,power_draw_w,image_url)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
         ON DUPLICATE KEY UPDATE model_number=VALUES(model_number),
              specs=CASE
                  WHEN VALUES(power_draw_w) IS NULL AND {old_estimate}
@@ -88,8 +88,7 @@ def upsert_parts(connection, parts, *, power_reviews=None, gpu_estimates=None):
                  WHEN {new_estimate} AND parts.power_draw_w IS NOT NULL AND NOT {old_estimate}
                      THEN JSON_REMOVE(VALUES(specs),'{estimate_path}')
                  ELSE VALUES(specs) END,
-             current_price=VALUES(current_price),currency=VALUES(currency),
-             price_checked_at=VALUES(price_checked_at),
+             current_price=VALUES(current_price),
              power_draw_w=CASE WHEN {new_estimate} AND NOT {old_estimate}
                  THEN COALESCE(parts.power_draw_w,VALUES(power_draw_w))
                  ELSE COALESCE(VALUES(power_draw_w),parts.power_draw_w) END,

@@ -6,6 +6,7 @@ import unicodedata
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 
 from app.rag.points import Point, unit_vector
 
@@ -14,6 +15,9 @@ _FILTER_FIELDS = {
     "category": "categories",
     "topic": "topics",
     "verification_status": "verification_status",
+    "company_id": "company_id",
+    "domain": "domain",
+    "visibility": "visibility",
 }
 _TOKEN = re.compile(r"[a-z0-9]+(?:[-._+][a-z0-9]+)*|[가-힣]+|[^\W\d_]+")
 _RRF_K = 60
@@ -42,6 +46,12 @@ def _tokens(text: str) -> Iterable[str]:
             yield from re.split(r"[-._+]", word)
 
 
+@lru_cache(maxsize=8192)
+def _cached_token_counts(text: str) -> tuple[Counter[str], int]:
+    counts = Counter(_tokens(text))
+    return counts, counts.total()
+
+
 def _keyword_ranks(candidates: list[Point], terms: set[str]) -> dict[str, int]:
     """BM25 over the eligible documents, excluding documents with zero token overlap."""
     if not terms or not candidates:
@@ -54,8 +64,8 @@ def _keyword_ranks(candidates: list[Point], terms: set[str]) -> dict[str, int]:
         fields.extend(payload["topics"])
         fields.extend(payload["brands"])
         fields.extend(payload["categories"])
-        counts = Counter(_tokens(" ".join(fields)))
-        documents.append((payload["chunk_key"], counts, counts.total()))
+        counts, total = _cached_token_counts(" ".join(fields))
+        documents.append((payload["chunk_key"], counts, total))
         document_frequency.update(terms.intersection(counts))
 
     if not document_frequency:
@@ -93,20 +103,24 @@ def _vector_ranks(candidates: list[Point], query_vector: Iterable[float]) -> dic
     return {key: rank for rank, (_, key) in enumerate(sorted(ranked), start=1)}
 
 
-def _eligible(points: Iterable[Point], filters: Mapping[str, str | Sequence[str]]) -> list[Point]:
+def _eligible(
+    points: Iterable[Point], filters: Mapping[str, str | int | Sequence[str | int]]
+) -> list[Point]:
     """AND across fields and exact, case-insensitive OR within each field."""
     conditions = {}
     for field, value in filters.items():
         if field not in _FILTER_FIELDS:
             raise ValueError(f"Unknown search filter: {field}")
-        choices = [value] if isinstance(value, str) else value
-        conditions[_FILTER_FIELDS[field]] = {_normalize(choice) for choice in choices}
+        choices = [value] if isinstance(value, (str, int)) else value
+        conditions[_FILTER_FIELDS[field]] = {_normalize(str(choice)) for choice in choices}
     candidates = []
     for point in points:
         for field, wanted in conditions.items():
-            actual = point.payload[field]
-            values = [actual] if isinstance(actual, str) else actual
-            if wanted.isdisjoint(_normalize(value) for value in values):
+            actual = point.payload.get(field)
+            if actual is None:
+                break
+            values = [actual] if isinstance(actual, (str, int)) else actual
+            if wanted.isdisjoint(_normalize(str(value)) for value in values):
                 break
         else:
             candidates.append(point)

@@ -1,0 +1,203 @@
+{
+  "engine": "fastembed.common.preprocessor_utils.load_tokenizer",
+  "revision": "faf4aa4225822f3bc6376869cb1164e8e3feedd0",
+  "padding": false,
+  "truncation": false,
+  "includes_special_tokens": true,
+  "token_limit": 128,
+  "budget": 110,
+  "counts_match_payload": true,
+  "corpus": {
+    "chunks": 31854,
+    "tokens": 2337498,
+    "chunks_with_unknown": 262,
+    "unknown_tokens": 335,
+    "min_tokens": 16,
+    "max_tokens": 110,
+    "over_110": 0,
+    "over_128": 0,
+    "tokens_by_length": {
+      "16": 1,
+      "17": 7,
+      "18": 8,
+      "19": 7,
+      "20": 25,
+      "21": 31,
+      "22": 57,
+      "23": 89,
+      "24": 50,
+      "25": 84,
+      "26": 51,
+      "27": 130,
+      "28": 82,
+      "29": 151,
+      "30": 116,
+      "31": 194,
+      "32": 124,
+      "33": 251,
+      "34": 184,
+      "35": 245,
+      "36": 171,
+      "37": 294,
+      "38": 224,
+      "39": 289,
+      "40": 235,
+      "41": 327,
+      "42": 255,
+      "43": 343,
+      "44": 286,
+      "45": 343,
+      "46": 283,
+      "47": 362,
+      "48": 309,
+      "49": 384,
+      "50": 321,
+      "51": 318,
+      "52": 358,
+      "53": 389,
+      "54": 352,
+      "55": 339,
+      "56": 380,
+      "57": 399,
+      "58": 410,
+      "59": 401,
+      "60": 414,
+      "61": 462,
+      "62": 423,
+      "63": 478,
+      "64": 429,
+      "65": 383,
+      "66": 371,
+      "67": 366,
+      "68": 330,
+      "69": 377,
+      "70": 378,
+      "71": 382,
+      "72": 374,
+      "73": 401,
+      "74": 383,
+      "75": 378,
+      "76": 380,
+      "77": 406,
+      "78": 402,
+      "79": 413,
+      "80": 376,
+      "81": 353,
+      "82": 396,
+      "83": 422,
+      "84": 413,
+      "85": 504,
+      "86": 558,
+      "87": 630,
+      "88": 848,
+      "89": 492,
+      "90": 460,
+      "91": 395,
+      "92": 394,
+      "93": 380,
+      "94": 393,
+      "95": 415,
+      "96": 431,
+      "97": 417,
+      "98": 464,
+      "99": 374,
+      "100": 455,
+      "101": 482,
+      "102": 472,
+      "103": 502,
+      "104": 525,
+      "105": 584,
+      "106": 603,
+      "107": 378,
+      "108": 385,
+      "109": 397,
+      "110": 367
+    },
+    "chunks_with_unknown_by_source": {
+      "kr-furniture-safety": 1,
+      "kr-workstation-safety": 1,
+      "kr-kec": 256,
+      "kr-mechanical-standard": 4
+    },
+    "unknown_examples": [
+      {
+        "chunk_key": "interior:exp-kr-furniture-safety-p003-t02-r06-1:v1:c000",
+        "unknown_count": 1
+      },
+      {
+        "chunk_key": "interior:exp-kr-workstation-safety-p081-b014:v1:c000",
+        "unknown_count": 1
+      },
+      {
+        "chunk_key": "interior:exp-kr-kec-s01-l03687:v1:c000",
+        "unknown_count": 1
+      },
+      {
+        "chunk_key": "interior:exp-kr-kec-s01-l03812:v1:c000",
+        "unknown_count": 1
+      },
+      {
+        "chunk_key": "interior:exp-kr-kec-s01-l03812:v1:c001",
+        "unknown_count": 1
+      },
+      {
+        "chunk_key": "interior:exp-kr-kec-s01-l03925:v1:c001",
+        "unknown_count": 1
+      },
+      {
+        "chunk_key": "interior:exp-kr-kec-s02-l02082:v1:c000",
+        "unknown_count": 1
+      },
+      {
+        "chunk_key": "interior:exp-kr-kec-s02-l02082:v1:c001",
+        "unknown_count": 1
+      },
+      {
+        "chunk_key": "interior:exp-kr-kec-s02-l02091:v1:c000",
+        "unknown_count": 1
+      },
+      {
+        "chunk_key": "interior:exp-kr-kec-s02-l02101:v1:c000",
+        "unknown_count": 1
+      },
+      {
+        "chunk_key": "interior:exp-kr-kec-s02-l02728:v1:c000",
+        "unknown_count": 1
+      },
+      {
+        "chunk_key": "interior:exp-kr-kec-s02-l02728:v1:c001",
+        "unknown_count": 1
+      }
+    ]
+  },
+  "queries": {
+    "train": {
+      "questions": 87,
+      "min_tokens": 20,
+      "max_tokens": 46,
+      "over_128": 0,
+      "unknown_tokens": 0
+    },
+    "validation": {
+      "questions": 36,
+      "min_tokens": 23,
+      "max_tokens": 43,
+      "over_128": 0,
+      "unknown_tokens": 0
+    },
+    "holdout": {
+      "questions": 46,
+      "min_tokens": 23,
+      "max_tokens": 42,
+      "over_128": 0,
+      "unknown_tokens": 0
+    },
+    "regression": {
+      "questions": 64,
+      "min_tokens": 8,
+      "max_tokens": 86,
+      "over_128": 0,
+      "unknown_tokens": 0
+    }
+  }
+}

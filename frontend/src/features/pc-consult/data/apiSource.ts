@@ -4,9 +4,21 @@ import type { AgentEvent, ChatMessage } from "../../../api/client";
 import type { ConnectionState } from "../../../events/eventStream";
 import type { ConsultDataSource } from "./ConsultDataSource";
 import type { CandidateRequest, SelectionMap, Survey } from "../types";
+import { cpuCandidates } from "../designRevision";
 
 const api = createClient<paths>({ baseUrl: "", credentials: "same-origin" });
 const route = "/api/pc-consult/sessions/{session_id}" as const;
+
+export type PcCustomerSessionMode = components["schemas"]["PcCustomerSessionMode"];
+
+export class PcConsultRequestError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 async function result<T>(
   call: Promise<{ data?: T; error?: unknown; response: Response }>,
@@ -14,15 +26,20 @@ async function result<T>(
   const { data, error, response } = await call;
   if (response.ok && data !== undefined) return data;
   const detail = error && typeof error === "object" && "detail" in error ? error.detail : null;
-  throw new Error(
+  throw new PcConsultRequestError(
+    response.status,
     typeof detail === "string"
       ? detail
       : `상담 서버가 요청을 처리하지 못했습니다 (HTTP ${response.status}).`,
   );
 }
 
-export function openSession() {
-  return result(api.POST("/api/pc-consult/sessions"));
+export function openSession(mode: PcCustomerSessionMode) {
+  return result(
+    api.POST("/api/pc-consult/sessions", {
+      params: { header: { "X-Buildwise-Customer-Session": mode } },
+    }),
+  );
 }
 
 function surveyBody(survey: Survey): components["schemas"]["Survey"] {
@@ -43,8 +60,30 @@ function selectionIds(selected: SelectionMap) {
   );
 }
 
+function coolingBody(selected: SelectionMap) {
+  const cooling = selected.cooler?.cooling;
+  return cooling
+    ? {
+        cooling: {
+          mode: cooling.mode,
+          fans: cooling.fans.map(({ part, quantity }) => ({ part_id: part.part_id, quantity })),
+        },
+      }
+    : {};
+}
+
 function candidateBody(input: CandidateRequest) {
-  return { ...input, selected: selectionIds(input.selected), survey: surveyBody(input.survey) };
+  const { category, budget, color, note, requestedDiscountPercent } = input;
+  return {
+    category,
+    budget,
+    color,
+    note,
+    requestedDiscountPercent,
+    ...coolingBody(input.selected),
+    selected: selectionIds(input.selected),
+    survey: surveyBody(input.survey),
+  };
 }
 
 export function createApiSource(sessionId: string) {
@@ -60,13 +99,21 @@ export function createApiSource(sessionId: string) {
       result(api.GET(`${route}/parts`, { params: { ...params, query: { category, query } } })),
     planConsultation: (survey) =>
       result(api.POST(`${route}/plan`, { params, body: { survey: surveyBody(survey) } })),
-    getCandidates: (input) =>
-      result(api.POST(`${route}/candidates`, { params, body: candidateBody(input) })),
+    async getCandidates(input) {
+      const resultList = await result(
+        api.POST(`${route}/candidates`, { params, body: candidateBody(input) }),
+      );
+      return input.category === "cpu" ? cpuCandidates(resultList, input.cpuBrand) : resultList;
+    },
     validate: (survey, selected) =>
       result(
         api.POST(`${route}/validations`, {
           params,
-          body: { survey: surveyBody(survey), selected: selectionIds(selected) },
+          body: {
+            survey: surveyBody(survey),
+            selected: selectionIds(selected),
+            ...coolingBody(selected),
+          },
         }),
       ),
     rebalance: (input, amount) =>
@@ -75,7 +122,12 @@ export function createApiSource(sessionId: string) {
       result(
         api.POST(`${route}/quotes`, {
           params,
-          body: { version, survey: surveyBody(survey), selected: selectionIds(selected) },
+          body: {
+            version,
+            survey: surveyBody(survey),
+            selected: selectionIds(selected),
+            ...coolingBody(selected),
+          },
         }),
       ),
     confirmQuote: ({ quote_id, version, acceptConditions }) =>
@@ -99,6 +151,7 @@ export function createApiSource(sessionId: string) {
             text,
             survey: survey ? surveyBody(survey) : undefined,
             selected: selectionIds(selected),
+            ...coolingBody(selected),
           },
         }),
       );

@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-03",
+  "mode": "offline_only",
+  "runtime": {
+    "encoder_python": "3.13.18",
+    "onnxruntime": "1.23.2",
+    "fastembed": "0.9.1",
+    "provider": "CPUExecutionProvider"
+  },
+  "model_revision": "faf4aa4225822f3bc6376869cb1164e8e3feedd0",
+  "tokenizer_sha256": "fa685fc160bbdbab64058d4fc91b60e62d207e8dc60b9af5c002c5ab946ded00",
+  "source_manifest_sha256": "168d2d167283176e8ef745627beb91f06974a6d9fa46461959e6f65ec61942eb",
+  "normalization_input_sha256": {
+    "pc": "9696874c200ea6516431fbdabe1d6c703a5ea8583df645941133a1c6aacd048a",
+    "kr": "e2f1f17ff9b6fe66966ad94c09421d712d5b174ed819a18096ad96ff5efff527",
+    "intl": "907a4289f990c07d688309ee0787280ef2ea326ed8d58689517f83eb771537d1"
+  },
+  "evaluated_input_sha256": {
+    "legacy-hardware": "6b010de0dbd9e30bd156c6d72a992bf2c0a06c0f627c843425b0286e9f1e989a",
+    "legacy-interior": "47883e96646ff65aee1501541ce62914204e92005ce01c780efc784dfa77cc17",
+    "new-pc": "452c87a0ef107159a5a2c5b6097f566e05efb45d5a3bb9dfb2df65bab2dd3012",
+    "new-kr": "5305b6a16177821610c5f66fa62dd745043827a31926715e5b23a9f2399b903e",
+    "new-intl": "5f85b57f12fbf5f5b619a6a362ac0d37ddeb0f07a05c4c528ac058055e94e493"
+  },
+  "files_sha256": {
+    "chunks.jsonl": "b68a0f54bfe683245e88e3f87d8a76be59cf6de93e5e7a39e8deae1f20018927",
+    "hardware-dpr-minilm.npz": "5eb54edcf9a535db8793ac46e9b5e205ae303c1a51abee70215ff1f2bd65ae51",
+    "hardware-evaluation.json": "fd21e298eba57f0b8050135659c389b69f0474b2da1de3ae4c0a727e002af73f",
+    "hardware-training.json": "21e3d7fc12113053d894d00155fe7c02a1a300882d1b6d01b67321db6f6ed6e7",
+    "holdout.jsonl": "5a46bf8bdad91caa9a3828480ebfedc9815f724265223d55e37d7a64a4b9e788",
+    "interior-dpr-minilm.npz": "323745cc30afe4e9783e2fa0c80f1eb4e351cd00c7eeca535148ef34bd7f907c",
+    "interior-evaluation.json": "b200e251d915eac58dbc3fe7a9950c3c8ffed29c7d54cb1032fb1249856d393b",
+    "interior-training.json": "ac190600ac99014481bcb5724b6941219147cd02727856232f8032fbb589c660",
+    "regression.jsonl": "d020e7994501c7eeab52cb684b6826828c368d253bd7f51cad3e7c6a210a6578",
+    "source_coverage.json": "4601992af1a407a0eb4b0b716402bf3ef4d1213d2544be97a078b733854d9182",
+    "split_manifest.json": "e28238a08c7667422fc9872a150b85561229ebe2cfc4c754d8806f280f3fe3a0",
+    "token_report.json": "e1efadee984ca901f54adf387945e1796ae08f6662829f4e059e9ae044849699",
+    "train.jsonl": "8c70b1c6b8a2d684f9e123ecc05d34ea825daa88370c82f84082c555b12b836a",
+    "validation.jsonl": "cc25353c5db0687bc474398200e144e9f0c883b5a4d72772654614c9070ee244"
+  }
+}

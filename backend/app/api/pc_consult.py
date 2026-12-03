@@ -7,11 +7,15 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Path, Query, Request, Response
+from fastapi import APIRouter, Header, HTTPException, Path, Query, Request, Response
 from fastapi.responses import StreamingResponse
+from starlette.concurrency import run_in_threadpool
 
+from app import recorder
+from app.api.customers import session_from_cookie
 from app.api.pc_sessions import COOKIE, SESSION_TTL, GuestSession, GuestSessions
 from app.contracts import pc_consult as c
+from app.contracts.customer import PcCustomerSessionMode
 from app.contracts.schemas import AgentEventOut, Team
 
 PREFIX = "/api/pc-consult"
@@ -20,6 +24,30 @@ router = APIRouter(prefix=PREFIX, tags=["PC 상담"])
 
 def _sessions(request: Request) -> GuestSessions:
     return request.app.state.pc_sessions
+
+
+def _check_owner(request: Request, session: GuestSession, *, revalidate: bool) -> None:
+    if session.log.customer_id is None:
+        return
+    current = session_from_cookie(request, "pc", revalidate=revalidate)
+    if current is None or (
+        current.identity.company_id,
+        current.identity.account_id,
+    ) != (session.log.company_id, session.log.customer_id):
+        raise HTTPException(404, "상담 세션이 없거나 만료되었습니다. 새 상담을 시작해 주세요.")
+
+
+def _read_session(request: Request, session_id: str, *, revalidate: bool = True) -> GuestSession:
+    session = _sessions(request).read(session_id, request.cookies.get(COOKIE))
+    _check_owner(request, session, revalidate=revalidate)
+    return session
+
+
+@contextmanager
+def _visit_session(request: Request, session_id: str):
+    with _sessions(request).visit(session_id, request.cookies.get(COOKIE)) as session:
+        _check_owner(request, session, revalidate=True)
+        yield session
 
 
 def _call(function: Callable, *args, **kwargs):
@@ -37,16 +65,40 @@ def _call(function: Callable, *args, **kwargs):
 
 @contextmanager
 def _operation(request, session_id, team, label, *, survey=None):
-    with _sessions(request).visit(session_id, request.cookies.get(COOKIE)) as session:
+    with _visit_session(request, session_id) as session:
         if survey is not None:
             session.check_survey(survey)
         with session.work(team, label) as validation_stage:
             yield session, validation_stage
 
 
-@router.post("/sessions", response_model=c.SessionOut, status_code=201)
-def create_session(request: Request, response: Response):
-    session = _sessions(request).create()
+@router.post(
+    "/sessions",
+    response_model=c.SessionOut,
+    status_code=201,
+    responses={401: {"description": "고객 로그인이 필요하거나 세션이 만료되었습니다."}},
+)
+def create_session(
+    request: Request,
+    response: Response,
+    mode: Annotated[
+        PcCustomerSessionMode | None, Header(alias="X-Buildwise-Customer-Session")
+    ] = None,
+):
+    customer = None
+    if mode != "guest":
+        customer = getattr(request.state, "pc_customer", None)
+        if customer is None:
+            current = session_from_cookie(request, "pc", revalidate=True)
+            customer = current.identity if current else None
+    if mode == "required" and customer is None:
+        raise HTTPException(401, "고객 로그인이 만료되었습니다. 다시 로그인해 주세요.")
+    session = _sessions(request).create(customer=customer)
+    recorder.attach(
+        session.log,
+        request.app.state.pc_recorder,
+        traffic_header=request.headers.get("X-Buildwise-Traffic"),
+    )
     response.set_cookie(
         COOKIE,
         session.token,
@@ -69,7 +121,7 @@ def search_parts(
 ):
     from app.domains.hardware.pc_consultation import service
 
-    with _sessions(request).visit(session_id, request.cookies.get(COOKIE)):
+    with _visit_session(request, session_id):
         return _call(service.search_parts, category, query)
 
 
@@ -77,14 +129,24 @@ def search_parts(
 def plan(request: Request, session_id: str, body: c.PlanIn):
     from app.domains.hardware.pc_consultation import service
 
-    with _sessions(request).visit(session_id, request.cookies.get(COOKIE)) as session:
-        session.log.current_requirement_version += 1
-        session.survey = None
-        session.draft = session.draft_input = None
-        with session.work(Team.consultation, "상담 조건 분석"):
-            result = c.PlanOut.model_validate(_call(service.plan, body.survey.model_dump()))
-            session.survey = body.survey
-            return result
+    with _visit_session(request, session_id) as session:
+        prior_version = session.log.current_requirement_version
+        session.log.current_requirement_version = prior_version + 1
+        try:
+            with session.work(Team.consultation, "상담 조건 분석"):
+                inputs = session.survey_inputs(body.survey)
+                inputs.update(_design={}, _assessments={})
+                result = c.PlanOut.model_validate(_call(service.plan, inputs))
+                session.design = inputs["_design"]
+                session.assessments = inputs["_assessments"]
+                session.candidate_explanations.clear()
+                session.draft = session.draft_input = None
+                session.survey = body.survey
+                recorder.requirements(session.log, body.survey)
+                return result
+        except Exception:
+            session.log.current_requirement_version = prior_version
+            raise
 
 
 @router.post("/sessions/{session_id}/candidates", response_model=c.CandidatesOut)
@@ -92,12 +154,29 @@ def candidates(request: Request, session_id: str, body: c.CandidatesIn):
     from app.domains.hardware.pc_consultation import service
 
     with _operation(request, session_id, Team.design, "부품 후보 조회", survey=body.survey) as (
-        _,
+        session,
         stage,
     ):
-        return c.CandidatesOut.model_validate(
-            _call(service.candidates, body.model_dump(), validation_stage=stage)
+        details = {}
+        gpu_target = None
+        if body.category == "gpu":
+            previous = session.candidate_explanations.get("gpu", {})
+            # Return a ranked prefix. Repeating the same lookup extends it using the session's
+            # cached performance decisions. Prices and compatibility are checked on every read.
+            gpu_target = len(previous["shown"]) + 1 if previous.get("request") == body else 1
+            details["request"] = body
+        result = c.CandidatesOut.model_validate(
+            _call(
+                service.candidates,
+                {**body.model_dump(), "survey": session.survey_inputs(body.survey, body.cooling)},
+                validation_stage=stage,
+                explanation=details,
+                gpu_target=gpu_target,
+            )
         )
+        session.candidate_explanations.pop(body.category, None)
+        session.candidate_explanations[body.category] = details
+        return result
 
 
 @router.post("/sessions/{session_id}/validations", response_model=c.ValidationOut)
@@ -106,19 +185,31 @@ def validate(request: Request, session_id: str, body: c.SelectionIn):
 
     with _operation(
         request, session_id, Team.validation, "선택 부품 호환성 검사", survey=body.survey
-    ):
-        return c.ValidationOut.model_validate(
-            _call(service.validate, body.survey.model_dump(), body.selected)
+    ) as (session, _):
+        result = c.ValidationOut.model_validate(
+            _call(service.validate, session.survey_inputs(body.survey, body.cooling), body.selected)
         )
+        recorder.validation(session.log, result)
+        return result
 
 
 @router.post("/sessions/{session_id}/rebalance", response_model=c.RebalanceOut)
 def rebalance(request: Request, session_id: str, body: c.RebalanceIn):
     from app.domains.hardware.pc_consultation import service
 
-    with _operation(request, session_id, Team.design, "예산 조정안 계산", survey=body.survey):
+    with _operation(request, session_id, Team.design, "예산 조정안 계산", survey=body.survey) as (
+        session,
+        _,
+    ):
         return c.RebalanceOut.model_validate(
-            _call(service.rebalance, body.model_dump(exclude={"amount"}), body.amount)
+            _call(
+                service.rebalance,
+                {
+                    **body.model_dump(exclude={"amount"}),
+                    "survey": session.survey_inputs(body.survey, body.cooling),
+                },
+                body.amount,
+            )
         )
 
 
@@ -128,7 +219,10 @@ def _quote(
     from app.domains.hardware.pc_consultation import service
 
     data = _call(
-        service.quote, body.survey.model_dump(), body.selected, validation_stage=validation_stage
+        service.quote,
+        session.survey_inputs(body.survey, body.cooling),
+        body.selected,
+        validation_stage=validation_stage,
     )
     return c.QuoteOut(
         **data,
@@ -143,9 +237,22 @@ def _quote(
 
 @router.post("/sessions/{session_id}/quotes", response_model=c.QuoteOut)
 def create_quote(request: Request, session_id: str, body: c.QuoteIn):
-    with _sessions(request).visit(session_id, request.cookies.get(COOKIE)) as session:
+    with _visit_session(request, session_id) as session:
         session.check_survey(body.survey)
         if session.draft and session.draft_input == body:
+            if (
+                session.draft.status == "DRAFT"
+                and session.draft_preferences != session.candidate_preferences
+            ):
+                with session.work(Team.quotation, "상담 조건으로 견적 재검증") as stage:
+                    checked = _quote(
+                        body, session, session.draft.quote_id, session.draft.created_at, stage
+                    )
+                    if checked != session.draft:
+                        raise HTTPException(
+                            409, "견적 조건이 바뀌었습니다. 새 견적을 만들어 주세요."
+                        )
+                    session.draft_preferences = session.candidate_preferences.copy()
             return session.draft
         expected = session.draft.version + 1 if session.draft else 1
         if body.version != expected:
@@ -153,6 +260,8 @@ def create_quote(request: Request, session_id: str, body: c.QuoteIn):
         with session.work(Team.quotation, "현재 가격으로 견적 계산") as stage:
             draft = _quote(body, session, str(uuid4()), datetime.now(UTC), stage)
             session.draft, session.draft_input = draft, body
+            session.draft_preferences = session.candidate_preferences.copy()
+            recorder.quote(session.log, draft)
             return draft
 
 
@@ -160,7 +269,7 @@ def create_quote(request: Request, session_id: str, body: c.QuoteIn):
 def confirm_quote(
     request: Request, session_id: str, version: Annotated[int, Path(gt=0)], body: c.ConfirmIn
 ):
-    with _sessions(request).visit(session_id, request.cookies.get(COOKIE)) as session:
+    with _visit_session(request, session_id) as session:
         draft, original = session.draft, session.draft_input
         if not draft or not original or draft.version != version or draft.quote_id != body.quote_id:
             raise HTTPException(409, "현재 견적만 승인할 수 있습니다. 최신 견적을 확인해 주세요.")
@@ -184,27 +293,34 @@ def confirm_quote(
                     raise HTTPException(422, "조건부·미확인 호환 항목을 확인한 후 승인해 주세요.")
                 draft = draft.model_copy(update={"status": "CONFIRMED"})
                 session.draft = draft
+                recorder.quote(session.log, draft)
         return c.ReceiptOut(quote=draft, message="현재 상담 세션에서 견적을 승인했습니다.")
 
 
 @router.get("/sessions/{session_id}/messages", response_model=list[c.MessageOut])
 def messages(request: Request, session_id: str):
-    with _sessions(request).visit(session_id, request.cookies.get(COOKIE)) as session:
+    with _visit_session(request, session_id) as session:
         return list(session.messages)
 
 
 @router.post("/sessions/{session_id}/messages", response_model=c.ReplyOut)
 def send_message(request: Request, session_id: str, body: c.MessageIn):
+    from app.companies.policy_consultation import answer_policy
     from app.domains.hardware.pc_consultation import service
+    from app.domains.hardware.pc_consultation.candidate_answers import answer_question
 
     with _operation(
         request, session_id, Team.consultation, "상담 근거 검색 및 답변", survey=body.survey
     ) as (session, _):
         if len(session.messages) >= 200:
             raise HTTPException(429, "이 상담의 대화 한도에 도달했습니다. 새 상담을 시작해 주세요.")
-        survey = session.survey.model_dump() if session.survey else None
+        survey = session.survey_inputs(session.survey, body.cooling) if session.survey else None
         history = [m.model_dump(mode="json") for m in session.messages[-8:]]
-        answer = _call(service.chat, body.text, survey, body.selected, history)
+        answer = answer_policy(body.text, domain="hardware", company_id=session.log.company_id)
+        if answer is None:
+            answer = _call(answer_question, body.text, session.candidate_explanations, survey)
+        if answer is None:
+            answer = _call(service.chat, body.text, survey, body.selected, history)
         question = c.MessageOut(
             id=len(session.messages) + 1,
             created_at=datetime.now(UTC),
@@ -219,6 +335,11 @@ def send_message(request: Request, session_id: str, body: c.MessageIn):
             role="assistant",
         )
         session.messages.extend([question, reply])
+        recorder.messages(session.log, [question, reply])
+        session.candidate_preferences.update(answer.get("_preferences", ()))
+        if answer.get("_preferences"):
+            session.candidate_explanations.clear()
+            session.assessments.clear()
         return c.ReplyOut(
             text=reply.content, sources=reply.sources, messages=list(session.messages)
         )
@@ -226,7 +347,7 @@ def send_message(request: Request, session_id: str, body: c.MessageIn):
 
 @router.get("/sessions/{session_id}/events", response_model=list[AgentEventOut])
 def events(request: Request, session_id: str, after: Annotated[int, Query(ge=0)] = 0):
-    return _sessions(request).read(session_id, request.cookies.get(COOKIE)).log.after(after)
+    return _read_session(request, session_id).log.after(after)
 
 
 @router.get(
@@ -235,9 +356,7 @@ def events(request: Request, session_id: str, after: Annotated[int, Query(ge=0)]
     responses={200: {"content": {"text/event-stream": {}}}},
 )
 async def stream(request: Request, session_id: str, after: Annotated[int, Query(ge=0)] = 0):
-    store = _sessions(request)
-    token = request.cookies.get(COOKIE)
-    session = store.read(session_id, token)
+    session = await run_in_threadpool(_read_session, request, session_id)
     last_id = request.headers.get("last-event-id", "0")
     if not last_id.isascii() or not last_id.isdecimal() or len(last_id) > 12:
         raise HTTPException(422, "이벤트 순번이 올바르지 않습니다.")
@@ -251,7 +370,7 @@ async def stream(request: Request, session_id: str, after: Annotated[int, Query(
         idle = 0
         while not await request.is_disconnected():
             try:
-                store.read(session_id, token)
+                _read_session(request, session_id, revalidate=False)
             except HTTPException:
                 break
             batch = session.log.after(cursor)
