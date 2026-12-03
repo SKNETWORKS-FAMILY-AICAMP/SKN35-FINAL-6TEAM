@@ -10,6 +10,7 @@ import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -23,9 +24,24 @@ TEAM_MIRROR = SQL_DIR / "team_mirror_sqlite.sql"
 DEFAULT_PATH = REPO_ROOT / "backend" / ".admin_data" / "admin.sqlite3"
 
 
+# 요청마다 정해지는 데이터 모드. demo = 시연 더미 DB, team = 팀 TiDB 를 읽어 채운 별도 DB(team_mode.py).
+_mode: ContextVar[str] = ContextVar("admin_data_mode", default="demo")
+
+
+def set_mode(mode: str) -> None:
+    _mode.set("team" if mode == "team" else "demo")
+
+
+def current_mode() -> str:
+    return _mode.get()
+
+
 def database_path() -> Path:
     settings = {**dotenv_values(REPO_ROOT / ".env", interpolate=False), **os.environ}
-    return Path(settings.get("ADMIN_SQLITE_PATH") or DEFAULT_PATH)
+    demo = Path(settings.get("ADMIN_SQLITE_PATH") or DEFAULT_PATH)
+    if _mode.get() == "team":
+        return Path(settings.get("ADMIN_TEAM_SQLITE_PATH") or demo.with_name("admin_team.sqlite3"))
+    return demo
 
 
 def now() -> str:

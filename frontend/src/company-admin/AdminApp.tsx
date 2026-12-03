@@ -52,11 +52,15 @@ export function AdminApp() {
 
   useEffect(() => {
     // 팀 화면에서 넘어온 경우(?demo=ADMIN|AGENT): 로그인 화면 없이 시연 계정으로 바로 입장
-    const demo = new URLSearchParams(window.location.search).get("demo");
+    // ?mode=team: 팀 관리자 로그인 상태로 들어와 팀 TiDB 를 읽어 채운 화면을 쓴다.
+    const params = new URLSearchParams(window.location.search);
+    const demo = params.get("demo");
     const enter =
-      demo === "ADMIN" || demo === "AGENT"
-        ? api.post<Staff>("/api/auth/demo", { role: demo })
-        : api.get<Staff>("/api/auth/me");
+      params.get("mode") === "team"
+        ? api.post<Staff>("/api/pc-admin/company-admin-session")
+        : demo === "ADMIN" || demo === "AGENT"
+          ? api.post<Staff>("/api/auth/demo", { role: demo })
+          : api.get<Staff>("/api/auth/me");
     enter
       .then(setStaff)
       .catch(() => setStaff(null))

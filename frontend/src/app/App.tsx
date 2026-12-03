@@ -95,6 +95,7 @@ function Shell() {
   const [sellerUnread, setSellerUnread] = useState<SellerMenu[]>([]);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [companyAdminRole, setCompanyAdminRole] = useState<"ADMIN" | "AGENT">("ADMIN");
+  const [companyAdminSource, setCompanyAdminSource] = useState<"demo" | "team">("demo");
   const [policies, setPolicies] = useState(DEFAULT_COMPANY_POLICIES);
   const [personalCompany, setPersonalCompany] = useState("BW-1001");
   const personalPolicy = policies[personalCompany];
@@ -170,7 +171,7 @@ function Shell() {
 
   // PC 기업(빌드와이즈)의 관리자·상담원 화면은 시안 v17 어드민(내 화면). 인테리어는 기존 AdminConsole.
   if (adminDomain === "pc") {
-    return <CompanyAdminFrame demo={companyAdminRole} />;
+    return <CompanyAdminFrame source={companyAdminSource} role={companyAdminRole} />;
   }
 
   if (adminDomain) {
@@ -197,6 +198,7 @@ function Shell() {
             onBusinessEnter={(session) => {
               // 기업 시연 입장도 시안 v17 어드민(내 화면)으로 연결합니다.
               setCompanyAdminRole(session.role === "agent" ? "AGENT" : "ADMIN");
+              setCompanyAdminSource("demo");
               window.location.hash = "admin-pc";
             }}
             admin={{
@@ -211,6 +213,7 @@ function Shell() {
                 setAdminLoginMessage("");
                 setAdminEntry({ domain, session });
                 setCompanyAdminRole("ADMIN");
+                setCompanyAdminSource("team");
                 window.location.hash = `admin-${domain}`;
               },
             }}

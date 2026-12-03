@@ -64,6 +64,7 @@ def login(body: LoginIn, response: Response, db=Depends(get_db)):
         raise HTTPException(403, "비활성화된 계정입니다. 관리자에게 문의해 주세요.")
     token = security.create_session(db, member["staff_id"])
     _set_cookie(response, token)
+    response.set_cookie("bw_admin_mode", "demo", samesite="lax", path="/")
     return security.staff_for_token(db, token)
 
 
@@ -87,6 +88,7 @@ def demo_login(body: DemoLoginIn, response: Response, db=Depends(get_db)):
         raise HTTPException(404, "시연 계정이 없습니다. 시드를 먼저 실행해 주세요.")
     token = security.create_session(db, member["staff_id"])
     _set_cookie(response, token)
+    response.set_cookie("bw_admin_mode", "demo", samesite="lax", path="/")
     return security.staff_for_token(db, token)
 
 
