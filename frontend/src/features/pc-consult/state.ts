@@ -75,7 +75,7 @@ export interface ConsultState {
 
 export type ConsultEvent =
   | { type: "ENTER"; account: AccountKind }
-  | { type: "CHOOSE_MODE"; mode: ConsultMode; intake?: QuoteIntake }
+  | { type: "CHOOSE_MODE"; mode: ConsultMode; intake?: QuoteIntake; owned?: Survey["owned"] }
   | { type: "SURVEY_REVIEW"; survey: Survey }
   | { type: "EDIT_SURVEY" }
   | {
@@ -259,7 +259,11 @@ export function consultReducer(state: ConsultState, event: ConsultEvent): Consul
         ...initialConsultState(),
         account: state.account,
         screen: "survey",
-        survey: { ...blankSurvey(event.mode), ...event.intake },
+        survey: {
+          ...blankSurvey(event.mode),
+          ...event.intake,
+          ...(event.owned && { owned: event.owned }),
+        },
       };
     case "SURVEY_REVIEW":
       return { ...withoutRequest(state), screen: "review", survey: event.survey };

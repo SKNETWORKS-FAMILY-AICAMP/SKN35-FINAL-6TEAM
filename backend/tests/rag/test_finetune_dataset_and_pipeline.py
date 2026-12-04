@@ -1,6 +1,8 @@
 """Offline tests for v2 triplet datasets (zero leakage), ST fine-tuning helpers, and live benchmark logic."""
 
 import json
+import unicodedata
+from hashlib import sha256
 from pathlib import Path
 from uuid import uuid5
 
@@ -34,6 +36,17 @@ from app.rag.st_finetune import (
     resolve_prefixes,
 )
 from app.rag.training import read_questions
+
+
+@pytest.mark.parametrize("filename", ["기존_질문별_기록.jsonl", "질문별_모델비교.jsonl"])
+def test_allowlisted_question_keys_match_the_question(filename):
+    path = REPO_ROOT / "docs" / "김경민" / "파인튜닝데이터" / filename
+    with path.open(encoding="utf-8") as rows:
+        for line_number, line in enumerate(rows, start=1):
+            row = json.loads(line)
+            normalized = " ".join(unicodedata.normalize("NFKC", row["question"]).split()).casefold()
+            if row["question_key"] != sha256(normalized.encode("utf-8")).hexdigest():
+                pytest.fail(f"{filename}:{line_number} 질문 원문과 SHA-256이 일치하지 않습니다")
 
 
 def test_hardware_and_interior_v2_datasets_exist_and_have_zero_evaluation_leakage():

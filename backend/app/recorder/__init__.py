@@ -1,4 +1,4 @@
-"""Copy PC consultations to the shared DB asynchronously when recording is enabled."""
+"""Persist signed-in PC consultations and optionally record workflow telemetry."""
 
 from __future__ import annotations
 
@@ -52,6 +52,32 @@ def attach(log: SessionEventLog, writer: Writer | None, *, traffic_header: str |
 
     if sink("session", lambda: {"traffic": kind, "customer_id": log.customer_id}):
         log.record = sink
+
+
+def attach_customer(
+    log: SessionEventLog, writer: Writer | None, *, traffic_header: str | None
+) -> None:
+    from app.recorder.writer import Writer
+
+    if writer is not None:
+        traffic = writer.traffic
+    else:
+        settings = {**dotenv_values(_ENV_PATH, interpolate=False), **os.environ}
+        traffic = (settings.get("BUILDWISE_RECORDER_TRAFFIC") or "test").strip().lower()
+    kind = (
+        "live" if traffic == "live" and (traffic_header or "").strip().lower() != "test" else "test"
+    )
+
+    def record(operation, build):
+        if operation in {"session", "messages", "requirements"}:
+            Writer.write_customer_record(operation, log.company_id, log.id, build())
+            return True
+        if writer:
+            return writer.put(operation, log.company_id, log.id, build())
+        return False
+
+    record("session", lambda: {"traffic": kind, "customer_id": log.customer_id})
+    log.record = record
 
 
 def _put(log: SessionEventLog, kind: str, build: Callable[[], Any]) -> None:

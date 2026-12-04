@@ -247,7 +247,7 @@ def list_quotes(company_id: int, *, include_test: bool, limit: int) -> list[dict
     with closing(get_connection()) as connection, connection.cursor() as cursor:
         cursor.execute(
             "SELECT e.session_id, e.run_id, e.occurred_at, JSON_EXTRACT(e.artifact, '$.snapshot')"
-            " FROM agent_events e JOIN consultation_sessions s"
+            " FROM pc_quote_records e JOIN consultation_sessions s"
             " ON s.company_id=e.company_id AND s.session_id=e.session_id"
             " WHERE e.company_id=%s"
             " AND JSON_UNQUOTE(JSON_EXTRACT(e.artifact, '$.kind'))='quotation'"
@@ -307,7 +307,7 @@ def feedback_summary(company_id: int, *, include_test: bool) -> dict:
             "   ORDER BY e.seq DESC LIMIT 1),"
             " (SELECT r.status FROM workflow_runs r WHERE r.company_id=s.company_id"
             "   AND r.session_id=s.session_id ORDER BY r.started_at DESC LIMIT 1),"
-            " (SELECT COUNT(*) FROM agent_events e WHERE e.company_id=s.company_id"
+            " (SELECT COUNT(*) FROM pc_quote_records e WHERE e.company_id=s.company_id"
             "   AND e.session_id=s.session_id"
             "   AND JSON_UNQUOTE(JSON_EXTRACT(e.artifact, '$.kind'))='quotation')"
             " FROM consultation_sessions s WHERE s.company_id=%s"

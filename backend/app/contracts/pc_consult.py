@@ -223,3 +223,18 @@ class ReplyOut(BaseModel):
     text: str
     sources: list[Source]
     messages: list[MessageOut]
+
+
+class PurchaseIn(Input):
+    quote_id: str = Field(min_length=1, max_length=64)
+
+
+class PurchaseOut(BaseModel):
+    quote_id: str
+    consultation_id: str
+    agreed_at: UtcDatetime
+    survey: Survey
+    configuration: dict[Category, OwnedPart]
+    items: list[QuoteItem]
+    total_amount: int
+    currency: Literal["KRW"]

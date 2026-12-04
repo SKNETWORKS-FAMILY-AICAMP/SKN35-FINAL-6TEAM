@@ -30,6 +30,8 @@ uv run --directory backend --no-sync uvicorn app.main:app --host 127.0.0.1 --por
 npm --prefix frontend run dev
 ```
 
+RAG 검색을 함께 시험할 때는 `scripts/rag_ml/local_preview.py`가 여는 [RAG 미리보기](http://127.0.0.1:8010/rag-preview)를 사용합니다. 미리보기는 로컬 검색 모드로 실행되며, PC 상담 화면은 8000번의 정식 API에서 부품 DB와 설계 AI를 사용합니다.
+
 시작 화면의 **기업**에서 **가상전자** 또는 **인테리어 기업**을 선택하고 해당 관리자 계정의 아이디와 비밀번호를 입력합니다. 로그인하면 관리자 화면의 **재고 관리**에서 선택한 기업의 상품을 조회하고 수량을 저장할 수 있습니다. [PC 관리자 안내](docs/database/README.md#pc-재고-관리) · [가구 관리자 안내](docs/database/interior-catalog.md#가구-관리자-로그인)
 
 ## 가구 고객 상담 화면
