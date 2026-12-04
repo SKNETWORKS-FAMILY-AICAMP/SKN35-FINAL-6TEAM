@@ -158,6 +158,26 @@ describe("상담 전사 화면", () => {
     expect(done).toContain('placeholder="예: 노트북 추천, 예산 300만 원"');
   });
 
+  it("첫 화면의 대화 기록은 고객이 말을 꺼낸 뒤에는 접어 두지 않는다", () => {
+    const render = (chat: Parameters<typeof ChatPanel>[0]["state"]) =>
+      renderToStaticMarkup(
+        createElement(ChatPanel, {
+          state: chat,
+          disabled: false,
+          onSend: () => {},
+          compactWelcome: true,
+        }),
+      );
+    const greeting = state.messages.filter((message) => message.role === "assistant");
+    expect(render({ messages: greeting, pending: null, error: null })).toContain(
+      '<details class="transcript-history">',
+    );
+    expect(render({ messages: greeting, pending: "노트북 추천", error: null })).toContain(
+      '<div class="transcript-history">',
+    );
+    expect(render(state)).toContain('<div class="transcript-history">');
+  });
+
   it("영문 장식 라벨과 내부 용어를 화면 글자에 싣지 않는다", () => {
     for (const disabled of [true, false]) {
       const markup = renderToStaticMarkup(

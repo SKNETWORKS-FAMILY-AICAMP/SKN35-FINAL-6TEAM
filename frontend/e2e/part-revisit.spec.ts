@@ -188,7 +188,9 @@ test("마이크로 말해도 같은 탭으로 돌아간다", async ({ page }) =>
   await page.addInitScript(() => {
     class HeardSpeech {
       onresult: ((event: { results: unknown[] }) => void) | null = null;
+      onaudiostart: (() => void) | null = null;
       start() {
+        setTimeout(() => this.onaudiostart?.());
         Object.assign(window, {
           hear: (transcript: string) =>
             this.onresult?.({ results: [{ isFinal: true, 0: { transcript } }] }),

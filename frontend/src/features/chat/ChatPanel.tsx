@@ -38,6 +38,8 @@ interface Props {
   officeTeams?: Partial<Record<Team, TeamState>>;
   /** 선택형 설문 등 상담 안에서 작성할 화면. 기존 음성·대화 상태는 유지합니다. */
   children?: ReactNode;
+  /** 작성 중인 설문이면 켭니다. 말로 상담하는 동안에도 내리지 않아 쓰던 값과 접은 상태가 남습니다. */
+  keepChildren?: boolean;
   /** 설문을 음성 상담 안에 넓게 펼치는 시작 단계 배치. */
   intakeMode?: boolean;
   /** 시작 단계에서는 대화 기록을 접어 두고 입력칸은 그대로 보여 줍니다. */
@@ -192,6 +194,7 @@ export function ChatPanel({
   officeRunStatus,
   officeTeams,
   children,
+  keepChildren = false,
   intakeMode = false,
   compactWelcome = false,
   inputPlaceholder = PLACEHOLDER,
@@ -251,13 +254,18 @@ export function ChatPanel({
         : displayDetail(display, micEnabled && !hearing && phase !== "error", voice.bargeIn);
   const voiceActive = micEnabled || speechEnabled || voice.recording;
   // 말로 상담하는 동안에는 첫 화면 카드·안내 대신 대화를 챗봇처럼 크게 보여 줍니다.
+  // 글로 보낸 턴은 답을 기다리는 동안에도 카드를 누를 수 있게 그대로 둡니다.
+  const spokenTurn = voice.state.sentEndpoint?.turnId === voice.state.turnId;
   const voiceChat =
     micEnabled ||
     voice.recording ||
     voice.correcting !== null ||
-    phase === "sending" ||
-    phase === "speaking";
-  const History = compactWelcome && !voiceChat ? "details" : "div";
+    (spokenTurn && (phase === "sending" || phase === "speaking"));
+  // 첫 화면에서는 기록을 접어 두되, 고객이 한마디라도 하면 펼칩니다. 접힌 채로는 답이 온 것을 알 수 없습니다.
+  const talked =
+    state.pending !== null || state.messages.some((message) => message.role === "user");
+  const folded = compactWelcome && !voiceChat && !talked;
+  const History = folded ? "details" : "div";
   // 지금 읽고 있는 답. 즉시 반응을 읽는 동안은 표시하지 않습니다.
   const readingId =
     voice.state.phase === "speaking" && speakingKind === "content"
@@ -461,10 +469,10 @@ export function ChatPanel({
           </p>
         )}
       </div>
-      {!voiceChat && children}
+      {(keepChildren || !voiceChat) && children}
       <div className="transcript-conversation">
         <History className="transcript-history">
-          {compactWelcome && !voiceChat ? (
+          {folded ? (
             <summary className="transcript-log-heading">대화 기록 펼쳐 보기</summary>
           ) : (
             <h3 className="transcript-log-heading">대화 기록</h3>

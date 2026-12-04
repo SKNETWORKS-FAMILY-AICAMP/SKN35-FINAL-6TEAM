@@ -226,6 +226,7 @@ export function IntegratedWorkspace({
               officeTeams={office.teams}
               intakeMode={intake}
               compactWelcome={intake}
+              keepChildren={screen !== "type"}
             >
               {intake && (
                 <div className="pc-intake-slot">
