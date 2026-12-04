@@ -59,10 +59,10 @@ _LIST_COLUMNS = """
     (SELECT COUNT(*) FROM issues i
        WHERE i.company_id=s.company_id AND i.session_id=s.session_id AND i.status<>'done')
        AS open_issues,
-    (SELECT JSON_EXTRACT(e.artifact, '$.snapshot') FROM agent_events e
+    (SELECT JSON_EXTRACT(e.artifact, '$.snapshot') FROM pc_quote_records e
        WHERE e.company_id=s.company_id AND e.session_id=s.session_id
          AND JSON_UNQUOTE(JSON_EXTRACT(e.artifact, '$.kind'))='quotation'
-       ORDER BY e.seq DESC LIMIT 1) AS last_quote,
+       ORDER BY e.occurred_at DESC LIMIT 1) AS last_quote,
     (SELECT COUNT(*) FROM agent_events e
        WHERE e.company_id=s.company_id AND e.session_id=s.session_id) AS recorded_events
 """
@@ -182,7 +182,7 @@ def summary(company_id: int, *, include_test: bool) -> dict:
         system_failures, failures = cursor.fetchone()
         cursor.execute(
             "SELECT JSON_UNQUOTE(JSON_EXTRACT(e.artifact, '$.snapshot.status')), COUNT(*)"
-            " FROM agent_events e JOIN consultation_sessions s"
+            " FROM pc_quote_records e JOIN consultation_sessions s"
             " ON s.company_id=e.company_id AND s.session_id=e.session_id"
             " WHERE e.company_id=%s AND e.occurred_at >= %s"
             " AND JSON_UNQUOTE(JSON_EXTRACT(e.artifact, '$.kind'))='quotation'"
@@ -341,9 +341,9 @@ def consultation(
         ]
         events = _events(cursor, company_id, session_id, 0, 500)
         cursor.execute(
-            "SELECT JSON_EXTRACT(artifact, '$.snapshot'), run_id, occurred_at FROM agent_events"
+            "SELECT JSON_EXTRACT(artifact, '$.snapshot'), run_id, occurred_at FROM pc_quote_records"
             " WHERE company_id=%s AND session_id=%s"
-            " AND JSON_UNQUOTE(JSON_EXTRACT(artifact, '$.kind'))='quotation' ORDER BY seq",
+            " AND JSON_UNQUOTE(JSON_EXTRACT(artifact, '$.kind'))='quotation' ORDER BY occurred_at",
             (company_id, session_id),
         )
         quotes = []

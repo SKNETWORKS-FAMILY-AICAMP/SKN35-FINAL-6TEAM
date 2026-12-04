@@ -2,14 +2,37 @@
 
 import json
 from contextlib import closing, nullcontext
+from dataclasses import replace
 
 import pytest
 from qdrant_client import QdrantClient
 
 from app.domains.interior.consultation import __main__ as cli
+from app.domains.interior.consultation import retrieval
 from app.domains.interior.consultation.retrieval import COLLECTION, DEFAULT_CARDS, open_retriever
 from app.rag.qdrant_store import QdrantStore
 from tests.interior.test_consultation import FixtureEmbedder
+
+
+def test_production_index_fingerprint_tracks_cards_and_model(tmp_path, monkeypatch):
+    cards = tmp_path / "cards.jsonl"
+    supplement = tmp_path / "supplement.jsonl"
+    cards.write_text("운영 카드", encoding="utf-8")
+    supplement.write_text("보조 카드", encoding="utf-8")
+    monkeypatch.setattr(retrieval, "DEFAULT_CARDS", cards)
+    monkeypatch.setattr(retrieval, "DEFAULT_SUPPLEMENT", supplement)
+    original = retrieval.index_fingerprint()
+    assert retrieval.index_fingerprint() == original
+
+    supplement.write_text("변경한 보조 카드", encoding="utf-8")
+    updated = retrieval.index_fingerprint()
+    assert updated != original
+    monkeypatch.setattr(
+        retrieval.LocalEmbedder,
+        "profile",
+        replace(retrieval.LocalEmbedder.profile, revision="updated-model"),
+    )
+    assert retrieval.index_fingerprint() != updated
 
 
 def test_default_and_custom_cli_inputs_are_distinct_and_duplicates_preserve_index(

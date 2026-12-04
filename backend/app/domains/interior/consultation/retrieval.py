@@ -1,5 +1,6 @@
 """Load and search the furniture domain's own source-checked consultation cards."""
 
+import hashlib
 import json
 import logging
 import os
@@ -147,6 +148,15 @@ def _load_points(cards_path: Path, *additional_cards: Path) -> list[Point]:
         if len(points) == previous_count:
             raise ValueError(f"적재할 가구 상담 카드가 없습니다: {path}")
     return list(points.values())
+
+
+def index_fingerprint() -> str:
+    """Identify the default production cards and their embedding model."""
+    model = json.dumps(LocalEmbedder.profile.model_schema(), sort_keys=True).encode()
+    digest = hashlib.sha256(model)
+    for cards in (DEFAULT_CARDS, DEFAULT_SUPPLEMENT):
+        digest.update(hashlib.sha256(cards.read_bytes()).digest())
+    return digest.hexdigest()
 
 
 def index_cards(

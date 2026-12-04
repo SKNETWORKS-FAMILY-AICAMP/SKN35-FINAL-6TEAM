@@ -14,7 +14,7 @@ import json
 import logging
 import queue
 import re
-from contextlib import suppress
+from contextlib import closing, suppress
 from datetime import UTC, datetime
 from threading import Event, Lock, Thread
 from typing import Any
@@ -23,7 +23,7 @@ import mysql.connector
 from mysql.connector import errors as mysql_errors
 
 from app.db.accounts import guest_account_id, require_customer
-from app.db.connection import connection_settings
+from app.db.connection import connection_settings, get_pooled_connection
 from app.db.reference_quotes import store_reference_quote
 from app.recorder.privacy import mask, mask_tree
 
@@ -296,7 +296,22 @@ class Writer:
 
     # ── operations ──────────────────────────────────────────────────
 
-    def _op_session(self, cursor, company_id, session_id, payload, state) -> None:
+    @classmethod
+    def write_customer_record(cls, operation, company_id, session_id, payload):
+        handlers = {
+            "session": cls._op_session,
+            "messages": cls._op_messages,
+            "requirements": cls._op_requirements,
+        }
+        with (
+            closing(get_pooled_connection()) as connection,
+            connection.cursor(dictionary=True) as cursor,
+        ):
+            handlers[operation](cursor, company_id, session_id, payload, {})
+            connection.commit()
+
+    @staticmethod
+    def _op_session(cursor, company_id, session_id, payload, state) -> None:
         traffic = payload["traffic"]
         customer_id = payload["customer_id"]
         if customer_id is None:
@@ -318,7 +333,8 @@ class Writer:
         )
         state["traffic"] = traffic
 
-    def _op_requirements(self, cursor, company_id, session_id, payload, state) -> None:
+    @staticmethod
+    def _op_requirements(cursor, company_id, session_id, payload, state) -> None:
         survey = mask_tree(payload["survey"])
         version = payload["version"]
         cursor.execute(
@@ -418,7 +434,8 @@ class Writer:
                 (company_id, session_id, message, company_id, session_id),
             )
 
-    def _op_messages(self, cursor, company_id, session_id, rows, state) -> None:
+    @staticmethod
+    def _op_messages(cursor, company_id, session_id, rows, state) -> None:
         for row in rows:
             created_at = _naive_utc(row["created_at"])
             cursor.execute(
