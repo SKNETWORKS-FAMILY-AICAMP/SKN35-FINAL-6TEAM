@@ -449,6 +449,47 @@ def test_fit_question_with_unidentified_products_requests_models(offline, monkey
     assert result["sources"] == [] and "모델명" in result["text"]
 
 
+def test_short_answer_reaches_advisor_with_original_survey_and_question(offline, monkeypatch):
+    survey = {
+        "mode": "replacement",
+        "budget": 1_000_000,
+        "purposes": ["video"],
+        "owned": {},
+        "problems": ["heat"],
+        "problemNote": "4년째 쓰는 컴퓨터",
+        "_design": {"reasons": {"cooler": "발열"}},
+    }
+    history = [{"role": "assistant", "content": "전에 냉각 부품을 교체한 적이 있나요?"}]
+    question = "교체한 적 없어요"
+
+    def classifier(schema, instruction, data):
+        assert data["survey"]["budget"] == survey["budget"] and data["history"] == history
+        return schema(category=None, requirement="", clarification="용도와 예산을 알려주세요.")
+
+    def provider(_key, request):
+        data = json.loads(request["input"])
+        assert data["current"]["survey"]["problems"] == ["heat"]
+        assert "_design" not in data["current"]["survey"]
+        assert data["history"] == [{"role": "assistant", "text": history[0]["content"]}]
+        assert data["question"] == question
+        return response(text="먼저 무거운 작업을 멈추고 본체를 식혀 주세요.", intent="chat")
+
+    monkeypatch.setattr(service.designer, "generate", classifier)
+    monkeypatch.setattr(advisor, "_request_openai", provider)
+    assert "식혀" in service.chat(question, survey, {}, history)["text"]
+
+
+@pytest.mark.parametrize("provider", ["openai", "local"])
+def test_overheating_guidance_accepts_unknown_measurement(provider, monkeypatch):
+    monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", provider)
+    monkeypatch.setattr(service.designer, "generate", lambda *_: pytest.fail("Unexpected model"))
+    first = service.chat("케이스 내부 전체가 발열이 엄청 나요", None, {}, [])["text"]
+    assert "식혀" in first and first.count("?") == 1
+    history = [{"role": "assistant", "content": first}]
+    next_reply = service.chat("측정값은 없어요", None, {}, history)["text"]
+    assert "통풍구" in next_reply and "?" not in next_reply
+
+
 @pytest.mark.parametrize(
     ("question", "needed"),
     [

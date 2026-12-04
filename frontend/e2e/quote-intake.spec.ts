@@ -95,3 +95,34 @@ test("대화 응답을 기다리는 동안 고객이 작성한 설문을 보존�
   ).toBeVisible();
   await expect(dialog.locator("#pc-budget")).toHaveValue("500,000");
 });
+
+test("채팅은 설계 전과 추가 질문 뒤에도 화면에 입력한 설문을 전달한다", async ({ page }) => {
+  await enterConsultation(page);
+  await page.route("**/plan", (route) =>
+    route.fulfill({
+      status: 422,
+      json: { detail: "가벼운 작업에서도 꺼지나요?" },
+    }),
+  );
+  await page.getByRole("button", { name: /새 PC 구성하기/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.locator("#pc-budget").fill("1000000");
+  await dialog.getByRole("checkbox", { name: /동영상 편집/ }).check();
+
+  async function askFromFoldedForm(message: string) {
+    await dialog.getByRole("button", { name: "설문 창 접기" }).click();
+    await page.getByTestId("chat-input").fill(message);
+    const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/messages"));
+    await page.getByTestId("chat-send").click();
+    expect((await sent).postDataJSON()).toMatchObject({
+      survey: { budget: 1_000_000, purposes: ["video"] },
+      selected: {},
+    });
+  }
+  await askFromFoldedForm("설문지에 적었잖아요");
+  await page.getByRole("button", { name: "설문 계속 작성" }).click();
+  await dialog.locator(".pc-survey button[type=submit]").click();
+  await dialog.locator(".pc-review .pc-primary").click();
+  await expect(dialog.getByRole("alert")).toHaveText("가벼운 작업에서도 꺼지나요?");
+  await askFromFoldedForm("잘 모르겠어요");
+});

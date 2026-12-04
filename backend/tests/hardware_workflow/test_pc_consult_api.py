@@ -447,6 +447,77 @@ def test_failed_replan_preserves_active_survey_and_design(visit, monkeypatch):
     assert session.design == {"existing": True}
 
 
+def test_survey_and_clarification_follow_the_customer_from_chat_to_plan(
+    catalog_snapshot, monkeypatch
+):
+    from app.domains.hardware.pc_consultation import advisor, designer
+
+    survey = {
+        **SURVEY,
+        "budget": 1_000_000,
+        "purposes": ["video"],
+        "problems": ["heat"],
+        "problemNote": "렌더링할 때 뜨거워요",
+    }
+    clarify = "가벼운 작업을 할 때도 컴퓨터가 꺼지나요?"
+    customer = "측정값은 없어요. 영상 편집할 때 한 번 꺼졌어요."
+    generate = designer.generate
+    plans = []
+
+    def model(schema, instruction, data):
+        if schema is designer.Design:
+            plans.append(data)
+            if len(plans) == 1:
+                return schema(steps=[], clarification=clarify, requires_ssd=False)
+        return generate(schema, instruction, data)
+
+    monkeypatch.setattr(designer, "generate", model)
+    monkeypatch.setattr(service, "_read", lambda **_: catalog_snapshot)
+    received = []
+
+    def reply(question, context, history):
+        received.append((question, context, history))
+        return advisor.local_reply("테스트 응답")
+
+    monkeypatch.setattr(advisor, "advise", reply)
+    client = TestClient(create_app())
+    session_id = client.post("/api/pc-consult/sessions").json()["session_id"]
+    path = f"/api/pc-consult/sessions/{session_id}"
+
+    def ask(text, **fields):
+        result = client.post(path + "/messages", json={"text": text, **fields})
+        assert result.status_code == 200, result.text
+        return result.json()["text"]
+
+    reminder = ask("설문지에 적었잖아요", survey=survey)
+    assert all(word in reminder for word in ("1,000,000원", "영상 편집", "발열"))
+    assert client.post(path + "/plan", json={"survey": survey}).status_code == 422
+    events = client.get(path + "/events").json()
+    assert [e["type"] for e in events[-2:]] == ["task.needs_input", "run.needs_input"]
+    assert client.get(path + "/messages").json()[-1]["content"] == clarify
+    ask(customer)
+    question, context, history = received.pop()
+    assert question == customer and context["survey"] == survey
+    assert history[-1] == {"role": "assistant", "content": clarify}
+    assert client.post(path + "/plan", json={"survey": survey}).status_code == 200
+    assert plans[-1]["survey"] == survey
+    assert {"role": "user", "content": customer} in plans[-1]["history"]
+
+
+def test_reviewed_survey_cannot_change_an_existing_quote(visit):
+    client, path, _ = visit
+    revised = {**SURVEY, "budget": 1_000_000}
+    message = {"text": "설문지에 적었잖아요", "survey": revised}
+    assert "1,000,000원" in client.post(path + "/messages", json=message).json()["text"]
+    assert (
+        client.post(path + "/messages", json={**message, "selected": {"cpu": 1}}).status_code == 409
+    )
+    assert (
+        "200,000원"
+        in client.post(path + "/messages", json={"text": message["text"]}).json()["text"]
+    )
+
+
 def test_sse_resumes_from_last_event_id(visit):
     client, url, app = visit
     history = client.get(url + "/events").json()

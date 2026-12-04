@@ -38,7 +38,7 @@ def client(monkeypatch):
 @pytest.fixture
 def signed_in(monkeypatch):
     def sign_in(company_id=INTERIOR_COMPANY_ID):
-        session = SimpleNamespace(identity=SimpleNamespace(company_id=company_id))
+        session = SimpleNamespace(identity=SimpleNamespace(company_id=company_id, account_id=21))
 
         def read(request, storefront, *, revalidate=False):
             assert storefront == "interior" and revalidate
@@ -46,6 +46,7 @@ def signed_in(monkeypatch):
 
         monkeypatch.setattr(api, "session_from_cookie", read)
 
+    monkeypatch.setattr(api.records, "record", lambda customer, body, respond: respond())
     sign_in()
     return sign_in
 

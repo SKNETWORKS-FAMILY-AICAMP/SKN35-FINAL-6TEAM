@@ -3,6 +3,7 @@
 import secrets
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from threading import Lock
 from time import monotonic
 from uuid import uuid4
@@ -10,9 +11,11 @@ from uuid import uuid4
 from fastapi import HTTPException
 from mysql.connector import Error as MySQLError
 
+from app import recorder
 from app.contracts.pc_consult import MessageOut, QuoteIn, QuoteOut, Survey
 from app.contracts.schemas import EventError, EventType, Team, WorkStatus
 from app.db.accounts import AccountUnavailable, CustomerIdentity, validate_customer_identity
+from app.domains.hardware.pc_consultation.flow import ClarificationNeeded
 from app.events.service import SessionEventLog, append_event
 
 COOKIE = "bw_pc_guest"
@@ -27,6 +30,7 @@ class GuestSession:
     touched: float = field(default_factory=monotonic)
     active: int = 0
     survey: Survey | None = None
+    pending_survey: Survey | None = None
     draft: QuoteOut | None = None
     draft_input: QuoteIn | None = None
     approval_run_id: str | None = None
@@ -36,6 +40,23 @@ class GuestSession:
     candidate_preferences: dict[str, str] = field(default_factory=dict)
     draft_preferences: dict[str, str] = field(default_factory=dict)
     candidate_explanations: dict[str, dict] = field(default_factory=dict)
+
+    def history(self) -> list[dict]:
+        return [{"role": m.role, "content": m.content[:1000]} for m in self.messages[-24:]]
+
+    def add_message(self, role, text, sources=()) -> MessageOut:
+        if len(self.messages) >= 200:
+            raise HTTPException(429, "이 상담의 대화 한도에 도달했습니다. 새 상담을 시작해 주세요.")
+        message = MessageOut(
+            id=len(self.messages) + 1,
+            created_at=datetime.now(UTC),
+            role=role,
+            content=text,
+            sources=list(sources),
+        )
+        recorder.messages(self.log, [message])
+        self.messages.append(message)
+        return message
 
     def survey_inputs(self, survey: Survey, cooling=None) -> dict:
         return {
@@ -99,6 +120,13 @@ class GuestSession:
         record(EventType.task_started, WorkStatus.running, label, actor=team)
         try:
             yield validation_stage
+        except ClarificationNeeded as exc:
+            record(EventType.task_needs_input, WorkStatus.needs_input, str(exc), actor=team)
+            record(EventType.run_needs_input, WorkStatus.needs_input, str(exc))
+            raise HTTPException(
+                422,
+                f"{exc}\n설문 창을 접어 채팅으로 답한 뒤, 설문 확인 창에서 ‘다시 시도’를 눌러 주세요.",
+            ) from exc
         except Exception as exc:
             safe_detail = (
                 str(exc.detail) if isinstance(exc, HTTPException) else "작업을 처리하지 못했습니다."

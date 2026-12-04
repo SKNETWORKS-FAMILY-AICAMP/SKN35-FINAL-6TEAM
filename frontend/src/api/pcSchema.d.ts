@@ -161,6 +161,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/interior-consult/purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Purchases */
+        get: operations["purchases_api_interior_consult_purchases_get"];
+        put?: never;
+        /** Purchase */
+        post: operations["purchase_api_interior_consult_purchases_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/interior-consult/quotes/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm */
+        post: operations["confirm_api_interior_consult_quotes_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/interior-consult/sessions/{session_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Messages */
+        get: operations["messages_api_interior_consult_sessions__session_id__messages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pc-admin/catalog/health": {
         parameters: {
             query?: never;
@@ -1078,10 +1130,10 @@ export interface components {
         FurnitureAnswerOut: {
             /**
              * Kind
-             * @description quote는 상품 DB 계산, policy는 판매 정책 문서, consultation은 상담 자료입니다.
+             * @description quote는 상품 DB 계산, policy는 판매 정책 문서, consultation은 상담 자료, screen은 화면에서 계산한 답입니다.
              * @enum {string}
              */
-            kind: "quote" | "policy" | "consultation";
+            kind: "quote" | "policy" | "consultation" | "screen";
             memory: components["schemas"]["FurnitureMemory"];
             /** Sources */
             sources: components["schemas"]["FurnitureSourceOut"][];
@@ -1108,6 +1160,25 @@ export interface components {
              */
             pending_constraint: boolean;
         };
+        /** FurnitureChatRow */
+        FurnitureChatRow: {
+            /** Content */
+            content: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Sources */
+            sources?: components["schemas"]["FurnitureSourceOut"][];
+        };
         /** FurnitureMemory */
         FurnitureMemory: {
             /**
@@ -1131,6 +1202,14 @@ export interface components {
             plan?: components["schemas"]["FurniturePlanIn"] | null;
             /** Question */
             question: string;
+            /** Screen Note */
+            screen_note?: string | null;
+            /** Screen Reply */
+            screen_reply?: string | null;
+            /** Session Id */
+            session_id?: string | null;
+            /** Turn Id */
+            turn_id?: string | null;
         };
         /**
          * FurniturePlanIn
@@ -1221,6 +1300,58 @@ export interface components {
              */
             price_note: string | null;
         };
+        /** FurniturePurchaseIn */
+        FurniturePurchaseIn: {
+            /** Items */
+            items: components["schemas"]["FurnitureSelection"][];
+            /**
+             * Quote Id
+             * Format: uuid
+             */
+            quote_id: string;
+            /** Room Mm */
+            room_mm: [
+                number,
+                number
+            ];
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+        };
+        /** FurniturePurchaseItem */
+        FurniturePurchaseItem: {
+            /** Name */
+            name: string;
+            role: components["schemas"]["FurnitureRole"];
+            /** Sku */
+            sku: string;
+            /** Unit Price */
+            unit_price: number;
+        };
+        /** FurniturePurchaseOut */
+        FurniturePurchaseOut: {
+            /**
+             * Agreed At
+             * Format: date-time
+             */
+            agreed_at: string;
+            /** Items */
+            items: components["schemas"]["FurniturePurchaseItem"][];
+            /**
+             * Quote Id
+             * Format: uuid
+             */
+            quote_id: string;
+            /** Room Mm */
+            room_mm: [
+                number,
+                number
+            ];
+            /** Total Amount */
+            total_amount: number;
+        };
         /**
          * FurnitureRequirements
          * @description Conditions the engine heard so far. The browser returns them unchanged.
@@ -1265,6 +1396,14 @@ export interface components {
         };
         /** @enum {string} */
         FurnitureRole: "bed" | "desk" | "chair" | "wardrobe" | "sofa" | "table";
+        /** FurnitureSelection */
+        FurnitureSelection: {
+            role: components["schemas"]["FurnitureRole"];
+            /** Sku */
+            sku: string;
+            /** Unit Price */
+            unit_price: number;
+        };
         /** FurnitureSourceOut */
         FurnitureSourceOut: {
             /** Text */
@@ -1273,6 +1412,12 @@ export interface components {
             title: string;
             /** Url */
             url?: string | null;
+        };
+        /** FurnitureTranscript */
+        FurnitureTranscript: {
+            memory?: components["schemas"]["FurnitureMemory"] | null;
+            /** Messages */
+            messages: components["schemas"]["FurnitureChatRow"][];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -2660,6 +2805,195 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FurnitureProductsOut"];
+                };
+            };
+            /** @description 가구 판매점 고객 로그인이 필요합니다. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 상품 DB나 상담 자료 색인을 쓸 수 없습니다. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    purchases_api_interior_consult_purchases_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FurniturePurchaseOut"][];
+                };
+            };
+            /** @description 가구 판매점 고객 로그인이 필요합니다. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 상품 DB나 상담 자료 색인을 쓸 수 없습니다. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    purchase_api_interior_consult_purchases_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Buildwise-Customer-Request"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FurniturePurchaseIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FurniturePurchaseOut"];
+                };
+            };
+            /** @description 가구 판매점 고객 로그인이 필요합니다. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 상품 DB나 상담 자료 색인을 쓸 수 없습니다. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    confirm_api_interior_consult_quotes_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Buildwise-Customer-Request"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FurniturePurchaseIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            /** @description 가구 판매점 고객 로그인이 필요합니다. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 상품 DB나 상담 자료 색인을 쓸 수 없습니다. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    messages_api_interior_consult_sessions__session_id__messages_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FurnitureTranscript"];
                 };
             };
             /** @description 가구 판매점 고객 로그인이 필요합니다. */
