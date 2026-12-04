@@ -1,10 +1,12 @@
-"""Furniture products and stateless consultation turns for a signed-in customer."""
+"""Furniture products, customer conversations and simulated purchases."""
 
 from typing import Annotated, Literal
+from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.contracts.pc_consult import Input
+from app.contracts.schemas import UtcDatetime
 
 type FurnitureRole = Literal["bed", "desk", "chair", "wardrobe", "sofa", "table"]
 Millimetres = Annotated[int, Field(strict=True, gt=0, le=100_000)]
@@ -76,9 +78,21 @@ class FurniturePlanIn(Input):
 
 
 class FurnitureMessageIn(Input):
+    session_id: UUID | None = None
+    turn_id: UUID | None = None
+    screen_reply: str | None = Field(default=None, min_length=1, max_length=8000)
+    screen_note: str | None = Field(default=None, max_length=2000)
     question: str = Field(strict=True, min_length=1, max_length=2000)
     memory: FurnitureMemory | None = None
     plan: FurniturePlanIn | None = None
+
+    @model_validator(mode="after")
+    def check_recorded_turn(self):
+        if (self.session_id is None) != (self.turn_id is None):
+            raise ValueError("상담 번호와 대화 번호를 함께 보내 주세요.")
+        if (self.screen_reply or self.screen_note) and self.session_id is None:
+            raise ValueError("화면 답변에는 상담 번호가 필요합니다.")
+        return self
 
 
 class FurnitureSourceOut(BaseModel):
@@ -88,9 +102,56 @@ class FurnitureSourceOut(BaseModel):
 
 
 class FurnitureAnswerOut(BaseModel):
-    kind: Literal["quote", "policy", "consultation"] = Field(
-        description="quote는 상품 DB 계산, policy는 판매 정책 문서, consultation은 상담 자료입니다."
+    kind: Literal["quote", "policy", "consultation", "screen"] = Field(
+        description="quote는 상품 DB 계산, policy는 판매 정책 문서, consultation은 상담 자료, screen은 화면에서 계산한 답입니다."
     )
     text: str
     sources: list[FurnitureSourceOut]
     memory: FurnitureMemory
+
+
+class FurnitureChatRow(BaseModel):
+    id: int
+    role: Literal["user", "assistant"]
+    content: str
+    created_at: UtcDatetime
+    sources: list[FurnitureSourceOut] = Field(default_factory=list)
+
+
+class FurnitureTranscript(BaseModel):
+    messages: list[FurnitureChatRow]
+    memory: FurnitureMemory | None = None
+
+
+class FurnitureSelection(Input):
+    sku: str = Field(min_length=1, max_length=191)
+    role: FurnitureRole
+    unit_price: int = Field(strict=True, gt=0, le=9_999_999_999_999)
+
+
+class FurniturePurchaseIn(Input):
+    session_id: UUID
+    quote_id: UUID
+    room_mm: tuple[Millimetres, Millimetres]
+    items: list[FurnitureSelection] = Field(min_length=1, max_length=6)
+
+    @model_validator(mode="after")
+    def unique_products(self):
+        if any(
+            len({getattr(item, key) for item in self.items}) != len(self.items)
+            for key in ("sku", "role")
+        ):
+            raise ValueError("같은 상품이나 종류를 두 번 담을 수 없습니다.")
+        return self
+
+
+class FurniturePurchaseItem(FurnitureSelection):
+    name: str
+
+
+class FurniturePurchaseOut(BaseModel):
+    quote_id: UUID
+    room_mm: tuple[Millimetres, Millimetres]
+    agreed_at: UtcDatetime
+    items: list[FurniturePurchaseItem]
+    total_amount: int

@@ -72,7 +72,7 @@ export function initialOfficeState(): OfficeState {
 function applyTeam(team: TeamState, event: AgentEvent): TeamState {
   let activeTasks = team.activeTasks;
   if (event.type === "task.started") activeTasks += 1;
-  if (event.type === "task.completed" || event.type === "task.failed") {
+  if (["task.completed", "task.failed", "task.needs_input"].includes(event.type)) {
     activeTasks = Math.max(0, activeTasks - 1);
   }
   // 같은 팀 작업이 여러 개 동시에 돌 때(검증팀), 하나가 끝나도 나머지가 돌고 있으면 '진행 중' 입니다.

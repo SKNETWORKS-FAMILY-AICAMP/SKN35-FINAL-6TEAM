@@ -11,9 +11,8 @@ from app.db.schema import SCHEMA_PATH
 ERD = Path(__file__).resolve().parents[3] / "docs" / "database" / "erd"
 
 LABELS = {
-    "users": "사용자",
-    "consultations": "상담",
-    "messages": "대화",
+    "companies": "기업",
+    "accounts": "계정",
     "parts": "부품",
     "quotes": "결제 완료 견적",
     "quote_items": "견적 항목",
@@ -21,9 +20,8 @@ LABELS = {
     "quote_validations": "견적 검증 결과",
 }
 RELATIONS = [
-    ("users", "user_id", "consultations", "user_id", "상담 생성", False),
-    ("consultations", "consultation_id", "messages", "consultation_id", "대화 기록", False),
-    ("users", "user_id", "quotes", "user_id", "결제 견적", False),
+    ("companies", "company_id", "accounts", "company_id", "소속 기업", False),
+    ("accounts", "account_id", "quotes", "user_id", "결제 견적", False),
     ("quotes", "quote_id", "quote_items", "quote_id", "견적 구성", False),
     ("parts", "part_id", "quote_items", "part_id", "선택 부품", False),
     ("parts", "part_id", "part_compatibility", "part_a_id", "부품 A", False),

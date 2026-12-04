@@ -1,8 +1,4 @@
-"""Furniture products and consultation answers for a signed-in interior customer.
-
-The consultation engine is called in the same order as its CLI. Conditions travel with each
-request, so the server keeps nothing about the conversation.
-"""
+"""Furniture catalog, customer consultations and simulated checkout."""
 
 import json
 import logging
@@ -12,6 +8,7 @@ from dataclasses import asdict, replace
 from decimal import Decimal
 from threading import Lock
 from typing import Annotated
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.routing import APIRoute
@@ -21,6 +18,7 @@ from pydantic import ValidationError
 from app.api.customers import session_from_cookie
 from app.companies.policy_consultation import answer_policy
 from app.contracts import interior_consult as c
+from app.db.accounts import CustomerIdentity
 from app.db.connection import get_pooled_connection
 from app.domains.interior.admin_inventory import INTERIOR_COMPANY_ID
 from app.domains.interior.consultation import quote_catalog as catalog
@@ -29,6 +27,7 @@ from app.domains.interior.consultation.quote_dialogue import QuoteRequest, quote
 from app.domains.interior.consultation.requirements import Requirements, update_requirements
 from app.domains.interior.consultation.retrieval import open_retriever
 from app.domains.interior.consultation.service import consult, purchase_topics
+from app.recorder import interior as records
 
 _LOG = logging.getLogger(__name__)
 _NO_STORE = {"Cache-Control": "no-store"}
@@ -65,14 +64,14 @@ router = APIRouter(
 )
 
 
-def _company(request: Request) -> int:
+def _customer(request: Request) -> CustomerIdentity:
     session = session_from_cookie(request, "interior", revalidate=True)
     if session is None:
         raise HTTPException(401, "로그인이 만료되었습니다. 다시 로그인해 주세요.")
-    return session.identity.company_id
+    return session.identity
 
 
-type Company = Annotated[int, Depends(_company)]
+type Buyer = Annotated[CustomerIdentity, Depends(_customer)]
 
 
 def _check_request(
@@ -127,8 +126,9 @@ def _read_products(company_id: int, role: c.FurnitureRole) -> list[c.FurniturePr
 
 @router.get("/products", response_model=c.FurnitureProductsOut)
 def list_products(
-    company_id: Company, role: Annotated[c.FurnitureRole, Query()]
+    customer: Buyer, role: Annotated[c.FurnitureRole, Query()]
 ) -> c.FurnitureProductsOut:
+    company_id = customer.company_id
     try:
         items = _read_products(company_id, role)
     except (MySQLError, OSError, ValueError) as error:
@@ -182,16 +182,7 @@ def _answer_from_cards(
     )
 
 
-@router.post(
-    "/messages",
-    response_model=c.FurnitureAnswerOut,
-    dependencies=[Depends(_check_request)],
-    responses={403: {"description": "가구 상담 화면의 요청 헤더가 필요합니다."}},
-)
-def ask(company_id: Company, body: c.FurnitureMessageIn) -> c.FurnitureAnswerOut:
-    question = unicodedata.normalize("NFC", body.question).strip()
-    if not question:
-        raise HTTPException(422, "질문을 적어 주세요.")
+def _answer(company_id: int, body: c.FurnitureMessageIn, question: str) -> c.FurnitureAnswerOut:
     memory = body.memory or c.FurnitureMemory()
     state = _requirements(memory)
     basket = QuoteRequest(**memory.basket.model_dump())
@@ -223,3 +214,68 @@ def ask(company_id: Company, body: c.FurnitureMessageIn) -> c.FurnitureAnswerOut
             memory=_memory(state, basket),
         )
     return _answer_from_cards(question, state, basket, plan)
+
+
+def _db(call, *args):
+    try:
+        return call(*args)
+    except (MySQLError, OSError) as error:
+        raise HTTPException(
+            503, "판매점의 상담·구매 기록에 연결할 수 없습니다. 다시 시도해 주세요."
+        ) from error
+
+
+@router.post(
+    "/messages",
+    response_model=c.FurnitureAnswerOut,
+    dependencies=[Depends(_check_request)],
+    responses={403: {"description": "가구 상담 화면의 요청 헤더가 필요합니다."}},
+)
+def ask(customer: Buyer, body: c.FurnitureMessageIn) -> c.FurnitureAnswerOut:
+    question = unicodedata.normalize("NFC", body.question).strip()
+    if not question:
+        raise HTTPException(422, "질문을 적어 주세요.")
+    if body.session_id is None:
+        body = body.model_copy(update={"session_id": uuid4(), "turn_id": uuid4()})
+
+    def respond():
+        if body.screen_reply:
+            answer = c.FurnitureAnswerOut(
+                kind="screen",
+                text=body.screen_reply,
+                sources=[],
+                memory=body.memory or c.FurnitureMemory(),
+            )
+        else:
+            answer = _answer(customer.company_id, body, question)
+        if body.screen_note:
+            answer = answer.model_copy(update={"text": body.screen_note + "\n\n" + answer.text})
+        return answer
+
+    return _db(records.record, customer, body, respond)
+
+
+@router.get("/sessions/{session_id}/messages", response_model=c.FurnitureTranscript)
+def messages(customer: Buyer, session_id: UUID):
+    return _db(records.transcript, customer, session_id)
+
+
+@router.post("/quotes/confirm", response_model=UUID, dependencies=[Depends(_check_request)])
+def confirm(customer: Buyer, body: c.FurniturePurchaseIn):
+    return _db(records.confirm, customer, body)
+
+
+@router.post(
+    "/purchases", response_model=c.FurniturePurchaseOut, dependencies=[Depends(_check_request)]
+)
+def purchase(customer: Buyer, body: c.FurniturePurchaseIn):
+    return _db(records.purchase, customer, body)
+
+
+@router.get("/purchases", response_model=list[c.FurniturePurchaseOut])
+def purchases(
+    customer: Buyer,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+):
+    return _db(records.history, customer, offset, limit)

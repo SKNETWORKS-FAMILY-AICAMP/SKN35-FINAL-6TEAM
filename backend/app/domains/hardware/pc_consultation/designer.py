@@ -12,7 +12,7 @@ from app.core.config import REPO_ROOT
 
 from . import advisor
 from .catalog import CATEGORY_ORDER, SCREEN_FIELDS
-from .flow import InputError, purpose
+from .flow import ClarificationNeeded, purpose
 from .reviewed_documents import cooling_evidence
 
 
@@ -365,9 +365,13 @@ def design(survey, owned):
         "minimum_spec은 해당 역할의 screen_fields 단위로, 고객 용도상 명백히 부족한 후보를 "
         "거르는 보수적인 정수 하한이다. 적절한 하한이나 필드가 없으면 null. 코어나 VRAM만으로 "
         "성능을 보장하지 않는다. 특정 게임을 지정하지 않았다면 배급사 자료는 참고 사례다. "
-        "신규 조립은 이 설문으로 계획을 반드시 구성하고 clarification은 빈 문자열로 둔다. 미지정 브랜드·게임·옵션은 선호 없음으로 취급한다. 교체에서 실제 병목 판단에 필수 정보가 없을 때만 clarification에 질문 한 개를 쓴다.",
+        "신규 조립은 이 설문으로 계획을 반드시 구성하고 clarification은 빈 문자열로 둔다. 미지정 브랜드·게임·옵션은 선호 없음으로 취급한다. "
+        "설문과 history의 고객 답변을 함께 읽고, 이미 답했거나 모른다고 한 내용은 다시 묻지 않는다. "
+        "교체 판단에 꼭 필요한 사실이 빠졌으면 일상에서 관찰할 수 있는 증상 한 가지만 쉬운 말로 묻는다. "
+        "안전하게 교체 대상을 판단할 수 없으면 무리하게 부품을 권하지 말고 점검 방법을 안내한다.",
         {
             "survey": public,
+            "history": survey.get("_history", []),
             "order": CATEGORY_ORDER,
             "screen_fields": SCREEN_FIELDS,
             "owned": {k: part(r) for k, r in owned.items()},
@@ -376,7 +380,7 @@ def design(survey, owned):
         },
     )
     if result.clarification.strip():
-        raise InputError(result.clarification)
+        raise ClarificationNeeded(result.clarification.strip())
     roles = [s.category for s in result.steps]
     if (
         not roles

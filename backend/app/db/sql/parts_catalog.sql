@@ -4,34 +4,28 @@ USE dev_database;
 SET NAMES utf8mb4;
 SET time_zone = '+00:00';
 
-CREATE TABLE IF NOT EXISTS users (
-    user_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-    display_name VARCHAR(100) NOT NULL,
-    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-    PRIMARY KEY (user_id)
+CREATE TABLE IF NOT EXISTS companies (
+    company_id BIGINT UNSIGNED NOT NULL,
+    domain_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'hardware',
+    name VARCHAR(100) NOT NULL,
+    PRIMARY KEY (company_id),
+    CONSTRAINT ck_companies_id CHECK (company_id > 0),
+    CONSTRAINT ck_companies_domain CHECK (CAST(domain_id AS BINARY) = 'hardware')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-CREATE TABLE IF NOT EXISTS consultations (
-    consultation_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-    user_id BIGINT UNSIGNED NOT NULL,
-    purpose VARCHAR(100) NOT NULL,
-    requirements JSON NOT NULL,
+CREATE TABLE IF NOT EXISTS accounts (
+    account_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    company_id BIGINT UNSIGNED NOT NULL,
+    login_id VARCHAR(191) COLLATE utf8mb4_0900_bin NOT NULL,
+    role VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    password_hash VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-    PRIMARY KEY (consultation_id),
-    KEY ix_consultations_user_created (user_id, created_at),
-    CONSTRAINT fk_consultations_user FOREIGN KEY (user_id) REFERENCES users (user_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-
-CREATE TABLE IF NOT EXISTS messages (
-    message_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-    consultation_id BIGINT UNSIGNED NOT NULL,
-    role VARCHAR(20) NOT NULL,
-    content TEXT NOT NULL,
-    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-    PRIMARY KEY (message_id),
-    KEY ix_messages_consultation_created (consultation_id, created_at),
-    CONSTRAINT ck_messages_role CHECK (role IN ('user','assistant','system','tool')),
-    CONSTRAINT fk_messages_consultation FOREIGN KEY (consultation_id) REFERENCES consultations (consultation_id)
+    PRIMARY KEY (account_id),
+    UNIQUE KEY uq_accounts_scope (company_id, account_id),
+    UNIQUE KEY uq_accounts_login (company_id, login_id),
+    CONSTRAINT ck_accounts_role CHECK (CAST(role AS BINARY) IN ('customer', 'staff', 'admin')),
+    CONSTRAINT fk_accounts_company FOREIGN KEY (company_id)
+        REFERENCES companies (company_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE IF NOT EXISTS parts (
@@ -71,7 +65,7 @@ CREATE TABLE IF NOT EXISTS quotes (
     CONSTRAINT ck_quotes_total CHECK (total_amount >= 0),
     CONSTRAINT ck_quotes_currency CHECK (currency = 'KRW'),
     CONSTRAINT ck_quotes_performance_goal CHECK (JSON_TYPE(performance_goal_snapshot) = 'OBJECT'),
-    CONSTRAINT fk_quotes_user FOREIGN KEY (user_id) REFERENCES users (user_id)
+    CONSTRAINT fk_quotes_account FOREIGN KEY (user_id) REFERENCES accounts (account_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE IF NOT EXISTS quote_items (
