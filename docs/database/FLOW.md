@@ -1,8 +1,8 @@
 # 부품 DB 흐름
 
-`dev_database`의 [현재 ERD](erd/schema.svg)는 부품 카탈로그와 결제 완료 견적을 포함한 8개 테이블의 저장 구조를 보여줍니다. 부품과 제조사 호환성 근거는 적재 명령으로 채웁니다.
+`dev_database`의 [현재 ERD](erd/schema.svg)는 부품 카탈로그와 결제 완료 견적을 포함한 7개 테이블의 저장 구조를 보여줍니다. 부품과 제조사 호환성 근거는 적재 명령으로 채웁니다.
 
-현재 작업 트리에서 FastAPI 시작 검사는 기존 `app.db.models` 모듈 누락으로 실패합니다. 이 문서는 독립 MySQL 데이터 계층을 설명합니다. 별도 Mock 서비스의 과거 구조는 [아키텍처 문서](../ARCHITECTURE.md)에 있습니다.
+현재 PC 상담 화면의 대화·모의 결제 데이터 흐름은 [PC 상담 운영 테이블](README.md#pc-상담-운영-테이블)에 정리했습니다. 아래 `quotes`와 `quote_items`는 별도로 결제 완료가 확인된 견적을 저장하고 신규 조립 추천에 판매량을 제공합니다.
 
 ## 부품과 호환성 데이터 적재
 
@@ -22,7 +22,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    users["users<br/>사용자"] --> quotes["quotes<br/>결제 식별값·유형·성능 목표·총액"]
+    accounts["accounts<br/>고객 계정"] --> quotes["quotes<br/>결제 식별값·유형·성능 목표·총액"]
     payment["결제 성공 확인"] --> quotes
     quotes --> items["quote_items<br/>구매 부품·수량·단가·선택 근거"]
     parts["parts<br/>카탈로그"] --> items
@@ -34,9 +34,9 @@ flowchart LR
 
 | 기능 | 테이블 | 저장하거나 읽는 값 |
 |---|---|---|
-| 사용자 식별 | `users` | 사용자 ID, 표시 이름 |
-| 상담 시작·요구사항 관리 | `consultations` | 사용자 ID, 상담 목적, 요구사항 JSON |
-| 상담 내용 조회 | `messages` | 상담 ID, 발화자 역할, 메시지, 작성 시각 |
+| 고객 식별 | `accounts` | 계정 ID, 소속 회사, 역할 |
+| 상담 시작·요구사항 관리 | `consultation_sessions` | 사용자 ID, 상담 목적, 요구사항 JSON |
+| 상담 내용 조회 | `consultation_messages` | 상담 ID, 발화자 역할, 메시지, 작성 시각 |
 | 부품 검색·후보 선택 | `parts` | 분류, 모델, 사양, 기준 가격, 전력, 사진 URL, 사양 JSON 내 원본 출처 |
 | 제조사 호환성 확인 | `part_compatibility` | 메인보드–CPU 또는 메인보드–RAM 등의 부품 쌍, 지원 상태, BIOS·QVL 조건, 근거 원본 키 |
 | 결제 완료 견적 | `quotes` | 사용자 ID, 부품 교체 또는 신규 조립 유형, 결제 식별값·시각, 당시 목표 성능, 총액 |

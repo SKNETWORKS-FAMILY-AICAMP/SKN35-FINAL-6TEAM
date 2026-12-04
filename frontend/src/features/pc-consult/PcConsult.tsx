@@ -21,6 +21,7 @@ import {
   currentQuote,
   initialConsultState,
   isSelectionComplete,
+  surveyErrors,
   type ConsultEvent,
   type ConsultState,
 } from "./state";
@@ -102,10 +103,6 @@ export function PcConsult({
     });
   }, [state.selected]);
   useEffect(() => onStateChange?.(state), [state, onStateChange]);
-  useEffect(
-    () => onContext?.(state.plan ? state.survey : null, state.selected),
-    [onContext, state.plan, state.survey, state.selected],
-  );
   const stateRef = useRef(state);
   const transition = useRef(onTransition);
   const acceptedTransition = useRef(onAcceptedTransition);
@@ -134,6 +131,14 @@ export function PcConsult({
     acceptedTransition.current?.(event, previous, next);
   }, []);
   const [draft, setDraft] = useState<Survey | null>(null);
+  useEffect(() => {
+    if (state.screen === "survey" || state.screen === "review") {
+      const survey = state.screen === "survey" ? (draft ?? state.survey) : state.survey;
+      onContext?.(survey && !Object.keys(surveyErrors(survey)).length ? survey : null, {});
+    } else {
+      onContext?.(state.plan ? state.survey : null, state.selected);
+    }
+  }, [onContext, state.screen, state.plan, state.survey, state.selected, draft]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState("");

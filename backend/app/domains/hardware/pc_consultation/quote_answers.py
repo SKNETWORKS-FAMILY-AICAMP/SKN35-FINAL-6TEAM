@@ -3,6 +3,7 @@
 import re
 
 from .catalog import LABELS
+from .flow import purpose
 
 _PC = re.compile(r"컴퓨터|데스크[톱탑]|조립|본체|피[시씨]|(?<![a-z])pc(?![a-z])", re.I)
 _PART = r"(?:그래픽\s*카드|메인보드|메모리|모니터|케이스|쿨러|파워|부품|(?<![a-z])(?:cpu|gpu|ram|ssd)(?![a-z]))"
@@ -42,6 +43,19 @@ _PROGRESS = re.compile(
 
 def asks_for_progress(question: str) -> bool:
     return bool(_PROGRESS.search("".join(question.split())))
+
+
+def survey_reminder(question: str, survey: dict) -> str | None:
+    if not re.fullmatch(
+        r"(?:.*?설문지?(?:에|에서)\s*(?:이미\s*|다\s*)?(?:적|입력|작성|썼|말했).{0,10}"
+        r"(?:잖아(?:요)?|는데요|뒀어요)|(?:제 |내 )?설문(?:지| 내용| 조건)?\s*(?:보여|알려)\s*(?:줘|주세요))[.!? ]*",
+        question.strip(),
+    ):
+        return None
+    summary = f"설문에서 {purpose(survey)} 용도로 예산 {survey['budget']:,}원을 확인했어요."
+    if "heat" in survey.get("problems", []):
+        return summary + " 발열이 심하다고 하셨으니, 우선 무거운 작업을 멈추고 본체를 식혀 주세요."
+    return summary + " 이 조건을 기준으로 상담을 이어갈게요."
 
 
 def intake(question: str, history: list[dict]) -> str | None:
@@ -93,11 +107,11 @@ def intake(question: str, history: list[dict]) -> str | None:
         lines.append("말씀하신 부품 조건은 " + ", ".join(part_budgets) + "입니다.")
     if len(budgets) != 1:
         lines.append("본체에 쓸 총예산은 얼마인가요?")
-    if not uses:
+    elif not uses:
         lines.append("게임, 영상 편집, 사무 중 주로 어떤 작업을 하시나요?")
     if len(budgets) == 1 and uses:
         if "게임" in uses and not (rate and resolution):
-            lines.append("주로 하는 게임과 목표 해상도·프레임을 알려주세요.")
+            lines.append("조건 입력에서 게임 화면의 해상도와 프레임은 기본값으로 두셔도 돼요.")
         else:
             lines.append(
                 "조건 입력에서 용도와 세부 목표를 확인하면 판매처의 부품 후보를 비교할 수 있어요."
