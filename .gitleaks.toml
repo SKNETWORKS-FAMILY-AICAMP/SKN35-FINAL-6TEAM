@@ -10,6 +10,20 @@ useDefault = true
 id = "generic-api-key"
 
 [[rules.allowlists]]
+description = "SHA-256 of the normalized question in the two evaluation outputs"
+condition = "AND"
+regexTarget = "match"
+paths = ['''^docs/김경민/파인튜닝데이터/(?:기존_질문별_기록|질문별_모델비교)\.jsonl$''']
+regexes = ['''^question_key"[ \t]*:[ \t]*"[0-9a-f]{64}"$''']
+
+[[rules.allowlists]]
+description = "Pinned BGE-M3 tokenizer checksum in the evaluation runner"
+condition = "AND"
+regexTarget = "match"
+paths = ['''^docs/김경민/파인튜닝데이터/평가_실행\.py$''']
+regexes = ['''^tokenizer\.json"[ \t]*:[ \t]*"6710678b12670bc442b99edc952c4d996ae309a7020c1fa0096dd245c2faf790"$''']
+
+[[rules.allowlists]]
 description = "Published part identifiers and 16-hex model-identity hashes"
 condition = "AND"
 regexTarget = "match"
