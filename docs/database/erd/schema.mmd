@@ -1,21 +1,15 @@
 erDiagram
-    users {
-        bigint user_id PK
-        varchar display_name
-        datetime created_at
+    companies {
+        bigint company_id PK
+        varchar domain_id
+        varchar name
     }
-    consultations {
-        bigint consultation_id PK
-        bigint user_id FK
-        varchar purpose
-        json requirements
-        datetime created_at
-    }
-    messages {
-        bigint message_id PK
-        bigint consultation_id FK
+    accounts {
+        bigint account_id PK
+        bigint company_id FK
+        varchar login_id
         varchar role
-        text content
+        varchar password_hash
         datetime created_at
     }
     parts {
@@ -76,9 +70,8 @@ erDiagram
         json evidence_snapshot
         datetime checked_at
     }
-    users ||..o{ consultations : "상담 생성"
-    consultations ||..o{ messages : "대화 기록"
-    users ||..o{ quotes : "결제 견적"
+    companies ||..o{ accounts : "소속 기업"
+    accounts ||..o{ quotes : "결제 견적"
     quotes ||..o{ quote_items : "견적 구성"
     parts ||..o{ quote_items : "선택 부품"
     parts ||..o{ part_compatibility : "부품 A"

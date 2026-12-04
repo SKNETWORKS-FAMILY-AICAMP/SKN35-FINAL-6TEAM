@@ -59,11 +59,13 @@ def _visit_session(request: Request, session_id: str):
 
 def _call(function: Callable, *args, **kwargs):
     from app.domains.hardware.pc_consultation.advisor import AdvisorError
-    from app.domains.hardware.pc_consultation.flow import InputError
+    from app.domains.hardware.pc_consultation.flow import ClarificationNeeded, InputError
     from app.domains.hardware.pc_consultation.parts_db import PartsCatalogError
 
     try:
         return function(*args, **kwargs)
+    except ClarificationNeeded:
+        raise
     except InputError as exc:
         raise HTTPException(422, str(exc)) from exc
     except (PartsCatalogError, AdvisorError) as exc:
@@ -143,6 +145,7 @@ def search_parts(
 @router.post("/sessions/{session_id}/plan", response_model=c.PlanOut)
 def plan(request: Request, session_id: str, body: c.PlanIn):
     from app.domains.hardware.pc_consultation import service
+    from app.domains.hardware.pc_consultation.flow import ClarificationNeeded
 
     with _visit_session(request, session_id) as session:
         prior_version = session.log.current_requirement_version
@@ -150,14 +153,20 @@ def plan(request: Request, session_id: str, body: c.PlanIn):
         try:
             with session.work(Team.consultation, "상담 조건 분석"):
                 inputs = session.survey_inputs(body.survey)
-                inputs.update(_design={}, _assessments={})
-                result = c.PlanOut.model_validate(_call(service.plan, inputs))
+                inputs.update(_design={}, _assessments={}, _history=session.history())
+                try:
+                    result = c.PlanOut.model_validate(_call(service.plan, inputs))
+                except ClarificationNeeded as exc:
+                    session.add_message("assistant", str(exc))
+                    session.pending_survey = body.survey
+                    raise
                 recorder.requirements(session.log, body.survey)
                 session.design = inputs["_design"]
                 session.assessments = inputs["_assessments"]
                 session.candidate_explanations.clear()
                 session.draft = session.draft_input = None
                 session.survey = body.survey
+                session.pending_survey = None
                 return result
         except Exception:
             session.log.current_requirement_version = prior_version
@@ -377,35 +386,34 @@ def send_message(request: Request, session_id: str, body: c.MessageIn):
     from app.domains.hardware.pc_consultation import service
     from app.domains.hardware.pc_consultation.candidate_answers import answer_question
 
-    with _operation(
-        request, session_id, Team.consultation, "상담 근거 검색 및 답변", survey=body.survey
-    ) as (session, _):
+    with _operation(request, session_id, Team.consultation, "상담 근거 검색 및 답변") as (
+        session,
+        _,
+    ):
         if len(session.messages) > 198:
             raise HTTPException(429, "이 상담의 대화 한도에 도달했습니다. 새 상담을 시작해 주세요.")
-        survey = session.survey_inputs(session.survey, body.cooling) if session.survey else None
-        history = [m.model_dump(mode="json") for m in session.messages[-8:]]
-        question = c.MessageOut(
-            id=len(session.messages) + 1,
-            created_at=datetime.now(UTC),
-            content=body.text,
-            role="user",
-        )
-        recorder.messages(session.log, [question])
-        session.messages.append(question)
+        current = body.survey or session.survey or session.pending_survey
+        preview = current is not None and current != session.survey
+        survey = None
+        if preview:
+            if body.selected or body.cooling:
+                session.check_survey(current)
+            survey = {**current.model_dump(), "_preview": True}
+        elif current:
+            survey = session.survey_inputs(current, body.cooling)
+        history = session.history()
+        session.add_message("user", body.text)
         answer = answer_policy(body.text, domain="hardware", company_id=session.log.company_id)
         if answer is None:
-            answer = _call(answer_question, body.text, session.candidate_explanations, survey)
+            answer = _call(
+                answer_question,
+                body.text,
+                {} if preview else session.candidate_explanations,
+                survey,
+            )
         if answer is None:
             answer = _call(service.chat, body.text, survey, body.selected, history)
-        reply = c.MessageOut(
-            id=len(session.messages) + 1,
-            created_at=datetime.now(UTC),
-            content=answer["text"],
-            sources=answer.get("sources", []),
-            role="assistant",
-        )
-        recorder.messages(session.log, [reply])
-        session.messages.append(reply)
+        reply = session.add_message("assistant", answer["text"], answer.get("sources", []))
         session.candidate_preferences.update(answer.get("_preferences", ()))
         if answer.get("_preferences"):
             session.candidate_explanations.clear()

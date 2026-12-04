@@ -365,7 +365,7 @@ MSI A850GS는 PSU 쪽 포트 수와 GPU용 동봉 케이블 수를 구분하여 
 필요한 FK는 삭제 제한을 사용해 과거 기록이 의도 없이 지워지지 않게 합니다.
 
 기존 부품과 호환성 자료는 `app.db.catalog`의 `list_parts`와 `list_compatibility`에서 조회합니다.
-결제 성공을 확인한 호출자는 기존 사용자 ID, 견적 유형(`UPGRADE` 또는 `NEW_BUILD`), 결제 식별값과 완료 시각, 목표 성능, 부품별 결제 단가와 선택 근거를 `app.db.paid_quotes`의 `PaidQuote` 및 `PaidQuoteItem`으로 구성합니다.
+결제 성공을 확인한 호출자는 PC 계정 ID(`accounts.account_id`), 견적 유형(`UPGRADE` 또는 `NEW_BUILD`), 결제 식별값과 완료 시각, 목표 성능, 부품별 결제 단가와 선택 근거를 `app.db.paid_quotes`의 `PaidQuote` 및 `PaidQuoteItem`으로 구성합니다.
 열린 트랜잭션이 없는 연결을 `save_paid_quote(connection, quote)`에 넘기면 최종 견적과 품목이 한 트랜잭션으로 저장됩니다. 총액은 품목별 단가와 수량으로 확인하며, 동일한 결제 식별값의 재전달은 같은 견적을 반환합니다.
 구매한 품목은 `get_paid_quote(connection, user_id=..., quote_id=...)`에서 해당 사용자의 저장 시점 정보로 조회합니다. 결제 전 초안의 수명은 상담 흐름에서 관리합니다.
 
@@ -376,6 +376,7 @@ MSI A850GS는 PSU 쪽 포트 수와 GPU용 동봉 케이블 수를 구분하여 
 [이슈 이력 016](../../backend/app/db/sql/migrations/016_add_issue_history.sql)과
 [견적 버전 범위 017](../../backend/app/db/sql/migrations/017_scope_reference_quote_versions.sql)을 순서대로 적용합니다.
 [구매 동의 018](../../backend/app/db/sql/migrations/018_pc_purchase_consent.sql)은 017 이후 새 백엔드를 배포하기 전에 적용합니다. 이 마이그레이션은 견적에 구매 동의 스냅샷을 추가하고 기존 견적 이벤트와 새 구매 건을 함께 읽는 `pc_quote_records` 뷰를 만듭니다.
+[019](../../backend/app/db/sql/migrations/019_retire_legacy_customer_tables.sql)는 비어 있는 옛 사용자·상담·메시지 테이블을 정리하고 `quotes.user_id`를 PC 계정에 연결합니다. 오류 시 실행을 중단하는 SQL 클라이언트에서 한 연결로 실행합니다. 기존 사용자나 옛 결제 견적이 있는 DB에서는 먼저 소유자를 대조해 이관합니다.
 적용 전후 `SHOW CREATE TABLE`로 `issues`, `issue_history`, `reference_quotes`의 정의를 확인합니다.
 TiDB DDL은 문장별로 커밋하므로 부분 적용 후에는 실제 정의를 읽고 빠진 문장부터 이어갑니다.
 

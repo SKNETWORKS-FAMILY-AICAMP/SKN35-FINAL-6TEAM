@@ -5,7 +5,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from tests.unit.discover import discover_declared_routes, discover_openapi_contract
+from tests.unit.discover import (
+    discover_api_contract,
+    discover_declared_routes,
+    discover_environment_contract,
+    discover_openapi_contract,
+)
 
 
 def write_json(path: Path, document: dict[str, object]) -> None:
@@ -64,3 +69,42 @@ def test_pc_consult_openapi_is_merged_with_primary_contract(tmp_path: Path) -> N
         "pc-consult::Shared",
     ]
     assert contract["error"] is None
+
+
+def test_imported_prefix_matches_spec_and_a_changed_route_is_still_detected(tmp_path: Path) -> None:
+    api = tmp_path / "backend/app/api"
+    api.mkdir(parents=True)
+    shared, ops = api / "admin.py", api / "ops.py"
+    shared.write_text('PREFIX = "/api/admin"\n', encoding="utf-8")
+    ops.write_text(
+        "from app.api.admin import PREFIX as ADMIN_PREFIX\n"
+        "router = APIRouter(prefix=ADMIN_PREFIX)\n"
+        '@router.get("/health")\ndef health(): pass\n',
+        encoding="utf-8",
+    )
+    write_json(tmp_path / "contracts/openapi.json", {"paths": {"/api/admin/health": {"get": {}}}})
+    files = [ops, shared]
+    assert discover_api_contract(tmp_path, files)["synchronization"] == {
+        "missingFromOpenApi": [],
+        "missingFromSource": [],
+    }
+    shared.write_text('PREFIX = "/api/other"\n', encoding="utf-8")
+    assert discover_api_contract(tmp_path, files)["synchronization"] == {
+        "missingFromOpenApi": ["GET /api/other/health"],
+        "missingFromSource": ["GET /api/admin/health"],
+    }
+
+
+def test_environment_assignment_does_not_require_external_input(tmp_path: Path) -> None:
+    script = tmp_path / "scripts/example.py"
+    script.parent.mkdir()
+    script.write_text(
+        'import os\nos.environ["ASSIGNED"] = "localhost"\nvalue = os.environ["REQUIRED"]\n'
+        'os.environ["APPENDED"] += "extra"\n',
+        encoding="utf-8",
+    )
+    report = discover_environment_contract(tmp_path, [script])
+    assert [(v["name"], v["required"]) for v in report["variables"]] == [
+        ("APPENDED", True),
+        ("REQUIRED", True),
+    ]

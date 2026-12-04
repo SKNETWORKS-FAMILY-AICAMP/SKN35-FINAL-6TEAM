@@ -538,7 +538,7 @@ function Shell() {
               : interior
                 ? interiorExample
                   ? "예시 상품 · 저장되지 않음"
-                  : "판매점 상품 · 저장되지 않음"
+                  : "판매점 상품 · 상담 기록 저장"
                 : demo
                   ? "시연 데이터 · DB 미기록"
                   : live.session
