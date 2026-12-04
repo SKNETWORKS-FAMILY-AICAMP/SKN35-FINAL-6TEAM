@@ -48,10 +48,29 @@ def test_clarification_returns_without_waiting_for_the_answer(monkeypatch, wired
         designer, "generate", lambda *_: _preference(clarification="어떤 용도로 쓰세요?")
     )
     started = time.monotonic()
-    result = service.chat("좋은 걸로요", None, {}, [])
+    result = service.chat("그거 말고 더 좋은 걸로 바꿔 줘", None, {}, [])
     assert result == {"text": "어떤 용도로 쓰세요?", "sources": []}
     assert time.monotonic() - started < 2  # 답 생성은 release 전까지 막혀 있습니다.
     wired["release"].set()
+
+
+def test_clarification_is_dropped_when_nothing_is_being_changed(monkeypatch, wired):
+    def judge(*_):
+        wired["release"].set()
+        return _preference(clarification="어떤 용도로 쓰세요?")
+
+    monkeypatch.setattr(designer, "generate", judge)
+    result = service.chat("파워는 몇 와트면 돼요?", None, {}, [])
+    assert result == {"text": "답: 파워는 몇 와트면 돼요?", "sources": []}
+
+
+def test_survey_preview_skips_the_judgment(monkeypatch, wired):
+    monkeypatch.setattr(
+        designer, "generate", lambda *_: pytest.fail("설문을 채우는 중에는 판정하지 않습니다.")
+    )
+    wired["release"].set()
+    survey = {"budget": 1_500_000, "purposes": ["gaming"], "_preview": True}
+    assert service.chat("파워는 몇 와트면 돼요?", survey, {}, [])["text"].startswith("답:")
 
 
 def test_change_request_keeps_the_same_reply(monkeypatch, wired):
@@ -102,6 +121,8 @@ def test_judgment_input_is_a_copy_taken_before_the_answer_starts(monkeypatch, wi
 
     monkeypatch.setattr(designer, "generate", judge)
     monkeypatch.setattr(service, "_answer", lambda *_: {"text": "답", "sources": []})
-    service.chat("파워는요?", {"_preferences": survey_preferences}, {}, [])
+    survey = {"budget": 1_500_000, "purposes": ["gaming"], "_preferences": survey_preferences}
+    service.chat("파워는 몇 와트면 돼요?", survey, {}, [])
     assert seen["preferences"] == {"cpu": "AMD"}
     assert seen["preferences"] is not survey_preferences
+    assert seen["budget_krw"] == 1_500_000

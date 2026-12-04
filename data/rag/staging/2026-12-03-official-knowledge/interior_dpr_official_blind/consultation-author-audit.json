@@ -1,0 +1,61 @@
+{
+  "sha256": "249c0e7d32ec700a7f8a9fa9c7d6954c656efdd1ae9ac4f2b86142ff195c8e1b",
+  "rows": 42,
+  "split": "blind",
+  "roles": [
+    "단문 28개",
+    "복수 발화 14개"
+  ],
+  "per_gold": {
+    "interior-01": 6,
+    "interior-02": 6,
+    "interior-03": 6,
+    "interior-04": 6,
+    "interior-05": 6,
+    "interior-06": 6,
+    "interior-07": 6
+  },
+  "previous_files": [
+    "data/rag/interior/consultation_cards.jsonl",
+    "data/rag/interior/consultation_expanded_cards.jsonl",
+    "data/rag/interior/consultation_final_eval.jsonl",
+    "data/rag/interior/consultation_supplement.jsonl",
+    "data/rag/interior/consultation_train.jsonl",
+    "data/rag/interior/consultation_validation.jsonl",
+    "data/rag/interior/contrast_v2/holdout.jsonl",
+    "data/rag/interior/contrast_v2/train.jsonl",
+    "data/rag/interior/contrast_v2/validation.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/full_experiment/train.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/full_experiment/validation.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/full_experiment/holdout.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/full_experiment/regression.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/pilot/questions.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/interior_dpr_retrain/train.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/interior_dpr_retrain/validation.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/interior_dpr_blind/train.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/interior_dpr_blind/validation.jsonl",
+    "data/rag/staging/2026-12-03-official-knowledge/interior_dpr_blind/blind_questions.jsonl",
+    "/tmp/buildwise-blind-consultation-r3.jsonl",
+    "/tmp/buildwise-dev-consultation-r3.jsonl",
+    "/tmp/buildwise-interior-replay.jsonl"
+  ],
+  "unique_previous_questions": 470,
+  "exact_overlaps": {
+    "question": 0,
+    "first_turn": 0,
+    "scenario_group": 0
+  },
+  "top_similarity": {
+    "3": [
+      0.099338,
+      0.072368,
+      0.069182
+    ],
+    "5": [
+      0.045802,
+      0.044304,
+      0.04321
+    ]
+  },
+  "generator_viewed_model_results": false
+}

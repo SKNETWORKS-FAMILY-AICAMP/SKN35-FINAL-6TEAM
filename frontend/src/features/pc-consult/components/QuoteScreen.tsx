@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import {
   CATEGORY_LABELS,
   itemCount,
@@ -6,6 +6,7 @@ import {
   priceLabel,
   type Category,
   type Quote,
+  type Purchase,
   type SaveReceipt,
 } from "../types";
 import { Modal, ValidationDetails } from "./ui";
@@ -421,21 +422,42 @@ export function PaymentScreen({
   receipt,
   products = {},
   onQuote,
-  onPay,
+  purchase,
+  onHome,
 }: {
   receipt: SaveReceipt;
   products?: ProductVisualMap;
   onQuote: () => void;
-  onPay: () => void;
+  purchase?: (quoteId: string) => Promise<Purchase>;
+  onHome: () => void;
 }) {
+  const [phase, setPhase] = useState<"ready" | "saving" | "complete">("ready");
+  const [error, setError] = useState("");
+  const submitting = useRef(false);
+  async function pay() {
+    if (submitting.current) return;
+    submitting.current = true;
+    setError("");
+    setPhase("saving");
+    try {
+      if (purchase) await purchase(receipt.quote.quote_id);
+      setPhase("complete");
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "구매 내역을 저장하지 못했습니다.");
+      submitting.current = false;
+      setPhase("ready");
+    }
+  }
   return (
     <section className="pc-payment">
       <p className="pc-eyebrow">승인 완료 · 견적 v{receipt.quote.version}</p>
       <h1>결제할 견적을 확인해 주세요.</h1>
       <p className="pc-muted">
-        {receipt.storage === "session"
-          ? "승인한 견적은 현재 상담 세션에 보관됩니다. 아래에서 구성과 금액을 확인해 주세요."
-          : "시연에서 승인한 견적의 구성과 금액을 확인해 주세요."}
+        {purchase
+          ? "결제하기를 누르면 이 구성과 금액으로 구매에 동의하며, 구매 내역이 마이페이지에 저장됩니다."
+          : receipt.storage === "session"
+            ? "승인한 견적은 현재 상담 세션에 보관됩니다. 아래에서 구성과 금액을 확인해 주세요."
+            : "시연에서 승인한 견적의 구성과 금액을 확인해 주세요."}
       </p>
       <div className="pc-panel">
         <h2>주문 요약 · 견적 v{receipt.quote.version}</h2>
@@ -469,11 +491,33 @@ export function PaymentScreen({
         <h2>모의 결제</h2>
         <p>시연용으로 실제 금액은 청구되지 않습니다.</p>
       </div>
+      {error && (
+        <p role="alert" className="pc-error">
+          {error}
+        </p>
+      )}
+      {phase === "complete" && (
+        <Modal title="결제가 성공적으로 되었습니다!">
+          <p>
+            {purchase
+              ? "구매 내역은 마이페이지에서 확인할 수 있습니다."
+              : "모의 결제를 완료했습니다."}
+          </p>
+          <button type="button" className="pc-button pc-primary" onClick={onHome}>
+            홈으로 가기
+          </button>
+        </Modal>
+      )}
       <div className="pc-actions pc-bottom-actions">
-        <button className="pc-button pc-secondary" onClick={onQuote}>
+        <button className="pc-button pc-secondary" disabled={phase !== "ready"} onClick={onQuote}>
           견적으로 돌아가기
         </button>
-        <button type="button" className="pc-button pc-primary" onClick={onPay}>
+        <button
+          type="button"
+          className="pc-button pc-primary"
+          disabled={phase !== "ready"}
+          onClick={() => void pay()}
+        >
           결제하기
         </button>
       </div>

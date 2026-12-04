@@ -21,9 +21,7 @@ export function CatalogPage({
     <div className="adm-page">
       <header className="adm-page-head">
         <h2>상품 데이터</h2>
-        <p>
-          AI 상담원이 추천과 견적에 쓰는 {config.itemNoun} 데이터가 얼마나 채워져 있는지 봅니다.
-        </p>
+        <p>상담에서 추천과 견적에 쓰는 {config.itemNoun} 데이터가 얼마나 채워져 있는지 봅니다.</p>
       </header>
       <ResourceView
         state={state}

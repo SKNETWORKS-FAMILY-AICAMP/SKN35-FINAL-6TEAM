@@ -1,0 +1,24 @@
+{
+  "status": "offline_only",
+  "official_reference_sha256": "f707eacd6dd9327581231d74e852c618269c2501c815f71a91ad877b58e820c3",
+  "official_rankings_identical": true,
+  "goals": {
+    "official_top1_at_least_26_of_39": true,
+    "consultation_top1_at_least_33_of_42": true,
+    "consultation_recall3_at_least_37_of_42": true
+  },
+  "files": {
+    "blind_audit.json": "f0246f39a6c13a09dfd8f10de2f2d835fdf489aa4fabbfdf409d0a8dd256d6b5",
+    "sealed_hash.json": "9780a9b10645a7db74e51b869a96a662a982972e6ec481efea19dffbda21c9be",
+    "두번째_상담_평가.json": "1580c2872a0df0c76df3fa5b81869ff4800c0b64c96b538b90f5c5e97f12a140",
+    "independent_author_audit.json": "a168562c5df61ae166113c31547f8723e36d8a42ea8101ab14793d500d34a429",
+    "development.json": "59bdbba37523dc83a6747d2aab29c736da2ad9b2f9ae9d6e28afb1f22ad23f3c",
+    "blind_reranker_scores.jsonl": "cfbec81520dd237b5d48196c3f9914843af82e7be59ab8e729939de9d02ffe2c",
+    "locked.json": "b4522bb8f8b8e08a1586c1b0838d07f0d0bc2efc005262876f359a9aa5f15aeb",
+    "blind_features.jsonl": "9c553a39d7b1b2c6e1b02b6918f275048c559c5f8aec785cd86e7587672f3285",
+    "blind.jsonl": "40db23c5998c97a5773cdcc112a75e186194583169996dab0aac419e78cb22ec",
+    "validation_features.jsonl": "7f865fe9111eaf6f0cd22ed292f77fcd3633a0659379c5b6ed6f05a4d0f95aee",
+    "validation_reranker_scores.jsonl": "804cb406d18fc344714daa1775ee6be44140f4e3f0f8d701077290a2ad89ca3b",
+    "evaluation.json": "54cd1270cf1f2b813344912072650b5933234fcee72f91c5bda258c77488ab90"
+  }
+}

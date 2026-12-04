@@ -115,7 +115,7 @@ test("설계 중 예산과 CPU를 바꾸면 새 CPU로 보드를 조회하고 �
   });
   await page.goto("/");
   await page.getByRole("button", { name: "개인용", exact: true }).click();
-  await page.getByRole("button", { name: "개인용 시연으로 시작" }).click();
+  await page.getByRole("button", { name: "로그인 없이 PC 상담 시작" }).click();
   await page.locator(".pc-type-new").click();
   await page.locator("#pc-budget").fill("2000000");
   await page.getByRole("checkbox", { name: /고사양 게임/ }).check();

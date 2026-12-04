@@ -1,0 +1,29 @@
+{
+  "status": "offline_only",
+  "historical_thresholds": {
+    "official": 0.3225806451612903,
+    "consultation": 0.7619047619047619
+  },
+  "above_earlier_official_top1": true,
+  "above_same_question_baseline": true,
+  "same_consultation_rankings_as_previous": true,
+  "meets_earlier_consultation_top1": false,
+  "files": {
+    "train.jsonl": "cdc83d5e2dde15851b8c7254cd1106370a2a388638be51fad6e14ec70c8703a1",
+    "consultation-author-audit.json": "3c68fa9eb555bf610f5b613e485add5b12172513ef873a677f6264e893009889",
+    "sealed-hashes.json": "3d4f6e8984d616c939006d0b4ea65f6fa68ffb7f5097d6b3015d3df38fefbec9",
+    "blind-audit.json": "a407fb7e50915bf799d98663cbeb676cb16aa06a6d7457fe56ee339fb4f5941d",
+    "official-dpr.npz": "998537e3f9a33feb42664d72d27a0073b5a10c84d3e266d2dee78290342c3e32",
+    "이전_공식문서_실패_진단.md": "12fa07b735d3ee88580a3a1ed62fee43bad387aa1a7550368bed22654378b145",
+    "official-training.json": "c496e3151f4f4f065203d0739c7e7abeb8d1902298fa2169048a85b62739e57e",
+    "blind_reranker_scores.jsonl": "f2a56cddf4e39be5254bb439cb4167e1a229389ed834ba2220b1012f4c52aa96",
+    "official-author-audit.json": "03da48d98edead1fedd4cb1149942381dbfd59f9d37a13d794d083e140845f18",
+    "validation.jsonl": "6e1322cf7850be900379a3707888034a23e6dbac903e6314263c76ced88441f8",
+    "source-rules.json": "ab3540902a90abcd88a3e73192c0d686e8e30535c1bec6b6791245b448f83621",
+    "locked.json": "1209f6104e123353b5c659f9eb471fd088c74f1a4977037c8a67f3a537593e8c",
+    "validation-results.json": "0176aba66a910e872e26e23d6902f527323d4b061a26bc5a9f0e37e69ffe8073",
+    "blind.jsonl": "18d78eb74b2393f97aae1eaaf1dbea8d7bf5e57284b5d68845b21a0d02e1c973",
+    "validation_reranker_scores.jsonl": "0c08ccd62e23594733deddc554c513655e4e531cb0e2acf16112ace1a3e5e51e",
+    "evaluation.json": "4c11da91b61fde1a9966443ffe933128c65d71e376829b6a867fd5aefda9c40f"
+  }
+}

@@ -26,8 +26,14 @@ class MySQLTests(unittest.TestCase):
         self.connection.close()
 
     def make_quotes(self):
+        company_id = uuid.uuid4().int >> 66
         self.cursor.execute(
-            "INSERT INTO users (display_name) VALUES (%s)", ("__rollback_test_" + uuid.uuid4().hex,)
+            "INSERT INTO companies (company_id,name) VALUES (%s,'rollback fixture')", (company_id,)
+        )
+        self.cursor.execute(
+            "INSERT INTO accounts (company_id,login_id,role,password_hash)"
+            " VALUES (%s,%s,'customer','!')",
+            (company_id, uuid.uuid4().hex),
         )
         uid = self.cursor.lastrowid
         ids = []

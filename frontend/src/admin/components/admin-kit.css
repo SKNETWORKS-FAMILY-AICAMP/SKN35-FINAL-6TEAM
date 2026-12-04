@@ -339,6 +339,7 @@
 .adm-form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  align-items: start;
   gap: 12px 16px;
 }
 .adm-field {
@@ -478,8 +479,13 @@
 /* 품질 */
 .adm-quality {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
   gap: var(--adm-gap);
+}
+
+.adm-quality tbody th,
+.adm-stages tbody th {
+  white-space: normal;
 }
 
 @media (max-width: 1100px) {

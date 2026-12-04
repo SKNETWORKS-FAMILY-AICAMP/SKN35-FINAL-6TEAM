@@ -1,5 +1,12 @@
 /* TailAdmin (MIT) sidebar grouping adapted within the existing shell; pc-consult/THIRD_PARTY_NOTICES.md. */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  getCustomerSession,
+  logoutCustomer,
+  parseCustomerStorefront,
+  type CustomerSession,
+  type CustomerStorefront,
+} from "../api/customerSession";
 import type { ConnectionState } from "../events/eventStream";
 import type { DisplayStatus, OfficeState } from "../features/office/officeState";
 import { StartScreen } from "../features/pc-consult/components/StartScreen";
@@ -16,6 +23,9 @@ import {
 } from "../features/pc-consult/seller/SellerNavigation";
 import { SellerWorkspace } from "../features/pc-consult/seller/SellerWorkspace";
 import { AdminConsole } from "../admin/pages/AdminConsole";
+import { clearDraft } from "../features/interior-consult/state";
+import { apiSource } from "../features/interior-consult/data/apiSource";
+import { snapshotSource } from "../features/interior-consult/data/snapshotSource";
 import type { AdminDomain, AdminSession } from "../features/pc-consult/seller/adminSession";
 import type { SellerMenu, SellerSession } from "../features/pc-consult/seller/types";
 import { mockIntervalFromSearch } from "./mockPace";
@@ -25,6 +35,15 @@ const SEARCH = new URLSearchParams(window.location.search);
 /** ?demo 면 처음부터 스냅샷 시연 데이터로 상담합니다. 기본은 상담 서버(부품 DB)에 붙습니다. */
 const FORCE_DEMO = SEARCH.has("demo");
 const PACE_MS = mockIntervalFromSearch(window.location.search);
+const LINKED_STOREFRONT = parseCustomerStorefront(SEARCH.get("storefront"));
+/** 예시 상품으로 둘러보는 가구 상담. 로그인 화면에서 열면 주소에 example 이 남아 새로고침해도 이어집니다. */
+const START_INTERIOR = (FORCE_DEMO || SEARCH.has("example")) && LINKED_STOREFRONT === "interior";
+const START_STOREFRONT = FORCE_DEMO || START_INTERIOR ? null : LINKED_STOREFRONT;
+const InteriorConsult = lazy(() =>
+  import("../features/interior-consult/InteriorConsult").then((module) => ({
+    default: module.InteriorConsult,
+  })),
+);
 /** 개발 서버 전용 음성 엔진 실험 화면. 빌드 결과에는 들어가지 않습니다. */
 const VOICE_LAB = import.meta.env.DEV && SEARCH.has("voice-lab");
 const VoiceLab = VOICE_LAB ? lazy(() => import("../features/chat/VoiceLab")) : null;
@@ -89,7 +108,29 @@ function Shell() {
   const [attempt, setAttempt] = useState(0);
   const [activeSection, setActiveSection] = useState(window.location.hash || "#workspace");
   const [status, setStatus] = useState<ShellStatus | null>(null);
-  const [account, setAccount] = useState<"personal" | "business" | null>(null);
+  const [interiorExample, setInteriorExample] = useState(
+    START_INTERIOR && window.location.hash !== "#login",
+  );
+  const [account, setAccount] = useState<"personal" | "business" | null>(
+    interiorExample ? "personal" : null,
+  );
+  const [storefront, setStorefront] = useState<CustomerStorefront>(
+    START_INTERIOR ? "interior" : (START_STOREFRONT ?? "pc"),
+  );
+  const [customerEntry, setCustomerEntry] = useState<{
+    storefront: CustomerStorefront;
+    session: CustomerSession;
+  } | null>(null);
+  const [restoringCustomer, setRestoringCustomer] = useState(() =>
+    !window.location.hash ||
+    window.location.hash === "#login" ||
+    adminDomainFor(window.location.hash)
+      ? null
+      : START_STOREFRONT,
+  );
+  const [customerMessage, setCustomerMessage] = useState("");
+  const [logoutPending, setLogoutPending] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
   const [selectedCompany, setSelectedCompany] = useState<AdminDomain>(
     () => adminDomainFor(window.location.hash) ?? "pc",
   );
@@ -111,14 +152,45 @@ function Shell() {
   }, []);
   const adminDomain = adminDomainFor(activeSection);
   const business = account === "business" && sellerSession !== null;
-  const personalLive = account === "personal" && !demo;
-  const live = useConsultation(personalLive, attempt);
+  const interior =
+    account === "personal" && (customerEntry?.storefront === "interior" || interiorExample);
+  const personalLive = account === "personal" && !demo && !interior;
+  const live = useConsultation(
+    personalLive ? (customerEntry ? "required" : "guest") : null,
+    attempt,
+  );
+
+  useEffect(() => {
+    if (!restoringCustomer) return;
+    const controller = new AbortController();
+    const request = getCustomerSession(restoringCustomer, controller.signal);
+    void request
+      .then((session) => {
+        if (controller.signal.aborted) return;
+        if (session) {
+          setCustomerEntry({ storefront: restoringCustomer, session });
+          setAccount("personal");
+        } else {
+          setCustomerMessage("로그인이 만료되었습니다. 다시 로그인해 주세요.");
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setCustomerMessage("로그인 상태를 확인할 수 없습니다. 다시 로그인해 주세요.");
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setRestoringCustomer(null);
+      });
+    return () => controller.abort();
+  }, [restoringCustomer]);
 
   useEffect(() => {
     const updateSection = () => {
       const section = window.location.hash || "#workspace";
       setActiveSection(section);
       const domain = adminDomainFor(section);
+      if (domain || section === "#login") setRestoringCustomer(null);
       setAdminEntry((entry) => (entry?.domain === domain ? entry : null));
     };
     window.addEventListener("hashchange", updateSection);
@@ -141,6 +213,9 @@ function Shell() {
   );
   const resetAccount = useCallback(() => {
     setAccount(null);
+    setInteriorExample(false);
+    setCustomerEntry(null);
+    setLogoutError("");
     setSellerSession(null);
     setSellerMenu("home");
     setSellerUnread([]);
@@ -149,25 +224,78 @@ function Shell() {
     setDemo(FORCE_DEMO);
     setMobileMenu(false);
   }, []);
-  function logout() {
+  function navigateCustomer(
+    next: CustomerStorefront | null,
+    section: "#workspace" | "#login",
+    example = false,
+  ) {
+    const url = new URL(window.location.href);
+    if (example) url.searchParams.set("example", "");
+    else url.searchParams.delete("example");
+    if (next) url.searchParams.set("storefront", next);
+    else url.searchParams.delete("storefront");
+    url.hash = section;
+    window.history.replaceState(window.history.state, "", url);
+    setActiveSection(section);
+  }
+  function showCustomerLogin(store: CustomerStorefront, message = "") {
+    resetAccount();
+    setCustomerMessage(message);
+    navigateCustomer(store, "#login");
+  }
+  async function logout() {
+    if (interior) clearDraft();
+    if (interiorExample) {
+      showCustomerLogin("interior");
+      return;
+    }
+    if (customerEntry) {
+      if (logoutPending) return;
+      setLogoutPending(true);
+      setLogoutError("");
+      try {
+        await logoutCustomer(customerEntry.storefront);
+        showCustomerLogin(customerEntry.storefront);
+      } catch {
+        setLogoutError("로그아웃에 실패했습니다. 잠시 후 다시 시도해 주세요.");
+      } finally {
+        setLogoutPending(false);
+      }
+      return;
+    }
     resetAccount();
     window.location.hash = "login";
   }
+  const expireInterior = useCallback(() => {
+    resetAccount();
+    setCustomerMessage("로그인이 만료되었습니다. 다시 로그인하면 이어서 볼 수 있습니다.");
+    const url = new URL(window.location.href);
+    url.searchParams.set("storefront", "interior");
+    url.hash = "#login";
+    window.history.replaceState(window.history.state, "", url);
+    setActiveSection("#login");
+  }, [resetAccount]);
   const showAdminLogin = useCallback(
     (message = "") => {
       resetAccount();
       if (adminDomain) setSelectedCompany(adminDomain);
       setAdminLoginMessage(message);
       setAdminEntry(null);
-      window.history.replaceState(window.history.state, "", "#login");
+      const url = new URL(window.location.href);
+      url.searchParams.delete("storefront");
+      url.hash = "login";
+      window.history.replaceState(window.history.state, "", url);
       setActiveSection("#login");
     },
     [adminDomain, resetAccount],
   );
   // 기업을 바꾸거나 다시 보기를 누른 직후에는 이전 화면의 상태를 보이지 않습니다.
   const shown = status?.key === workspaceKey ? status : null;
-  const connection: { label: string; state: ConnectionState | "demo" } =
-    business || demo
+  const connection: { label: string; state: ConnectionState | "demo" } = interior
+    ? interiorExample
+      ? { label: demoLabel(shown), state: "demo" }
+      : { label: "판매점에 로그인됨", state: "open" }
+    : business || demo
       ? { label: demoLabel(shown), state: "demo" }
       : live.error
         ? { label: "연결 실패", state: "closed" }
@@ -191,33 +319,78 @@ function Shell() {
     return (
       <main className="entry-shell">
         <section className="shell-entry pc-app" id="login" aria-label="계정 선택과 로그인">
-          <StartScreen
-            onEnter={() => {
-              setAccount("personal");
-              window.location.hash = "workspace";
-            }}
-            onBusinessEnter={(session) => {
-              setSellerSession(session);
-              setPersonalCompany(session.companyCode);
-              setAccount("business");
-              setSellerMenu("home");
-              window.location.hash = "workspace";
-            }}
-            admin={{
-              domain: selectedCompany,
-              message: adminLoginMessage,
-              onDomainChange: (domain) => {
-                setSelectedCompany(domain);
-                setAdminLoginMessage("");
-              },
-              onEnter: (domain, session) => {
-                setSelectedCompany(domain);
-                setAdminLoginMessage("");
-                setAdminEntry({ domain, session });
-                window.location.hash = `admin-${domain}`;
-              },
-            }}
-          />
+          {restoringCustomer ? (
+            <div className="pc-loading customer-account">
+              <p role="status">로그인 상태를 확인하고 있습니다.</p>
+              <button
+                type="button"
+                className="pc-button pc-secondary"
+                onClick={() => {
+                  setRestoringCustomer(null);
+                  navigateCustomer(restoringCustomer, "#login");
+                }}
+              >
+                로그인 화면으로 이동
+              </button>
+            </div>
+          ) : (
+            <StartScreen
+              onEnter={() => {
+                setAccount("personal");
+                setCustomerMessage("");
+                navigateCustomer(null, "#workspace");
+              }}
+              onBusinessEnter={(session) => {
+                setSellerSession(session);
+                setPersonalCompany(session.companyCode);
+                setAccount("business");
+                setSellerMenu("home");
+                navigateCustomer(null, "#workspace");
+              }}
+              admin={{
+                domain: selectedCompany,
+                message: adminLoginMessage,
+                onDomainChange: (domain) => {
+                  setSelectedCompany(domain);
+                  setAdminLoginMessage("");
+                },
+                onEnter: (domain, session) => {
+                  setSelectedCompany(domain);
+                  setAdminLoginMessage("");
+                  setAdminEntry({ domain, session });
+                  window.location.hash = `admin-${domain}`;
+                },
+              }}
+              customer={
+                FORCE_DEMO
+                  ? undefined
+                  : {
+                      storefront,
+                      preferPersonal:
+                        parseCustomerStorefront(
+                          new URLSearchParams(window.location.search).get("storefront"),
+                        ) !== null,
+                      message: customerMessage,
+                      onStorefrontChange: (next) => {
+                        setStorefront(next);
+                        setCustomerMessage("");
+                      },
+                      onEnter: (next, session) => {
+                        setCustomerEntry({ storefront: next, session });
+                        setCustomerMessage("");
+                        setAccount("personal");
+                        navigateCustomer(next, "#workspace");
+                      },
+                      onInteriorExample: () => {
+                        setInteriorExample(true);
+                        setCustomerMessage("");
+                        setAccount("personal");
+                        navigateCustomer("interior", "#workspace", true);
+                      },
+                    }
+              }
+            />
+          )}
         </section>
       </main>
     );
@@ -293,7 +466,7 @@ function Shell() {
               aria-current={activeSection === "#workspace" ? "location" : undefined}
             >
               <NavigationIcon kind="office" />
-              <span>사무실</span>
+              <span>{interior ? "방" : "사무실"}</span>
             </a>
             <a
               href="#conversation"
@@ -304,7 +477,7 @@ function Shell() {
             </a>
             <a href="#results" aria-current={activeSection === "#results" ? "location" : undefined}>
               <NavigationIcon kind="results" />
-              <span>PC 상담</span>
+              <span>{interior ? "가구 상담" : "PC 상담"}</span>
             </a>
           </nav>
         )}
@@ -317,7 +490,9 @@ function Shell() {
             <span className="header-context">
               {business
                 ? SELLER_MENUS.find((item) => item.id === normalizeSellerMenu(sellerMenu))?.label
-                : "AI 상담 직원 사무실"}
+                : interior
+                  ? "가구 상담"
+                  : "AI 상담 직원 사무실"}
             </span>
           </div>
           <p
@@ -344,11 +519,24 @@ function Shell() {
                     </small>
                   </span>
                 </span>
+              ) : customerEntry ? (
+                <span className="shell-user">
+                  <span>
+                    <strong>{customerEntry.session.login_id}</strong>
+                    <small>{customerEntry.session.company_name}</small>
+                  </span>
+                </span>
               ) : (
-                <span>{demo ? "개인 상담 · 시연 데이터" : "개인 상담"}</span>
+                <span>
+                  {interior
+                    ? "예시 상품으로 둘러보기"
+                    : demo
+                      ? "개인 상담 · 시연 데이터"
+                      : "개인 상담"}
+                </span>
               )}
-              <button type="button" onClick={logout}>
-                로그아웃
+              <button type="button" disabled={logoutPending} onClick={() => void logout()}>
+                {logoutPending ? "로그아웃 중" : "로그아웃"}
               </button>
             </div>
           )}
@@ -356,13 +544,17 @@ function Shell() {
             <span aria-hidden="true" className="badge-dot" />
             {business
               ? "가상 기업 데이터"
-              : demo
-                ? "시연 데이터 · DB 미기록"
-                : live.session
-                  ? "부품 DB 연결"
-                  : "상담 서버 연결 전"}
+              : interior
+                ? interiorExample
+                  ? "예시 상품 · 저장되지 않음"
+                  : "판매점 상품 · 상담 기록 저장"
+                : demo
+                  ? "시연 데이터 · DB 미기록"
+                  : live.session
+                    ? "부품 DB 연결"
+                    : "상담 서버 연결 전"}
           </span>
-          {account === "personal" && demo && (
+          {account === "personal" && demo && !interior && (
             <label className="company">
               <span title="기업을 바꾸면 새 상담을 시작합니다.">상담 기업</span>
               <select
@@ -379,10 +571,11 @@ function Shell() {
             </label>
           )}
         </header>
+        {logoutError && <p role="alert">{logoutError}</p>}
         {business ? (
           <SellerWorkspace
             session={sellerSession}
-            onLogout={logout}
+            onLogout={() => void logout()}
             embedded
             menu={sellerMenu}
             onNavigate={setSellerMenu}
@@ -390,6 +583,27 @@ function Shell() {
             policies={policies}
             onPolicyChange={saveCompanyPolicy}
           />
+        ) : interior ? (
+          <Suspense
+            fallback={
+              <p className="pc-loading" role="status">
+                가구 상담 화면을 여는 중입니다.
+              </p>
+            }
+          >
+            <InteriorConsult
+              key={workspaceKey}
+              source={customerEntry ? apiSource : snapshotSource}
+              companyName={customerEntry?.session.company_name ?? "예시 가구점"}
+              owner={
+                customerEntry
+                  ? `${customerEntry.session.company_id}:${customerEntry.session.login_id}`
+                  : "example"
+              }
+              onOffice={showOfficeStatus}
+              onExpired={expireInterior}
+            />
+          </Suspense>
         ) : demo ? (
           <IntegratedWorkspace
             key={workspaceKey}
@@ -399,6 +613,17 @@ function Shell() {
             intervalMs={PACE_MS}
             onOffice={showOfficeStatus}
           />
+        ) : live.loginRequired && customerEntry ? (
+          <section className="pc-empty" role="alert">
+            <h2>로그인이 만료되었습니다.</h2>
+            <button
+              type="button"
+              className="pc-button pc-primary"
+              onClick={() => showCustomerLogin(customerEntry.storefront, "다시 로그인해 주세요.")}
+            >
+              다시 로그인
+            </button>
+          </section>
         ) : live.error ? (
           <section className="pc-empty" role="alert">
             <h2>상담 서버에 연결하지 못했습니다.</h2>
@@ -410,13 +635,20 @@ function Shell() {
               >
                 다시 시도
               </button>
-              <button className="pc-button pc-secondary" onClick={() => setDemo(true)}>
-                시연 데이터로 계속
-              </button>
+              {!customerEntry && (
+                <button className="pc-button pc-secondary" onClick={() => setDemo(true)}>
+                  시연 데이터로 계속
+                </button>
+              )}
             </div>
           </section>
         ) : live.session ? (
-          <LiveWorkspace key={live.session.id} session={live.session} onOffice={showOfficeStatus} />
+          <LiveWorkspace
+            onPurchaseHome={() => setAttempt((value) => value + 1)}
+            key={live.session.id}
+            session={live.session}
+            onOffice={showOfficeStatus}
+          />
         ) : (
           <p className="pc-loading" role="status">
             상담 서버에 연결하고 있습니다.
@@ -425,9 +657,13 @@ function Shell() {
         <footer className="workspace-footer">
           {business
             ? "가상 기업·고객·판매 데이터 · 시연"
-            : demo
-              ? "테스트 가격 · 스냅샷 시연 · DB에 기록되지 않습니다"
-              : "부품 DB 기록 가격(달러 환산 테스트 가격) · 견적은 상담 세션에만 보관"}
+            : interior
+              ? `${interiorExample ? "IKEA 영국 가격을 원화로 바꾼 참고 금액" : "판매점 상품 가격"} · 고른 가구와 배치는 이 탭에만 남고, 대화는 새로고침하면 지워집니다`
+              : demo
+                ? "테스트 가격 · 스냅샷 시연 · DB에 기록되지 않습니다"
+                : customerEntry
+                  ? "부품 DB 기록 가격(달러 환산 테스트 가격) · 고객 계정으로 상담 중"
+                  : "부품 DB 기록 가격(달러 환산 테스트 가격) · 견적은 상담 세션에만 보관"}
         </footer>
       </main>
     </div>

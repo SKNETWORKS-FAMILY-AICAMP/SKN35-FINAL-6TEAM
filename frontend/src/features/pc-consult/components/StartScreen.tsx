@@ -1,4 +1,12 @@
 ﻿import { useEffect, useState, type FormEvent } from "react";
+import {
+  authenticateCustomer,
+  CUSTOMER_STOREFRONTS,
+  CustomerRequestError,
+  parseCustomerStorefront,
+  type CustomerSession,
+  type CustomerStorefront,
+} from "../../../api/customerSession";
 import type { AccountKind } from "../types";
 import {
   ADMIN_COMPANIES,
@@ -13,10 +21,33 @@ import type { SellerSession, SellerRole } from "../seller/types";
 import { WelcomeStage } from "./WelcomeStage";
 import "./entryScreen.css";
 
+function customerError(error: unknown, signup: boolean) {
+  if (error instanceof CustomerRequestError) {
+    switch (error.status) {
+      case 401:
+        return "아이디 또는 비밀번호를 확인해 주세요.";
+      case 404:
+        return "선택한 판매점을 찾을 수 없습니다.";
+      case 409:
+        return "이 판매점에 이미 등록된 아이디입니다.";
+      case 422:
+        return "아이디와 비밀번호 형식을 확인해 주세요.";
+      case 429:
+        return "요청이 많습니다. 잠시 후 다시 시도해 주세요.";
+      case 503:
+        return "고객 계정 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+    }
+  }
+  return signup
+    ? "회원가입에 실패했습니다. 잠시 후 다시 시도해 주세요."
+    : "로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.";
+}
+
 export function StartScreen({
   onEnter,
   onBusinessEnter,
   admin,
+  customer,
 }: {
   onEnter: (account: AccountKind) => void;
   onBusinessEnter: (session: SellerSession) => void;
@@ -26,8 +57,19 @@ export function StartScreen({
     onDomainChange: (domain: AdminDomain) => void;
     onEnter: (domain: AdminDomain, session: AdminSession) => void;
   };
+  customer?: {
+    storefront: CustomerStorefront;
+    preferPersonal: boolean;
+    message: string;
+    onStorefrontChange: (storefront: CustomerStorefront) => void;
+    onEnter: (storefront: CustomerStorefront, session: CustomerSession) => void;
+    /** 로그인 없이 저장소에 담긴 예시 상품으로 가구 상담을 연다 */
+    onInteriorExample: () => void;
+  };
 }) {
-  const [account, setAccount] = useState<AccountKind>("business");
+  const [account, setAccount] = useState<AccountKind>(
+    customer?.preferPersonal ? "personal" : "business",
+  );
   const [signup, setSignup] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [notice, setNotice] = useState("");
@@ -37,6 +79,9 @@ export function StartScreen({
   const [stageOpen, setStageOpen] = useState(() => window.matchMedia("(min-width: 761px)").matches);
   const accountLabel = account === "business" ? "기업용" : "개인용";
   const companyAdmin = account === "business" ? admin : undefined;
+  const customerAccount = account === "personal" ? customer : undefined;
+  const realAccount = Boolean(companyAdmin || customerAccount);
+  const interior = (companyAdmin?.domain ?? customerAccount?.storefront) === "interior";
 
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 761px)");
@@ -66,6 +111,30 @@ export function StartScreen({
     if (!userId || !password) {
       setError("아이디와 비밀번호를 모두 입력해 주세요.");
       form.querySelector<HTMLInputElement>(!userId ? "[name=userId]" : "[name=password]")?.focus();
+      return;
+    }
+    if (customerAccount) {
+      if (signup && Array.from(password).length < 12) {
+        setError("비밀번호를 12자 이상 입력해 주세요.");
+        form.querySelector<HTMLInputElement>("[name=password]")?.focus();
+        return;
+      }
+      clearPassword(form);
+      setError("");
+      setPending(true);
+      try {
+        const session = await authenticateCustomer(
+          customerAccount.storefront,
+          signup,
+          userId,
+          password,
+        );
+        customerAccount.onEnter(customerAccount.storefront, session);
+      } catch (failure) {
+        setError(customerError(failure, signup));
+      } finally {
+        setPending(false);
+      }
       return;
     }
     if (companyAdmin) {
@@ -146,7 +215,7 @@ export function StartScreen({
             </svg>
             BUILDWISE
           </span>
-          {!companyAdmin && <span className="bw-entry-demo-tag">시연 공간</span>}
+          {!realAccount && <span className="bw-entry-demo-tag">시연 공간</span>}
         </div>
         <div className="bw-entry-hero-copy">
           <p className="bw-entry-kicker">기업의 기준으로, 고객의 편에서</p>
@@ -171,7 +240,7 @@ export function StartScreen({
             <span aria-hidden="true">＋</span>
           </summary>
           <div className="bw-entry-stage-wrap">
-            <WelcomeStage />
+            <WelcomeStage domain={interior ? "interior" : "pc"} />
           </div>
         </details>
         <p className="bw-entry-lobby-note">
@@ -183,13 +252,17 @@ export function StartScreen({
           <div className="bw-entry-form-heading">
             <h2 id="pc-login-title">{signup ? "처음 만나서 반가워요." : "함께 시작해 볼까요?"}</h2>
             <p>
-              {signup
-                ? "실제 계정이 저장되지 않는 시연 회원가입입니다."
-                : companyAdmin
-                  ? "기업을 선택하고 관리자 계정으로 로그인하세요."
-                  : account === "business"
-                    ? "우리 회사의 AI 상담팀을 만나보세요."
-                    : "부품 교체부터 새 PC 조립까지, 함께 찾아드려요."}
+              {customerAccount
+                ? signup
+                  ? "판매점을 선택하고 고객 계정을 만드세요."
+                  : "가입한 판매점을 선택하고 로그인하세요."
+                : signup
+                  ? "실제 계정이 저장되지 않는 시연 회원가입입니다."
+                  : companyAdmin
+                    ? "기업을 선택하고 관리자 계정으로 로그인하세요."
+                    : account === "business"
+                      ? "우리 회사의 AI 상담팀을 만나보세요."
+                      : "부품 교체부터 새 PC 조립까지, 함께 찾아드려요."}
             </p>
           </div>
           <div className="pc-account-tabs" role="group" aria-label="로그인 계정 유형">
@@ -219,7 +292,7 @@ export function StartScreen({
           <form
             className="pc-form"
             onSubmit={(event) => void submit(event)}
-            key={account + signup}
+            key={`${account}:${signup}`}
             aria-label={accountLabel + (signup ? " 회원가입" : " 로그인")}
             aria-busy={pending || undefined}
             noValidate
@@ -246,13 +319,34 @@ export function StartScreen({
                 </select>
               </label>
             )}
+            {customerAccount && (
+              <label className="pc-field">
+                판매점 선택
+                <select
+                  value={customerAccount.storefront}
+                  disabled={pending}
+                  onChange={(event) => {
+                    const storefront = parseCustomerStorefront(event.currentTarget.value);
+                    if (storefront) customerAccount.onStorefrontChange(storefront);
+                    clearPassword(event.currentTarget.form);
+                    setError("");
+                  }}
+                >
+                  {Object.entries(CUSTOMER_STOREFRONTS).map(([storefront, name]) => (
+                    <option key={storefront} value={storefront}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="pc-field">
               아이디
               <input
                 name="userId"
-                autoComplete={companyAdmin ? "username" : "off"}
-                placeholder={companyAdmin ? undefined : "시연용 아이디"}
-                maxLength={companyAdmin ? 191 : 50}
+                autoComplete={realAccount ? "username" : "off"}
+                placeholder={realAccount ? undefined : "시연용 아이디"}
+                maxLength={realAccount ? 191 : 50}
                 disabled={pending}
                 aria-invalid={error.includes("아이디") || undefined}
                 aria-describedby={error.includes("아이디") ? "pc-login-error" : undefined}
@@ -265,12 +359,20 @@ export function StartScreen({
                   id="pc-password"
                   name="password"
                   type={showPassword ? "text" : "password"}
-                  autoComplete={companyAdmin ? "current-password" : "off"}
-                  placeholder={companyAdmin ? undefined : "시연용 비밀번호"}
-                  maxLength={companyAdmin ? 256 : undefined}
+                  autoComplete={
+                    realAccount ? (signup ? "new-password" : "current-password") : "off"
+                  }
+                  placeholder={realAccount ? undefined : "시연용 비밀번호"}
+                  maxLength={realAccount ? 256 : undefined}
                   disabled={pending}
                   aria-invalid={error.includes("비밀번호") || undefined}
-                  aria-describedby={error.includes("비밀번호") ? "pc-login-error" : undefined}
+                  aria-describedby={
+                    error.includes("비밀번호")
+                      ? "pc-login-error"
+                      : customerAccount && signup
+                        ? "pc-signup-password-help"
+                        : undefined
+                  }
                 />
                 <button
                   type="button"
@@ -287,6 +389,11 @@ export function StartScreen({
                   </svg>
                 </button>
               </div>
+              {customerAccount && signup && (
+                <small id="pc-signup-password-help" className="pc-muted">
+                  비밀번호는 12~256자입니다.
+                </small>
+              )}
             </div>
             {account === "business" &&
               !companyAdmin &&
@@ -326,14 +433,18 @@ export function StartScreen({
                 {error}
               </p>
             )}
-            {companyAdmin?.message && !error && !pending && (
+            {(companyAdmin?.message || customerAccount?.message) && !error && !pending && (
               <p className="pc-notice" role="status">
-                {companyAdmin.message}
+                {companyAdmin?.message || customerAccount?.message}
               </p>
             )}
-            {companyAdmin && pending && (
+            {realAccount && pending && (
               <p className="pc-notice" role="status">
-                계정을 확인하고 있습니다. 서버 상태에 따라 몇 초 걸릴 수 있습니다.
+                {companyAdmin
+                  ? "계정을 확인하고 있습니다. 서버 상태에 따라 몇 초 걸릴 수 있습니다."
+                  : signup
+                    ? "고객 계정을 만들고 있습니다."
+                    : "계정을 확인하고 있습니다."}
               </p>
             )}
             <button
@@ -341,14 +452,14 @@ export function StartScreen({
               type="submit"
               disabled={pending}
             >
-              {pending ? "로그인 중" : signup ? "회원가입" : "로그인"}
+              {signup ? (pending ? "회원가입 중" : "회원가입") : pending ? "로그인 중" : "로그인"}
               <span aria-hidden="true">→</span>
             </button>
           </form>
           {!companyAdmin && (
             <p className="bw-entry-switch-mode">
               <span>{signup ? "이미 둘러보셨나요?" : "BUILDWISE가 처음이신가요?"}</span>
-              <button type="button" onClick={changeMode}>
+              <button type="button" disabled={pending} onClick={changeMode}>
                 {signup ? "로그인으로 돌아가기" : "회원가입"}
               </button>
             </p>
@@ -371,16 +482,36 @@ export function StartScreen({
                 </a>
               </div>
             )
+          ) : customerAccount?.storefront === "interior" ? (
+            <div className="pc-login-demo">
+              <p className="bw-entry-demo-divider">로그인 없이 둘러보기</p>
+              <button
+                type="button"
+                className="pc-button pc-secondary"
+                disabled={pending}
+                onClick={customerAccount.onInteriorExample}
+              >
+                예시 상품으로 가구 상담 <span aria-hidden="true">↗</span>
+              </button>
+            </div>
           ) : (
             <div className="pc-login-demo">
               <p className="bw-entry-demo-divider">
                 {companyAdmin
                   ? "로그인 없이 가상 PC 기업으로 둘러보기"
-                  : "입력 없이 빠르게 둘러보기"}
+                  : customerAccount
+                    ? "게스트 상담"
+                    : "입력 없이 빠르게 둘러보기"}
               </p>
               {account !== "business" ? (
-                <button type="button" className="pc-button pc-secondary" onClick={() => enter()}>
-                  개인용 시연으로 시작 <span aria-hidden="true">↗</span>
+                <button
+                  type="button"
+                  className="pc-button pc-secondary"
+                  disabled={pending}
+                  onClick={() => enter()}
+                >
+                  {customerAccount ? "로그인 없이 PC 상담 시작" : "개인용 시연으로 시작"}{" "}
+                  <span aria-hidden="true">↗</span>
                 </button>
               ) : (
                 <div className="pc-role-buttons">
@@ -409,7 +540,7 @@ export function StartScreen({
               )}
             </div>
           )}
-          {!companyAdmin && (
+          {!realAccount && (
             <p className="pc-fineprint bw-entry-privacy">
               원하는 아이디와 비밀번호로 체험하세요.
               <br />

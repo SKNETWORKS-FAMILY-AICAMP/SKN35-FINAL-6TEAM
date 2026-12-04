@@ -6,9 +6,9 @@ import { useSubmit } from "../api/useSubmit";
 import { ActorMark, Panel, ResourceView, StatusText } from "../components/AdminParts";
 import { ConfirmBox, History, Segmented, UnavailableNote } from "../components/Kit";
 import type { ApprovalDecision, ApprovalDecisionIn, ApprovalItem } from "../contracts";
-import { formatDateTime, shortId } from "../format";
+import { formatDateTime, josa, shortId } from "../format";
 import type { AdminPage } from "./adminMenu";
-import { APPROVAL_KIND, APPROVAL_STATUS, DECISION_LABEL } from "./statusText";
+import { APPROVAL_KIND, APPROVAL_STATUS, DECISION_DONE, DECISION_LABEL } from "./statusText";
 
 type Navigate = (page: AdminPage, id?: string | null) => void;
 
@@ -35,8 +35,7 @@ export function ApprovalsPage({
       <header className="adm-page-head">
         <h2>승인함</h2>
         <p>
-          AI 와 규칙이 스스로 확정하지 않고 사람에게 넘긴 결정입니다. 근거를 보고 승인하거나
-          반려합니다.
+          업무팀이 스스로 확정하지 않고 사람에게 넘긴 결정입니다. 근거를 보고 승인하거나 반려합니다.
         </p>
       </header>
       {notice && (
@@ -52,7 +51,7 @@ export function ApprovalsPage({
         onRetry={reload}
         unavailable={
           <UnavailableNote
-            what="승인 요청을 만들고 저장하는 서버 기능이 아직 연결되지 않았습니다. 지금 AI 상담은 발주나 고객 차단을 실행하지 않습니다."
+            what="승인 요청을 만들고 저장하는 서버 기능이 아직 연결되지 않았습니다. 지금 상담은 발주나 고객 차단을 실행하지 않습니다."
             hash={`#admin-${domain}/approvals`}
           />
         }
@@ -191,7 +190,7 @@ function ApprovalDetail({
       { 409: "다른 관리자가 먼저 처리했습니다. 최신 내용을 다시 읽었습니다." },
     );
     setAsking(null);
-    if (result.ok) onDone(`'${item.title}' 을(를) ${DECISION_LABEL[decision]} 했습니다.`, false);
+    if (result.ok) onDone(`${josa(item.title, "을", "를")} ${DECISION_DONE[decision]}`, false);
     else if (result.message) onDone(result.message, true);
   }
 
@@ -211,7 +210,7 @@ function ApprovalDetail({
         </p>
         <h4>왜 사람에게 왔나</h4>
         <p>{item.reason}</p>
-        <h4>AI·규칙이 낸 결과</h4>
+        <h4>업무팀이 낸 결과</h4>
         <p>{item.system_result}</p>
         <h4>근거</h4>
         <table className="adm-table adm-table-compact" aria-label="근거">
@@ -270,7 +269,7 @@ function ApprovalDetail({
             <label htmlFor={`memo-${item.approval_id}`}>
               결정 메모
               {item.reason_required_for.length
-                ? ` (${item.reason_required_for.map((action) => DECISION_LABEL[action]).join("·")} 할 때 필수)`
+                ? ` (${item.reason_required_for.map((action) => DECISION_LABEL[action]).join("·")}할 때 필수)`
                 : " (선택)"}
             </label>
             <textarea

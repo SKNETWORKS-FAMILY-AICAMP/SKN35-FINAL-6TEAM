@@ -12,7 +12,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # 새 PR 실행은 이전 커밋까지 포함한다. main 푸시는 각 실행이 서로 다른 범위를 검사한다.
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -157,5 +158,22 @@ jobs:
           curl -sSfL "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt" -o checksums.txt
           grep "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" checksums.txt | sed 's/gitleaks_.*$/gitleaks.tar.gz/' | sha256sum --check
           tar -xzf gitleaks.tar.gz gitleaks
-      - name: 전체 이력에서 비밀값 찾기 (gitleaks)
-        run: ./gitleaks git --redact --verbose --exit-code 1 .
+      - name: 비밀값 검사 (PR·푸시의 새 커밋, 수동 실행·규칙 변경은 전체 이력)
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.after }}
+        run: |
+          revisions="--all"
+          # PR에서는 병합 예정 결과(GITHUB_SHA)의 규칙을 비교하고, PR 자체 커밋(HEAD_SHA)을 스캔한다.
+          if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ && -n "$HEAD_SHA" && ! "$HEAD_SHA" =~ ^0+$ ]] &&
+             git diff --quiet "$BASE_SHA" "$GITHUB_SHA" -- .gitleaks.toml .gitleaksignore &&
+             git diff --quiet -G '^[[:space:]]*GITLEAKS_VERSION:' "$BASE_SHA" "$GITHUB_SHA" -- .github/workflows/ci.yml; then
+            revisions="$BASE_SHA..$HEAD_SHA"
+          fi
+          echo "Gitleaks 검사 범위 $revisions"
+          # Gitleaks 8.30.1은 Git 이력을 읽지 못해도 종료 코드 0을 반환할 수 있다.
+          log="$RUNNER_TEMP/gitleaks.log"
+          ./gitleaks git --no-banner --log-level error --redact --verbose --exit-code 1 \
+            --log-opts="--full-history --remerge-diff --diff-filter=tuxdb $revisions" . 2>&1 | tee "$log"
+          test ! -s "$log"

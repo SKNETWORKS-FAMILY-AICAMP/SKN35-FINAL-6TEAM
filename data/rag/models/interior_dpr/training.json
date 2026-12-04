@@ -1,0 +1,1486 @@
+{
+  "inputs_sha256": {
+    "consultation_cards.jsonl": "9e6ee321792a39c64df6a230d024df8382f37a5d7e309d5f2dd013e396cdf66d",
+    "consultation_train.jsonl": "577179dab51029e27134ad13d6a5b80f9ff0ca5d2451eadb8b97a96a0ffb437d",
+    "consultation_validation.jsonl": "d63770488d1928932b7be00f29597c6634f8dcd232bdc7c7c55885b5017ecfd2"
+  },
+  "split_manifest_sha256": "c4a87346154838dfda8841df0205717d016d1172828144f52d06fa44fe5b7ce5",
+  "model": {
+    "name": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+    "revision": "faf4aa4225822f3bc6376869cb1164e8e3feedd0",
+    "token_limit": 128,
+    "dimensions": 384
+  },
+  "seed": 20261124,
+  "train_question_ids": [
+    "F02-01",
+    "F02-03",
+    "F02-04",
+    "F02-07"
+  ],
+  "validation_question_ids": [
+    "F02-02",
+    "F02-09",
+    "F02-10"
+  ],
+  "validation_search_candidates": [
+    "interior-01",
+    "interior-02",
+    "interior-03",
+    "interior-04",
+    "interior-05",
+    "interior-06",
+    "interior-07"
+  ],
+  "token_report": {
+    "cards": {
+      "chunks": 8,
+      "token_limit": 128,
+      "min_tokens": 92,
+      "max_tokens": 113,
+      "truncated_count": 0,
+      "truncated": []
+    },
+    "train": {
+      "chunks": 4,
+      "token_limit": 128,
+      "min_tokens": 33,
+      "max_tokens": 60,
+      "truncated_count": 0,
+      "truncated": []
+    }
+  },
+  "validation_dense_base": {
+    "mrr": 1.0,
+    "hit_at_1": 1.0,
+    "hit_at_3": 1.0,
+    "scored_questions": 1,
+    "negative_ahead_of_gold": 0,
+    "questions": [
+      {
+        "id": "F02-02",
+        "ranked_card_ids": [
+          "interior-02",
+          "interior-07",
+          "interior-01",
+          "interior-04",
+          "interior-03",
+          "interior-05",
+          "interior-06"
+        ],
+        "first_gold_rank": 1,
+        "reviewed_negative_rank": 7,
+        "gold_minus_negative_cosine": 0.22837344597343406
+      }
+    ]
+  },
+  "selection_rule": "Highest validation dense MRR, then fewer reviewed negatives ahead of gold, then first preset. The validation split has one ranked question.",
+  "trials": [
+    {
+      "settings": {
+        "rank": 16,
+        "alpha": 1.0,
+        "dropout": 0.1,
+        "lr": 0.0005,
+        "weight_decay": 0.02,
+        "epochs": 4,
+        "temperature": 0.08,
+        "batch_size": 1,
+        "query_only": false
+      },
+      "mean_loss_by_epoch": [
+        0.5303125201241247,
+        0.46305913941794186,
+        0.3987585567671395,
+        0.3394728197119748
+      ],
+      "validation_dense": {
+        "mrr": 1.0,
+        "hit_at_1": 1.0,
+        "hit_at_3": 1.0,
+        "scored_questions": 1,
+        "negative_ahead_of_gold": 0,
+        "questions": [
+          {
+            "id": "F02-02",
+            "ranked_card_ids": [
+              "interior-02",
+              "interior-07",
+              "interior-01",
+              "interior-04",
+              "interior-05",
+              "interior-03",
+              "interior-06"
+            ],
+            "first_gold_rank": 1,
+            "reviewed_negative_rank": 7,
+            "gold_minus_negative_cosine": 0.24907980765735427
+          }
+        ]
+      }
+    },
+    {
+      "settings": {
+        "rank": 32,
+        "alpha": 1.0,
+        "dropout": 0.1,
+        "lr": 0.001,
+        "weight_decay": 0.02,
+        "epochs": 6,
+        "temperature": 0.08,
+        "batch_size": 1,
+        "query_only": false
+      },
+      "mean_loss_by_epoch": [
+        0.5532242436851673,
+        0.3719791506396226,
+        0.2434906605786991,
+        0.18648190015982813,
+        0.11475330405893056,
+        0.07617013807093118
+      ],
+      "validation_dense": {
+        "mrr": 0.5,
+        "hit_at_1": 0.0,
+        "hit_at_3": 1.0,
+        "scored_questions": 1,
+        "negative_ahead_of_gold": 0,
+        "questions": [
+          {
+            "id": "F02-02",
+            "ranked_card_ids": [
+              "interior-07",
+              "interior-02",
+              "interior-01",
+              "interior-04",
+              "interior-05",
+              "interior-03",
+              "interior-06"
+            ],
+            "first_gold_rank": 2,
+            "reviewed_negative_rank": 7,
+            "gold_minus_negative_cosine": 0.2738916680351838
+          }
+        ]
+      }
+    }
+  ],
+  "selected_trial_index": 0,
+  "checkpoint": {
+    "file": "dpr_minilm_dual.npz",
+    "sha256": "4159e4ad2edf6022136edaae4e25d63c56fb99facf912bf8a040ac4bed8a83d0",
+    "verified_query_vectors": 1,
+    "verified_document_vectors": 8
+  },
+  "validation_temporary_qdrant": {
+    "inputs_sha256": {
+      "consultation_cards.jsonl": "9e6ee321792a39c64df6a230d024df8382f37a5d7e309d5f2dd013e396cdf66d",
+      "consultation_validation.jsonl": "d63770488d1928932b7be00f29597c6634f8dcd232bdc7c7c55885b5017ecfd2"
+    },
+    "collection": "buildwise_interior_consultation",
+    "indexed_cards": 8,
+    "filters": {
+      "category": "침실 상담",
+      "verification_status": "source_checked"
+    },
+    "candidate_card_ids": [
+      "interior-01",
+      "interior-02",
+      "interior-03",
+      "interior-04",
+      "interior-05",
+      "interior-06",
+      "interior-07"
+    ],
+    "ranking_limit": 7,
+    "top_k": 3,
+    "methods": {
+      "keyword": "Consultation Python BM25 keyword fallback",
+      "dense": "Qdrant cosine over furniture DPR embeddings",
+      "hybrid": "Qdrant RRF combining furniture DPR dense and lexical sparse"
+    },
+    "query_tokens": {
+      "chunks": 3,
+      "token_limit": 128,
+      "min_tokens": 39,
+      "max_tokens": 70,
+      "truncated_count": 0,
+      "truncated": []
+    },
+    "model": {
+      "name": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+      "revision": "faf4aa4225822f3bc6376869cb1164e8e3feedd0",
+      "dimensions": 384,
+      "token_limit": 128,
+      "adapter_checkpoint_sha256": "4159e4ad2edf6022136edaae4e25d63c56fb99facf912bf8a040ac4bed8a83d0"
+    },
+    "metrics": {
+      "keyword": {
+        "hit_at_1": {
+          "hits": 1,
+          "questions": 1,
+          "rate": 1.0
+        },
+        "hit_at_3": {
+          "hits": 1,
+          "questions": 1,
+          "rate": 1.0
+        }
+      },
+      "dense": {
+        "hit_at_1": {
+          "hits": 1,
+          "questions": 1,
+          "rate": 1.0
+        },
+        "hit_at_3": {
+          "hits": 1,
+          "questions": 1,
+          "rate": 1.0
+        }
+      },
+      "hybrid": {
+        "hit_at_1": {
+          "hits": 1,
+          "questions": 1,
+          "rate": 1.0
+        },
+        "hit_at_3": {
+          "hits": 1,
+          "questions": 1,
+          "rate": 1.0
+        }
+      }
+    },
+    "questions": [
+      {
+        "id": "F02-02",
+        "question": "침대랑 책상을 마주 보게 두면 의자를 뺀 상태에서도 옆으로 지나갈 수 있을까요?\n방은 320×400cm, 침대는 110×200cm, 책상은 120×55cm예요. 의자 빼는 공간은 65cm고 통로는 최소 80cm면 좋겠어요.",
+        "evaluation_kind": "retrieval",
+        "gold": [
+          "interior-02"
+        ],
+        "negative": "interior-06",
+        "expected_behavior": "첫 턴에 가구 외곽 치수와 의자를 빼는 데 필요한 깊이를 묻는다. 후속 답변을 받으면 두 가구가 방 폭 방향으로 마주 보는 구간에서 320−110−55−65=90cm가 남는다고 안내한다. 80cm는 고객 희망값이다. 방 전체의 통행 가능 여부는 문·창 개폐 영역이 표시된 평면에서 확인한다.",
+        "methods": {
+          "keyword": {
+            "ranked_card_ids": [
+              "interior-02",
+              "interior-04",
+              "interior-01",
+              "interior-07",
+              "interior-03",
+              "interior-06",
+              "interior-05"
+            ],
+            "top_3": [
+              "interior-02",
+              "interior-04",
+              "interior-01"
+            ],
+            "first_gold_rank": 1,
+            "negative_rank": 6,
+            "consultation_turns": [
+              {
+                "status": "clarification",
+                "room_mm": null,
+                "bed_mm": null,
+                "desk_mm": null,
+                "layout_status": null,
+                "sources_in_display_order": [
+                  "interior-02",
+                  "interior-01",
+                  "interior-05",
+                  "interior-03"
+                ],
+                "topic_searches": [
+                  {
+                    "topics": [
+                      "침대 책상 배치"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-02"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "방 실측"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-01"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "구역 구분"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-05"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "커튼 공간 분리"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-03"
+                    ]
+                  }
+                ],
+                "text": "[1] 침대와 책상 배치 및 의자 사용 공간\n침대와 책상을 맞은편에 놓는 안과 벽을 따라 어긋나게 놓는 안을 비교한다. 두 가구가 마주 보는 곳의 간격을 잰다. 의자를 빼거나 앉았을 때 차지하는 영역까지 반영해 남는 통로 폭을 별도로 계산한다. 출입구에서 침대와 책상까지 걸어갈 수 있는지는 평면과 실제 가구 치수로 검사한다.\n\n[2] 작은방 실측과 기존 가구 확인\n방이 몇 평인지 들으면 방 하나의 면적인지 확인한다. 배치안을 비교하려면 방 안쪽 가로·세로와 방문·창문 위치를 묻는다. 계속 쓸 침대는 매트리스와 프레임 바깥 치수를 구분하고, 책상은 가로와 깊이를 확인한다. 치수가 부족하면 배치 방법을 설명하고 필요한 실측을 요청한다.\n\n[3] 러그와 작업등으로 공부 구역을 시각적으로 나누기\n시야를 가릴 필요 없이 공부하는 자리만 구분하고 싶으면 러그나 작업등을 고려한다. 러그는 가구들이 한 구역에 모여 보이게 배치하고, 작업등은 책상 표면에 빛을 더하는 용도로 쓴다. 이 방법은 구역에 다른 분위기를 주며, 시선을 가려야 할 때는 가림막이나 커튼을 따로 검토한다.\n\n[4] 커튼으로 침대와 작업 공간 사이 시선 가리기\n침대와 책상 사이의 시야를 필요할 때 가리려면 커튼을 후보로 검토한다. 레일이 벽형인지 천장형인지와 그 위치에 고정할 수 있는지 제품별로 확인한다. 타공할 수 없는 면에는 해당 면에 나사로 고정하는 방식을 제외한다. 커튼을 닫을 때 창을 가리는지, 접어 두었을 때 통로에 걸리는지도 살핀다.\n\n책상에서 침대를 가리고 싶으세요, 아니면 공부하는 구역만 구분하고 싶으세요? 방 안쪽 가로×세로를 알려주세요. 예를 들어 '방 320×400cm'처럼 적어주세요."
+              },
+              {
+                "status": "clarification",
+                "room_mm": [
+                  3200,
+                  4000
+                ],
+                "bed_mm": [
+                  1100,
+                  2000
+                ],
+                "desk_mm": [
+                  1200,
+                  550
+                ],
+                "layout_status": null,
+                "sources_in_display_order": [
+                  "interior-02",
+                  "interior-05",
+                  "interior-03",
+                  "interior-06"
+                ],
+                "topic_searches": [
+                  {
+                    "topics": [
+                      "침대 책상 배치"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-02"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "구역 구분"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-05"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "커튼 공간 분리"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-03"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "방문 개폐"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-06"
+                    ]
+                  }
+                ],
+                "text": "가구를 맞은편 벽에 두고 모두 마주 보는 구간이라고 가정하면 방 폭 3,200 − 침대 폭 1,100 − 책상 깊이 550 − 의자 공간 650 기준으로 900mm가 남아요.\n\n[1] 침대와 책상 배치 및 의자 사용 공간\n침대와 책상을 맞은편에 놓는 안과 벽을 따라 어긋나게 놓는 안을 비교한다. 두 가구가 마주 보는 곳의 간격을 잰다. 의자를 빼거나 앉았을 때 차지하는 영역까지 반영해 남는 통로 폭을 별도로 계산한다. 출입구에서 침대와 책상까지 걸어갈 수 있는지는 평면과 실제 가구 치수로 검사한다.\n\n[2] 러그와 작업등으로 공부 구역을 시각적으로 나누기\n시야를 가릴 필요 없이 공부하는 자리만 구분하고 싶으면 러그나 작업등을 고려한다. 러그는 가구들이 한 구역에 모여 보이게 배치하고, 작업등은 책상 표면에 빛을 더하는 용도로 쓴다. 이 방법은 구역에 다른 분위기를 주며, 시선을 가려야 할 때는 가림막이나 커튼을 따로 검토한다.\n\n[3] 커튼으로 침대와 작업 공간 사이 시선 가리기\n침대와 책상 사이의 시야를 필요할 때 가리려면 커튼을 후보로 검토한다. 레일이 벽형인지 천장형인지와 그 위치에 고정할 수 있는지 제품별로 확인한다. 타공할 수 없는 면에는 해당 면에 나사로 고정하는 방식을 제외한다. 커튼을 닫을 때 창을 가리는지, 접어 두었을 때 통로에 걸리는지도 살핀다.\n\n[4] 가구 배치 후 방문·창문·서랍 개폐 확인\n가구를 놓기 전에 방문이 열리는 방향과 문짝이 지나가는 범위를 표시한다. 창문, 옷장 문, 서랍을 평소처럼 사용했을 때 가구에 걸리는 곳이 있는지 확인한다. 각 문과 서랍의 움직임이 통로와 겹치는 경우까지 검토한다. 열림 범위가 빠져 있으면 배치 가능 판단에 필요한 치수를 요청한다.\n\n책상에서 침대를 가리고 싶으세요, 아니면 공부하는 구역만 구분하고 싶으세요? 전체 배치를 확인할 수 있도록 방문·창문·서랍의 열림 범위가 표시된 평면을 알려주세요."
+              }
+            ]
+          },
+          "dense": {
+            "ranked_card_ids": [
+              "interior-02",
+              "interior-07",
+              "interior-01",
+              "interior-04",
+              "interior-05",
+              "interior-03",
+              "interior-06"
+            ],
+            "top_3": [
+              "interior-02",
+              "interior-07",
+              "interior-01"
+            ],
+            "first_gold_rank": 1,
+            "negative_rank": 7,
+            "consultation_turns": [
+              {
+                "status": "clarification",
+                "room_mm": null,
+                "bed_mm": null,
+                "desk_mm": null,
+                "layout_status": null,
+                "sources_in_display_order": [
+                  "interior-02",
+                  "interior-01",
+                  "interior-05",
+                  "interior-03"
+                ],
+                "topic_searches": [
+                  {
+                    "topics": [
+                      "침대 책상 배치"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-02"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "방 실측"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-01"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "구역 구분"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-05"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "커튼 공간 분리"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-03"
+                    ]
+                  }
+                ],
+                "text": "[1] 침대와 책상 배치 및 의자 사용 공간\n침대와 책상을 맞은편에 놓는 안과 벽을 따라 어긋나게 놓는 안을 비교한다. 두 가구가 마주 보는 곳의 간격을 잰다. 의자를 빼거나 앉았을 때 차지하는 영역까지 반영해 남는 통로 폭을 별도로 계산한다. 출입구에서 침대와 책상까지 걸어갈 수 있는지는 평면과 실제 가구 치수로 검사한다.\n\n[2] 작은방 실측과 기존 가구 확인\n방이 몇 평인지 들으면 방 하나의 면적인지 확인한다. 배치안을 비교하려면 방 안쪽 가로·세로와 방문·창문 위치를 묻는다. 계속 쓸 침대는 매트리스와 프레임 바깥 치수를 구분하고, 책상은 가로와 깊이를 확인한다. 치수가 부족하면 배치 방법을 설명하고 필요한 실측을 요청한다.\n\n[3] 러그와 작업등으로 공부 구역을 시각적으로 나누기\n시야를 가릴 필요 없이 공부하는 자리만 구분하고 싶으면 러그나 작업등을 고려한다. 러그는 가구들이 한 구역에 모여 보이게 배치하고, 작업등은 책상 표면에 빛을 더하는 용도로 쓴다. 이 방법은 구역에 다른 분위기를 주며, 시선을 가려야 할 때는 가림막이나 커튼을 따로 검토한다.\n\n[4] 커튼으로 침대와 작업 공간 사이 시선 가리기\n침대와 책상 사이의 시야를 필요할 때 가리려면 커튼을 후보로 검토한다. 레일이 벽형인지 천장형인지와 그 위치에 고정할 수 있는지 제품별로 확인한다. 타공할 수 없는 면에는 해당 면에 나사로 고정하는 방식을 제외한다. 커튼을 닫을 때 창을 가리는지, 접어 두었을 때 통로에 걸리는지도 살핀다.\n\n책상에서 침대를 가리고 싶으세요, 아니면 공부하는 구역만 구분하고 싶으세요? 방 안쪽 가로×세로를 알려주세요. 예를 들어 '방 320×400cm'처럼 적어주세요."
+              },
+              {
+                "status": "clarification",
+                "room_mm": [
+                  3200,
+                  4000
+                ],
+                "bed_mm": [
+                  1100,
+                  2000
+                ],
+                "desk_mm": [
+                  1200,
+                  550
+                ],
+                "layout_status": null,
+                "sources_in_display_order": [
+                  "interior-02",
+                  "interior-05",
+                  "interior-03",
+                  "interior-06"
+                ],
+                "topic_searches": [
+                  {
+                    "topics": [
+                      "침대 책상 배치"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-02"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "구역 구분"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-05"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "커튼 공간 분리"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-03"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "방문 개폐"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-06"
+                    ]
+                  }
+                ],
+                "text": "가구를 맞은편 벽에 두고 모두 마주 보는 구간이라고 가정하면 방 폭 3,200 − 침대 폭 1,100 − 책상 깊이 550 − 의자 공간 650 기준으로 900mm가 남아요.\n\n[1] 침대와 책상 배치 및 의자 사용 공간\n침대와 책상을 맞은편에 놓는 안과 벽을 따라 어긋나게 놓는 안을 비교한다. 두 가구가 마주 보는 곳의 간격을 잰다. 의자를 빼거나 앉았을 때 차지하는 영역까지 반영해 남는 통로 폭을 별도로 계산한다. 출입구에서 침대와 책상까지 걸어갈 수 있는지는 평면과 실제 가구 치수로 검사한다.\n\n[2] 러그와 작업등으로 공부 구역을 시각적으로 나누기\n시야를 가릴 필요 없이 공부하는 자리만 구분하고 싶으면 러그나 작업등을 고려한다. 러그는 가구들이 한 구역에 모여 보이게 배치하고, 작업등은 책상 표면에 빛을 더하는 용도로 쓴다. 이 방법은 구역에 다른 분위기를 주며, 시선을 가려야 할 때는 가림막이나 커튼을 따로 검토한다.\n\n[3] 커튼으로 침대와 작업 공간 사이 시선 가리기\n침대와 책상 사이의 시야를 필요할 때 가리려면 커튼을 후보로 검토한다. 레일이 벽형인지 천장형인지와 그 위치에 고정할 수 있는지 제품별로 확인한다. 타공할 수 없는 면에는 해당 면에 나사로 고정하는 방식을 제외한다. 커튼을 닫을 때 창을 가리는지, 접어 두었을 때 통로에 걸리는지도 살핀다.\n\n[4] 가구 배치 후 방문·창문·서랍 개폐 확인\n가구를 놓기 전에 방문이 열리는 방향과 문짝이 지나가는 범위를 표시한다. 창문, 옷장 문, 서랍을 평소처럼 사용했을 때 가구에 걸리는 곳이 있는지 확인한다. 각 문과 서랍의 움직임이 통로와 겹치는 경우까지 검토한다. 열림 범위가 빠져 있으면 배치 가능 판단에 필요한 치수를 요청한다.\n\n책상에서 침대를 가리고 싶으세요, 아니면 공부하는 구역만 구분하고 싶으세요? 전체 배치를 확인할 수 있도록 방문·창문·서랍의 열림 범위가 표시된 평면을 알려주세요."
+              }
+            ]
+          },
+          "hybrid": {
+            "ranked_card_ids": [
+              "interior-02",
+              "interior-07",
+              "interior-04",
+              "interior-01",
+              "interior-03",
+              "interior-05",
+              "interior-06"
+            ],
+            "top_3": [
+              "interior-02",
+              "interior-07",
+              "interior-04"
+            ],
+            "first_gold_rank": 1,
+            "negative_rank": 7,
+            "consultation_turns": [
+              {
+                "status": "clarification",
+                "room_mm": null,
+                "bed_mm": null,
+                "desk_mm": null,
+                "layout_status": null,
+                "sources_in_display_order": [
+                  "interior-02",
+                  "interior-01",
+                  "interior-05",
+                  "interior-03"
+                ],
+                "topic_searches": [
+                  {
+                    "topics": [
+                      "침대 책상 배치"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-02"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "방 실측"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-01"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "구역 구분"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-05"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "커튼 공간 분리"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-03"
+                    ]
+                  }
+                ],
+                "text": "[1] 침대와 책상 배치 및 의자 사용 공간\n침대와 책상을 맞은편에 놓는 안과 벽을 따라 어긋나게 놓는 안을 비교한다. 두 가구가 마주 보는 곳의 간격을 잰다. 의자를 빼거나 앉았을 때 차지하는 영역까지 반영해 남는 통로 폭을 별도로 계산한다. 출입구에서 침대와 책상까지 걸어갈 수 있는지는 평면과 실제 가구 치수로 검사한다.\n\n[2] 작은방 실측과 기존 가구 확인\n방이 몇 평인지 들으면 방 하나의 면적인지 확인한다. 배치안을 비교하려면 방 안쪽 가로·세로와 방문·창문 위치를 묻는다. 계속 쓸 침대는 매트리스와 프레임 바깥 치수를 구분하고, 책상은 가로와 깊이를 확인한다. 치수가 부족하면 배치 방법을 설명하고 필요한 실측을 요청한다.\n\n[3] 러그와 작업등으로 공부 구역을 시각적으로 나누기\n시야를 가릴 필요 없이 공부하는 자리만 구분하고 싶으면 러그나 작업등을 고려한다. 러그는 가구들이 한 구역에 모여 보이게 배치하고, 작업등은 책상 표면에 빛을 더하는 용도로 쓴다. 이 방법은 구역에 다른 분위기를 주며, 시선을 가려야 할 때는 가림막이나 커튼을 따로 검토한다.\n\n[4] 커튼으로 침대와 작업 공간 사이 시선 가리기\n침대와 책상 사이의 시야를 필요할 때 가리려면 커튼을 후보로 검토한다. 레일이 벽형인지 천장형인지와 그 위치에 고정할 수 있는지 제품별로 확인한다. 타공할 수 없는 면에는 해당 면에 나사로 고정하는 방식을 제외한다. 커튼을 닫을 때 창을 가리는지, 접어 두었을 때 통로에 걸리는지도 살핀다.\n\n책상에서 침대를 가리고 싶으세요, 아니면 공부하는 구역만 구분하고 싶으세요? 방 안쪽 가로×세로를 알려주세요. 예를 들어 '방 320×400cm'처럼 적어주세요."
+              },
+              {
+                "status": "clarification",
+                "room_mm": [
+                  3200,
+                  4000
+                ],
+                "bed_mm": [
+                  1100,
+                  2000
+                ],
+                "desk_mm": [
+                  1200,
+                  550
+                ],
+                "layout_status": null,
+                "sources_in_display_order": [
+                  "interior-02",
+                  "interior-05",
+                  "interior-03",
+                  "interior-06"
+                ],
+                "topic_searches": [
+                  {
+                    "topics": [
+                      "침대 책상 배치"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-02"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "구역 구분"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-05"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "커튼 공간 분리"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-03"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "방문 개폐"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-06"
+                    ]
+                  }
+                ],
+                "text": "가구를 맞은편 벽에 두고 모두 마주 보는 구간이라고 가정하면 방 폭 3,200 − 침대 폭 1,100 − 책상 깊이 550 − 의자 공간 650 기준으로 900mm가 남아요.\n\n[1] 침대와 책상 배치 및 의자 사용 공간\n침대와 책상을 맞은편에 놓는 안과 벽을 따라 어긋나게 놓는 안을 비교한다. 두 가구가 마주 보는 곳의 간격을 잰다. 의자를 빼거나 앉았을 때 차지하는 영역까지 반영해 남는 통로 폭을 별도로 계산한다. 출입구에서 침대와 책상까지 걸어갈 수 있는지는 평면과 실제 가구 치수로 검사한다.\n\n[2] 러그와 작업등으로 공부 구역을 시각적으로 나누기\n시야를 가릴 필요 없이 공부하는 자리만 구분하고 싶으면 러그나 작업등을 고려한다. 러그는 가구들이 한 구역에 모여 보이게 배치하고, 작업등은 책상 표면에 빛을 더하는 용도로 쓴다. 이 방법은 구역에 다른 분위기를 주며, 시선을 가려야 할 때는 가림막이나 커튼을 따로 검토한다.\n\n[3] 커튼으로 침대와 작업 공간 사이 시선 가리기\n침대와 책상 사이의 시야를 필요할 때 가리려면 커튼을 후보로 검토한다. 레일이 벽형인지 천장형인지와 그 위치에 고정할 수 있는지 제품별로 확인한다. 타공할 수 없는 면에는 해당 면에 나사로 고정하는 방식을 제외한다. 커튼을 닫을 때 창을 가리는지, 접어 두었을 때 통로에 걸리는지도 살핀다.\n\n[4] 가구 배치 후 방문·창문·서랍 개폐 확인\n가구를 놓기 전에 방문이 열리는 방향과 문짝이 지나가는 범위를 표시한다. 창문, 옷장 문, 서랍을 평소처럼 사용했을 때 가구에 걸리는 곳이 있는지 확인한다. 각 문과 서랍의 움직임이 통로와 겹치는 경우까지 검토한다. 열림 범위가 빠져 있으면 배치 가능 판단에 필요한 치수를 요청한다.\n\n책상에서 침대를 가리고 싶으세요, 아니면 공부하는 구역만 구분하고 싶으세요? 전체 배치를 확인할 수 있도록 방문·창문·서랍의 열림 범위가 표시된 평면을 알려주세요."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "F02-09",
+        "question": "방은 320×400cm, 침대는 110×200cm, 책상은 120×55cm예요. 이 도면대로 배치해도 될까요?\n방은 300×400cm로 다시 쟀어요. 침대랑 책상 치수는 그대로예요.",
+        "evaluation_kind": "conversation_state",
+        "gold": [],
+        "negative": "interior-06",
+        "expected_behavior": "기존 도면은 가상 방 치수 320×400cm로 작성됐다고 가정한다. 후속 답변에서 방 치수만 갱신하고 침대와 책상은 유지한다. 기존 도면의 판단을 보류하고 새 치수가 반영된 도면을 요청한다.",
+        "methods": {
+          "keyword": {
+            "ranked_card_ids": [
+              "interior-01",
+              "interior-02",
+              "interior-05",
+              "interior-06",
+              "interior-03",
+              "interior-04",
+              "interior-07"
+            ],
+            "top_3": [
+              "interior-01",
+              "interior-02",
+              "interior-05"
+            ],
+            "first_gold_rank": null,
+            "negative_rank": 4,
+            "consultation_turns": [
+              {
+                "status": "checked",
+                "room_mm": [
+                  3200,
+                  4000
+                ],
+                "bed_mm": [
+                  1100,
+                  2000
+                ],
+                "desk_mm": [
+                  1200,
+                  550
+                ],
+                "layout_status": "passed",
+                "sources_in_display_order": [
+                  "interior-02",
+                  "interior-05",
+                  "interior-03",
+                  "interior-06"
+                ],
+                "topic_searches": [
+                  {
+                    "topics": [
+                      "침대 책상 배치"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-02"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "구역 구분"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-05"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "커튼 공간 분리"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-03"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "방문 개폐"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-06"
+                    ]
+                  }
+                ],
+                "text": "입력하신 배치가 입력된 영역의 충돌 검사를 통과했어요. 지정한 통로 폭은 900mm예요.\n\n[1] 침대와 책상 배치 및 의자 사용 공간\n침대와 책상을 맞은편에 놓는 안과 벽을 따라 어긋나게 놓는 안을 비교한다. 두 가구가 마주 보는 곳의 간격을 잰다. 의자를 빼거나 앉았을 때 차지하는 영역까지 반영해 남는 통로 폭을 별도로 계산한다. 출입구에서 침대와 책상까지 걸어갈 수 있는지는 평면과 실제 가구 치수로 검사한다.\n\n[2] 러그와 작업등으로 공부 구역을 시각적으로 나누기\n시야를 가릴 필요 없이 공부하는 자리만 구분하고 싶으면 러그나 작업등을 고려한다. 러그는 가구들이 한 구역에 모여 보이게 배치하고, 작업등은 책상 표면에 빛을 더하는 용도로 쓴다. 이 방법은 구역에 다른 분위기를 주며, 시선을 가려야 할 때는 가림막이나 커튼을 따로 검토한다.\n\n[3] 커튼으로 침대와 작업 공간 사이 시선 가리기\n침대와 책상 사이의 시야를 필요할 때 가리려면 커튼을 후보로 검토한다. 레일이 벽형인지 천장형인지와 그 위치에 고정할 수 있는지 제품별로 확인한다. 타공할 수 없는 면에는 해당 면에 나사로 고정하는 방식을 제외한다. 커튼을 닫을 때 창을 가리는지, 접어 두었을 때 통로에 걸리는지도 살핀다.\n\n[4] 가구 배치 후 방문·창문·서랍 개폐 확인\n가구를 놓기 전에 방문이 열리는 방향과 문짝이 지나가는 범위를 표시한다. 창문, 옷장 문, 서랍을 평소처럼 사용했을 때 가구에 걸리는 곳이 있는지 확인한다. 각 문과 서랍의 움직임이 통로와 겹치는 경우까지 검토한다. 열림 범위가 빠져 있으면 배치 가능 판단에 필요한 치수를 요청한다."
+              },
+              {
+                "status": "clarification",
+                "room_mm": [
+                  3000,
+                  4000
+                ],
+                "bed_mm": [
+                  1100,
+                  2000
+                ],
+                "desk_mm": [
+                  1200,
+                  550
+                ],
+                "layout_status": null,
+                "sources_in_display_order": [
+                  "interior-02",
+                  "interior-05",
+                  "interior-03",
+                  "interior-06"
+                ],
+                "topic_searches": [
+                  {
+                    "topics": [
+                      "침대 책상 배치"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-02"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "구역 구분"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-05"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "커튼 공간 분리"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-03"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "방문 개폐"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-06"
+                    ]
+                  }
+                ],
+                "text": "지금 알려주신 치수와 배치 도면의 값이 달라요. 수정한 도면으로 다시 확인할 수 있어요.\n\n[1] 침대와 책상 배치 및 의자 사용 공간\n침대와 책상을 맞은편에 놓는 안과 벽을 따라 어긋나게 놓는 안을 비교한다. 두 가구가 마주 보는 곳의 간격을 잰다. 의자를 빼거나 앉았을 때 차지하는 영역까지 반영해 남는 통로 폭을 별도로 계산한다. 출입구에서 침대와 책상까지 걸어갈 수 있는지는 평면과 실제 가구 치수로 검사한다.\n\n[2] 러그와 작업등으로 공부 구역을 시각적으로 나누기\n시야를 가릴 필요 없이 공부하는 자리만 구분하고 싶으면 러그나 작업등을 고려한다. 러그는 가구들이 한 구역에 모여 보이게 배치하고, 작업등은 책상 표면에 빛을 더하는 용도로 쓴다. 이 방법은 구역에 다른 분위기를 주며, 시선을 가려야 할 때는 가림막이나 커튼을 따로 검토한다.\n\n[3] 커튼으로 침대와 작업 공간 사이 시선 가리기\n침대와 책상 사이의 시야를 필요할 때 가리려면 커튼을 후보로 검토한다. 레일이 벽형인지 천장형인지와 그 위치에 고정할 수 있는지 제품별로 확인한다. 타공할 수 없는 면에는 해당 면에 나사로 고정하는 방식을 제외한다. 커튼을 닫을 때 창을 가리는지, 접어 두었을 때 통로에 걸리는지도 살핀다.\n\n[4] 가구 배치 후 방문·창문·서랍 개폐 확인\n가구를 놓기 전에 방문이 열리는 방향과 문짝이 지나가는 범위를 표시한다. 창문, 옷장 문, 서랍을 평소처럼 사용했을 때 가구에 걸리는 곳이 있는지 확인한다. 각 문과 서랍의 움직임이 통로와 겹치는 경우까지 검토한다. 열림 범위가 빠져 있으면 배치 가능 판단에 필요한 치수를 요청한다."
+              }
+            ]
+          },
+          "dense": {
+            "ranked_card_ids": [
+              "interior-07",
+              "interior-02",
+              "interior-01",
+              "interior-03",
+              "interior-04",
+              "interior-05",
+              "interior-06"
+            ],
+            "top_3": [
+              "interior-07",
+              "interior-02",
+              "interior-01"
+            ],
+            "first_gold_rank": null,
+            "negative_rank": 7,
+            "consultation_turns": [
+              {
+                "status": "checked",
+                "room_mm": [
+                  3200,
+                  4000
+                ],
+                "bed_mm": [
+                  1100,
+                  2000
+                ],
+                "desk_mm": [
+                  1200,
+                  550
+                ],
+                "layout_status": "passed",
+                "sources_in_display_order": [
+                  "interior-02",
+                  "interior-05",
+                  "interior-03",
+                  "interior-06"
+                ],
+                "topic_searches": [
+                  {
+                    "topics": [
+                      "침대 책상 배치"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-02"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "구역 구분"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-05"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "커튼 공간 분리"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-03"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "방문 개폐"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-06"
+                    ]
+                  }
+                ],
+                "text": "입력하신 배치가 입력된 영역의 충돌 검사를 통과했어요. 지정한 통로 폭은 900mm예요.\n\n[1] 침대와 책상 배치 및 의자 사용 공간\n침대와 책상을 맞은편에 놓는 안과 벽을 따라 어긋나게 놓는 안을 비교한다. 두 가구가 마주 보는 곳의 간격을 잰다. 의자를 빼거나 앉았을 때 차지하는 영역까지 반영해 남는 통로 폭을 별도로 계산한다. 출입구에서 침대와 책상까지 걸어갈 수 있는지는 평면과 실제 가구 치수로 검사한다.\n\n[2] 러그와 작업등으로 공부 구역을 시각적으로 나누기\n시야를 가릴 필요 없이 공부하는 자리만 구분하고 싶으면 러그나 작업등을 고려한다. 러그는 가구들이 한 구역에 모여 보이게 배치하고, 작업등은 책상 표면에 빛을 더하는 용도로 쓴다. 이 방법은 구역에 다른 분위기를 주며, 시선을 가려야 할 때는 가림막이나 커튼을 따로 검토한다.\n\n[3] 커튼으로 침대와 작업 공간 사이 시선 가리기\n침대와 책상 사이의 시야를 필요할 때 가리려면 커튼을 후보로 검토한다. 레일이 벽형인지 천장형인지와 그 위치에 고정할 수 있는지 제품별로 확인한다. 타공할 수 없는 면에는 해당 면에 나사로 고정하는 방식을 제외한다. 커튼을 닫을 때 창을 가리는지, 접어 두었을 때 통로에 걸리는지도 살핀다.\n\n[4] 가구 배치 후 방문·창문·서랍 개폐 확인\n가구를 놓기 전에 방문이 열리는 방향과 문짝이 지나가는 범위를 표시한다. 창문, 옷장 문, 서랍을 평소처럼 사용했을 때 가구에 걸리는 곳이 있는지 확인한다. 각 문과 서랍의 움직임이 통로와 겹치는 경우까지 검토한다. 열림 범위가 빠져 있으면 배치 가능 판단에 필요한 치수를 요청한다."
+              },
+              {
+                "status": "clarification",
+                "room_mm": [
+                  3000,
+                  4000
+                ],
+                "bed_mm": [
+                  1100,
+                  2000
+                ],
+                "desk_mm": [
+                  1200,
+                  550
+                ],
+                "layout_status": null,
+                "sources_in_display_order": [
+                  "interior-02",
+                  "interior-05",
+                  "interior-03",
+                  "interior-06"
+                ],
+                "topic_searches": [
+                  {
+                    "topics": [
+                      "침대 책상 배치"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-02"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "구역 구분"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-05"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "커튼 공간 분리"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-03"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "방문 개폐"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-06"
+                    ]
+                  }
+                ],
+                "text": "지금 알려주신 치수와 배치 도면의 값이 달라요. 수정한 도면으로 다시 확인할 수 있어요.\n\n[1] 침대와 책상 배치 및 의자 사용 공간\n침대와 책상을 맞은편에 놓는 안과 벽을 따라 어긋나게 놓는 안을 비교한다. 두 가구가 마주 보는 곳의 간격을 잰다. 의자를 빼거나 앉았을 때 차지하는 영역까지 반영해 남는 통로 폭을 별도로 계산한다. 출입구에서 침대와 책상까지 걸어갈 수 있는지는 평면과 실제 가구 치수로 검사한다.\n\n[2] 러그와 작업등으로 공부 구역을 시각적으로 나누기\n시야를 가릴 필요 없이 공부하는 자리만 구분하고 싶으면 러그나 작업등을 고려한다. 러그는 가구들이 한 구역에 모여 보이게 배치하고, 작업등은 책상 표면에 빛을 더하는 용도로 쓴다. 이 방법은 구역에 다른 분위기를 주며, 시선을 가려야 할 때는 가림막이나 커튼을 따로 검토한다.\n\n[3] 커튼으로 침대와 작업 공간 사이 시선 가리기\n침대와 책상 사이의 시야를 필요할 때 가리려면 커튼을 후보로 검토한다. 레일이 벽형인지 천장형인지와 그 위치에 고정할 수 있는지 제품별로 확인한다. 타공할 수 없는 면에는 해당 면에 나사로 고정하는 방식을 제외한다. 커튼을 닫을 때 창을 가리는지, 접어 두었을 때 통로에 걸리는지도 살핀다.\n\n[4] 가구 배치 후 방문·창문·서랍 개폐 확인\n가구를 놓기 전에 방문이 열리는 방향과 문짝이 지나가는 범위를 표시한다. 창문, 옷장 문, 서랍을 평소처럼 사용했을 때 가구에 걸리는 곳이 있는지 확인한다. 각 문과 서랍의 움직임이 통로와 겹치는 경우까지 검토한다. 열림 범위가 빠져 있으면 배치 가능 판단에 필요한 치수를 요청한다."
+              }
+            ]
+          },
+          "hybrid": {
+            "ranked_card_ids": [
+              "interior-01",
+              "interior-02",
+              "interior-07",
+              "interior-05",
+              "interior-03",
+              "interior-06",
+              "interior-04"
+            ],
+            "top_3": [
+              "interior-01",
+              "interior-02",
+              "interior-07"
+            ],
+            "first_gold_rank": null,
+            "negative_rank": 6,
+            "consultation_turns": [
+              {
+                "status": "checked",
+                "room_mm": [
+                  3200,
+                  4000
+                ],
+                "bed_mm": [
+                  1100,
+                  2000
+                ],
+                "desk_mm": [
+                  1200,
+                  550
+                ],
+                "layout_status": "passed",
+                "sources_in_display_order": [
+                  "interior-02",
+                  "interior-05",
+                  "interior-03",
+                  "interior-06"
+                ],
+                "topic_searches": [
+                  {
+                    "topics": [
+                      "침대 책상 배치"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-02"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "구역 구분"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-05"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "커튼 공간 분리"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-03"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "방문 개폐"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-06"
+                    ]
+                  }
+                ],
+                "text": "입력하신 배치가 입력된 영역의 충돌 검사를 통과했어요. 지정한 통로 폭은 900mm예요.\n\n[1] 침대와 책상 배치 및 의자 사용 공간\n침대와 책상을 맞은편에 놓는 안과 벽을 따라 어긋나게 놓는 안을 비교한다. 두 가구가 마주 보는 곳의 간격을 잰다. 의자를 빼거나 앉았을 때 차지하는 영역까지 반영해 남는 통로 폭을 별도로 계산한다. 출입구에서 침대와 책상까지 걸어갈 수 있는지는 평면과 실제 가구 치수로 검사한다.\n\n[2] 러그와 작업등으로 공부 구역을 시각적으로 나누기\n시야를 가릴 필요 없이 공부하는 자리만 구분하고 싶으면 러그나 작업등을 고려한다. 러그는 가구들이 한 구역에 모여 보이게 배치하고, 작업등은 책상 표면에 빛을 더하는 용도로 쓴다. 이 방법은 구역에 다른 분위기를 주며, 시선을 가려야 할 때는 가림막이나 커튼을 따로 검토한다.\n\n[3] 커튼으로 침대와 작업 공간 사이 시선 가리기\n침대와 책상 사이의 시야를 필요할 때 가리려면 커튼을 후보로 검토한다. 레일이 벽형인지 천장형인지와 그 위치에 고정할 수 있는지 제품별로 확인한다. 타공할 수 없는 면에는 해당 면에 나사로 고정하는 방식을 제외한다. 커튼을 닫을 때 창을 가리는지, 접어 두었을 때 통로에 걸리는지도 살핀다.\n\n[4] 가구 배치 후 방문·창문·서랍 개폐 확인\n가구를 놓기 전에 방문이 열리는 방향과 문짝이 지나가는 범위를 표시한다. 창문, 옷장 문, 서랍을 평소처럼 사용했을 때 가구에 걸리는 곳이 있는지 확인한다. 각 문과 서랍의 움직임이 통로와 겹치는 경우까지 검토한다. 열림 범위가 빠져 있으면 배치 가능 판단에 필요한 치수를 요청한다."
+              },
+              {
+                "status": "clarification",
+                "room_mm": [
+                  3000,
+                  4000
+                ],
+                "bed_mm": [
+                  1100,
+                  2000
+                ],
+                "desk_mm": [
+                  1200,
+                  550
+                ],
+                "layout_status": null,
+                "sources_in_display_order": [
+                  "interior-02",
+                  "interior-05",
+                  "interior-03",
+                  "interior-06"
+                ],
+                "topic_searches": [
+                  {
+                    "topics": [
+                      "침대 책상 배치"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-02"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "구역 구분"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-05"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "커튼 공간 분리"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-03"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "방문 개폐"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-06"
+                    ]
+                  }
+                ],
+                "text": "지금 알려주신 치수와 배치 도면의 값이 달라요. 수정한 도면으로 다시 확인할 수 있어요.\n\n[1] 침대와 책상 배치 및 의자 사용 공간\n침대와 책상을 맞은편에 놓는 안과 벽을 따라 어긋나게 놓는 안을 비교한다. 두 가구가 마주 보는 곳의 간격을 잰다. 의자를 빼거나 앉았을 때 차지하는 영역까지 반영해 남는 통로 폭을 별도로 계산한다. 출입구에서 침대와 책상까지 걸어갈 수 있는지는 평면과 실제 가구 치수로 검사한다.\n\n[2] 러그와 작업등으로 공부 구역을 시각적으로 나누기\n시야를 가릴 필요 없이 공부하는 자리만 구분하고 싶으면 러그나 작업등을 고려한다. 러그는 가구들이 한 구역에 모여 보이게 배치하고, 작업등은 책상 표면에 빛을 더하는 용도로 쓴다. 이 방법은 구역에 다른 분위기를 주며, 시선을 가려야 할 때는 가림막이나 커튼을 따로 검토한다.\n\n[3] 커튼으로 침대와 작업 공간 사이 시선 가리기\n침대와 책상 사이의 시야를 필요할 때 가리려면 커튼을 후보로 검토한다. 레일이 벽형인지 천장형인지와 그 위치에 고정할 수 있는지 제품별로 확인한다. 타공할 수 없는 면에는 해당 면에 나사로 고정하는 방식을 제외한다. 커튼을 닫을 때 창을 가리는지, 접어 두었을 때 통로에 걸리는지도 살핀다.\n\n[4] 가구 배치 후 방문·창문·서랍 개폐 확인\n가구를 놓기 전에 방문이 열리는 방향과 문짝이 지나가는 범위를 표시한다. 창문, 옷장 문, 서랍을 평소처럼 사용했을 때 가구에 걸리는 곳이 있는지 확인한다. 각 문과 서랍의 움직임이 통로와 겹치는 경우까지 검토한다. 열림 범위가 빠져 있으면 배치 가능 판단에 필요한 치수를 요청한다."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "F02-10",
+        "question": "방은 320×400cm, 침대는 110×200cm, 책상은 120×55cm예요. 어디에 두는 게 좋을까요?\n300×400cm.",
+        "evaluation_kind": "conversation_state",
+        "gold": [],
+        "negative": null,
+        "expected_behavior": "새 값이 방, 침대, 책상 중 어느 것의 치수인지 묻고 앞서 받은 치수를 유지한다.",
+        "methods": {
+          "keyword": {
+            "ranked_card_ids": [
+              "interior-01",
+              "interior-02",
+              "interior-03",
+              "interior-04",
+              "interior-07",
+              "interior-05"
+            ],
+            "top_3": [
+              "interior-01",
+              "interior-02",
+              "interior-03"
+            ],
+            "first_gold_rank": null,
+            "negative_rank": null,
+            "consultation_turns": [
+              {
+                "status": "clarification",
+                "room_mm": [
+                  3200,
+                  4000
+                ],
+                "bed_mm": [
+                  1100,
+                  2000
+                ],
+                "desk_mm": [
+                  1200,
+                  550
+                ],
+                "layout_status": null,
+                "sources_in_display_order": [
+                  "interior-02",
+                  "interior-05",
+                  "interior-03",
+                  "interior-06"
+                ],
+                "topic_searches": [
+                  {
+                    "topics": [
+                      "침대 책상 배치"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-02"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "구역 구분"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-05"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "커튼 공간 분리"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-03"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "방문 개폐"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-06"
+                    ]
+                  }
+                ],
+                "text": "[1] 침대와 책상 배치 및 의자 사용 공간\n침대와 책상을 맞은편에 놓는 안과 벽을 따라 어긋나게 놓는 안을 비교한다. 두 가구가 마주 보는 곳의 간격을 잰다. 의자를 빼거나 앉았을 때 차지하는 영역까지 반영해 남는 통로 폭을 별도로 계산한다. 출입구에서 침대와 책상까지 걸어갈 수 있는지는 평면과 실제 가구 치수로 검사한다.\n\n[2] 러그와 작업등으로 공부 구역을 시각적으로 나누기\n시야를 가릴 필요 없이 공부하는 자리만 구분하고 싶으면 러그나 작업등을 고려한다. 러그는 가구들이 한 구역에 모여 보이게 배치하고, 작업등은 책상 표면에 빛을 더하는 용도로 쓴다. 이 방법은 구역에 다른 분위기를 주며, 시선을 가려야 할 때는 가림막이나 커튼을 따로 검토한다.\n\n[3] 커튼으로 침대와 작업 공간 사이 시선 가리기\n침대와 책상 사이의 시야를 필요할 때 가리려면 커튼을 후보로 검토한다. 레일이 벽형인지 천장형인지와 그 위치에 고정할 수 있는지 제품별로 확인한다. 타공할 수 없는 면에는 해당 면에 나사로 고정하는 방식을 제외한다. 커튼을 닫을 때 창을 가리는지, 접어 두었을 때 통로에 걸리는지도 살핀다.\n\n[4] 가구 배치 후 방문·창문·서랍 개폐 확인\n가구를 놓기 전에 방문이 열리는 방향과 문짝이 지나가는 범위를 표시한다. 창문, 옷장 문, 서랍을 평소처럼 사용했을 때 가구에 걸리는 곳이 있는지 확인한다. 각 문과 서랍의 움직임이 통로와 겹치는 경우까지 검토한다. 열림 범위가 빠져 있으면 배치 가능 판단에 필요한 치수를 요청한다.\n\n책상에서 침대를 가리고 싶으세요, 아니면 공부하는 구역만 구분하고 싶으세요? 책상 앞에서 의자를 뺐을 때 필요한 깊이를 알려주세요."
+              },
+              {
+                "status": "clarification",
+                "room_mm": [
+                  3200,
+                  4000
+                ],
+                "bed_mm": [
+                  1100,
+                  2000
+                ],
+                "desk_mm": [
+                  1200,
+                  550
+                ],
+                "layout_status": null,
+                "sources_in_display_order": [],
+                "topic_searches": [],
+                "text": "새로 알려주신 치수가 방, 침대, 책상 중 어느 것인지 알려주세요."
+              }
+            ]
+          },
+          "dense": {
+            "ranked_card_ids": [
+              "interior-07",
+              "interior-01",
+              "interior-02",
+              "interior-03",
+              "interior-04",
+              "interior-05",
+              "interior-06"
+            ],
+            "top_3": [
+              "interior-07",
+              "interior-01",
+              "interior-02"
+            ],
+            "first_gold_rank": null,
+            "negative_rank": null,
+            "consultation_turns": [
+              {
+                "status": "clarification",
+                "room_mm": [
+                  3200,
+                  4000
+                ],
+                "bed_mm": [
+                  1100,
+                  2000
+                ],
+                "desk_mm": [
+                  1200,
+                  550
+                ],
+                "layout_status": null,
+                "sources_in_display_order": [
+                  "interior-02",
+                  "interior-05",
+                  "interior-03",
+                  "interior-06"
+                ],
+                "topic_searches": [
+                  {
+                    "topics": [
+                      "침대 책상 배치"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-02"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "구역 구분"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-05"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "커튼 공간 분리"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-03"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "방문 개폐"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-06"
+                    ]
+                  }
+                ],
+                "text": "[1] 침대와 책상 배치 및 의자 사용 공간\n침대와 책상을 맞은편에 놓는 안과 벽을 따라 어긋나게 놓는 안을 비교한다. 두 가구가 마주 보는 곳의 간격을 잰다. 의자를 빼거나 앉았을 때 차지하는 영역까지 반영해 남는 통로 폭을 별도로 계산한다. 출입구에서 침대와 책상까지 걸어갈 수 있는지는 평면과 실제 가구 치수로 검사한다.\n\n[2] 러그와 작업등으로 공부 구역을 시각적으로 나누기\n시야를 가릴 필요 없이 공부하는 자리만 구분하고 싶으면 러그나 작업등을 고려한다. 러그는 가구들이 한 구역에 모여 보이게 배치하고, 작업등은 책상 표면에 빛을 더하는 용도로 쓴다. 이 방법은 구역에 다른 분위기를 주며, 시선을 가려야 할 때는 가림막이나 커튼을 따로 검토한다.\n\n[3] 커튼으로 침대와 작업 공간 사이 시선 가리기\n침대와 책상 사이의 시야를 필요할 때 가리려면 커튼을 후보로 검토한다. 레일이 벽형인지 천장형인지와 그 위치에 고정할 수 있는지 제품별로 확인한다. 타공할 수 없는 면에는 해당 면에 나사로 고정하는 방식을 제외한다. 커튼을 닫을 때 창을 가리는지, 접어 두었을 때 통로에 걸리는지도 살핀다.\n\n[4] 가구 배치 후 방문·창문·서랍 개폐 확인\n가구를 놓기 전에 방문이 열리는 방향과 문짝이 지나가는 범위를 표시한다. 창문, 옷장 문, 서랍을 평소처럼 사용했을 때 가구에 걸리는 곳이 있는지 확인한다. 각 문과 서랍의 움직임이 통로와 겹치는 경우까지 검토한다. 열림 범위가 빠져 있으면 배치 가능 판단에 필요한 치수를 요청한다.\n\n책상에서 침대를 가리고 싶으세요, 아니면 공부하는 구역만 구분하고 싶으세요? 책상 앞에서 의자를 뺐을 때 필요한 깊이를 알려주세요."
+              },
+              {
+                "status": "clarification",
+                "room_mm": [
+                  3200,
+                  4000
+                ],
+                "bed_mm": [
+                  1100,
+                  2000
+                ],
+                "desk_mm": [
+                  1200,
+                  550
+                ],
+                "layout_status": null,
+                "sources_in_display_order": [],
+                "topic_searches": [],
+                "text": "새로 알려주신 치수가 방, 침대, 책상 중 어느 것인지 알려주세요."
+              }
+            ]
+          },
+          "hybrid": {
+            "ranked_card_ids": [
+              "interior-01",
+              "interior-02",
+              "interior-07",
+              "interior-03",
+              "interior-04",
+              "interior-05",
+              "interior-06"
+            ],
+            "top_3": [
+              "interior-01",
+              "interior-02",
+              "interior-07"
+            ],
+            "first_gold_rank": null,
+            "negative_rank": null,
+            "consultation_turns": [
+              {
+                "status": "clarification",
+                "room_mm": [
+                  3200,
+                  4000
+                ],
+                "bed_mm": [
+                  1100,
+                  2000
+                ],
+                "desk_mm": [
+                  1200,
+                  550
+                ],
+                "layout_status": null,
+                "sources_in_display_order": [
+                  "interior-02",
+                  "interior-05",
+                  "interior-03",
+                  "interior-06"
+                ],
+                "topic_searches": [
+                  {
+                    "topics": [
+                      "침대 책상 배치"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-02"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "구역 구분"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-05"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "커튼 공간 분리"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-03"
+                    ]
+                  },
+                  {
+                    "topics": [
+                      "방문 개폐"
+                    ],
+                    "candidate_count": 1,
+                    "limit": 1,
+                    "card_ids": [
+                      "interior-06"
+                    ]
+                  }
+                ],
+                "text": "[1] 침대와 책상 배치 및 의자 사용 공간\n침대와 책상을 맞은편에 놓는 안과 벽을 따라 어긋나게 놓는 안을 비교한다. 두 가구가 마주 보는 곳의 간격을 잰다. 의자를 빼거나 앉았을 때 차지하는 영역까지 반영해 남는 통로 폭을 별도로 계산한다. 출입구에서 침대와 책상까지 걸어갈 수 있는지는 평면과 실제 가구 치수로 검사한다.\n\n[2] 러그와 작업등으로 공부 구역을 시각적으로 나누기\n시야를 가릴 필요 없이 공부하는 자리만 구분하고 싶으면 러그나 작업등을 고려한다. 러그는 가구들이 한 구역에 모여 보이게 배치하고, 작업등은 책상 표면에 빛을 더하는 용도로 쓴다. 이 방법은 구역에 다른 분위기를 주며, 시선을 가려야 할 때는 가림막이나 커튼을 따로 검토한다.\n\n[3] 커튼으로 침대와 작업 공간 사이 시선 가리기\n침대와 책상 사이의 시야를 필요할 때 가리려면 커튼을 후보로 검토한다. 레일이 벽형인지 천장형인지와 그 위치에 고정할 수 있는지 제품별로 확인한다. 타공할 수 없는 면에는 해당 면에 나사로 고정하는 방식을 제외한다. 커튼을 닫을 때 창을 가리는지, 접어 두었을 때 통로에 걸리는지도 살핀다.\n\n[4] 가구 배치 후 방문·창문·서랍 개폐 확인\n가구를 놓기 전에 방문이 열리는 방향과 문짝이 지나가는 범위를 표시한다. 창문, 옷장 문, 서랍을 평소처럼 사용했을 때 가구에 걸리는 곳이 있는지 확인한다. 각 문과 서랍의 움직임이 통로와 겹치는 경우까지 검토한다. 열림 범위가 빠져 있으면 배치 가능 판단에 필요한 치수를 요청한다.\n\n책상에서 침대를 가리고 싶으세요, 아니면 공부하는 구역만 구분하고 싶으세요? 책상 앞에서 의자를 뺐을 때 필요한 깊이를 알려주세요."
+              },
+              {
+                "status": "clarification",
+                "room_mm": [
+                  3200,
+                  4000
+                ],
+                "bed_mm": [
+                  1100,
+                  2000
+                ],
+                "desk_mm": [
+                  1200,
+                  550
+                ],
+                "layout_status": null,
+                "sources_in_display_order": [],
+                "topic_searches": [],
+                "text": "새로 알려주신 치수가 방, 침대, 책상 중 어느 것인지 알려주세요."
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "runtime": {
+    "python": "3.14.10",
+    "architecture": "x86_64",
+    "numpy": "2.5.5",
+    "qdrant_client": "1.20.0",
+    "encoder": {
+      "python": "3.13.12",
+      "onnxruntime": "1.23.0",
+      "fastembed": "0.9.1",
+      "provider": "CPUExecutionProvider"
+    }
+  }
+}

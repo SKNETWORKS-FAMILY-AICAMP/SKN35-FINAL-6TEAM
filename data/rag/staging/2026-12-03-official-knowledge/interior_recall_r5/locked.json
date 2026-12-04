@@ -1,0 +1,25 @@
+{
+  "settings": {
+    "method": "fusion",
+    "condition": 1.0,
+    "original": 0.0,
+    "past": 0.0,
+    "anchors": 0
+  },
+  "files": {
+    "/tmp/buildwise-full-rag/recall_r5.py": "131083d49ab9fc657dcb43cba9604c8a4f6509bf8ed09d53878786c9f8d61936",
+    "/tmp/buildwise-full-rag/r5_recall/development.json": "bd04f4ccd4be7eb1f0fa12d66a61a4d372e070bd2fc5885fd82c4434aaad50d7",
+    "/tmp/buildwise-full-rag/r5_recall/consultation-router-override.npz": "ca4a17bb0cd764e73addf5d7fd6d5fd802af8690a86f5302004adcd3d0935db4",
+    "/Users/kimgyeongmin/skn35/SKN35-FINAL-6TEAM/data/rag/staging/2026-12-03-official-knowledge/interior_dpr_consultation_blind/locked.json": "b852df4feb9da85ad79fe6da0673a3ac78eda2230b246eaf3912e787fb22f3dd",
+    "/Users/kimgyeongmin/skn35/SKN35-FINAL-6TEAM/data/rag/staging/2026-12-03-official-knowledge/interior_dpr_consultation_blind/consultation-head.npz": "f5669cd3b40247e460e2bb37055262c97e3ec9b77b2ee1dc7786fbd13664f6c9",
+    "/Users/kimgyeongmin/skn35/SKN35-FINAL-6TEAM/data/rag/staging/2026-12-03-official-knowledge/interior_dpr_consultation_blind/training_references.jsonl": "ad143525c377832b6d6c57b9a73c06e83902ab91fb521f89a76273bc6fecd6b6",
+    "/Users/kimgyeongmin/skn35/SKN35-FINAL-6TEAM/data/rag/staging/2026-12-03-official-knowledge/interior_dpr_blind/consultation-router.npz": "c0b778688cbef52a65aced290edc461fe112065b2ed379e913a88d765b64e168",
+    "/private/tmp/buildwise-full-rag/blind_interior.py": "4636661bf4481d25980a5ccaa545f847cacd9a0c9da4e6d87f0c9f61fc41f46c",
+    "/private/tmp/buildwise-full-rag/consult_r4b.py": "a0efd350ca7c0cb07938ca18c67ab3440e601b6d90c357db0698efacf3ab4487",
+    "/private/tmp/buildwise-full-rag/official_r4.py": "9f6957ad15b28547bf9fb49bf92636db80ed2c57a36dcd9d05b1eebf4a23f889",
+    "/tmp/buildwise-full-rag/official_r4/locked.json": "1209f6104e123353b5c659f9eb471fd088c74f1a4977037c8a67f3a537593e8c",
+    "/tmp/buildwise-full-rag/cross_r4.py": "3368d35939caac1c0c0d42fe953e1bcfe0c2024b7cc5c826f517eedbf5d06292"
+  },
+  "official_configuration": "unchanged per previous official lock",
+  "near_duplicate_trigram_jaccard": 0.75
+}

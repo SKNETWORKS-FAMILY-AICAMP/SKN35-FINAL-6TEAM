@@ -2,6 +2,7 @@
 
 import re
 import unicodedata
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Literal
@@ -50,7 +51,7 @@ _PRIVACY = re.compile(
     r"가리고\s*싶|가려\s*(?:줘|주|졌으면)|숨기고\s*싶"
 )
 _ZONE = re.compile(
-    r"(?:공부(?:하는)?\s*(?:자리|공간|쪽)|분위기|영역|구역|자리|공간)\s*만\s*(?:나누|나눠|나눌|구분|분리)|"
+    r"(?:공부(?:하는)?\s*(?:곳|자리|공간|쪽)|분위기|영역|구역|자리|공간)\s*만\s*(?:나누|나눠|나눌|구분|분리)|"
     r"(?:시각적으로|분위기로|러그로|조명으로)\s*(?:(?:공간|구역|자리)\s*(?:을|를)?\s*)?"
     r"(?:나누|나눠|나눌|구분|분리)|시선\s*차단(?:은|이|할)?\s*(?:말고|안\s*해도|필요\s*없|까지는\s*필요\s*없)|"
     r"(?:안\s*가려도|가리(?:지는|지)?\s*않아도|가리지\s*말고|가리고\s*싶지\s*않|"
@@ -72,11 +73,39 @@ _DRILLING_UNKNOWN = re.compile(
 _CHOICE = re.compile(r"아니면|또는|혹은|어떻게\s*할지\s*모르")
 _BEDROOM_TERMS = re.compile(
     r"침대|침실|책상|작은\s*방|방\s*(?:치수|실측|가로|가구|배치)|"
-    r"공간\s*(?:을\s*)?(?:분리|나누|나눠|나눌|구분)|시선\s*차단"
+    r"공간\s*(?:을\s*)?(?:분리|나누|나눠|나눌|구분)|시선\s*차단|"
+    r"옷장|붙박이장|서랍장|슬라이딩\s*도어|여닫이|벙커\s*침대|로프트\s*침대|"
+    r"수납\s*침대|전도\s*방지|결로|외벽|콘센트|소파|식탁|매트리스|무타공"
 )
 _FOLLOWUP_TERMS = re.compile(
     r"파티션|칸막이|스크린|커튼|러그|조명|방문|창문|서랍|의자|통로|가로|세로"
 )
+_STUDY_ZONE = re.compile(r"(?:공부|학습|작업)(?:하는|할|용)?\s*(?:곳|자리|공간|구역|쪽)")
+_DESK_SCREEN = re.compile(r"파티션\s*책상|책상\s*부착|책상.{0,18}가림판|가림판.{0,12}책상")
+_FLOOR_SCREEN = re.compile(
+    r"(?:독립형|바닥형|자립형)\s*(?:파티션|스크린|가림막)?|바닥에\s*세[우워]"
+)
+_ADHESIVE_RAIL = re.compile(r"(?:접착(?:식)?|붙이는|테이프형)\s*(?:커튼\s*)?레일")
+_RAIL_DETAILS = re.compile(
+    r"^레일|(?:커튼|접착식)\s*레일|모델명|제품이(?:에요|고요)|설치면|부착면|벽지|(?:벽|천장).{0,6}(?:재질|석고|타일|콘크리트)|"
+    r"커튼.{0,6}무게|허용\s*하중|\d\s*(?:kg|킬로|그램)"
+)
+_DISMISSED = re.compile(
+    r"\s*(?:제품|브랜드|모델)?\s*(?:은|는|이|가|을|를)?\s*(?:말고|대신|빼고|제외|아니|아닌|싫|필요\s*없|"
+    r"안\s*(?:쓰|쓸|써|하|할|달)|쓰지\s*않)"
+)
+_MATERIAL_OR_LOAD_WORDS = re.compile(
+    r"\d+(?:\.\d+)?\s*(?:kg|g|킬로그램|킬로|그램)|부착면|설치면|표면|재질|벽지|벽|천장|"
+    r"석고보드|석고|타일|콘크리트|커튼|무게|괜찮나요|가능한가요|가능해요|되나요|"
+    r"(?:쓸|붙일|달|설치할|사용할)\s*수\s*(?:있나요|있을까요)|"
+    r"(?:써도|붙여도|달아도|설치해도|사용해도)\s*(?:되나요|될까요)|"
+    r"입니다|이에요|예요|이고요|인데요|인데|이고|에서|에|은|는|이|가|도|면|요|[\s,.?!]+"
+)
+_DIVIDER_FOLLOWUPS = {
+    "파티션 책상": re.compile(r"가림판|어느\s*쪽|오른쪽|왼쪽|가림\s*높이"),
+    "독립형 스크린": re.compile(r"받침|가림\s*높이|벽.{0,4}고정"),
+    "접착식 커튼 레일": _RAIL_DETAILS,
+}
 _SCALE_MM = {"m": 1000, "cm": 10, "mm": 1}
 
 
@@ -92,6 +121,8 @@ class Requirements:
     divider_mm: int | None = None
     intent: Literal["privacy", "zone"] | None = None
     ceiling_drilling: bool | None = None
+    divider_topic: Literal["파티션 책상", "독립형 스크린", "접착식 커튼 레일"] | None = None
+    rail_manufacturer: str | None = None
 
 
 def _normalize(message: str) -> str:
@@ -136,12 +167,42 @@ def has_ambiguous_dimensions(message: str, state: Requirements) -> bool:
     )
 
 
-def is_bedroom_request(message: str, state: Requirements) -> bool:
+def discusses_adhesive_rail(message: str, state: Requirements) -> bool:
+    return state.divider_topic == "접착식 커튼 레일" or bool(
+        _ADHESIVE_RAIL.search(_normalize(message))
+    )
+
+
+def named_manufacturer(message: str, names: Iterable[tuple[str, ...]]) -> str | None:
+    """Use the canonical name only when the customer names one of the indexed manufacturers."""
+    text = _normalize(message)
+    if re.search(r"다른\s*(?:회사|브랜드|제조사)(?:의|에서|\s*제품)", text):
+        return None
+    matches = set()
+    for aliases in names:
+        for alias in aliases:
+            spelling = r"\s*".join(re.escape(word) for word in _normalize(alias).split())
+            for match in re.finditer(r"(?<![\w])" + spelling + r"(?![a-z0-9])", text):
+                if not _DISMISSED.match(text, match.end()):
+                    matches.add(aliases[0])
+    return next(iter(matches)) if len(matches) == 1 else None
+
+
+def is_bedroom_request(message: str, state: Requirements, manufacturer: str | None = None) -> bool:
     text = _normalize(message)
     if _BEDROOM_TERMS.search(text) or _SIZES.search(text) or _ROOM_AREA.search(text):
         return True
+    if (_STUDY_ZONE.search(text) and _ZONE.search(text)) or (
+        _ADHESIVE_RAIL.search(text) and ("커튼" in text or manufacturer)
+    ):
+        return True
+    if state.divider_topic and _DIVIDER_FOLLOWUPS[state.divider_topic].search(text):
+        return True
+    if state.divider_topic == "접착식 커튼 레일" and manufacturer:
+        return True
     return state.active and bool(
         _FOLLOWUP_TERMS.search(text)
+        or _FLOOR_SCREEN.search(text)
         or _PYEONG.search(text)
         or _bare_dimensions(text)
         or _PRIVACY.search(text)
@@ -152,9 +213,46 @@ def is_bedroom_request(message: str, state: Requirements) -> bool:
     )
 
 
-def update_requirements(state: Requirements, message: str) -> Requirements:
+def _divider_context(
+    state: Requirements, text: str, manufacturer: str | None
+) -> tuple[str | None, str | None]:
+    """Keep the installation option and its manufacturer scoped to the current subject."""
+    topic = state.divider_topic
+    if topic and not _DIVIDER_FOLLOWUPS[topic].search(text):
+        # A named manufacturer can answer our rail question by itself. Naming a new
+        # furniture subject from that manufacturer starts a different consultation topic.
+        topic = (
+            "접착식 커튼 레일"
+            if topic == "접착식 커튼 레일" and manufacturer and not _BEDROOM_TERMS.search(text)
+            else None
+        )
+    if _ZONE.search(text):
+        topic = None
+    options = (
+        ("파티션 책상", _DESK_SCREEN),
+        ("독립형 스크린", _FLOOR_SCREEN),
+        ("접착식 커튼 레일", _ADHESIVE_RAIL),
+    )
+    mentions = [(m.end(), name) for name, pattern in options for m in pattern.finditer(text)]
+    if mentions:
+        selected = [(end, name) for end, name in mentions if not _DISMISSED.match(text, end)]
+        topic = max(selected)[1] if selected else None
+    if topic != "접착식 커튼 레일":
+        manufacturer = None
+    elif (
+        not manufacturer
+        and _RAIL_DETAILS.search(text)
+        and not _MATERIAL_OR_LOAD_WORDS.sub("", text)
+    ):
+        manufacturer = state.rail_manufacturer
+    return topic, manufacturer
+
+
+def update_requirements(
+    state: Requirements, message: str, manufacturer: str | None = None
+) -> Requirements:
     """Merge explicit statements, retaining any facts the customer has not changed."""
-    if not is_bedroom_request(message, state):
+    if not is_bedroom_request(message, state, manufacturer):
         return state
 
     text = _normalize(message)
@@ -206,4 +304,5 @@ def update_requirements(state: Requirements, message: str) -> Requirements:
         if matches:
             updates[key] = max(matches, key=lambda item: item[0])[1]
 
-    return replace(state, **updates)
+    topic, manufacturer = _divider_context(state, text, manufacturer)
+    return replace(state, **updates, divider_topic=topic, rail_manufacturer=manufacturer)

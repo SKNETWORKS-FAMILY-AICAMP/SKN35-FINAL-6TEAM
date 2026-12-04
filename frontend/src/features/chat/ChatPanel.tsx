@@ -42,6 +42,7 @@ interface Props {
   intakeMode?: boolean;
   /** 시작 단계에서는 대화 기록을 접어 두고 입력칸은 그대로 보여 줍니다. */
   compactWelcome?: boolean;
+  inputPlaceholder?: string;
   /** 음성 엔진 부품(실험 화면·시험용). 없으면 주소 플래그(?barge-in)와 브라우저 기본값을 씁니다. */
   voiceEngine?: VoiceEngineOptions;
   /** 턴 시간 표. 없으면 ?voice-debug 일 때만 보입니다. */
@@ -193,6 +194,7 @@ export function ChatPanel({
   children,
   intakeMode = false,
   compactWelcome = false,
+  inputPlaceholder = PLACEHOLDER,
   voiceEngine = PAGE_ENGINE,
   showTimings = PAGE_VOICE_FLAGS.debug,
   speechSession,
@@ -649,7 +651,7 @@ export function ChatPanel({
           <input
             value={text}
             onChange={(event) => setText(event.target.value)}
-            placeholder={PLACEHOLDER}
+            placeholder={inputPlaceholder}
             maxLength={500}
             aria-label="채팅 입력"
             disabled={disabled}

@@ -1,0 +1,128 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function enterConsultation(page: Page, waitForReply?: Promise<void>) {
+  const messages: Array<{ id: number; role: string; content: string; created_at: string }> = [];
+  const plans: Array<{ budget: number; purposes: string[] }> = [];
+  await page.route("**/api/pc-consult/sessions**", async (route) => {
+    const endpoint = new URL(route.request().url()).pathname.split("/").at(-1);
+    const body = route.request().postDataJSON();
+    if (endpoint === "sessions") return route.fulfill({ json: { session_id: "intake-test" } });
+    if (endpoint === "stream")
+      return route.fulfill({ contentType: "text/event-stream", body: ": test\n\n" });
+    if (endpoint === "messages") {
+      if (!body) return route.fulfill({ json: messages });
+      await waitForReply;
+      const answer = "시험용 응답입니다. 조건을 확인해 주세요.";
+      for (const [role, content] of [
+        ["user", body.text],
+        ["assistant", answer],
+      ])
+        messages.push({
+          id: messages.length + 1,
+          role,
+          content,
+          created_at: new Date().toISOString(),
+        });
+      return route.fulfill({ json: { text: answer, sources: [], messages } });
+    }
+    if (endpoint === "plan") {
+      plans.push(body.survey);
+      return route.fulfill({
+        json: { steps: ["cpu"], reasons: {}, allocations: { cpu: 200000 }, criteria: [] },
+      });
+    }
+    if (endpoint === "candidates")
+      return route.fulfill({
+        json: {
+          basis: "api",
+          passed: [],
+          needsReview: [],
+          rejectedCount: 0,
+          missingColorCount: 0,
+          criteria: [],
+          sortLabel: "가격",
+        },
+      });
+    return route.abort();
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "개인용", exact: true }).click();
+  await page.getByRole("button", { name: "로그인 없이 PC 상담 시작" }).click();
+  return plans;
+}
+
+test("채팅에서 확인된 조건을 설문에 채우고 고객이 확인한 값으로 설계를 요청한다", async ({
+  page,
+}) => {
+  const plans = await enterConsultation(page);
+  await page.getByTestId("chat-input").fill("150만 원 안에서 게임용 PC 맞춰줘");
+  await page.getByTestId("chat-send").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator("#pc-budget")).toHaveValue("1,500,000");
+  await expect(dialog.getByRole("checkbox", { name: /고사양 게임/ })).toBeChecked();
+  expect(plans).toHaveLength(0);
+  await dialog.locator("#pc-budget").fill("1600000");
+  await dialog.locator(".pc-survey button[type=submit]").click();
+  await expect(dialog.locator(".pc-review")).toContainText("1,600,000");
+  await dialog.locator(".pc-review .pc-primary").click();
+  await expect.poll(() => plans.length).toBe(1);
+  expect(plans[0]).toMatchObject({ budget: 1_600_000, purposes: ["gaming"] });
+});
+
+test("대화 응답을 기다리는 동안 고객이 작성한 설문을 보존한다", async ({ page }) => {
+  let respond!: () => void;
+  const waitForReply = new Promise<void>((resolve) => {
+    respond = resolve;
+  });
+  await enterConsultation(page, waitForReply);
+  const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/messages"));
+  await page.getByTestId("chat-input").fill("150만원으로 게임용 새 PC 견적 맞춰줘");
+  await page.getByTestId("chat-send").click();
+  await sent;
+  await page.getByRole("button", { name: /기존 PC 부품 교체/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.locator("#pc-budget").fill("500000");
+  const answered = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().endsWith("/messages"),
+  );
+  respond();
+  await answered;
+  await expect(
+    page.getByText("시험용 응답입니다. 조건을 확인해 주세요.", { exact: true }),
+  ).toBeAttached();
+  await expect(
+    dialog.getByRole("heading", { name: "지금 쓰는 PC, 무엇이 아쉬우세요?" }),
+  ).toBeVisible();
+  await expect(dialog.locator("#pc-budget")).toHaveValue("500,000");
+});
+
+test("채팅은 설계 전과 추가 질문 뒤에도 화면에 입력한 설문을 전달한다", async ({ page }) => {
+  await enterConsultation(page);
+  await page.route("**/plan", (route) =>
+    route.fulfill({
+      status: 422,
+      json: { detail: "가벼운 작업에서도 꺼지나요?" },
+    }),
+  );
+  await page.getByRole("button", { name: /새 PC 구성하기/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.locator("#pc-budget").fill("1000000");
+  await dialog.getByRole("checkbox", { name: /동영상 편집/ }).check();
+
+  async function askFromFoldedForm(message: string) {
+    await dialog.getByRole("button", { name: "설문 창 접기" }).click();
+    await page.getByTestId("chat-input").fill(message);
+    const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/messages"));
+    await page.getByTestId("chat-send").click();
+    expect((await sent).postDataJSON()).toMatchObject({
+      survey: { budget: 1_000_000, purposes: ["video"] },
+      selected: {},
+    });
+  }
+  await askFromFoldedForm("설문지에 적었잖아요");
+  await page.getByRole("button", { name: "설문 계속 작성" }).click();
+  await dialog.locator(".pc-survey button[type=submit]").click();
+  await dialog.locator(".pc-review .pc-primary").click();
+  await expect(dialog.getByRole("alert")).toHaveText("가벼운 작업에서도 꺼지나요?");
+  await askFromFoldedForm("잘 모르겠어요");
+});

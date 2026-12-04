@@ -79,13 +79,15 @@
 ### 화면 (`frontend/src/admin/`)
 
 - 업무 순서 메뉴: 오늘 / 처리할 일 / 상담 / 판매·재고 / 기업 설정 / AI 운영. 17개 화면 모두 있다
-- 업종별 용어, 분류, 팀 설명은 `domain/adminDomains.ts` 에만 둔다. 공용 컴포넌트에 PC 용어가 들어가면 vitest 가 실패한다
+- 업종별 용어(조립비·설치비), 분류, 부서, 팀 설명은 `domain/pc.ts`와 `domain/interior.ts`에서 관리한다. 공용 화면은 `domain/adminDomains.ts`에서 해당 업종 설정을 읽는다. 공용 컴포넌트와 화면 파일에 한 업종의 용어가 들어가면 vitest가 실패한다
+- 가구 상담은 글을 만드는 AI 를 부르지 않는다. 업무팀은 도구(자료 찾기)와 규칙으로 표시하고 답도 "자료와 규칙으로 낸 답"으로 적는다. 실제 로그인에서는 상담 기록을 저장하지 않으므로 상담 관련 메뉴는 연결 전이고, 업무팀별 처리는 미측정이다
 - 되돌리기 어려운 조작(이슈 완료, 승인·반려, 정책 저장)은 바뀌는 내용을 한 번 더 보이고 확인받는다
 - 처리 주체(AI 호출, 규칙, 도구, 사람)는 색만이 아니라 표시 모양과 글자로 같이 나눈다
 
 ### 화면 견본 모드 (개발 서버 전용)
 
-- 개발 서버에서 주소에 `?admin-preview` 를 붙이면(예: `http://localhost:5173/?admin-preview#admin-pc`) 관리자 API 요청을 `frontend/src/admin/preview/previewApi.ts` 의 예시 데이터가 받는다. 로그인 화면에도 개발 서버에서만 링크가 보인다
+- 개발 서버에서 주소에 `?admin-preview` 를 붙이면(예: `http://localhost:5173/?admin-preview#admin-pc`) 관리자 API 요청을 `frontend/src/admin/preview/previewApi.ts` 가 받는다. 로그인 화면에도 개발 서버에서만 링크가 보인다
+- 예시 자료는 업종별로 나눈다. PC 는 `preview/pcData.ts`, 가구는 `preview/interiorData.ts` 이고 둘 다 `preview/previewStore.ts` 의 같은 모양을 채운다. 가구 견본(`#admin-interior`)도 17개 화면이 가구 예시로 채워진다
 - 화면 위에 '화면 견본' 띠가 붙는다. 바꾼 값은 그 탭에서만 남고 서버에 가지 않는다
 - `import.meta.env.DEV` 분기라 배포 빌드에는 들어가지 않는다. 빌드 결과에서 예시 데이터 문자열을 찾아 0건인지 확인한다
 - 서버가 없는 화면을 끝까지 만들어 보고, 서버 담당과 응답 모양을 맞춰 보는 용도다. 발표나 심사에서 실제 데이터처럼 쓰지 않는다
@@ -104,7 +106,7 @@
 
 ```bash
 # 백엔드
-uv run --directory backend --frozen python -m pytest tests/hardware_workflow/test_consultation_recorder.py tests/hardware_workflow/test_pc_admin_ops_api.py tests/hardware_workflow/test_admin_operations.py tests/hardware_workflow/test_interior_admin_ops.py -q
+uv run --directory backend --frozen python -m pytest tests/hardware_workflow/test_consultation_recorder.py tests/hardware_workflow/test_pc_admin_ops_api.py tests/hardware_workflow/test_admin_operations.py tests/interior/test_interior_admin_ops.py -q
 # 프론트
 cd frontend && npx vitest run src/admin
 E2E_BASE_URL=http://localhost:5173 npx playwright test e2e/admin-console.spec.ts e2e/stock-admin.spec.ts e2e/interior-admin.spec.ts

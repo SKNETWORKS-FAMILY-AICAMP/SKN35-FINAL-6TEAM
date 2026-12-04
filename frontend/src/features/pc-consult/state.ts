@@ -1,5 +1,6 @@
 import { CATEGORIES, selectionLines, type FanSelection, type Part } from "./types";
 import type { DesignRevision } from "./designRevision";
+import type { QuoteIntake } from "./quoteIntake";
 import type {
   AccountKind,
   BudgetProposal,
@@ -20,6 +21,20 @@ export type ConsultScreen =
   "start" | "type" | "survey" | "review" | "selection" | "budget" | "quote" | "saved" | "payment";
 
 type ActivePlan = ConsultPlan & { fixedBudgetCategory?: Category };
+
+export function surveyErrors(survey: Survey) {
+  const errors: Partial<Record<"budget" | "purposes" | "owned" | "problems", string>> = {};
+  if (!Number.isSafeInteger(survey.budget) || survey.budget <= 0 || survey.budget > 1_000_000_000)
+    errors.budget = "전체 예산을 1원 이상 10억 원 이하로 입력해 주세요.";
+  if (!survey.purposes.length) errors.purposes = "사용 목적을 하나 이상 선택해 주세요.";
+  if (survey.mode === "replacement") {
+    if (!Object.values(survey.owned).some(Boolean))
+      errors.owned = "현재 보유한 부품을 하나 이상 선택하거나 직접 입력해 주세요.";
+    if (!survey.problems.length)
+      errors.problems = "교체 대상을 정할 수 있도록 가까운 문제를 하나 이상 선택해 주세요.";
+  }
+  return errors;
+}
 
 export function categoryBudget(
   survey: Survey,
@@ -74,7 +89,7 @@ export interface ConsultState {
 
 export type ConsultEvent =
   | { type: "ENTER"; account: AccountKind }
-  | { type: "CHOOSE_MODE"; mode: ConsultMode }
+  | { type: "CHOOSE_MODE"; mode: ConsultMode; intake?: QuoteIntake; owned?: Survey["owned"] }
   | { type: "SURVEY_REVIEW"; survey: Survey }
   | { type: "EDIT_SURVEY" }
   | {
@@ -96,16 +111,17 @@ export type ConsultEvent =
       fans?: FanSelection[];
       automatic?: boolean;
     }
-  | { type: "VISIT_STEP"; index: number }
+  // spoken: 말로 부탁한 화면 동작. 대화 칸에는 고객이 실제로 한 말과 답이 따로 남습니다.
+  | { type: "VISIT_STEP"; index: number; spoken?: true }
   | { type: "OPEN_BUDGET" }
   | { type: "BUDGET_PROPOSAL"; proposal: BudgetProposal; amount?: number }
   | { type: "ACCEPT_BUDGET" }
-  | { type: "REJECT_BUDGET" }
+  | { type: "REJECT_BUDGET"; spoken?: true }
   | { type: "QUOTE_REQUEST"; requestId: number }
   | { type: "QUOTE_READY"; requestId: number; quote: Quote }
-  | { type: "EDIT_QUOTE"; category: Category; color?: string; note?: string }
+  | { type: "EDIT_QUOTE"; category: Category; color?: string; note?: string; spoken?: true }
   | { type: "SET_CONDITIONS"; color: string; note: string }
-  | { type: "CANCEL_EDIT" }
+  | { type: "CANCEL_EDIT"; spoken?: true }
   | { type: "CONFIRM_REQUEST"; requestId: number }
   | { type: "CONFIRMED"; requestId: number; receipt: SaveReceipt }
   | { type: "PAYMENT" }
@@ -258,7 +274,11 @@ export function consultReducer(state: ConsultState, event: ConsultEvent): Consul
         ...initialConsultState(),
         account: state.account,
         screen: "survey",
-        survey: blankSurvey(event.mode),
+        survey: {
+          ...blankSurvey(event.mode),
+          ...event.intake,
+          ...(event.owned && { owned: event.owned }),
+        },
       };
     case "SURVEY_REVIEW":
       return { ...withoutRequest(state), screen: "review", survey: event.survey };

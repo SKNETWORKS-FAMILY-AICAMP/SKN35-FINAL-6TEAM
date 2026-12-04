@@ -7,8 +7,8 @@ import { useSubmit } from "../api/useSubmit";
 import { ActorMark, Panel, ResourceView, StatusText, type Tone } from "../components/AdminParts";
 import { ConfirmBox, Segmented, UnavailableNote } from "../components/Kit";
 import type { StaffInvite, StaffMember } from "../contracts";
-import { teamInfo, type AdminDomainConfig } from "../domain/adminDomains";
-import { formatCount, formatDateTime, shortId } from "../format";
+import { callsAi, teamInfo, type AdminDomainConfig } from "../domain/adminDomains";
+import { formatCount, formatDateTime, josa, shortId } from "../format";
 
 type RunRow = components["schemas"]["RunListRow"];
 type TeamStats = components["schemas"]["TeamStatsOut"];
@@ -110,7 +110,7 @@ export function RunsPage({
                       };
                       return (
                         <tr key={row.run_id}>
-                          <td className="adm-num">{formatDateTime(row.started_at)}</td>
+                          <td className="adm-when">{formatDateTime(row.started_at)}</td>
                           <th scope="row">
                             {row.label}
                             {row.failure && (
@@ -168,8 +168,6 @@ export function RunsPage({
 
 /* ── AI·사람 직원 ─────────────────────────────────────────────────── */
 
-const DEPARTMENTS = ["운영", "기술 상담", "교환·반품", "클레임 대응", "영업 후속"];
-
 export function StaffPage({
   domain,
   config,
@@ -187,8 +185,9 @@ export function StaffPage({
       <header className="adm-page-head">
         <h2>AI·사람 직원</h2>
         <p>
-          AI 업무팀과 사람 직원이 각각 맡은 일입니다. AI 를 부르는 일, 규칙으로 처리하는 일, 사람이
-          정하는 일을 나눠 봅니다.
+          {callsAi(config)
+            ? "AI 업무팀과 사람 직원이 각각 맡은 일입니다. AI 를 부르는 일, 규칙으로 처리하는 일, 사람이 정하는 일을 나눠 봅니다."
+            : "자동 업무팀과 사람 직원이 각각 맡은 일입니다. 자료를 찾는 일, 규칙으로 처리하는 일, 사람이 정하는 일을 나눠 봅니다."}
         </p>
       </header>
       <Segmented
@@ -196,7 +195,7 @@ export function StaffPage({
         value={tab}
         onChange={setTab}
         options={[
-          { value: "ai", label: "AI 업무팀" },
+          { value: "ai", label: callsAi(config) ? "AI 업무팀" : "자동 업무팀" },
           { value: "people", label: "사람 직원" },
         ]}
       />
@@ -208,7 +207,7 @@ export function StaffPage({
           onAccessLost={onAccessLost}
         />
       ) : (
-        <People domain={domain} onAccessLost={onAccessLost} />
+        <People domain={domain} config={config} onAccessLost={onAccessLost} />
       )}
     </div>
   );
@@ -234,7 +233,7 @@ function AiTeams({
   if (!teams.length)
     return (
       <Panel title="AI 업무팀">
-        <p className="adm-state adm-state-pending">이 업종에는 아직 AI 상담 팀이 없습니다.</p>
+        <p className="adm-state adm-state-pending">이 업종에는 아직 상담 업무팀이 없습니다.</p>
       </Panel>
     );
   const byTeam = stats.state.status === "ready" ? stats.state.data.teams : [];
@@ -292,7 +291,8 @@ function AiTeams({
                   <ActorMark actor="human" />
                 </td>
                 <td className="adm-wrap">
-                  AI 가 넘긴 상담을 이어받고, 발주 확정·고객 차단처럼 되돌리기 어려운 일을 정합니다.
+                  업무팀이 넘긴 상담을 이어받고, 발주 확정·고객 차단처럼 되돌리기 어려운 일을
+                  정합니다.
                 </td>
                 <td className="adm-num">–</td>
                 <td className="adm-num">–</td>
@@ -302,12 +302,13 @@ function AiTeams({
             </tbody>
           </table>
         </div>
-        {stats.state.status === "unavailable" && (
+        {(stats.state.status === "unavailable" || !config.connected.consultations) && (
           <p className="adm-small">처리 건수는 상담 기록이 저장될 때부터 셉니다.</p>
         )}
         <p className="adm-small">
-          AI 호출 비용과 토큰 수는 아직 기록하지 않아 미측정입니다. 모델과 사용 여부는 서버 설정으로
-          정하고 이 화면에서는 바꾸지 않습니다.
+          {callsAi(config)
+            ? "AI 호출 비용과 토큰 수는 아직 기록하지 않아 미측정입니다. 모델과 사용 여부는 서버 설정으로 정하고 이 화면에서는 바꾸지 않습니다."
+            : "이 업종의 상담은 글을 만드는 AI 를 부르지 않습니다. 그래서 호출 비용과 토큰 수도 없습니다."}
         </p>
       </Panel>
     </>
@@ -316,9 +317,11 @@ function AiTeams({
 
 function People({
   domain,
+  config,
   onAccessLost,
 }: {
   domain: AdminDomain;
+  config: AdminDomainConfig;
   onAccessLost: (status: number) => void;
 }) {
   const staff = useAdminResource<StaffMember[]>(domain, "/staff", { onAccessLost });
@@ -331,7 +334,7 @@ function People({
   } | null>(null);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   const [inviteRole, setInviteRole] = useState<"staff" | "admin">("staff");
-  const [inviteDept, setInviteDept] = useState(DEPARTMENTS[1]);
+  const [inviteDept, setInviteDept] = useState(config.departments[1]);
   const [inviteDays, setInviteDays] = useState(7);
 
   async function apply() {
@@ -422,7 +425,7 @@ function People({
                             setPending({
                               member,
                               change: { role: event.target.value as StaffMember["role"] },
-                              text: `역할을 ${event.target.value === "admin" ? "관리자" : "상담원"}(으)로 바꿨습니다.`,
+                              text: `역할을 ${event.target.value === "admin" ? "관리자로" : "상담원으로"} 바꿨습니다.`,
                             })
                           }
                         >
@@ -439,11 +442,11 @@ function People({
                             setPending({
                               member,
                               change: { department: event.target.value },
-                              text: `부서를 ${event.target.value}(으)로 바꿨습니다.`,
+                              text: `부서를 ${josa(event.target.value, "으로", "로")} 바꿨습니다.`,
                             })
                           }
                         >
-                          {DEPARTMENTS.map((dept) => (
+                          {config.departments.map((dept) => (
                             <option key={dept}>{dept}</option>
                           ))}
                         </select>
@@ -525,7 +528,7 @@ function People({
                     value={inviteDept}
                     onChange={(event) => setInviteDept(event.target.value)}
                   >
-                    {DEPARTMENTS.map((dept) => (
+                    {config.departments.map((dept) => (
                       <option key={dept}>{dept}</option>
                     ))}
                   </select>

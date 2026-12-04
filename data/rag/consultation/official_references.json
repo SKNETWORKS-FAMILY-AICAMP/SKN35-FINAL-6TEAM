@@ -1,0 +1,118 @@
+[
+  {
+    "chunk_key": "PCREF:LENOVO:T14-GEN4-INTEL:MEMORY",
+    "title": "Lenovo ThinkPad T14 Gen 4 (Intel) · 메모리 사양",
+    "url": "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_T14_Gen_4_Intel/ThinkPad_T14_Gen_4_Intel_Spec.PDF?v=708a100e-34ab-4c61-90df-6ae2ce73af79#page=3",
+    "text": "ThinkPad T14 Gen 4 Intel의 DDR4·DDR5 구성은 납땜 RAM과 같은 규격의 SO-DIMM 슬롯 1개를 갖춘다. LPDDR5x 구성은 전량 납땜돼 슬롯이 없다. 빈 슬롯 여부는 실제 출고 구성이나 장착 상태에서 확인한다.",
+    "publisher": "Lenovo",
+    "model": "ThinkPad T14 Gen 4 (Intel)",
+    "topic": "memory",
+    "aliases": ["T14 Gen 4 (Intel)", "T14 Gen 4 Intel", "T14 Gen 4 인텔", "T14 Gen4 (Intel)", "T14 Gen4 Intel", "T14 Gen4 인텔", "T14 4세대 Intel", "T14 4세대 인텔"],
+    "checked_on": "2026-12-02"
+  },
+  {
+    "chunk_key": "PCREF:LENOVO:T14-GEN5-INTEL:MEMORY",
+    "title": "Lenovo ThinkPad T14 Gen 5 (Intel) · 메모리 사양",
+    "url": "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_T14_Gen_5_Intel/ThinkPad_T14_Gen_5_Intel_Spec.PDF?v=64bba0ba-ebaf-4e67-bfb9-314ddf27aa0a#page=3",
+    "text": "ThinkPad T14 Gen 5 Intel은 DDR5-5600 SO-DIMM 슬롯 2개를 지원한다. Lenovo가 자사 메모리로 시험한 최대 용량은 64GB다. 빈 슬롯 여부는 실제 출고 구성이나 장착 상태에서 확인한다.",
+    "publisher": "Lenovo",
+    "model": "ThinkPad T14 Gen 5 (Intel)",
+    "topic": "memory",
+    "aliases": ["T14 Gen 5 (Intel)", "T14 Gen 5 Intel", "T14 Gen 5 인텔", "T14 Gen5 (Intel)", "T14 Gen5 Intel", "T14 Gen5 인텔", "T14 5세대 Intel", "T14 5세대 인텔"],
+    "checked_on": "2026-12-02"
+  },
+  {
+    "chunk_key": "PCREF:MSI:MAG-B650-TOMAHAWK-WIFI:STORAGE",
+    "title": "MSI MAG B650 TOMAHAWK WIFI · M.2 슬롯과 대역폭 공유",
+    "url": "https://www.msi.com/Motherboard/MAG-B650-TOMAHAWK-WIFI/Specification",
+    "text": "MSI MAG B650 TOMAHAWK WIFI에서 Ryzen 8500·8300 계열 CPU를 쓰면 M2_2를 사용할 수 없다. M2_3과 PCI_E2에 장치를 동시에 꽂으면 두 슬롯은 각각 PCIe x2로 동작한다.",
+    "publisher": "MSI",
+    "model": "MSI MAG B650 TOMAHAWK WIFI",
+    "topic": "storage",
+    "aliases": ["MSI MAG B650 TOMAHAWK WIFI", "MAG B650 TOMAHAWK WIFI", "B650 TOMAHAWK WIFI", "B650 토마호크 와이파이", "B650 토마호크"],
+    "checked_on": "2026-12-02"
+  },
+  {
+    "chunk_key": "PCREF:RIOT:VALORANT:REQUIREMENTS",
+    "title": "Riot Games 발로란트 · 공식 PC 사양",
+    "url": "https://playvalorant.com/ko-kr/specs/",
+    "text": "발로란트 PC 사양은 최소 30 FPS, 권장 60 FPS, 고성능 144 FPS 이상으로 안내된다. 고성능 예시는 Core i5-9400F와 GTX 1050 Ti다. 해상도와 그래픽 옵션은 표에 명시되지 않았다. Windows 11에서는 TPM 2.0과 UEFI Secure Boot도 필요하다.",
+    "publisher": "Riot Games",
+    "model": "VALORANT",
+    "topic": "game",
+    "aliases": ["VALORANT", "발로란트"],
+    "checked_on": "2026-12-02"
+  },
+  {
+    "chunk_key": "PCREF:RIOT:LEAGUE-OF-LEGENDS:REQUIREMENTS",
+    "title": "Riot Games 리그 오브 레전드 · 공식 Windows 사양",
+    "url": "https://support.riotgames.com/ko-kr/league-of-legends/performance/minimum-and-recommended-system-requirements-league-of-legends",
+    "text": "리그 오브 레전드의 Windows 권장 조건은 1920×1080 높음 설정, RAM 4GB, GPU 메모리 2GB, SSD 여유 공간 16GB다. 최소 그래픽 요구 사항은 DirectX 11 기능 수준 11_0이다. 목표 FPS에는 별도의 실측 근거가 필요하다.",
+    "publisher": "Riot Games",
+    "model": "League of Legends",
+    "topic": "game",
+    "platform": "windows",
+    "aliases": ["League of Legends", "리그 오브 레전드", "리그오브레전드", "롤"],
+    "checked_on": "2026-12-02"
+  },
+  {
+    "chunk_key": "PCREF:KRAFTON:PUBG:REQUIREMENTS",
+    "title": "KRAFTON 배틀그라운드 · 공식 한국어 PC 사양",
+    "url": "https://support.pubg.com/hc/ko/articles/115002108373",
+    "text": "배틀그라운드 한국어 지원 문서(2023년)는 최소 RAM 8GB, 권장 16GB를 제시한다. 경쟁 플레이용 최적 사양은 RAM 32GB와 RTX 2060 Super 또는 RX 5700을 포함한다. 해상도와 그래픽 옵션은 명시되지 않았다.",
+    "publisher": "KRAFTON",
+    "model": "PUBG: BATTLEGROUNDS",
+    "topic": "game",
+    "aliases": ["PUBG: BATTLEGROUNDS", "PUBG", "배틀그라운드", "배그"],
+    "checked_on": "2026-12-02"
+  },
+  {
+    "chunk_key": "PCREF:ADOBE:PREMIERE-27:REQUIREMENTS",
+    "title": "Adobe Premiere 27.0 · Windows 편집 권장 사양",
+    "url": "https://helpx.adobe.com/kr/premiere/desktop/get-started/technical-requirements/adobe-premiere-pro-technical-requirements.html",
+    "text": "Adobe Premiere 27.0의 Windows 권장 사양은 HD 편집 RAM 16GB, 4K 이상 RAM 32GB 이상, GPU 메모리 8GB다. 앱과 캐시에는 빠른 내장 SSD, 미디어에는 별도 고속 드라이브를 권장한다.",
+    "publisher": "Adobe",
+    "model": "Adobe Premiere 27.0",
+    "topic": "editing",
+    "version": "27.0",
+    "platform": "windows",
+    "aliases": ["Adobe Premiere Pro", "Adobe Premiere", "Premiere Pro", "Premiere", "어도비 프리미어", "프리미어 프로", "프리미어"],
+    "checked_on": "2026-12-02"
+  },
+  {
+    "chunk_key": "PCREF:OBS:STUDIO:HARDWARE-ENCODING",
+    "title": "OBS Studio · 하드웨어 인코더 지원",
+    "url": "https://obsproject.com/kb/hardware-encoding",
+    "text": "OBS Studio는 영상 인코딩의 CPU 부하를 줄이기 위해 하드웨어 인코더를 권장한다. Windows·Linux에서는 지원 GPU에 따라 NVIDIA NVENC, AMD AMF, Intel Quick Sync Video를 사용할 수 있다.",
+    "publisher": "OBS Project",
+    "model": "OBS Studio",
+    "topic": "encoding",
+    "aliases": ["OBS Studio", "OBS", "OBS 스튜디오"],
+    "checked_on": "2026-12-02"
+  },
+  {
+    "chunk_key": "PCREF:AUTODESK:AUTOCAD-2027:REQUIREMENTS",
+    "title": "Autodesk AutoCAD 2027 · Windows 기본·대형 작업 사양",
+    "url": "https://help.autodesk.com/view/ACD/2027/ENU/?caas=caas%2Fsfdcarticles%2Fsfdcarticles%2FSystem-requirements-for-AutoCAD-2027-including-Specialized-Toolsets.html",
+    "text": "AutoCAD 2027 Windows 권장은 RAM 32GB, DirectX 12 지원 GPU 메모리 8GB다. 대규모 데이터·포인트 클라우드·3D 모델링의 추가 요구 사항에는 RAM 32GB 이상과 워크스테이션급 GPU 메모리 12GB 이상이 명시돼 있다.",
+    "publisher": "Autodesk",
+    "model": "Autodesk AutoCAD 2027",
+    "topic": "cad",
+    "version": "2027",
+    "platform": "windows",
+    "aliases": ["Autodesk AutoCAD", "AutoCAD", "오토캐드"],
+    "checked_on": "2026-12-02"
+  },
+  {
+    "chunk_key": "PCREF:BLENDER:REQUIREMENTS",
+    "title": "Blender · Windows 최소 및 권장 사양",
+    "url": "https://www.blender.org/download/requirements/",
+    "text": "Blender 공식 Windows 하드웨어 사양은 최소 CPU 4코어, RAM 8GB, VRAM 2GB와 권장 CPU 8코어, RAM 32GB, VRAM 8GB를 제시한다. 렌더링 속도 판단에는 버전과 렌더러, 장면 조건이 맞는 실측이 필요하다.",
+    "publisher": "Blender Foundation",
+    "model": "Blender (Windows)",
+    "topic": "rendering",
+    "platform": "windows",
+    "aliases": ["Blender", "블렌더"],
+    "checked_on": "2026-12-02"
+  }
+]
