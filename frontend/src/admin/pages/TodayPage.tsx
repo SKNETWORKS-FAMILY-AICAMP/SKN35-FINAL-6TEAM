@@ -166,7 +166,7 @@ export function TodayPage({
                 {server.at > 0 && <small>{formatClock(server.at)}</small>}
               </li>
               <li>
-                <span>상담 기록 저장</span>
+                <span>업무팀 이벤트 기록</span>
                 {!config.connected.consultations ? (
                   <StatusText tone="idle">아직 저장하지 않음</StatusText>
                 ) : !data ? (
@@ -306,8 +306,8 @@ function WorkQueue({
     return (
       <div className="adm-state adm-state-pending">
         <p>
-          상담 기록 저장이 꺼져 있어 처리할 일을 모을 수 없습니다. 지금 상담은 서버 메모리에만
-          남습니다.
+          업무팀 이벤트 기록이 꺼져 있습니다. 로그인 고객의 대화와 구매 동의는 별도로 저장됩니다.
+          시험 상담은 ‘시험 기록 보기’에서 확인하세요.
         </p>
         <p>
           발주 확정이나 고객 차단처럼 사람이 정해야 하는 일은 승인 기능이 연결되면 승인함에
@@ -390,7 +390,7 @@ function AiWork({
   if (!data.recorder.enabled && data.sessions_total === 0)
     return (
       <p className="adm-state adm-state-pending">
-        실행 기록이 저장되지 않아 오늘 처리한 상담·검증·견적 수를 셀 수 없습니다. 0건이 아니라
+        업무팀 이벤트 기록이 꺼져 있어 처리한 작업 수를 확인할 수 없습니다. 0건이 아니라
         미측정입니다.
       </p>
     );
@@ -398,8 +398,8 @@ function AiWork({
     <>
       {!data.recorder.enabled && (
         <p className="adm-stale" role="status">
-          상담 기록 저장이 꺼져 있어 지금 들어오는 상담은 세지 않습니다. 아래 숫자는 이미 저장된
-          기록 기준입니다.
+          로그인 고객의 상담과 구매 동의는 집계됩니다. 업무팀 이벤트 기록이 꺼져 있어 실행 단계의
+          집계에는 일부 작업이 빠질 수 있습니다.
         </p>
       )}
       <ol className="adm-flow" aria-label="오늘 상담이 지나간 단계">

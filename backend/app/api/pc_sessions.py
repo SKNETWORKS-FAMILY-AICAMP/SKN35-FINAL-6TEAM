@@ -29,6 +29,7 @@ class GuestSession:
     survey: Survey | None = None
     draft: QuoteOut | None = None
     draft_input: QuoteIn | None = None
+    approval_run_id: str | None = None
     messages: list[MessageOut] = field(default_factory=list)
     design: dict = field(default_factory=dict)
     assessments: dict = field(default_factory=dict)
@@ -149,6 +150,10 @@ class GuestSessions:
             session = GuestSession(SessionEventLog(key, self.company_id, customer_id=customer_id))
             self._items[key] = session
             return session
+
+    def discard(self, session_id: str) -> None:
+        with self._lock:
+            self._items.pop(session_id, None)
 
     def _get(self, key: str, token: str | None) -> GuestSession:
         session = self._items.get(key)

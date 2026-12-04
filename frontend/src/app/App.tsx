@@ -634,7 +634,12 @@ function Shell() {
             </div>
           </section>
         ) : live.session ? (
-          <LiveWorkspace key={live.session.id} session={live.session} onOffice={showOfficeStatus} />
+          <LiveWorkspace
+            onPurchaseHome={() => setAttempt((value) => value + 1)}
+            key={live.session.id}
+            session={live.session}
+            onOffice={showOfficeStatus}
+          />
         ) : (
           <p className="pc-loading" role="status">
             상담 서버에 연결하고 있습니다.

@@ -127,8 +127,10 @@ function OwnedPicker({
         <strong>{CATEGORY_LABELS[category]}</strong>
         <span>{value?.name ?? "보유 부품 선택"}</span>
         {value && (
-          <span className={`pc-badge ${value.part ? "pc-badge-ok" : "pc-badge-warn"}`}>
-            {value.part ? "목록에서 선택" : "미확인"}
+          <span
+            className={`pc-badge ${value.part || value.part_id ? "pc-badge-ok" : "pc-badge-warn"}`}
+          >
+            {value.part ? "목록에서 선택" : value.part_id ? "구매 내역에서 불러옴" : "미확인"}
           </span>
         )}
       </summary>
@@ -599,7 +601,9 @@ export function ReviewScreen({
                     <li key={category}>
                       <span>{CATEGORY_LABELS[category]}</span>
                       <strong>{owned.name}</strong>
-                      {!owned.part && <span className="pc-badge pc-badge-warn">미확인</span>}
+                      {!owned.part && !owned.part_id && (
+                        <span className="pc-badge pc-badge-warn">미확인</span>
+                      )}
                     </li>
                   );
                 })}

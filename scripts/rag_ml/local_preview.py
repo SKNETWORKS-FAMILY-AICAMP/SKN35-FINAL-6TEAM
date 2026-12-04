@@ -127,7 +127,7 @@ def main() -> None:
     os.environ["PARTS_MYSQL_HOST"] = "127.0.0.1"
     os.environ["BUILDWISE_RECORDER"] = "off"
     os.environ["BUILDWISE_CONSULTATION_PROVIDER"] = "local"
-    uvicorn.run(create_preview_app(), host="127.0.0.1", port=8000)
+    uvicorn.run(create_preview_app(), host="127.0.0.1", port=8010)
 
 
 if __name__ == "__main__":

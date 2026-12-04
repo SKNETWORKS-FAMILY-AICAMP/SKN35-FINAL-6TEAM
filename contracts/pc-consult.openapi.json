@@ -2709,6 +2709,80 @@
         "maximum": 9007199254740991.0,
         "type": "integer"
       },
+      "PurchaseIn": {
+        "additionalProperties": false,
+        "properties": {
+          "quote_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Quote Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "quote_id"
+        ],
+        "title": "PurchaseIn",
+        "type": "object"
+      },
+      "PurchaseOut": {
+        "properties": {
+          "agreed_at": {
+            "format": "date-time",
+            "title": "Agreed At",
+            "type": "string"
+          },
+          "configuration": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/OwnedPart"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/Category"
+            },
+            "title": "Configuration",
+            "type": "object"
+          },
+          "consultation_id": {
+            "title": "Consultation Id",
+            "type": "string"
+          },
+          "currency": {
+            "const": "KRW",
+            "title": "Currency",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "quote_id": {
+            "title": "Quote Id",
+            "type": "string"
+          },
+          "survey": {
+            "$ref": "#/components/schemas/Survey"
+          },
+          "total_amount": {
+            "title": "Total Amount",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "quote_id",
+          "consultation_id",
+          "agreed_at",
+          "survey",
+          "configuration",
+          "items",
+          "total_amount",
+          "currency"
+        ],
+        "title": "PurchaseOut",
+        "type": "object"
+      },
       "QuoteBrief": {
         "properties": {
           "items": {
@@ -6015,6 +6089,66 @@
         ]
       }
     },
+    "/api/pc-consult/purchases": {
+      "get": {
+        "operationId": "my_purchases_api_pc_consult_purchases_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PurchaseOut"
+                  },
+                  "title": "Response My Purchases Api Pc Consult Purchases Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "My Purchases",
+        "tags": [
+          "PC 상담"
+        ]
+      }
+    },
     "/api/pc-consult/sessions": {
       "post": {
         "operationId": "create_session_api_pc_consult_sessions_post",
@@ -6444,6 +6578,58 @@
           }
         },
         "summary": "Plan",
+        "tags": [
+          "PC 상담"
+        ]
+      }
+    },
+    "/api/pc-consult/sessions/{session_id}/purchases": {
+      "post": {
+        "operationId": "record_purchase_api_pc_consult_sessions__session_id__purchases_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchaseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record Purchase",
         "tags": [
           "PC 상담"
         ]

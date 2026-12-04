@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 import os
 import re
 from atexit import register
@@ -10,11 +11,15 @@ from contextlib import ExitStack
 from decimal import Decimal
 from functools import cache
 from http.client import HTTPException
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from threading import Lock, Thread
 from typing import Literal
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+from zipfile import BadZipFile
 
+import numpy as np
 from dotenv import dotenv_values
 from pydantic import BaseModel, ConfigDict
 from qdrant_client import QdrantClient
@@ -22,9 +27,9 @@ from qdrant_client import QdrantClient
 from app.core.config import REPO_ROOT
 from app.domains.hardware.rag_sources import load_extended_hardware_points
 from app.rag.dual_adapter_dpr import DualAdapterDPR
-from app.rag.embeddings import LocalEmbedder
+from app.rag.embeddings import DIMENSION, MODEL_REVISION, LocalEmbedder
 from app.rag.loader import load_corpus
-from app.rag.points import build_points
+from app.rag.points import Point, build_points
 from app.rag.qdrant_store import QdrantStore
 from app.rag.reranker import create_reranker
 from app.rag.routing import IdentifierIndex, identifier_evidence
@@ -35,6 +40,7 @@ from .reviewed_documents import ORIGIN, manufacturer_points
 
 MODEL = "gpt-5-mini"
 _DPR_CHECKPOINT = REPO_ROOT / "data" / "rag" / "models" / "dpr_minilm_dual.npz"
+_LOG = logging.getLogger(__name__)
 _SEARCH_LOCK = Lock()
 _VERIFIED = {"verification_status": "verified"}
 _identifier_snapshot = None
@@ -178,6 +184,103 @@ class _Reply(BaseModel):
     amount: int | None
 
 
+def _valid_document_vectors(vectors: np.ndarray, count: int) -> bool:
+    return (
+        vectors.dtype == np.float64
+        and vectors.shape == (count, DIMENSION)
+        and np.isfinite(vectors).all()
+        and np.any(vectors, axis=1).all()
+    )
+
+
+def _cached_document_vectors(
+    encoder: DualAdapterDPR,
+    points: list[Point],
+    revision: str,
+    path: Path,
+    *,
+    required: bool = False,
+) -> np.ndarray:
+    rows = [(point.payload["chunk_key"], point.payload["chunk_text"]) for point in points]
+    digest = hashlib.sha256(f"{MODEL_REVISION}:{revision}".encode())
+    # The same source text can produce different vectors after encoder changes.
+    for module in ("embeddings.py", "dual_adapter_dpr.py"):
+        source = REPO_ROOT / "backend" / "app" / "rag" / module
+        digest.update(hashlib.sha256(source.read_bytes()).digest())
+    digest.update(json.dumps(rows, ensure_ascii=False).encode())
+    fingerprint = digest.hexdigest()
+    try:
+        with np.load(path, allow_pickle=False) as archive:
+            vectors = archive["vectors"] if archive["fingerprint"].item() == fingerprint else None
+    except OSError, EOFError, BadZipFile, KeyError, TypeError, ValueError:
+        vectors = None
+    if vectors is not None and _valid_document_vectors(vectors, len(rows)):
+        # Detect an unusable ONNX runtime here while the keyword fallback is active.
+        encoder.embed_query("PC 상담 검색 준비")
+        return vectors
+
+    vectors = np.asarray(list(encoder.embed_documents(text for _, text in rows)), dtype=np.float64)
+    if not rows:
+        vectors = vectors.reshape(0, DIMENSION)
+    if not _valid_document_vectors(vectors, len(rows)):
+        raise ValueError("PC 문서 임베딩의 벡터 형식이 올바르지 않습니다.")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with NamedTemporaryFile(dir=path.parent, delete_on_close=False) as pending:
+            np.savez(pending, fingerprint=fingerprint, vectors=vectors)
+            pending.close()
+            os.replace(pending.name, path)
+    except OSError as exc:
+        if required:
+            raise
+        _LOG.warning("PC document vector cache could not be saved (%s)", type(exc).__name__)
+    return vectors
+
+
+def _production_document_vectors(
+    points: list[Point],
+    model_cache: str | None,
+    *,
+    preparing: bool = False,
+    vector_path: Path | None = None,
+):
+    backbone = LocalEmbedder(cache_dir=model_cache, local_files_only=not preparing)
+    with _DPR_CHECKPOINT.open("rb") as checkpoint:
+        revision = hashlib.file_digest(checkpoint, "sha256").hexdigest()
+        checkpoint.seek(0)
+        encoder = DualAdapterDPR.load(checkpoint, embedder=backbone)
+    vectors = (
+        _cached_document_vectors(
+            encoder,
+            points,
+            revision,
+            vector_path or Path(model_cache) / "pc-consultation-dpr-v1.npz",
+            required=preparing,
+        )
+        if model_cache
+        else encoder.embed_documents(point.payload["chunk_text"] for point in points)
+    )
+    return encoder, revision, vectors
+
+
+def _load_production_points() -> list[Point]:
+    return [
+        *build_points(load_corpus()),
+        *manufacturer_points(),
+        *load_extended_hardware_points(),
+    ]
+
+
+def prepare_document_vectors(vector_path: Path) -> None:
+    """Prepare the deployment's production vectors without opening the search collection."""
+    model_cache = os.getenv("BUILDWISE_RAG_MODEL_CACHE")
+    if not model_cache:
+        raise RuntimeError("PC 검색 벡터를 준비하려면 BUILDWISE_RAG_MODEL_CACHE를 설정해 주세요.")
+    _production_document_vectors(
+        _load_production_points(), model_cache, preparing=True, vector_path=vector_path
+    )
+
+
 def _build_index(points):
     local_preview = preview.enabled()
     with ExitStack() as resources:
@@ -187,14 +290,9 @@ def _build_index(points):
                 encoder.embed_query("PC 상담 검색 준비")
                 vectors = preview.document_vectors(encoder, points)
             else:
-                backbone = LocalEmbedder(
-                    cache_dir=os.getenv("BUILDWISE_RAG_MODEL_CACHE"), local_files_only=True
+                encoder, revision, vectors = _production_document_vectors(
+                    points, os.getenv("BUILDWISE_RAG_MODEL_CACHE")
                 )
-                with _DPR_CHECKPOINT.open("rb") as checkpoint:
-                    revision = hashlib.file_digest(checkpoint, "sha256").hexdigest()
-                    checkpoint.seek(0)
-                    encoder = DualAdapterDPR.load(checkpoint, embedder=backbone)
-                vectors = encoder.embed_documents(p.payload["chunk_text"] for p in points)
 
             client = QdrantClient(":memory:")
             resources.callback(client.close)
@@ -220,11 +318,7 @@ def _build_index(points):
 
 @cache
 def _start_index():
-    points = [
-        *build_points(load_corpus()),
-        *manufacturer_points(),
-        *load_extended_hardware_points(),
-    ]
+    points = _load_production_points()
     if preview.enabled():
         points.extend(preview.load_points())
     ready = Future()
