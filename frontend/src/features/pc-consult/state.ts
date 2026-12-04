@@ -111,16 +111,17 @@ export type ConsultEvent =
       fans?: FanSelection[];
       automatic?: boolean;
     }
-  | { type: "VISIT_STEP"; index: number }
+  // spoken: 말로 부탁한 화면 동작. 대화 칸에는 고객이 실제로 한 말과 답이 따로 남습니다.
+  | { type: "VISIT_STEP"; index: number; spoken?: true }
   | { type: "OPEN_BUDGET" }
   | { type: "BUDGET_PROPOSAL"; proposal: BudgetProposal; amount?: number }
   | { type: "ACCEPT_BUDGET" }
-  | { type: "REJECT_BUDGET" }
+  | { type: "REJECT_BUDGET"; spoken?: true }
   | { type: "QUOTE_REQUEST"; requestId: number }
   | { type: "QUOTE_READY"; requestId: number; quote: Quote }
-  | { type: "EDIT_QUOTE"; category: Category; color?: string; note?: string }
+  | { type: "EDIT_QUOTE"; category: Category; color?: string; note?: string; spoken?: true }
   | { type: "SET_CONDITIONS"; color: string; note: string }
-  | { type: "CANCEL_EDIT" }
+  | { type: "CANCEL_EDIT"; spoken?: true }
   | { type: "CONFIRM_REQUEST"; requestId: number }
   | { type: "CONFIRMED"; requestId: number; receipt: SaveReceipt }
   | { type: "PAYMENT" }
