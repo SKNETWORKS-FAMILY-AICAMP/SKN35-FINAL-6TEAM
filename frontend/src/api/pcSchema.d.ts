@@ -401,6 +401,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pc-consult/purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Purchases */
+        get: operations["my_purchases_api_pc_consult_purchases_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pc-consult/sessions": {
         parameters: {
             query?: never;
@@ -515,6 +532,23 @@ export interface paths {
         put?: never;
         /** Plan */
         post: operations["plan_api_pc_consult_sessions__session_id__plan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pc-consult/sessions/{session_id}/purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record Purchase */
+        post: operations["record_purchase_api_pc_consult_sessions__session_id__purchases_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1474,6 +1508,37 @@ export interface components {
             steps: components["schemas"]["Category"][];
         };
         PositiveId: number;
+        /** PurchaseIn */
+        PurchaseIn: {
+            /** Quote Id */
+            quote_id: string;
+        };
+        /** PurchaseOut */
+        PurchaseOut: {
+            /**
+             * Agreed At
+             * Format: date-time
+             */
+            agreed_at: string;
+            /** Configuration */
+            configuration: {
+                [key: string]: components["schemas"]["OwnedPart"];
+            };
+            /** Consultation Id */
+            consultation_id: string;
+            /**
+             * Currency
+             * @constant
+             */
+            currency: "KRW";
+            /** Items */
+            items: components["schemas"]["QuoteItem"][];
+            /** Quote Id */
+            quote_id: string;
+            survey: components["schemas"]["Survey"];
+            /** Total Amount */
+            total_amount: number;
+        };
         /** QuoteBrief */
         QuoteBrief: {
             /** Items */
@@ -3489,6 +3554,38 @@ export interface operations {
             };
         };
     };
+    my_purchases_api_pc_consult_purchases_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_session_api_pc_consult_sessions_post: {
         parameters: {
             query?: never;
@@ -3750,6 +3847,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_purchase_api_pc_consult_sessions__session_id__purchases_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchaseIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseOut"];
                 };
             };
             /** @description Validation Error */

@@ -79,6 +79,10 @@ def test_customer_history_filters_company_account_and_trial_records(database):
 
 def test_public_session_uses_only_an_identity_from_server_authentication(monkeypatch):
     monkeypatch.setenv("BUILDWISE_RECORDER", "off")
+    from app.recorder.writer import Writer
+
+    recorded = Mock()
+    monkeypatch.setattr(Writer, "write_customer_record", recorded)
     check = Mock(side_effect=lambda identity: identity.account_id)
     monkeypatch.setattr(pc_sessions, "validate_customer_identity", check)
     app = create_app()
@@ -107,6 +111,7 @@ def test_public_session_uses_only_an_identity_from_server_authentication(monkeyp
             == 22
         )
         check.assert_called_once_with(accounts.CustomerIdentity(1, 22))
+        recorded.assert_called_once_with("session", 1, sid, {"traffic": "test", "customer_id": 22})
 
     with pytest.raises(HTTPException) as invalid:
         pc_sessions.GuestSessions(1).create(customer=accounts.CustomerIdentity(2, 22))

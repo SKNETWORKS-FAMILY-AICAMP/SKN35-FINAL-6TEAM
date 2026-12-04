@@ -25,6 +25,7 @@ import {
   type ConsultState,
 } from "./state";
 import { CATEGORY_LABELS, selectionLines, type CandidateRequest, type Survey } from "./types";
+import { PurchaseHistory } from "./components/PurchaseHistory";
 import type { DesignRevision } from "./designRevision";
 import type { QuoteIntake } from "./quoteIntake";
 import "./pcConsult.css";
@@ -32,6 +33,7 @@ import "./pcConsult.css";
 export function PcConsult({
   source,
   sessionId,
+  onPurchaseHome,
   chatRevision,
   onContext,
   embedded = false,
@@ -45,6 +47,7 @@ export function PcConsult({
   source: ConsultDataSource;
   /** 상담 서버 세션 번호. 있으면 상담 번호로 그대로 씁니다(실제 백엔드). 없으면 시연용 번호를 만듭니다. */
   sessionId?: string;
+  onPurchaseHome?: () => void;
   chatRevision?: number;
   /** 서버 대화가 지금 설문과 고른 부품을 알 수 있게 넘겨 줍니다. */
   onContext?: (survey: Survey | null, selected: import("./types").SelectionMap) => void;
@@ -131,6 +134,7 @@ export function PcConsult({
     acceptedTransition.current?.(event, previous, next);
   }, []);
   const [draft, setDraft] = useState<Survey | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState("");
   const [replanning, setReplanning] = useState(false);
@@ -540,10 +544,31 @@ export function PcConsult({
         )}
         <div className={showSummary && !renderLayout ? "pc-workspace" : "pc-single"}>
           <div id="pc-main-content" className="pc-content" tabIndex={-1} ref={content}>
-            {state.screen === "type" && state.demoPaymentCompleted && (
-              <p className="pc-notice" role="status">
-                결제가 되었습니다.
-              </p>
+            {source.purchases &&
+              (state.screen === "type" ||
+                (state.screen === "survey" && state.survey?.mode === "replacement")) && (
+                <button
+                  type="button"
+                  className="pc-button pc-secondary"
+                  onClick={() => setHistoryOpen(true)}
+                >
+                  {state.screen === "type" ? "마이페이지" : "구매 이력에서 부품 불러오기"}
+                </button>
+              )}
+            {historyOpen && source.purchases && (
+              <PurchaseHistory
+                load={source.purchases}
+                onClose={() => setHistoryOpen(false)}
+                onUse={(owned) => {
+                  if (state.screen === "survey" && state.survey?.mode === "replacement") {
+                    setDraft({ ...(draft ?? state.survey), owned });
+                  } else {
+                    setDraft(null);
+                    dispatch({ type: "CHOOSE_MODE", mode: "replacement", owned });
+                  }
+                  setHistoryOpen(false);
+                }}
+              />
             )}
             {state.screen === "type" && (
               <TypeScreen
@@ -697,7 +722,11 @@ export function PcConsult({
                 receipt={state.receipt}
                 products={productVisuals}
                 onQuote={() => dispatch({ type: "VIEW_QUOTE" })}
-                onPay={() => dispatch({ type: "COMPLETE_DEMO_PAYMENT" })}
+                purchase={source.purchase}
+                onHome={() => {
+                  dispatch({ type: "COMPLETE_DEMO_PAYMENT" });
+                  onPurchaseHome?.();
+                }}
               />
             )}
           </div>

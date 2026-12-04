@@ -67,17 +67,35 @@ def test_quote_search_uses_verified_source_payloads_when_the_local_index_is_unav
     assert build.retrieve(question, {**filters, "brand": "fixture-unmatched-brand"}) == []
 
 
-def test_consultation_indexes_and_searches_with_evaluated_dpr(monkeypatch):
+def test_consultation_indexes_and_searches_with_evaluated_dpr(monkeypatch, tmp_path):
+    embeds = []
+    local_only_values = []
+
     # Synthetic backbone keeps the test offline while exercising the shipped adapter weights.
     class Backbone:
         def embed_documents(self, texts):
+            embeds.append("documents")
             return ([1.0] + [0.0] * (DIMENSION - 1) for _ in texts)
 
         def embed_query(self, text):
             return [1.0] + [0.0] * (DIMENSION - 1)
 
-    monkeypatch.setattr(advisor, "LocalEmbedder", lambda **_: Backbone())
-    points = [*build_points(load_corpus()), *manufacturer_points()]
+    def open_backbone(*, cache_dir, local_files_only):
+        assert cache_dir == str(tmp_path)
+        local_only_values.append(local_files_only)
+        return Backbone()
+
+    monkeypatch.setenv("BUILDWISE_RAG_MODEL_CACHE", str(tmp_path))
+    monkeypatch.setattr(advisor, "LocalEmbedder", open_backbone)
+    staged_vectors = tmp_path / "staged.npz"
+    live_vectors = tmp_path / "pc-consultation-dpr-v1.npz"
+    with monkeypatch.context() as preparing:
+        preparing.setattr(advisor, "QdrantClient", lambda *args: pytest.fail("Unexpected index"))
+        advisor.prepare_document_vectors(staged_vectors)
+        advisor.prepare_document_vectors(staged_vectors)
+    assert not live_vectors.exists()
+    staged_vectors.rename(live_vectors)
+    points = advisor._load_production_points()
     _, encoder, store = index = advisor._build_index(points)
     assert isinstance(encoder, DualAdapterDPR)
     try:
@@ -89,8 +107,44 @@ def test_consultation_indexes_and_searches_with_evaluated_dpr(monkeypatch):
         monkeypatch.setattr(advisor, "_index", lambda: index)
         mode, sources = advisor._retrieve("CB16GS4800 노트북용 메모리", {})
         assert mode == "hybrid" and sources
+        assert embeds == ["documents"]
+        assert local_only_values == [False, False, True]
     finally:
         store.client.close()
+
+
+def test_document_vector_cache_rebuilds_for_changed_inputs_and_damage(tmp_path):
+    class Encoder:
+        def embed_documents(self, texts):
+            for text in texts:
+                embedded.append(text)
+                yield [1.0] + [0.0] * (DIMENSION - 1)
+
+    embedded = []
+    encoder = Encoder()
+    path = tmp_path / "vectors.npz"
+    original = manufacturer_points()[0]
+    changed = Point(original.id, original.payload | {"chunk_text": "변경 테스트 자료"}, None)
+
+    advisor._cached_document_vectors(encoder, [original], "checkpoint-v1", path)
+    advisor._cached_document_vectors(encoder, [changed], "checkpoint-v1", path)
+    advisor._cached_document_vectors(encoder, [changed], "checkpoint-v2", path)
+    path.write_bytes(b"invalid test cache")
+    advisor._cached_document_vectors(encoder, [changed], "checkpoint-v2", path)
+
+    assert embedded[0] == original.payload["chunk_text"]
+    assert embedded[1:] == [changed.payload["chunk_text"]] * 3
+
+    with pytest.raises(FileExistsError):
+        advisor._cached_document_vectors(
+            encoder, [changed], "checkpoint-v2", path / "cache.npz", required=True
+        )
+
+
+def test_prepare_document_vectors_requires_a_cache_directory(monkeypatch, tmp_path):
+    monkeypatch.delenv("BUILDWISE_RAG_MODEL_CACHE", raising=False)
+    with pytest.raises(RuntimeError, match="BUILDWISE_RAG_MODEL_CACHE"):
+        advisor.prepare_document_vectors(tmp_path / "staged.npz")
 
 
 def test_first_search_uses_verified_corpus_while_dense_index_is_building(monkeypatch):

@@ -194,7 +194,7 @@ export function Modal({
 }: {
   title: string;
   children: ReactNode;
-  onClose: () => void;
+  onClose?: () => void;
   className?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -231,14 +231,16 @@ export function Modal({
       }}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        onClose?.();
       }}
     >
       <div className="pc-modal-head">
         <h2>{title}</h2>
-        <button className="pc-icon-button" type="button" onClick={onClose} aria-label="창 닫기">
-          ×
-        </button>
+        {onClose && (
+          <button className="pc-icon-button" type="button" onClick={onClose} aria-label="창 닫기">
+            ×
+          </button>
+        )}
       </div>
       {children}
     </dialog>
