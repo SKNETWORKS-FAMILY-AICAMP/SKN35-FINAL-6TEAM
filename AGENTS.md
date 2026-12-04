@@ -42,6 +42,9 @@ BUILDWISE 는 판매 기업이 자사 상품 데이터와 판매 정책을 연�
 9. **의존성은 사용자 확인 뒤에만, 정확한 버전으로 추가한다.** `uv add "패키지==x.y.z"` / `npm install -E 패키지@x.y.z`, lockfile 도 같이 커밋한다. 큰 프레임워크를 새로 들이지 않는다.
 10. **공유 설정 파일을 다시 만들지 않는다.** `compose.yaml`, `pyproject.toml`, `package.json`, lockfile, `tsconfig.json`, `eslint.config.js`, `.github/`, `.gitattributes`, `AGENTS.md`. 고쳐야 하면 필요한 줄만 고친다.
 11. **비밀값 · 개인정보를 커밋하지 않는다.** API 키는 각자 `.env` 에만. 이메일 · 전화번호 · 실명 데이터를 코드나 견본 데이터에 넣지 않는다.
+    - 새 RAG 문서의 출처는 기존 스키마에 맞춰 `source_url`에 공개 원문 URL을, `document_hash` 또는 `metadata.source_sha256`에 해당 원문에서 계산한 해시를 기록한다.
+    - `docs/김경민/파인튜닝데이터/`의 `기존_질문별_기록.jsonl`과 `질문별_모델비교.jsonl`에서 질문을 추가하거나 수정할 때는 [평가_실행.py](docs/김경민/파인튜닝데이터/평가_실행.py)의 `question_key()`로 해시를 계산한다. 기존 예외가 새 행에도 적용된다.
+    - 새 경로·필드 또는 교체한 토크나이저 체크섬이 Gitleaks에 걸리면 원본과 대조한다. 오탐으로 확인한 경우에만 [.gitleaks.toml](.gitleaks.toml)에서 해당 경로와 필드·값으로 예외를 한정하고, 같은 줄의 테스트용 API 키가 계속 탐지되는지 확인한다. JSON·JSONL 전체는 계속 검사한다.
 12. **프로젝트를 새로 만들지 않는다.** 문제가 생겨도 `npm create` · `uv init` 등으로 갈아엎지 않는다. [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) 부터 본다.
 13. **데이터를 지어내지 않는다.** 실제 제품의 가격 · 사양을 확인하지 못했으면 `unconfirmed` · `unverified` 로 둔다. 테스트 데이터에는 표시를 남긴다.
 14. **화면 상태는 이벤트로만 바꾼다.** 끝나지 않은 작업을 끝난 것처럼 보이게 하지 않는다.
