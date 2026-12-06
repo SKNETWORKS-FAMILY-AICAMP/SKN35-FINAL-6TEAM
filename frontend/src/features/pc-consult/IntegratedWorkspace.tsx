@@ -158,15 +158,8 @@ export function IntegratedWorkspace({
                     : null;
                 const record = async () => {
                   if (live) return live.onSend(text);
-                  const result = consultState.current?.candidates;
                   setChat((current) =>
-                    appendConsultMessage(
-                      current,
-                      text,
-                      new Date().toISOString(),
-                      result,
-                      Boolean(change),
-                    ),
+                    appendConsultMessage(current, text, new Date().toISOString()),
                   );
                   return true;
                 };

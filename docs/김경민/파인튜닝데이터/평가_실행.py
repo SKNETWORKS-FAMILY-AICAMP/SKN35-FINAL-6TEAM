@@ -329,7 +329,10 @@ def main():
         "token_limit": 8192,
         "precision": "int8 weights",
     }
-    with open_encoder(DEFAULT_MODEL_CACHE, args.encoder_python) as (mini, mini_runtime):
+    with open_encoder(DEFAULT_MODEL_CACHE, args.encoder_python, model="minilm") as (
+        mini,
+        mini_runtime,
+    ):
         input_lengths = mini.token_report(
             {
                 row["id"]: {"chunk_text": f"{row['title']}\n{row['text']}"}

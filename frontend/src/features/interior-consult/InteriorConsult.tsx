@@ -22,7 +22,7 @@ import { clearestCorner } from "./camera";
 import { measureFit } from "./candidates";
 import { SourceError, type InteriorSource, type SourceNote } from "./data/source";
 import { parseNeeds } from "./parseNeeds";
-import { answerFromScreen, GREETING, heard, nextHint, NO_MATERIAL, settle } from "./reply";
+import { GREETING, heard, screenContext, settle } from "./reply";
 import { RoomModel, type RoomView } from "./RoomModel";
 import {
   canOpen,
@@ -68,7 +68,7 @@ function message(
     created_at: now(),
     quick_replies: [],
     nlu: null,
-    ...(sources?.length ? { sources } : {}),
+    ...(sources?.length ? { sources: sources.map(({ title, url }) => ({ title, url })) } : {}),
   };
 }
 
@@ -85,6 +85,7 @@ function useInteriorChat(
     pending: null,
     error: null,
   }));
+  const [formNotice, setFormNotice] = useState("");
   const memory = useRef<unknown>(null);
   const [ready, setReady] = useState(!source.transcript);
   const [reload, setReload] = useState(0);
@@ -92,6 +93,7 @@ function useInteriorChat(
   const sending = useRef(false);
   useEffect(() => {
     let active = true;
+    setFormNotice("");
     memory.current = null;
     retryTurn.current = null;
     const greeting = message(0, sessionId, "assistant", GREETING[source.kind]);
@@ -138,28 +140,25 @@ function useInteriorChat(
     async (raw: string) => {
       const text = raw.trim();
       if (!text || !ready || sending.current) return;
-      const add = (content: string, sources?: SourceNote[]) =>
+      const add = (content?: string, sources?: SourceNote[]) =>
         setChat((current) => {
           const id = (current.messages.at(-1)?.id ?? 0) + 1;
           return {
             messages: [
               ...current.messages,
               message(id, sessionId, "user", text),
-              message(id + 1, sessionId, "assistant", content, sources),
+              ...(content ? [message(id + 1, sessionId, "assistant", content, sources)] : []),
             ],
             pending: null,
             error: null,
           };
         });
       const noted = apply(text);
-      const question = /\?|어떻|어떤|언제|되나|될까|인가|까요|나요|알려|추천|왜/.test(text);
-      const local =
-        noted && !question
-          ? null
-          : answerFromScreen(text, stateRef.current, judge(stateRef.current));
-      const screenReply = local ?? (noted && !question ? nextHint(stateRef.current) : null);
       if (!source.ask) {
-        add([noted, screenReply ?? NO_MATERIAL].filter(Boolean).join("\n\n"));
+        setFormNotice(
+          noted ?? "예시 화면에 메모했습니다. AI 상담은 판매점에 로그인하면 이용할 수 있어요.",
+        );
+        add();
         return;
       }
       sending.current = true;
@@ -172,9 +171,8 @@ function useInteriorChat(
           sessionId,
           turnId: retryTurn.current.id,
           memory: memory.current,
-          plan: serverPlan(state.room, state.items, judge(state)),
-          screenReply,
-          screenNote: noted,
+          plan: state.measured ? serverPlan(state.room, state.items, judge(state)) : null,
+          screenNote: JSON.stringify(screenContext(state)),
         });
         if (!alive.current || stateRef.current.sessionId !== sessionId) return;
         memory.current = answer.memory;
@@ -197,7 +195,7 @@ function useInteriorChat(
     },
     [apply, onExpired, sessionId, source, stateRef, ready],
   );
-  return { chat, send, ready, retry: () => setReload((value) => value + 1) };
+  return { chat, send, ready, formNotice, retry: () => setReload((value) => value + 1) };
 }
 
 export function InteriorConsult({
@@ -345,7 +343,7 @@ export function InteriorConsult({
     }
     return [noted, ...notes].filter(Boolean).join(" ") || null;
   }, []);
-  const { chat, send, ready, retry } = useInteriorChat(
+  const { chat, send, ready, formNotice, retry } = useInteriorChat(
     source,
     state.sessionId,
     stateRef,
@@ -395,9 +393,11 @@ export function InteriorConsult({
         officeRunStatus={office.runStatus}
         compactWelcome={chat.messages.length < 2}
         inputPlaceholder="예: 방 300×400, 침대랑 책상 80만 원 안에서"
-      />
+      >
+        {formNotice && <p role="status">{formNotice}</p>}
+      </ChatPanel>
     ),
-    [chat, send, notes, office.runStatus, ready],
+    [chat, send, notes, office.runStatus, ready, formNotice],
   );
   const status = !state.measured
     ? "예시 크기 방입니다. 방 크기를 적어 주세요."

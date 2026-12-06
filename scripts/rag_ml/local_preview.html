@@ -40,7 +40,7 @@
     </select>
     <label for="question">질문</label>
     <textarea id="question" required maxlength="500"></textarea>
-    <div><button type="submit">검색</button> <button type="button" id="sample">예시 질문 넣기</button></div>
+    <div><button type="submit">검색</button> <button type="button" id="sample">예시 질문 넣기</button> <button type="button" id="reset" hidden>새 상담</button></div>
   </form>
   <p id="status" role="status"></p>
   <p id="answer" hidden></p>
@@ -53,6 +53,18 @@
     const answer = document.querySelector('#answer');
     const results = document.querySelector('#results');
     const submit = form.querySelector('[type=submit]');
+    const reset = document.querySelector('#reset');
+    let history = [], memory = null;
+    lane.onchange = () => { reset.hidden = lane.value !== 'interior-answer' || !history.length; };
+    reset.onclick = () => {
+      history = [];
+      memory = null;
+      question.value = '';
+      answer.hidden = reset.hidden = true;
+      status.textContent = '';
+      results.replaceChildren();
+      question.focus();
+    };
     const samples = {
       pc: 'Vulkan 1.4에서 maxPushConstantsSize의 최소 보장이 얼마로 변했나요?',
       official: '주택건설기준 제17조가 적용되는 복도형 아파트에서 벽과 반자의 마감 재료는 무슨 등급이어야 하나요?',
@@ -95,15 +107,18 @@
     }
     form.onsubmit = async event => {
       event.preventDefault();
+      if (submit.disabled) return;
+      const text = question.value.trim();
+      const consult = lane.value === 'interior-answer';
       results.replaceChildren();
       answer.hidden = true;
       status.textContent = '근거 검색 중… 처음 검색할 때는 모델 준비에 시간이 걸릴 수 있습니다.';
-      submit.disabled = true;
+      submit.disabled = lane.disabled = reset.disabled = true;
       try {
         const response = await fetch('/rag-preview/search', {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({lane: lane.value, question: question.value.trim()}),
+          body: JSON.stringify({lane: lane.value, question: text, ...(consult && {history, memory})}),
         });
         const data = await response.json();
         if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : '질문을 확인해 주세요.');
@@ -111,10 +126,15 @@
         answer.textContent = data.answer || '';
         answer.hidden = !data.answer;
         data.results.forEach(showHit);
+        if (consult) {
+          history = [...history, {role: 'user', content: text}, {role: 'assistant', content: data.answer.slice(0, 1200)}].slice(-24);
+          memory = data.memory;
+          reset.hidden = false;
+        }
       } catch (error) {
         status.textContent = error.message;
       } finally {
-        submit.disabled = false;
+        submit.disabled = lane.disabled = reset.disabled = false;
       }
     };
   </script>
