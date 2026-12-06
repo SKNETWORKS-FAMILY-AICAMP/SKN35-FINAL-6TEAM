@@ -67,7 +67,7 @@ def loss_and_gradient(queries, passages, weights, target, eligible):
 
 
 def train(cache, output):
-    manifest = json.loads((DATA / "contrast_v2/manifest.json").read_text())
+    manifest = json.loads((DATA / "contrast_v2/manifest.json").read_text(encoding="utf-8"))
     train_rows = training_split(manifest, "train")
     validation = training_split(manifest, "validation")
     ids = manifest["candidate_card_ids"]

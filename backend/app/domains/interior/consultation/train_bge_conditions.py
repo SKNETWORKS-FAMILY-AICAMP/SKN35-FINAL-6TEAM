@@ -101,7 +101,7 @@ def features(cache, texts):
 
 
 def dataset():
-    manifest = json.loads((DATA / "contrast_v2/manifest.json").read_text())
+    manifest = json.loads((DATA / "contrast_v2/manifest.json").read_text(encoding="utf-8"))
     old = training_split(manifest, "train")
     validation = training_split(manifest, "validation") + group_rows(
         "validation", SPLIT_HASH["validation"]
