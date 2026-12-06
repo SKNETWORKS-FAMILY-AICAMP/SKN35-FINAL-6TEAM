@@ -166,7 +166,9 @@ def evaluate(python):
             ci = np.quantile(sums[draws].sum(axis=1) / sizes[draws].sum(axis=1), [0.025, 0.975])
             intervals[f"{name}/{mode}"] = dict(delta=float(difference.mean()), interval=ci.tolist())
     report["paired_scenario_bootstrap"] = intervals
-    (OUTPUT / "evaluation.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+    (OUTPUT / "evaluation.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
 
 
 if __name__ == "__main__":
