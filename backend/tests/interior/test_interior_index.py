@@ -2,11 +2,11 @@
 
 import json
 from contextlib import closing, nullcontext
-from dataclasses import replace
 
 import pytest
 from qdrant_client import QdrantClient
 
+from app.api import interior_consult as api
 from app.domains.interior.consultation import __main__ as cli
 from app.domains.interior.consultation import retrieval
 from app.domains.interior.consultation.retrieval import COLLECTION, DEFAULT_CARDS, open_retriever
@@ -27,10 +27,9 @@ def test_production_index_fingerprint_tracks_cards_and_model(tmp_path, monkeypat
     supplement.write_text("변경한 보조 카드", encoding="utf-8")
     updated = retrieval.index_fingerprint()
     assert updated != original
+    schema = retrieval.bge.model_schema()
     monkeypatch.setattr(
-        retrieval.LocalEmbedder,
-        "profile",
-        replace(retrieval.LocalEmbedder.profile, revision="updated-model"),
+        retrieval.bge, "model_schema", lambda *_: {**schema, "checkpoint_sha256": "updated"}
     )
     assert retrieval.index_fingerprint() != updated
 
@@ -57,7 +56,9 @@ def test_default_and_custom_cli_inputs_are_distinct_and_duplicates_preserve_inde
     assert f"{supplement}:2" in error and f"중복 카드 ID입니다: {json.loads(first)['id']}" in error
     for path, cards in ((combined, [first, second]), (custom, [second])):
         with closing(QdrantClient(path=str(path))) as client:
-            points = QdrantStore(client, COLLECTION).evidence_points(None)
+            points = QdrantStore(
+                client, COLLECTION, model_schema=retrieval.bge.model_schema()
+            ).evidence_points(None)
             assert {p.payload["chunk_key"] for p in points} == {
                 json.loads(row)["id"] for row in cards
             }
@@ -75,7 +76,7 @@ def test_consult_rejects_model_mismatch_at_startup(tmp_path):
 def test_explicit_unavailable_encoder_does_not_fall_back(tmp_path):
     path = tmp_path / "valid-index"
     with closing(QdrantClient(path=str(path))) as client:
-        QdrantStore(client, COLLECTION).upsert([], [])
+        QdrantStore(client, COLLECTION, model_schema=retrieval.bge.model_schema()).upsert([], [])
     missing = tmp_path / "unavailable-python"
     with (
         pytest.raises(FileNotFoundError, match=missing.name),
@@ -105,6 +106,26 @@ def test_cli_default_index_serves_physical_purchase_checks_with_scoped_sources(
         ("스모스타드 수납장 높이와 비트발 로프트침대의 설치 조건은요?", None, None),
         ("스모스타드 로프트침대의 다른 SKU 304.540.38 설치 조건은요?", None, "자료가 부족해요"),
     )
+    turns = []
+    monkeypatch.setattr(cli.llm, "enabled", lambda: True)
+    monkeypatch.setattr(
+        api,
+        "lookup_policy",
+        lambda q, **_: (
+            {"status": {"shipping_fee": "unpublished"}, "passages": []}
+            if "설치비" in q or "배송비" in q
+            else None
+        ),
+    )
+
+    def generate(schema, instructions, inputs, *, verbosity):
+        assert verbosity == "low"
+        turns.append(inputs)
+        return schema(
+            text=f"생성한 답변 {len(turns)}", citations=[doc["id"] for doc in inputs["documents"]]
+        )
+
+    monkeypatch.setattr(cli.llm, "generate", generate)
     command = [
         "consult",
         "--index-path",
@@ -117,8 +138,14 @@ def test_cli_default_index_serves_physical_purchase_checks_with_scoped_sources(
     assert cli.main(command) == 0
     replies = capsys.readouterr().out.split("상담> ")[1:]
     assert len(replies) == len(cases)
-    for reply, (_, source, fact) in zip(replies, cases, strict=True):
+    for i, (reply, (question, source, fact), turn) in enumerate(
+        zip(replies, cases, turns, strict=True)
+    ):
+        assert reply.splitlines()[0] == f"생성한 답변 {i + 1}"
+        assert turn["question"] == question
         for candidate in {"01101dc3", "08196551", "30454037/"}:
             assert (candidate in reply) == (candidate == source)
-        if fact is not None:
-            assert fact in reply
+        if source:
+            assert any(fact in doc["fact"] for doc in turn["documents"])
+        elif fact:
+            assert not turn["documents"]

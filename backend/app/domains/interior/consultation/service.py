@@ -90,6 +90,16 @@ def purchase_topics(question: str) -> list[str]:
     return topics
 
 
+def physical_evidence(
+    retriever: ConsultationRetriever, question: str, topics: list[str]
+) -> list[Evidence]:
+    return [
+        card
+        for topic in topics
+        for card in retriever.search(f"{topic} {question}", topics=(topic,), limit=1)
+    ]
+
+
 def _expanded_topics(question: str) -> list[str]:
     lowered = question.casefold()
     return [
@@ -215,17 +225,14 @@ def consult(
     state: Requirements | None = None,
     plan: LayoutPlan | None = None,
 ) -> Reply:
+    """Offline evaluation baseline for historical retrieval benchmarks."""
     current = state or Requirements()
     question = question.strip()
     if not 1 <= len(question) <= 2000:
         raise ValueError("상담 질문을 1~2,000자로 입력해 주세요.")
     checking_plan = plan is not None and ("도면" in question or "배치" in question)
     if not checking_plan and (topics := purchase_topics(question)):
-        evidence = tuple(
-            card
-            for topic in topics
-            for card in retriever.search(f"{topic} {question}", topics=(topic,), limit=1)
-        )
+        evidence = tuple(physical_evidence(retriever, question, topics))
         if not evidence:
             return Reply(
                 current,
@@ -304,8 +311,6 @@ def consult(
             used.setdefault(card.key, card)
 
     cards = list(used.values())
-    if isinstance(retriever, ConsultationRetriever):
-        cards = retriever.rank_consultation(question, cards)
     evidence = tuple(cards)
     sections: list[str] = []
     result = None

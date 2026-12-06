@@ -22,6 +22,7 @@ from app.rag.onnx_worker import open_onnx_worker
 from app.rag.points import POINT_NAMESPACE, Point
 from app.rag.reranker import CrossEncoderReranker
 from app.rag.search import _keyword_ranks, _tokens
+from app.rag.search import search as keyword_search
 
 from .retrieval import DEFAULT_CARDS, DEFAULT_MODEL_CACHE, Evidence, _load_points, _source_url
 
@@ -274,6 +275,30 @@ def _official_evidence(point: Point) -> Evidence:
         ),
         topics=tuple(payload["topics"]),
     )
+
+
+def search_official_bge(question: str, encoder, limit: int = 6) -> list[Evidence]:
+    """Score public preview passages using the consultation encoder in both directions."""
+    korean, international = _model_points()
+    scope = _source_scope(question)
+    region = next((p for pattern, p in _REGIONS if re.search(pattern, question, re.I)), "")
+    points = [
+        p
+        for p in korean + international
+        if (
+            p.payload["metadata"]["source_id"] in scope
+            if scope
+            else p.payload["metadata"]["source_id"].startswith(region)
+        )
+    ]
+    _, expansion, _ = _official_rules()
+    terms = dict.fromkeys(value for term, value in expansion.items() if term in question)
+    hits = keyword_search(points, " ".join([question, *terms]), limit=max(limit * 3, 18))
+    if not hits:
+        return []
+    docs = np.asarray(list(encoder.embed_documents(_text(hit.point) for hit in hits)))
+    order = np.argsort(-(docs @ encoder.embed_query(question)), kind="stable")
+    return [_official_evidence(hits[i].point) for i in order[:limit]]
 
 
 def _search_official(question: str, limit: int) -> list[Evidence]:

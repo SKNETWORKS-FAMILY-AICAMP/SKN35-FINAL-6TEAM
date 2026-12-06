@@ -192,6 +192,11 @@ test("로그인한 고객은 판매점 상품을 고르고, 상담 자료가 없
     const request = route.request();
     expect(request.headers()["x-buildwise-customer-request"]).toBe("1");
     const body = request.postDataJSON();
+    expect(body.screen_reply).toBeUndefined();
+    expect(JSON.parse(body.screen_note)).toMatchObject({
+      room_mm: [3300, 4200],
+      subtotal_krw: 120000,
+    });
     questions.push(body.question);
     if (expired) return route.fulfill({ status: 401, json: {} });
     if (questions.length === 1) {
@@ -211,7 +216,13 @@ test("로그인한 고객은 판매점 상품을 고르고, 상담 자료가 없
         json: {
           kind: "policy",
           text: "3만 원입니다.",
-          sources: [{ title: "배송 정책 (v2)", url: null, text: null }],
+          sources: [
+            {
+              title: "배송 정책 (v2)",
+              url: "https://example.test/shipping",
+              text: "이전 기록의 문서 발췌문",
+            },
+          ],
           memory: { requirements: { active: true }, basket: {} },
         },
       });
@@ -236,10 +247,14 @@ test("로그인한 고객은 판매점 상품을 고르고, 상담 자료가 없
   await input.fill("배송비는 얼마예요?");
   await input.press("Enter");
   await expect(page.getByTestId("chat-log")).toContainText("3만 원입니다.");
+  await expect(
+    page.getByRole("list", { name: "답변 근거" }).getByRole("link", { name: "배송 정책 (v2)" }),
+  ).toHaveAttribute("href", "https://example.test/shipping");
+  await expect(page.getByText("이전 기록의 문서 발췌문")).toHaveCount(0);
   await input.fill("침대 머리는 어디로 두면 좋을까요?");
   await input.press("Enter");
   await expect(page.locator(".transcript-conversation").getByRole("alert")).toContainText(
-    "상담 자료 또는 기록 저장소",
+    "상담 모델, 자료 또는 대화 저장소",
   );
   await expect(page.getByText("secret")).toHaveCount(0);
 

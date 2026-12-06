@@ -231,7 +231,7 @@ def main():
         parser.error(f"Output parent does not exist: {output.parent}")
     with (
         TemporaryDirectory(prefix=".interior-dpr-", dir=output.parent) as scratch,
-        open_encoder(args.model_cache, args.encoder_python) as (encoder, info),
+        open_encoder(args.model_cache, args.encoder_python, model="minilm") as (encoder, info),
     ):
         scratch = Path(scratch)
         staged = scratch / "run"

@@ -281,7 +281,7 @@ def main():
     args = parser.parse_args()
     if args.report.exists():
         parser.error(f"Report already exists. Use a new --report path: {args.report}")
-    with open_encoder(args.model_cache, args.encoder_python) as (encoder, info):
+    with open_encoder(args.model_cache, args.encoder_python, model="minilm") as (encoder, info):
         result = run_comparison(encoder, args.candidate_index)
     result["runtime"] = {
         "python": platform.python_version(),
