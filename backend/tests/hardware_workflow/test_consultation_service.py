@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from app.domains.hardware.pc_consultation import complete, cooling, designer, quote_answers, service
+from app.domains.hardware.pc_consultation import complete, cooling, designer, service
 from app.domains.hardware.pc_consultation.flow import InputError
 from app.domains.hardware.pc_consultation.parts_db import CatalogSnapshot
 
@@ -55,7 +55,7 @@ def shop(catalog_snapshot, monkeypatch):
     return catalog_snapshot
 
 
-def test_cooling_basket_revalidates_price_power_and_remaining_mounts(shop):
+def test_cooling_basket_revalidates_price_power_and_remaining_mounts(shop, monkeypatch):
     rows = {r["id"]: r for r in shop.parts}
     fan = {
         **rows[601],
@@ -108,9 +108,14 @@ def test_cooling_basket_revalidates_price_power_and_remaining_mounts(shop):
     free = service.quote({**survey, "_cooling": {**config, "mode": "bundled"}}, BUILD)
     assert free["total_amount"] == result["total_amount"] - rows[601]["price"]
     bundled = {**survey, "_cooling": {**config, "mode": "bundled"}}
+    monkeypatch.setattr(service.advisor, "advise", lambda q, ctx, hist: ctx["quote_progress"])
     reply = service.chat("현재 견적 얼마예요?", bundled, BUILD, [])
-    assert f"소계는 {free['total_amount']:,}원" in reply["text"]
-    assert f"{rows[601]['name']} 0원" in reply["text"] and "9,000원 × 2개" in reply["text"]
+    assert reply["subtotal_krw"] == free["total_amount"]
+    assert any(
+        i["part_name_snapshot"] == rows[601]["name"] and i["unit_price"] == 0
+        for i in reply["items"]
+    )
+    assert any(i["unit_price"] == 9000 and i["quantity"] == 2 for i in reply["items"])
     assert next(i for i in free["items"] if i["part_id"] == 601)["unit_price"] == 0
     with pytest.raises(InputError):
         service.quote(survey, {**BUILD, "cooler": 610})
@@ -303,7 +308,7 @@ def test_storage_prefers_compatible_m2_before_sales_and_price(shop):
     assert [c["part"]["part_id"] for c in service.candidates(req)["passed"]] == [501]
 
 
-def test_replacement_only_charges_chosen_parts_and_keeps_unknown_owned_models(shop):
+def test_replacement_only_charges_chosen_parts_and_keeps_unknown_owned_models(shop, monkeypatch):
     survey = {
         **SURVEY,
         "mode": "replacement",
@@ -315,13 +320,14 @@ def test_replacement_only_charges_chosen_parts_and_keeps_unknown_owned_models(sh
     service.plan(survey)
     result = service.quote(survey, {"gpu": 402, "ram": 302})
     assert result["total_amount"] == 440000
+    monkeypatch.setattr(service.advisor, "advise", lambda q, ctx, h: ctx["quote_progress"])
     summary = service.chat("남은 예산 얼마예요?", survey, {"gpu": 402, "ram": 302}, [])
-    assert "440,000원" in summary["text"] and "760,000원 남았어요" in summary["text"]
-    assert "아직 선택할 부품" not in summary["text"]
+    assert summary["subtotal_krw"] == 440_000 and summary["remaining_krw"] == 760_000
+    assert not summary["missing"]
     over = service.chat(
         "남은 예산 얼마예요?", {**survey, "budget": 430_000}, {"gpu": 402, "ram": 302}, []
     )
-    assert "10,000원 초과" in over["text"]
+    assert over["remaining_krw"] == -10_000
     assert [i["category"] for i in result["items"]] == ["ram", "gpu"]
     with pytest.raises(InputError):
         service.quote(survey, {"gpu": 401, "ram": 302})
@@ -347,17 +353,26 @@ def test_replacement_only_charges_chosen_parts_and_keeps_unknown_owned_models(sh
         "QHD 144Hz랑 4K 60Hz 차이가 뭐예요?",
     ],
 )
-def test_technical_hypothetical_and_negated_messages_do_not_start_a_build(question):
-    assert quote_answers.intake(question, []) is None
+def test_technical_hypothetical_and_negated_messages_do_not_start_a_build(question, monkeypatch):
+    consult = Mock(return_value={"text": "모델 답변"})
+    monkeypatch.setattr(service.designer, "enabled", lambda: False)
+    monkeypatch.setattr(service.advisor, "advise", consult)
+    assert service.chat(question, None, {}, []) == {"text": "모델 답변"}
+    consult.assert_called_once_with(question, {}, [])
 
 
-def test_component_allowance_is_distinct_from_new_desktop_budget():
-    opening = quote_answers.intake("그래픽카드 예산 50만원으로 조립 PC 견적 내줘", [])
-    assert "그래픽카드 예산 50만원" in opening and "본체에 쓸 총예산은" in opening
-    history = [{"role": "assistant", "content": opening}]
-    assert "본체에 쓸 총예산은" in quote_answers.intake("게임용이에요", history)
-    complete = quote_answers.intake("CPU 포함 예산 150만원으로 게임용 새 PC 견적 내줘", [])
-    assert "예산 150만원" in complete and "본체에 쓸 총예산은" not in complete
+def test_component_allowance_is_distinct_from_new_desktop_budget(monkeypatch):
+    consult = Mock(return_value={"text": "모델 확인 질문"})
+    monkeypatch.setattr(service.designer, "enabled", lambda: False)
+    monkeypatch.setattr(service.advisor, "advise", consult)
+    question = "그래픽카드 예산 50만원으로 조립 PC 견적 내줘"
+    reply = service.chat(question, None, {}, [])
+    history = [
+        {"role": "user", "content": question},
+        {"role": "assistant", "content": reply["text"]},
+    ]
+    service.chat("게임용이에요", None, {}, history)
+    consult.assert_called_with("게임용이에요", {}, history)
 
 
 def test_absent_ids_incomplete_quotes_and_out_of_scope_roles_are_rejected(shop):
@@ -447,8 +462,8 @@ def test_local_answer_never_calls_external_provider_by_default(monkeypatch):
     monkeypatch.setattr(service.advisor, "_retrieve", lambda *a: ("keyword", [passage]))
     provider = Mock(side_effect=AssertionError("unexpected external provider"))
     monkeypatch.setattr(service.advisor, "_request_openai", provider)
-    reply = service.chat("어떤 규격인가요?", None, {}, [])
-    assert reply["sources"] == [passage] and passage["text"] in reply["text"]
+    with pytest.raises(service.advisor.AdvisorError, match="상담 모델"):
+        service.chat("어떤 규격인가요?", None, {}, [])
     provider.assert_not_called()
 
 

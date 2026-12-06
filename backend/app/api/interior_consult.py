@@ -16,17 +16,27 @@ from mysql.connector import Error as MySQLError
 from pydantic import ValidationError
 
 from app.api.customers import session_from_cookie
-from app.companies.policy_consultation import answer_policy
+from app.companies.policy_consultation import lookup_policy
+from app.consultation import llm
 from app.contracts import interior_consult as c
 from app.db.accounts import CustomerIdentity
 from app.db.connection import get_pooled_connection
 from app.domains.interior.admin_inventory import INTERIOR_COMPANY_ID
+from app.domains.interior.consultation import generation
 from app.domains.interior.consultation import quote_catalog as catalog
-from app.domains.interior.consultation.layout import LayoutPlan, parse_plan
-from app.domains.interior.consultation.quote_dialogue import QuoteRequest, quote_turn
+from app.domains.interior.consultation.layout import check_layout, parse_plan
+from app.domains.interior.consultation.quote_dialogue import (
+    QuoteRequest,
+    build_quote_reply,
+    includes_fees,
+)
 from app.domains.interior.consultation.requirements import Requirements, update_requirements
 from app.domains.interior.consultation.retrieval import open_retriever
-from app.domains.interior.consultation.service import consult, purchase_topics
+from app.domains.interior.consultation.service import (
+    _plan_matches,
+    physical_evidence,
+    purchase_topics,
+)
 from app.recorder import interior as records
 
 _LOG = logging.getLogger(__name__)
@@ -160,60 +170,96 @@ def _memory(state: Requirements, basket: QuoteRequest) -> c.FurnitureMemory:
         raise HTTPException(422, "방 크기와 예산을 다시 확인해 주세요.") from error
 
 
-def _answer_from_cards(
-    question: str, state: Requirements, basket: QuoteRequest, plan: LayoutPlan | None
+def _answer(
+    company_id: int,
+    body: c.FurnitureMessageIn,
+    question: str,
+    history=(),
+    stored=None,
+    *,
+    open_index=None,
 ) -> c.FurnitureAnswerOut:
-    try:
-        with _index_lock, open_retriever() as retriever:
-            reply = consult(question, retriever=retriever, state=state, plan=plan)
-    except Exception as error:
-        # ONNX and the local Qdrant backend raise their own error types.
-        _LOG.warning("Furniture consultation cards are unavailable (%s)", type(error).__name__)
-        raise HTTPException(503, "상담 자료를 아직 연결하지 않았습니다.") from error
-    return c.FurnitureAnswerOut(
-        kind="consultation",
-        text=reply.text,
-        sources=[
-            c.FurnitureSourceOut(title=source["title"], url=source["url"], text=card.title)
-            for card in reply.sources
-            for source in card.sources
-        ],
-        memory=_memory(reply.state, basket),
-    )
-
-
-def _answer(company_id: int, body: c.FurnitureMessageIn, question: str) -> c.FurnitureAnswerOut:
-    memory = body.memory or c.FurnitureMemory()
-    state = _requirements(memory)
+    memory = stored or body.memory or c.FurnitureMemory()
+    previous = _requirements(memory)
     basket = QuoteRequest(**memory.basket.model_dump())
-    plan = parse_plan(body.plan.model_dump()) if body.plan else None
-
-    sizing = replace(state, active=True) if basket.active else state
-    room = update_requirements(sizing, question).room_mm
-    priced = quote_turn(
-        question,
-        basket,
-        company_id=company_id,
-        room_mm=room or (plan.room_mm if plan else None),
-        room_updated=room != state.room_mm,
-        physical_check=bool(purchase_topics(question)),
+    state = update_requirements(
+        replace(previous, active=True) if basket.active else previous, question
     )
-    if priced is not None:
-        basket, text = priced
-        if room is not None:
-            state = replace(state, active=True, room_mm=room)
-        return c.FurnitureAnswerOut(
-            kind="quote", text=text, sources=[], memory=_memory(state, basket)
+    plan = parse_plan(body.plan.model_dump()) if body.plan else None
+    facts = {}
+    sources = []
+    kind = "consultation"
+    if plan and _plan_matches(state, plan):
+        facts["layout"] = asdict(check_layout(plan, min_passage_mm=state.passage_mm))
+        facts["plan"] = asdict(plan)
+    elif plan:
+        facts["layout"] = {"status": "stale"}
+
+    policy = lookup_policy(question, domain="interior", company_id=company_id)
+    if policy:
+        kind = "policy"
+        facts["policy"] = policy["status"]
+        sources.extend(policy["passages"])
+    topics = purchase_topics(question)
+    quote = None
+    if not policy or includes_fees(question):
+        quote = build_quote_reply(
+            question,
+            basket,
+            company_id=company_id,
+            room_mm=state.room_mm or (plan.room_mm if plan else None),
+            room_updated=state.room_mm != previous.room_mm,
+            physical_check=bool(topics),
         )
-    policy = answer_policy(question, domain="interior", company_id=company_id)
-    if policy is not None:
-        return c.FurnitureAnswerOut(
-            kind="policy",
-            text=policy["text"],
-            sources=[c.FurnitureSourceOut(**source) for source in policy["sources"]],
-            memory=_memory(state, basket),
+    if quote:
+        kind, basket = "quote", quote.state
+        facts["catalog"] = quote.facts
+        sources += [
+            {
+                "title": item["name"],
+                "url": item["source_url"],
+                "text": f"{item['name']} {item['price']}원",
+            }
+            for item in quote.facts.get("items", {}).values()
+            if item.get("source_url")
+        ]
+    memory = _memory(state, basket)
+    conditions = memory.model_dump(mode="json", exclude_none=True)
+    if stored is not None:
+        prior = stored.model_dump(mode="json", exclude_none=True)
+        facts["changed_conditions"] = {
+            field: value
+            for group, fields in conditions.items()
+            for field, value in fields.items()
+            if field != "active" and prior[group].get(field) != value
+        }
+    if body.screen_note:
+        conditions["customer_screen"] = body.screen_note
+    query = llm.context_query(question, history)
+    cards = []
+    try:
+        if kind != "policy":
+            with _index_lock, (open_index or open_retriever)() as retriever:
+                official = retriever.search_official(question)
+                if official is not None:
+                    cards = official[:6]
+                elif topics:
+                    cards = physical_evidence(retriever, question, topics)
+                else:
+                    ranked = retriever.search(question, limit=3)
+                    additional = retriever.search(query, limit=3) if query != question else []
+                    cards = list({card.key: card for card in [*ranked, *additional]}.values())[:6]
+    except (ImportError, OSError, RuntimeError, ValueError) as error:
+        _LOG.warning("Furniture consultation cards are unavailable (%s)", type(error).__name__)
+        if kind == "consultation":
+            raise HTTPException(503, "상담 자료를 아직 연결하지 않았습니다.") from error
+    try:
+        text, used = generation.compose(
+            question, history, conditions, cards, facts=facts, seller_sources=sources
         )
-    return _answer_from_cards(question, state, basket, plan)
+    except llm.ModelError as error:
+        raise HTTPException(503, str(error)) from error
+    return c.FurnitureAnswerOut(kind=kind, text=text, sources=used, memory=memory)
 
 
 def _db(call, *args):
@@ -238,19 +284,8 @@ def ask(customer: Buyer, body: c.FurnitureMessageIn) -> c.FurnitureAnswerOut:
     if body.session_id is None:
         body = body.model_copy(update={"session_id": uuid4(), "turn_id": uuid4()})
 
-    def respond():
-        if body.screen_reply:
-            answer = c.FurnitureAnswerOut(
-                kind="screen",
-                text=body.screen_reply,
-                sources=[],
-                memory=body.memory or c.FurnitureMemory(),
-            )
-        else:
-            answer = _answer(customer.company_id, body, question)
-        if body.screen_note:
-            answer = answer.model_copy(update={"text": body.screen_note + "\n\n" + answer.text})
-        return answer
+    def respond(history, stored):
+        return _answer(customer.company_id, body, question, history, stored)
 
     return _db(records.record, customer, body, respond)
 

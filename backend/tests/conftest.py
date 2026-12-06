@@ -1,0 +1,9 @@
+"""Consultation tests opt into a model transport explicitly; never use a developer's key."""
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def offline_consultation(monkeypatch):
+    monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", "local")
+    monkeypatch.setenv("BUILDWISE_RAG_ENCODER_PYTHON", "")

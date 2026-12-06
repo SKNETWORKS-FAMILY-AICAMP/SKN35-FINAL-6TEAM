@@ -1,7 +1,11 @@
 """Customer quotes against explicitly fictional catalog rows."""
 
+from contextlib import nullcontext
+from types import SimpleNamespace
+
 import pytest
 
+from app.api import interior_consult as api
 from app.domains.interior.admin_inventory import INTERIOR_COMPANY_ID
 from app.domains.interior.consultation import __main__ as cli
 from app.domains.interior.consultation import quote_dialogue
@@ -26,14 +30,48 @@ def shop(monkeypatch):
     return calls
 
 
-def run_cli(capsys, *questions, company=None):
-    args = ["consult"]
-    if company:
-        args.extend(["--company-id", str(company)])
-    for question in questions:
-        args.extend(["-q", question])
-    assert cli.main(args) == 0
-    return capsys.readouterr().out.split("상담> ")[1:]
+@pytest.fixture
+def run_cli(monkeypatch, capsys):
+    requests = []
+    monkeypatch.setattr(cli.llm, "enabled", lambda: True)
+    monkeypatch.setattr(
+        cli,
+        "open_retriever",
+        lambda *a, **kw: nullcontext(
+            SimpleNamespace(
+                search_official=lambda q: None,
+                search=lambda *a, **kw: [],
+            )
+        ),
+    )
+
+    def generate(schema, instructions, inputs, *, verbosity):
+        assert verbosity == "low"
+        requests.append(inputs)
+        return schema(
+            text=f"가상 모델 응답 {len(requests)}",
+            citations=[doc["id"] for doc in inputs["documents"]],
+        )
+
+    monkeypatch.setattr(cli.llm, "generate", generate)
+
+    def run(*questions, company=None):
+        args = ["consult"]
+        if company:
+            args.extend(["--company-id", str(company)])
+        for question in questions:
+            args.extend(["-q", question])
+        assert cli.main(args) == 0
+        output = capsys.readouterr().out.split("상담> ")[1:]
+        assert len(output) == len(questions) == len(requests)
+        for i, (printed, req) in enumerate(zip(output, requests, strict=True)):
+            assert printed.splitlines()[0] == f"가상 모델 응답 {i + 1}"
+            assert [line["content"] for line in req["history"] if line["role"] == "user"] == list(
+                questions[:i]
+            )
+        return requests
+
+    return run
 
 
 @pytest.mark.parametrize(
@@ -54,90 +92,103 @@ def test_quote_reply_reports_only_matching_skus(shop, question, skus, no_match):
     assert reply is not None
     assert reply.recommended_skus == skus
     assert reply.no_matching_products is no_match
-    assert quote_dialogue.quote_turn(question, state, **options) == (reply.state, reply.text)
     if no_match is None:
         assert shop == []
     else:
         assert shop[0] == (17, reply.state.categories, (3200, 4000))
 
 
-def test_asks_budget_then_prices_basket_and_revises_items_and_budget(shop, capsys):
+def test_asks_budget_then_prices_basket_and_revises_items_and_budget(shop, run_cli):
     clarify, first, over, owned = run_cli(
-        capsys,
         "침대랑 책상 견적 부탁해요",
         "30만원이요",
         "예산을 20만원으로 낮춰주세요",
         "침대는 이미 있어요. 책상만요.",
     )
-    assert "전체 상품 예산" in clarify
-    assert "상품 합계 250,000원" in first and "남은 예산 50,000원" in first
-    assert "SKU TEST-DESK" in first and "https://shop.example/desk" in first
-    assert "50,000원 초과" in over
-    assert "상품 합계 70,000원" in owned and "TEST-BED" not in owned
+    assert clarify["server"]["catalog"]["needs_budget"]
+    assert (
+        first["server"]["catalog"]["subtotal_krw"] == 250_000
+        and first["server"]["catalog"]["remaining_krw"] == 50_000
+    )
+    assert first["server"]["catalog"]["items"]["desk"]["sku"] == "TEST-DESK"
+    assert first["server"]["catalog"]["items"]["desk"]["source_url"] == "https://shop.example/desk"
+    assert over["server"]["catalog"]["remaining_krw"] == -50_000
+    assert (
+        owned["server"]["catalog"]["subtotal_krw"] == 70_000
+        and "bed" not in owned["server"]["catalog"]["items"]
+    )
     assert shop[-1] == (INTERIOR_COMPANY_ID, ("desk",), None)
 
 
-def test_only_purchased_roles_are_quoted_in_the_selected_company(shop, capsys):
+def test_only_purchased_roles_are_quoted_in_the_selected_company(shop, run_cli):
     result, partial = run_cli(
-        capsys,
         "방 320×400cm예요. 침대는 그대로 쓰고 책상 견적 10만 원으로요.",
         "의자도 추가해 주세요.",
         company=91,
     )
     assert shop == [(91, ("desk",), (3200, 4000)), (91, ("desk", "chair"), (3200, 4000))]
-    assert "70,000원" in result and "TEST-BED" not in result and "IKEA UK" not in result
-    assert "의자" in partial and "소계 70,000원" in partial and "전체 견적은 미정" in partial
-    assert "상품 합계" not in partial
+    catalog = result["server"]["catalog"]
+    assert catalog["subtotal_krw"] == 70_000 and "bed" not in catalog["items"]
+    assert "IKEA UK" not in catalog["price_basis"]
+    partial = partial["server"]["catalog"]
+    assert partial["missing"] == ["의자"] and partial["subtotal_krw"] == 70_000
+    assert partial["remaining_krw"] is None
 
 
-def test_room_reply_and_incremental_budget_keep_the_requested_item(shop, capsys):
+def test_room_reply_and_incremental_budget_keep_the_requested_item(shop, run_cli):
     initial, measured, lower = run_cli(
-        capsys,
         "30만원으로 살 수 있는 책상을 찾고 있어요.",
         "320×400cm",
         "예산을 10만원 줄여주세요.",
     )
-    assert "방 안쪽 가로×세로" in initial and "SKU TEST-DESK" in initial
-    assert "방 치수" in measured
-    assert "200,000원" in lower and "남은 예산 130,000원" in lower
+    assert initial["server"]["catalog"]["fit_check"] is None
+    assert initial["server"]["catalog"]["items"]["desk"]["sku"] == "TEST-DESK"
+    assert measured["server"]["catalog"]["fit_check"] == "individual_footprints"
+    assert lower["conditions"]["basket"]["budget"] == 200_000
+    assert lower["server"]["catalog"]["remaining_krw"] == 130_000
     assert shop[-1] == (INTERIOR_COMPANY_ID, ("desk",), (3200, 4000))
 
 
-def test_budget_first_then_furniture_selection(shop, capsys):
-    clarify, quote = run_cli(capsys, "50만원이요.", "침대랑 책상이요.")
-    assert "새로 살 가구" in clarify
-    assert "상품 합계 250,000원" in quote and "남은 예산 250,000원" in quote
+def test_budget_first_then_furniture_selection(shop, run_cli):
+    clarify, quote = run_cli("50만원이요.", "침대랑 책상이요.")
+    assert clarify["server"]["catalog"]["needs_categories"]
+    assert (
+        quote["server"]["catalog"]["subtotal_krw"]
+        == quote["server"]["catalog"]["remaining_krw"]
+        == 250_000
+    )
 
 
-def test_ownership_predicate_applies_to_grouped_items(shop, capsys):
-    [reply] = run_cli(capsys, "침대와 의자는 이미 있어요. 책상 견적을 20만원으로 부탁해요.")
-    assert shop[-1][1] == ("desk",) and "상품 합계 70,000원" in reply
+def test_ownership_predicate_applies_to_grouped_items(shop, run_cli):
+    [reply] = run_cli("침대와 의자는 이미 있어요. 책상 견적을 20만원으로 부탁해요.")
+    assert shop[-1][1] == ("desk",) and reply["server"]["catalog"]["subtotal_krw"] == 70_000
 
 
 @pytest.mark.parametrize(
     "condition", ["흰색 책상과 의자 두 개", "책상과 책장", "원목 책상", "배송비 포함 책상"]
 )
-def test_cannot_silently_drop_quantity_extra_product_or_cost_condition(condition, shop, capsys):
+def test_cannot_silently_drop_quantity_extra_product_or_cost_condition(condition, shop, run_cli):
     clarification, budget, basic = run_cli(
-        capsys,
         f"{condition} 30만 원으로 견적 부탁해요",
         "예산은 35만원이요",
         "기본형으로 해 주세요.",
     )
-    assert "기본" in clarification and "SKU" not in clarification
-    assert "앞서 요청" in budget and "SKU" not in budget
-    assert "TEST-DESK" in basic and "350,000원" in basic
+    assert clarification["server"]["catalog"]["unchecked_constraint"]
+    assert budget["server"]["catalog"]["pending_constraint"]
+    assert "items" not in budget["server"]["catalog"]
+    assert basic["server"]["catalog"]["items"]["desk"]["sku"] == "TEST-DESK"
+    assert basic["conditions"]["basket"]["budget"] == 350_000
     assert len(shop) == 1
 
 
-def test_quote_unavailable_has_no_total_or_products(monkeypatch, capsys):
+def test_quote_unavailable_has_no_total_or_products(monkeypatch, run_cli):
     def unavailable(*args, **kwargs):
         raise OSError("test connection unavailable")
 
     monkeypatch.setattr(quote_dialogue, "find_quote_items", unavailable)
     question = "50만 원으로 침대랑 책상 견적 내줘"
-    [reply] = run_cli(capsys, question)
-    assert "조회할 수 없어" in reply and "상품 합계" not in reply
+    [reply] = run_cli(question)
+    assert reply["server"]["catalog"] == {"available": False}
     result = quote_dialogue.build_quote_reply(
         question, quote_dialogue.QuoteRequest(), company_id=17, room_mm=None
     )
@@ -145,14 +196,18 @@ def test_quote_unavailable_has_no_total_or_products(monkeypatch, capsys):
     assert result.recommended_skus == () and result.no_matching_products is None
 
 
-def test_item_policy_question_is_answered_between_two_quote_turns(shop, capsys, monkeypatch):
+def test_item_policy_question_is_answered_between_two_quote_turns(shop, run_cli, monkeypatch):
     def policy(question, *, domain, company_id):
         assert (domain, company_id) == ("interior", 74)
-        return {"text": "시험 판매사 안내", "sources": [{"title": "시험 정책", "url": ""}]}
+        if not ("배송비" in question or "설치비" in question):
+            return None
+        return {
+            "status": {"shipping_fee": "published"},
+            "passages": [{"title": "시험 정책", "url": "", "text": "시험 판매사 안내"}],
+        }
 
-    monkeypatch.setattr(cli, "answer_policy", policy)
+    monkeypatch.setattr(api, "lookup_policy", policy)
     quoted, shipping, installation, revised, combined = run_cli(
-        capsys,
         "30만원으로 침대와 책상 견적 내줘",
         "책상 배송비 얼마예요?",
         "침대 설치비 견적은요?",
@@ -160,8 +215,9 @@ def test_item_policy_question_is_answered_between_two_quote_turns(shop, capsys, 
         "배송비 포함 총 견적은요?",
         company=74,
     )
-    assert "상품 합계 250,000원" in quoted
-    assert all("시험 정책" in answer and "SKU" not in answer for answer in (shipping, installation))
-    assert "TEST-DESK" in revised and "TEST-BED" not in revised
-    assert "부대비용" in combined and "상품 합계" not in combined
+    assert quoted["server"]["catalog"]["subtotal_krw"] == 250_000
+    for turn in (shipping, installation):
+        assert turn["documents"][0]["source"] == "시험 정책" and "catalog" not in turn["server"]
+    assert set(revised["server"]["catalog"]["items"]) == {"desk"}
+    assert combined["server"]["catalog"]["unchecked_constraint"] and "policy" in combined["server"]
     assert len(shop) == 2

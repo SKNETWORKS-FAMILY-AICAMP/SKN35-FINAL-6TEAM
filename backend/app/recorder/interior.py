@@ -63,9 +63,33 @@ def record(customer, body, respond):
                 " VALUES (%s,%s,%s,'text','user',%s)",
                 (*turn, question),
             )
+        # Only completed earlier turns from this customer-owned session can inform a reply.
+        cur.execute(
+            "SELECT u.content,a.content,a.reply_metadata FROM buildwise_interior.consultation_messages u"
+            " JOIN buildwise_interior.consultation_messages a USING(company_id,session_id,turn_id)"
+            " WHERE u.company_id=%s AND u.session_id=%s AND u.role='user' AND a.role='assistant'"
+            " AND u.message_id < (SELECT message_id FROM buildwise_interior.consultation_messages"
+            " WHERE company_id=%s AND session_id=%s AND turn_id=%s AND role='user')"
+            " ORDER BY u.message_id DESC LIMIT 12",
+            (*scope, *turn),
+        )
+        completed = cur.fetchall()
+        history = [
+            {"role": role, "content": text[:1200]}
+            for question_text, answer_text, _ in reversed(completed)
+            for role, text in (("user", question_text), ("assistant", answer_text))
+        ]
+        memory = next(
+            (
+                value
+                for _, _, meta in completed
+                if meta and (value := json.loads(meta).get("memory"))
+            ),
+            None,
+        )
         conn.commit()
     # Keep the question even if the answer engine is unavailable. Release the DB lock during search.
-    answer = respond()
+    answer = respond(history, c.FurnitureMemory.model_validate(memory) if memory else None)
     metadata = mask_tree(answer.model_dump(mode="json", exclude={"text"}))
     with closing(get_pooled_connection()) as conn, conn.cursor() as cur:
         _session(cur, customer, body.session_id)

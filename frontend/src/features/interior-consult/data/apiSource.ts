@@ -10,7 +10,7 @@ type Memory = components["schemas"]["FurnitureMemory"];
 const PRODUCTS_FAILED = "판매점의 상품을 불러올 수 없습니다. 잠시 후 다시 불러와 주세요.";
 const ANSWER_FAILED: Record<number, string> = {
   422: "질문을 알아듣지 못했어요. 조금 짧게 나눠서 적어 주세요.",
-  503: "상담 자료 또는 기록 저장소에 연결할 수 없습니다. 다시 시도해 주세요.",
+  503: "상담 모델, 자료 또는 대화 저장소에 연결할 수 없습니다. 다시 시도해 주세요.",
 };
 
 export const apiSource: InteriorSource = {
@@ -66,7 +66,7 @@ export const apiSource: InteriorSource = {
     if (!data) throw new SourceError(response.status, PRODUCTS_FAILED);
     return data.items.map((item) => ({ ...item, price_note: data.price_note }));
   },
-  async ask({ question, memory, plan, sessionId, turnId, screenReply, screenNote }) {
+  async ask({ question, memory, plan, sessionId, turnId, screenNote }) {
     const { data, response } = await api.POST("/api/interior-consult/messages", {
       params: { header: { "X-Buildwise-Customer-Request": "1" } },
       body: {
@@ -75,7 +75,6 @@ export const apiSource: InteriorSource = {
         plan,
         session_id: sessionId,
         turn_id: turnId,
-        screen_reply: screenReply,
         screen_note: screenNote,
       },
     });
