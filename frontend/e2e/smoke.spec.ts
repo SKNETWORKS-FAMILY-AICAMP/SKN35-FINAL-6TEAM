@@ -162,7 +162,9 @@ test("신규 조립 여덟 부품을 선택해 DB 가격과 RAG 근거가 있는
     await page.getByRole("dialog").getByRole("checkbox").check();
   await page.getByRole("button", { name: "확인하고 견적 승인" }).click();
   await page.getByRole("button", { name: "결제하기", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "결제가 되었습니다." })).toBeVisible();
+  const success = page.getByRole("dialog", { name: "결제가 성공적으로 되었습니다!" });
+  await expect(success).toBeVisible();
+  await success.getByRole("button", { name: "홈으로 가기" }).click();
   await expect(page.getByRole("heading", { name: "어떤 PC가 필요하세요?" })).toBeVisible();
   expect(retired).toEqual([]);
 });

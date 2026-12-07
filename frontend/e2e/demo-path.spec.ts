@@ -31,7 +31,9 @@ async function buildWithRecommendations(page: Page, budget: string, company?: st
   await expect(page.getByRole("heading", { name: "선택하신 견적을 승인했어요." })).toBeVisible();
   await page.getByRole("button", { name: /결제 화면으로 이동/ }).click();
   await page.getByRole("button", { name: "결제하기", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "결제가 되었습니다." })).toBeVisible();
+  const success = page.getByRole("dialog", { name: "결제가 성공적으로 되었습니다!" });
+  await expect(success).toBeVisible();
+  await success.getByRole("button", { name: "홈으로 가기" }).click();
 }
 
 test.describe("시연 데이터 신규 조립", () => {

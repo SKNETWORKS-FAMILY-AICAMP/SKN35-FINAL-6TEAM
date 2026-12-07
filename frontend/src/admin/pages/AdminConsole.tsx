@@ -8,7 +8,7 @@ import {
 } from "../../features/pc-consult/seller/adminSession";
 import { StockList } from "../../features/pc-consult/seller/StockWorkspace";
 import "../../features/pc-consult/seller/stockWorkspace.css";
-import { ADMIN_DOMAINS } from "../domain/adminDomains";
+import { ADMIN_DOMAINS, PREVIEW_DOMAINS } from "../domain/adminDomains";
 import { isPreview, preparePreview } from "../api/transport";
 import "../components/admin.css";
 import "../components/admin-kit.css";
@@ -62,7 +62,6 @@ export function AdminConsole({
   onLoginRequired,
   onLogout,
 }: AdminConsoleProps) {
-  const config = ADMIN_DOMAINS[domain];
   const [restoredSession, setRestoredSession] = useState<AdminSession | null>(null);
   const [restoreError, setRestoreError] = useState(false);
   const [restoreAttempt, setRestoreAttempt] = useState(0);
@@ -77,6 +76,7 @@ export function AdminConsole({
   const [menuOpen, setMenuOpen] = useState(false);
   const [previewReady, setPreviewReady] = useState(() => !(import.meta.env.DEV && isPreview()));
   const preview = import.meta.env.DEV && isPreview();
+  const config = preview ? PREVIEW_DOMAINS[domain] : ADMIN_DOMAINS[domain];
   const session = accessLost ? null : (initialSession ?? restoredSession);
 
   const loseAccess = useCallback(
@@ -332,6 +332,7 @@ export function AdminConsole({
           ) : page === "quotes" ? (
             <QuotesPage
               domain={domain}
+              config={config}
               includeTest={includeTest}
               onAccessLost={loseAccess}
               onOpenConsultation={openConsultation}

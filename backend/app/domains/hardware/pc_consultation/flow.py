@@ -7,6 +7,10 @@ class InputError(ValueError):
     """The customer's request cannot be applied to this catalog or consultation."""
 
 
+class ClarificationNeeded(InputError):
+    """The planner needs the customer's answer before choosing replacement parts."""
+
+
 PURPOSES = {"gaming": "게임", "image": "이미지 편집", "video": "영상 편집", "other": "일반 작업"}
 
 

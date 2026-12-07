@@ -1,0 +1,379 @@
+{
+  "model_name": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+  "revision": "faf4aa4225822f3bc6376869cb1164e8e3feedd0",
+  "tokenizer_sha256": "fa685fc160bbdbab64058d4fc91b60e62d207e8dc60b9af5c002c5ab946ded00",
+  "token_limit": 128,
+  "chunk_budget": 110,
+  "overlap_budget": 20,
+  "special_tokens_included": true,
+  "padding": false,
+  "truncation": false,
+  "by_domain": {
+    "hardware": {
+      "sources": 5,
+      "chunks": 15,
+      "min_tokens": 37,
+      "max_tokens": 63,
+      "over_pilot_budget": 0,
+      "over_model_limit": 0,
+      "questions": 14,
+      "answerable": 13
+    },
+    "interior": {
+      "sources": 6,
+      "chunks": 13,
+      "min_tokens": 46,
+      "max_tokens": 71,
+      "over_pilot_budget": 0,
+      "over_model_limit": 0,
+      "questions": 14,
+      "answerable": 13
+    }
+  },
+  "chunks": [
+    {
+      "sample_id": "pc-psu-75-500",
+      "chunk_key": "hardware:pilot-pc-psu-75-500:v1:c000",
+      "domain": "hardware",
+      "source_id": "pc-epa-energystar-computers9",
+      "tokens": 55,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "pc-psu-over500",
+      "chunk_key": "hardware:pilot-pc-psu-over500:v1:c000",
+      "domain": "hardware",
+      "source_id": "pc-epa-energystar-computers9",
+      "tokens": 55,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "pc-psu-under75",
+      "chunk_key": "hardware:pilot-pc-psu-under75:v1:c000",
+      "domain": "hardware",
+      "source_id": "pc-epa-energystar-computers9",
+      "tokens": 55,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "pc-cpufreq-observed",
+      "chunk_key": "hardware:pilot-pc-cpufreq-observed:v1:c000",
+      "domain": "hardware",
+      "source_id": "PC-021",
+      "tokens": 57,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "pc-cpufreq-requested",
+      "chunk_key": "hardware:pilot-pc-cpufreq-requested:v1:c000",
+      "domain": "hardware",
+      "source_id": "PC-021",
+      "tokens": 55,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "pc-cpufreq-governor",
+      "chunk_key": "hardware:pilot-pc-cpufreq-governor:v1:c000",
+      "domain": "hardware",
+      "source_id": "PC-021",
+      "tokens": 52,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "pc-amd-active",
+      "chunk_key": "hardware:pilot-pc-amd-active:v1:c000",
+      "domain": "hardware",
+      "source_id": "PC-022",
+      "tokens": 51,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "pc-amd-passive",
+      "chunk_key": "hardware:pilot-pc-amd-passive:v1:c000",
+      "domain": "hardware",
+      "source_id": "PC-022",
+      "tokens": 46,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "pc-amd-guided",
+      "chunk_key": "hardware:pilot-pc-amd-guided:v1:c000",
+      "domain": "hardware",
+      "source_id": "PC-022",
+      "tokens": 60,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "pc-presentmon-fps",
+      "chunk_key": "hardware:pilot-pc-presentmon-fps:v1:c000",
+      "domain": "hardware",
+      "source_id": "PC-026",
+      "tokens": 43,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "pc-presentmon-simulation",
+      "chunk_key": "hardware:pilot-pc-presentmon-simulation:v1:c000",
+      "domain": "hardware",
+      "source_id": "PC-026",
+      "tokens": 37,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "pc-presentmon-gputime",
+      "chunk_key": "hardware:pilot-pc-presentmon-gputime:v1:c000",
+      "domain": "hardware",
+      "source_id": "PC-026",
+      "tokens": 44,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "pc-vulkan-instance",
+      "chunk_key": "hardware:pilot-pc-vulkan-instance:v1:c000",
+      "domain": "hardware",
+      "source_id": "pc-khronos-vulkan-versions",
+      "tokens": 44,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "pc-vulkan-header",
+      "chunk_key": "hardware:pilot-pc-vulkan-header:v1:c000",
+      "domain": "hardware",
+      "source_id": "pc-khronos-vulkan-versions",
+      "tokens": 63,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "pc-vulkan-feature",
+      "chunk_key": "hardware:pilot-pc-vulkan-feature:v1:c000",
+      "domain": "hardware",
+      "source_id": "pc-khronos-vulkan-versions",
+      "tokens": 41,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "int-home-formaldehyde",
+      "chunk_key": "interior:pilot-int-home-formaldehyde:v1:c000",
+      "domain": "interior",
+      "source_id": "kr-iaq-new-homes",
+      "tokens": 46,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "int-home-radon",
+      "chunk_key": "interior:pilot-int-home-radon:v1:c000",
+      "domain": "interior",
+      "source_id": "kr-iaq-new-homes",
+      "tokens": 52,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "int-library-formaldehyde",
+      "chunk_key": "interior:pilot-int-library-formaldehyde:v1:c000",
+      "domain": "interior",
+      "source_id": "kr-iaq-maintenance",
+      "tokens": 49,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "int-academy-co2-default",
+      "chunk_key": "interior:pilot-int-academy-co2-default:v1:c000",
+      "domain": "interior",
+      "source_id": "kr-iaq-maintenance",
+      "tokens": 61,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "int-academy-co2-exception",
+      "chunk_key": "interior:pilot-int-academy-co2-exception:v1:c000",
+      "domain": "interior",
+      "source_id": "kr-iaq-maintenance",
+      "tokens": 56,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "int-wallpaper-emission",
+      "chunk_key": "interior:pilot-int-wallpaper-emission:v1:c000",
+      "domain": "interior",
+      "source_id": "kr-material-emissions",
+      "tokens": 55,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "int-sealant-emission",
+      "chunk_key": "interior:pilot-int-sealant-emission:v1:c000",
+      "domain": "interior",
+      "source_id": "kr-material-emissions",
+      "tokens": 54,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "int-ventilation-stage",
+      "chunk_key": "interior:pilot-int-ventilation-stage:v1:c000",
+      "domain": "interior",
+      "source_id": "kr-ventilation-dwellings",
+      "tokens": 61,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "int-ventilation-rooms",
+      "chunk_key": "interior:pilot-int-ventilation-rooms:v1:c000",
+      "domain": "interior",
+      "source_id": "kr-ventilation-dwellings",
+      "tokens": 71,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "int-accessible-living-light",
+      "chunk_key": "interior:pilot-int-accessible-living-light:v1:c000",
+      "domain": "interior",
+      "source_id": "kr-accessible-home",
+      "tokens": 57,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "int-accessible-bedroom-light",
+      "chunk_key": "interior:pilot-int-accessible-bedroom-light:v1:c000",
+      "domain": "interior",
+      "source_id": "kr-accessible-home",
+      "tokens": 57,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "int-dse-screen-height",
+      "chunk_key": "interior:pilot-int-dse-screen-height:v1:c000",
+      "domain": "interior",
+      "source_id": "intl-uk-hse-indg36",
+      "tokens": 50,
+      "unknown_tokens": 0
+    },
+    {
+      "sample_id": "int-dse-window-glare",
+      "chunk_key": "interior:pilot-int-dse-window-glare:v1:c000",
+      "domain": "interior",
+      "source_id": "intl-uk-hse-indg36",
+      "tokens": 57,
+      "unknown_tokens": 0
+    }
+  ],
+  "queries": {
+    "count": 28,
+    "min_tokens": 19,
+    "max_tokens": 44,
+    "over_model_limit": 0,
+    "rows": [
+      {
+        "id": "pc-q01",
+        "tokens": 40
+      },
+      {
+        "id": "pc-q02",
+        "tokens": 35
+      },
+      {
+        "id": "pc-q03",
+        "tokens": 33
+      },
+      {
+        "id": "pc-q04",
+        "tokens": 44
+      },
+      {
+        "id": "pc-q05",
+        "tokens": 30
+      },
+      {
+        "id": "pc-q06",
+        "tokens": 29
+      },
+      {
+        "id": "pc-q07",
+        "tokens": 31
+      },
+      {
+        "id": "pc-q08",
+        "tokens": 30
+      },
+      {
+        "id": "pc-q09",
+        "tokens": 23
+      },
+      {
+        "id": "pc-q10",
+        "tokens": 27
+      },
+      {
+        "id": "pc-q11",
+        "tokens": 27
+      },
+      {
+        "id": "pc-q12",
+        "tokens": 26
+      },
+      {
+        "id": "pc-q13",
+        "tokens": 29
+      },
+      {
+        "id": "pc-q14",
+        "tokens": 24
+      },
+      {
+        "id": "int-q01",
+        "tokens": 39
+      },
+      {
+        "id": "int-q02",
+        "tokens": 19
+      },
+      {
+        "id": "int-q03",
+        "tokens": 40
+      },
+      {
+        "id": "int-q04",
+        "tokens": 31
+      },
+      {
+        "id": "int-q05",
+        "tokens": 44
+      },
+      {
+        "id": "int-q06",
+        "tokens": 36
+      },
+      {
+        "id": "int-q07",
+        "tokens": 42
+      },
+      {
+        "id": "int-q08",
+        "tokens": 35
+      },
+      {
+        "id": "int-q09",
+        "tokens": 33
+      },
+      {
+        "id": "int-q10",
+        "tokens": 29
+      },
+      {
+        "id": "int-q11",
+        "tokens": 24
+      },
+      {
+        "id": "int-q12",
+        "tokens": 20
+      },
+      {
+        "id": "int-q13",
+        "tokens": 34
+      },
+      {
+        "id": "int-q14",
+        "tokens": 37
+      }
+    ]
+  }
+}

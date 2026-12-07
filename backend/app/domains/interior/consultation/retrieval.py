@@ -1,6 +1,8 @@
 """Load and search the furniture domain's own source-checked consultation cards."""
 
+import hashlib
 import json
+import logging
 import os
 from collections.abc import Iterator, Sequence
 from contextlib import ExitStack, closing, contextmanager
@@ -12,12 +14,14 @@ from uuid import uuid5
 
 from qdrant_client import QdrantClient
 
+from app.consultation.llm import settings as consultation_settings
 from app.rag.embeddings import LocalEmbedder
 from app.rag.points import POINT_NAMESPACE, Point, build_payload
 from app.rag.qdrant_store import QdrantStore
 from app.rag.reranker import Reranker, create_reranker
 from app.rag.search import search as keyword_search
 
+from . import bge
 from .encoder import EncoderProcess, open_encoder
 
 _BACKEND = Path(__file__).resolve().parents[4]
@@ -30,6 +34,7 @@ COLLECTION = "buildwise_interior_consultation"
 _CONSULTATION = "침실 상담"
 _LAYOUT_REFERENCE = "배치 테스트 참고"
 _SOURCE_CHECKED = "source_checked"
+_LOG = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -147,14 +152,41 @@ def _load_points(cards_path: Path, *additional_cards: Path) -> list[Point]:
     return list(points.values())
 
 
+def consultation_profile():
+    if os.getenv("BUILDWISE_INTERIOR_BGE_CANDIDATE") == "1":
+        return (
+            "bge-conditions",
+            bge.CANDIDATE_CHECKPOINT,
+            DEFAULT_INDEX.with_name("qdrant-interior-bge-conditions"),
+        )
+    return "bge-trained", bge.CHECKPOINT, DEFAULT_INDEX
+
+
+def index_fingerprint() -> str:
+    """Identify the default production cards and their embedding model."""
+    _, checkpoint, _ = consultation_profile()
+    model = json.dumps(bge.model_schema(checkpoint), sort_keys=True).encode()
+    digest = hashlib.sha256(model)
+    for cards in (DEFAULT_CARDS, DEFAULT_SUPPLEMENT):
+        digest.update(hashlib.sha256(cards.read_bytes()).digest())
+    return digest.hexdigest()
+
+
 def index_cards(
     cards_path: Path,
     index_path: Path,
     embedder: LocalEmbedder | EncoderProcess,
     *,
     additional_cards: Sequence[Path] = (),
+    model_schema: dict | None = None,
 ) -> int:
     """Upsert authored cards by stable ID and return the collection size."""
+    schema = bge.model_schema() if model_schema is None else model_schema
+    if (
+        "checkpoint_sha256" in schema
+        and getattr(embedder, "checkpoint_sha256", None) != schema["checkpoint_sha256"]
+    ):
+        raise ValueError("가구 문서 인코더와 색인의 체크포인트가 다릅니다.")
     points = _load_points(cards_path, *additional_cards)
     texts = {point.payload["chunk_key"]: point.payload for point in points}
     report = embedder.token_report(texts)
@@ -163,7 +195,7 @@ def index_cards(
         raise ValueError(f"임베딩 입력 한도를 넘은 카드를 줄여 주세요: {keys}")
     vectors = embedder.embed_documents(point.payload["chunk_text"] for point in points)
     with closing(QdrantClient(path=str(index_path))) as client:
-        return QdrantStore(client, COLLECTION).upsert(points, vectors)
+        return QdrantStore(client, COLLECTION, model_schema=schema).upsert(points, vectors)
 
 
 class ConsultationRetriever:
@@ -173,6 +205,7 @@ class ConsultationRetriever:
         embedder: LocalEmbedder | EncoderProcess | None,
         *,
         reranker: Reranker | None = None,
+        local_preview: bool = False,
     ):
         self._store = store
         self._embedder = embedder
@@ -182,6 +215,19 @@ class ConsultationRetriever:
             else create_reranker(os.getenv("BUILDWISE_RERANKER", "lexical"))
         )
         self.mode = "hybrid" if embedder is not None else "keyword"
+        self._local_preview = local_preview
+
+    def search_official(self, question: str) -> list[Evidence] | None:
+        if not self._local_preview:
+            return None
+        from .dpr_preview import is_official_question, search_official_bge
+
+        try:
+            if is_official_question(question):
+                return search_official_bge(question, self._embedder)
+        except (OSError, ImportError, RuntimeError, ValueError, KeyError) as error:
+            _LOG.warning("Local official reference preview unavailable (%s)", type(error).__name__)
+        return None
 
     def product_cards(self, topic: str) -> list[Evidence]:
         """Read manufacturer-scoped evidence for an exact installation topic."""
@@ -222,12 +268,18 @@ class ConsultationRetriever:
 
 @contextmanager
 def open_retriever(
-    index_path: Path = DEFAULT_INDEX,
+    index_path: Path | None = None,
     model_cache: Path = DEFAULT_MODEL_CACHE,
     *,
     encoder_python: Path | None = None,
 ) -> Iterator[ConsultationRetriever]:
     """Use the local model when available and the same Qdrant records as a keyword fallback."""
+    model, checkpoint, default_index = consultation_profile()
+    index_path = index_path or default_index
+    if encoder_python is None and (
+        configured := consultation_settings().get("BUILDWISE_RAG_ENCODER_PYTHON")
+    ):
+        encoder_python = Path(configured)
     if not index_path.is_dir():
         raise FileNotFoundError(
             f"가구 상담 색인이 없습니다. 먼저 index를 실행해 주세요: {index_path}"
@@ -235,15 +287,24 @@ def open_retriever(
     with closing(QdrantClient(path=str(index_path))) as client, ExitStack() as resources:
         if not client.collection_exists(COLLECTION):
             raise FileNotFoundError(f"가구 상담 컬렉션이 없습니다: {COLLECTION}")
-        store = QdrantStore(client, COLLECTION)
+        store = QdrantStore(client, COLLECTION, model_schema=bge.model_schema(checkpoint))
         store._check_collection()
         try:
-            embedder, _ = resources.enter_context(open_encoder(model_cache, encoder_python))
+            embedder, info = resources.enter_context(
+                open_encoder(model_cache, encoder_python, model=model)
+            )
+            if info["checkpoint_sha256"] != store.model_schema["checkpoint_sha256"]:
+                raise ValueError("가구 질문 인코더와 문서 색인의 체크포인트가 다릅니다.")
         except (
             ImportError,
             FileNotFoundError,
         ):
-            if encoder_python is not None:
+            if encoder_python is not None or index_path.resolve() == default_index.resolve():
                 raise
             embedder = None
-        yield ConsultationRetriever(store, embedder)
+        yield ConsultationRetriever(
+            store,
+            embedder,
+            local_preview=index_path == default_index
+            and os.getenv("BUILDWISE_RAG_LOCAL_PREVIEW") == "1",
+        )

@@ -1,0 +1,47 @@
+{
+  "문항_유형": "공식 문서 한국어 근거 검색, 모델 응답과 순위를 참조하지 않은 합성 평가",
+  "문항_수": 39,
+  "상황군_수": 39,
+  "원본_분포": {
+    "kr-housing-electric": 3,
+    "kr-fire-corridors-finish": 3,
+    "kr-workstation-safety": 3,
+    "kr-vdt-guideline": 3,
+    "kr-kec": 3,
+    "intl-uk-ad-p": 3,
+    "intl-uk-ad-7": 3,
+    "intl-uk-ad-k": 3,
+    "intl-uk-ad-o": 3,
+    "intl-uk-hse-l108": 3,
+    "intl-cn-light-fatigue-2022": 3,
+    "intl-uk-hse-hsg264": 3,
+    "intl-us-gsa-cbs-2026": 3
+  },
+  "이전_정규화_질문_완전일치": 0,
+  "이전_정답·유사오답_청크_ID_교차": 0,
+  "기존_고유질문_대조_수": 593,
+  "문자5그램_최대_Jaccard": 0.12605,
+  "대조한_원본_위치_수": {
+    "PDF": 66,
+    "HWP": 12
+  },
+  "검증방식": "PDFium으로 보관 PDF 실제 쪽을 직접 추출하고 HWP OLE/BodyText에서 원본 문단을 다시 검증. 문자 4그램 일치율은 위치 탐색 보조 지표이며 실제 질답과 대조 이유는 해당 근거 내용을 확인해 작성.",
+  "최소_원본_문자4그램_포함률": 1.0,
+  "상대적으로_낮은_위치의_문자4그램_포함률": {},
+  "원본_SHA256": {
+    "kr-housing-electric": "36fd9e598ea16bbf8eac9a456c050bb1f8da0679d14a6ba8069cad9117e059e2",
+    "kr-fire-corridors-finish": "16343ee1e86066c66dde46fc9398490d6bc541a2ade06fce891809ddbd8db8ca",
+    "kr-workstation-safety": "149ddf743f837df2e3fd76f3dbf0437b112d2b6ffa017e86c25590ca00940759",
+    "kr-vdt-guideline": "95719ff5472a835034921631b58ca4340d0cb5807e13306ead39fffbce677bd1",
+    "kr-kec": "82dc2a7a1ffc6884173cec6d14be8fe72134625cb63f17306f4e4b5201879d97",
+    "intl-uk-ad-p": "c7128889ff469b0cdaa746988b96033ab5757bc624f1d3774b826dffb355c6de",
+    "intl-uk-ad-7": "ed10d1c553483595fce422f230873e97140ca92660d2a3999274b308328aab4b",
+    "intl-uk-ad-k": "134e7b07b0730474efd6b5b65ce0bc7a9cf5db05bfa8491588b7884d42c10e51",
+    "intl-uk-ad-o": "36abadd39347d5d8a1c5fe0c021758efd8ecc09dc8f129393e47bcfa5edefab6",
+    "intl-uk-hse-l108": "93ed15e0685a4e7b383174ddbf7a5344dfb4e4b13230834c4541205edf5a7388",
+    "intl-cn-light-fatigue-2022": "1c619078062f11ef689d42e563ff628e38f27014f2ddbe31619c7e08ce3f5666",
+    "intl-uk-hse-hsg264": "179c858c3314a46e0a096d66a46e3abe9d994d466df3be61f4eccb83292ff3b0",
+    "intl-us-gsa-cbs-2026": "da98e920f624b4668026263a3e8a89772c211310e94fa45421d0bc2ec152e0ca"
+  },
+  "JSONL_SHA256": "4bcb2a60d502e88ea608c6f88fe3e0e5afb8c2a41ea5e1a6efaaaf30f0c5e505"
+}

@@ -1,0 +1,24 @@
+{
+  "mode": "offline_only",
+  "domain": "consultation",
+  "files": {
+    "questions_only.jsonl": "00071aa71716b022b04fdf170d1f418d093a1d07ff73e065005e9e9feef30f32",
+    "judgment_1.jsonl": "6360660f5cdddbfac4162e252e4f9856035116657868a1ef2e4cf3b321884f7e",
+    "judgment_3.jsonl": "041098c8f61bbb35f765aee1bfb41e8fdb0d7fe1b0c7c5141604d4394a8a214c",
+    "blind_audit.json": "6e82ab99c7cdc496f89fbb80dae9d28b2be24038864c12a291b1a8796b5af103",
+    "semantic_prompt.md": "d7ee6fbf64dc8056dd0176856efc378fab906fdb65f394982fa4fe79dbce7fc1",
+    "sealed_hash.json": "93720868d47d90f17441d0fb62653693feb887f2338403e0b3025d57d013c550",
+    "fallback_questions.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "judgment_2.jsonl": "6226d61efbc868bfa9e9084d5cde6d0c90e40175bedbe78129b10e5208c00758",
+    "reference_cards.json": "570449440725951a5bf71601348da5a472fef0afde53f196c1faaac460b7e7b3",
+    "recipe.json": "71a5496e0677d87f127c8ff720ebdeb5ceb925f2a3f73a57bcf14a0acfb27b0f",
+    "independent_author_audit.json": "d5229aa02d33a7070c96278988d42184b9062753f94a2fa0e9bdd5bbf4b26edc",
+    "blind_reranker_scores.jsonl": "f868bc80f622bb7cb6f592af848cd6087c121947c78323005e80cc8f396a1ce3",
+    "judgments_locked.json": "64aecc03fb522bc0c8eca558654a17679ca20c2bd03aac41190b69b2fe281a42",
+    "locked.json": "8228f44a3d7810905e2dfb28d8b672ad5e5229e564b7819e5fd071efec514ada",
+    "anonymous_input_sha256.json": "a60c53b2806aefb585d0d7e63264fe4e7f6e899ad33aefd04fea0875aff3db63",
+    "blind.jsonl": "49f791ab351afa029daca3eaa3c99ec55ae017e6978c468b5e2097d92a99b04a",
+    "evaluation.json": "7f5547e52d328eb09f78f5eea320cee38eaf05cd11827fc71ab4fec8324ce0fe",
+    "formal_fallback.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+}

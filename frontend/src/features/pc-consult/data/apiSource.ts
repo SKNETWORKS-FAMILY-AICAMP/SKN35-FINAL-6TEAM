@@ -48,7 +48,11 @@ function surveyBody(survey: Survey): components["schemas"]["Survey"] {
     owned: Object.fromEntries(
       Object.values(survey.owned).map((owned) => [
         owned.category,
-        { category: owned.category, name: owned.name, part_id: owned.part?.part_id ?? null },
+        {
+          category: owned.category,
+          name: owned.name,
+          part_id: owned.part?.part_id ?? owned.part_id ?? null,
+        },
       ]),
     ),
   };
@@ -86,7 +90,7 @@ function candidateBody(input: CandidateRequest) {
   };
 }
 
-export function createApiSource(sessionId: string) {
+export function createApiSource(sessionId: string, signedIn = false) {
   const params = { path: { session_id: sessionId } };
   const toMessage = (row: components["schemas"]["MessageOut"]): ChatMessage => ({
     ...row,
@@ -138,6 +142,17 @@ export function createApiSource(sessionId: string) {
         }),
       ),
   };
+  if (signedIn) {
+    source.purchase = (quote_id) =>
+      result(api.POST(`${route}/purchases`, { params, body: { quote_id } }));
+    source.purchases = (offset, limit) =>
+      result(
+        api.GET("/api/pc-consult/purchases", {
+          params: { query: { offset, limit } },
+          cache: "no-store",
+        }),
+      );
+  }
   return {
     ...source,
     async messages() {

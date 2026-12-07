@@ -19,12 +19,11 @@ from app.contracts.schemas import (
     WorkStatus,
 )
 from tests.common.report_checks import breaking_items, comparison_items
+from tests.unit import discover
 
 PROJECT_ROOT = Path(
     os.environ.get("TEST_PROJECT_PATH", Path(__file__).resolve().parents[4])
 ).resolve()
-UNIT_ROOT = Path(__file__).resolve().parents[1]
-INVENTORY_PATH = UNIT_ROOT / "inventory.json"
 
 EXPECTED_ENUM_VALUES = {
     Team: ("consultation", "design", "validation", "quotation"),
@@ -64,9 +63,14 @@ EXPECTED_ENUM_VALUES = {
 }
 
 
-def contract_breaking_changes(section: str) -> list[dict[str, object]]:
-    inventory = json.loads(INVENTORY_PATH.read_text(encoding="utf-8"))
-    return inventory["contractComparison"][section]["breakingChanges"]
+@pytest.fixture(scope="module")
+def contract_comparison():
+    files = [
+        path for path in discover.source_files(PROJECT_ROOT) if not discover.is_test_file(path)
+    ]
+    current = discover.discover_contracts(PROJECT_ROOT, files)
+    baseline = discover.load_baseline(discover.DEFAULT_BASELINE, PROJECT_ROOT)
+    return discover.compare_contracts(current, baseline["contracts"])
 
 
 def record_check(
@@ -98,11 +102,12 @@ def record_check(
 
 def test_environment_contract_has_no_breaking_changes(
     request: pytest.FixtureRequest,
+    contract_comparison,
 ) -> None:
-    breaking_changes = contract_breaking_changes("environment")
+    breaking_changes = contract_comparison["environment"]["breakingChanges"]
     record_check(
         request,
-        "inventory.json / environment.breakingChanges",
+        "현재 프로젝트 / environment.breakingChanges",
         "기준 인벤토리 대비 환경변수 삭제·구조 변경이 없어야 함. origins 변경과 신규 추가는 Breaking에서 제외. 실제 접속·비밀값 유효성 검사는 아님.",
         [],
         breaking_changes,
@@ -117,11 +122,13 @@ def test_environment_contract_has_no_breaking_changes(
     )
 
 
-def test_api_contract_has_no_breaking_changes(request: pytest.FixtureRequest) -> None:
-    breaking_changes = contract_breaking_changes("api")
+def test_api_contract_has_no_breaking_changes(
+    request: pytest.FixtureRequest, contract_comparison
+) -> None:
+    breaking_changes = contract_comparison["api"]["breakingChanges"]
     record_check(
         request,
-        "inventory.json / api.breakingChanges",
+        "현재 프로젝트 / api.breakingChanges",
         "선언 라우트·OpenAPI operation·schema의 삭제/변경 및 소스↔저장 OpenAPI 불일치가 없어야 함. API 실호출 검사는 아님.",
         [],
         breaking_changes,

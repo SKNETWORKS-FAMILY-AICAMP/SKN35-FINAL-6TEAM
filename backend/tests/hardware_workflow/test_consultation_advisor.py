@@ -1,18 +1,20 @@
 """Exercise the live-call boundary without any credentials or external requests."""
 
 import json
+from contextlib import contextmanager
 from threading import Event
 from urllib.error import HTTPError
+from uuid import uuid5
 
 import pytest
 
-from app.domains.hardware.pc_consultation import advisor, candidate_answers, complete, service
+from app.domains.hardware.pc_consultation import advisor, complete, service
 from app.domains.hardware.pc_consultation.reviewed_documents import document, manufacturer_points
 from app.domains.hardware.quote_graph.adapters import ServiceUnavailable
 from app.rag.dual_adapter_dpr import DualAdapterDPR
 from app.rag.embeddings import DIMENSION
 from app.rag.loader import load_corpus
-from app.rag.points import build_points
+from app.rag.points import POINT_NAMESPACE, Point, build_points
 
 
 def response(**overrides):
@@ -65,17 +67,35 @@ def test_quote_search_uses_verified_source_payloads_when_the_local_index_is_unav
     assert build.retrieve(question, {**filters, "brand": "fixture-unmatched-brand"}) == []
 
 
-def test_consultation_indexes_and_searches_with_evaluated_dpr(monkeypatch):
+def test_consultation_indexes_and_searches_with_evaluated_dpr(monkeypatch, tmp_path):
+    embeds = []
+    local_only_values = []
+
     # Synthetic backbone keeps the test offline while exercising the shipped adapter weights.
     class Backbone:
         def embed_documents(self, texts):
+            embeds.append("documents")
             return ([1.0] + [0.0] * (DIMENSION - 1) for _ in texts)
 
         def embed_query(self, text):
             return [1.0] + [0.0] * (DIMENSION - 1)
 
-    monkeypatch.setattr(advisor, "LocalEmbedder", lambda **_: Backbone())
-    points = [*build_points(load_corpus()), *manufacturer_points()]
+    def open_backbone(*, cache_dir, local_files_only):
+        assert cache_dir == str(tmp_path)
+        local_only_values.append(local_files_only)
+        return Backbone()
+
+    monkeypatch.setenv("BUILDWISE_RAG_MODEL_CACHE", str(tmp_path))
+    monkeypatch.setattr(advisor, "LocalEmbedder", open_backbone)
+    staged_vectors = tmp_path / "staged.npz"
+    live_vectors = tmp_path / "pc-consultation-dpr-v1.npz"
+    with monkeypatch.context() as preparing:
+        preparing.setattr(advisor, "QdrantClient", lambda *args: pytest.fail("Unexpected index"))
+        advisor.prepare_document_vectors(staged_vectors)
+        advisor.prepare_document_vectors(staged_vectors)
+    assert not live_vectors.exists()
+    staged_vectors.rename(live_vectors)
+    points = advisor._load_production_points()
     _, encoder, store = index = advisor._build_index(points)
     assert isinstance(encoder, DualAdapterDPR)
     try:
@@ -87,8 +107,44 @@ def test_consultation_indexes_and_searches_with_evaluated_dpr(monkeypatch):
         monkeypatch.setattr(advisor, "_index", lambda: index)
         mode, sources = advisor._retrieve("CB16GS4800 노트북용 메모리", {})
         assert mode == "hybrid" and sources
+        assert embeds == ["documents"]
+        assert local_only_values == [False, False, True]
     finally:
         store.client.close()
+
+
+def test_document_vector_cache_rebuilds_for_changed_inputs_and_damage(tmp_path):
+    class Encoder:
+        def embed_documents(self, texts):
+            for text in texts:
+                embedded.append(text)
+                yield [1.0] + [0.0] * (DIMENSION - 1)
+
+    embedded = []
+    encoder = Encoder()
+    path = tmp_path / "vectors.npz"
+    original = manufacturer_points()[0]
+    changed = Point(original.id, original.payload | {"chunk_text": "변경 테스트 자료"}, None)
+
+    advisor._cached_document_vectors(encoder, [original], "checkpoint-v1", path)
+    advisor._cached_document_vectors(encoder, [changed], "checkpoint-v1", path)
+    advisor._cached_document_vectors(encoder, [changed], "checkpoint-v2", path)
+    path.write_bytes(b"invalid test cache")
+    advisor._cached_document_vectors(encoder, [changed], "checkpoint-v2", path)
+
+    assert embedded[0] == original.payload["chunk_text"]
+    assert embedded[1:] == [changed.payload["chunk_text"]] * 3
+
+    with pytest.raises(FileExistsError):
+        advisor._cached_document_vectors(
+            encoder, [changed], "checkpoint-v2", path / "cache.npz", required=True
+        )
+
+
+def test_prepare_document_vectors_requires_a_cache_directory(monkeypatch, tmp_path):
+    monkeypatch.delenv("BUILDWISE_RAG_MODEL_CACHE", raising=False)
+    with pytest.raises(RuntimeError, match="BUILDWISE_RAG_MODEL_CACHE"):
+        advisor.prepare_document_vectors(tmp_path / "staged.npz")
 
 
 def test_first_search_uses_verified_corpus_while_dense_index_is_building(monkeypatch):
@@ -114,6 +170,54 @@ def test_first_search_uses_verified_corpus_while_dense_index_is_building(monkeyp
         assert len(calls) == 1
     finally:
         finish.set()
+        advisor._start_index.cache_clear()
+
+
+def test_local_preview_uses_its_adapter_and_cites_the_official_page(monkeypatch):
+    point = manufacturer_points()[0]
+    key = "preview:test-energy-standard"
+    url = "https://example.test/computers.pdf#page=5"
+    preview_point = Point(
+        uuid5(POINT_NAMESPACE, key),
+        point.payload
+        | {
+            "chunk_key": key,
+            "chunk_text": "데스크톱 유휴 전력 시험 예시 문단",
+            "source_url": url,
+            "document_type": advisor.preview.DOCUMENT_TYPE,
+            "metadata": {},
+        },
+        None,
+    )
+
+    class Encoder:
+        token_limit = 128
+
+        def embed_query(self, text):
+            return [1.0] + [0.0] * (DIMENSION - 1)
+
+        def embed_documents(self, texts):
+            return (self.embed_query(text) for text in texts)
+
+    @contextmanager
+    def open_encoder():
+        yield Encoder(), "preview-checkpoint"
+
+    monkeypatch.setenv("BUILDWISE_RAG_LOCAL_PREVIEW", "1")
+    monkeypatch.delenv("BUILDWISE_RAG_PREVIEW_VECTORS_DIR", raising=False)
+    monkeypatch.setattr(advisor.preview, "open_encoder", open_encoder)
+    monkeypatch.setattr(advisor.preview, "load_points", lambda: [preview_point])
+    monkeypatch.setattr(advisor, "build_points", lambda corpus: [])
+    monkeypatch.setattr(advisor, "manufacturer_points", list)
+    monkeypatch.setattr(advisor, "load_extended_hardware_points", list)
+    advisor._start_index.cache_clear()
+    try:
+        mode, sources = advisor._retrieve("데스크톱 유휴 전력 시험 조건이 뭔가요?", {})
+        assert mode == "hybrid"
+        assert sources[0]["url"] == url and sources[0]["origin"] == "공식 기술 자료"
+        _, _, store = advisor._index()
+        assert store.model_schema["embedding_revision"] == "preview-checkpoint"
+    finally:
         advisor._start_index.cache_clear()
 
 
@@ -323,7 +427,21 @@ def test_seller_questions_bypass_shortlist_model_and_quote(
     monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", provider)
     monkeypatch.setattr(service.designer, "generate", lambda *_: pytest.fail("Unexpected model"))
     monkeypatch.setattr(service, "_read", lambda **_: pytest.fail("Unexpected quote"))
-    assert candidate_answers.answer_question(question, {}, None) is None
+    if provider == "openai":
+        monkeypatch.setenv("OPENAI_API_KEY", "fixture")
+        monkeypatch.setattr(
+            advisor,
+            "_request_openai",
+            lambda *_: response(
+                text=f"{expected}은 판매처에서 확인할 수 있어요.",
+                grounding="insufficient",
+                intent="chat",
+            ),
+        )
+    if provider == "local":
+        with pytest.raises(advisor.AdvisorError, match="상담 모델"):
+            service.chat(question, {"budget": 100_000}, {}, [])
+        return
     result = service.chat(question, {"budget": 100_000}, {}, [])
     assert expected in result["text"] and "판매처" in result["text"]
     assert result["sources"] == [] and result["retrieval_mode"] == "none"
@@ -331,18 +449,68 @@ def test_seller_questions_bypass_shortlist_model_and_quote(
 
 def test_literal_sku_lookup_includes_metadata_and_excludes_nearby_models(offline, monkeypatch):
     monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", "local")
-    known = advisor.advise("nt750qgk-k51ag 자료 보여주세요", {}, [])
-    assert known["retrieval_mode"] == "exact"
-    assert known["sources"][0]["chunk_key"] == "JINBONG:CHK-SAM-001"
-    unknown = advisor.advise("NT750QGK-K51AG-Z99 문서", {"purpose": "배틀필드 6"}, [])
-    assert unknown["retrieval_mode"] == "exact"
-    assert unknown["sources"] == [] and "전체 품번" in unknown["text"]
+    mode, known = advisor._retrieve("nt750qgk-k51ag 자료 보여주세요", {})
+    assert mode == "exact" and known[0]["chunk_key"] == "JINBONG:CHK-SAM-001"
+    unknown = advisor._retrieve("NT750QGK-K51AG-Z99 문서", {"purpose": "배틀필드 6"})
+    assert unknown == ("exact", [])
 
 
-def test_fit_question_with_unidentified_products_requests_models(offline, monkeypatch):
-    monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", "local")
-    result = advisor.advise("내 케이스에 이 쿨러가 장착되나요?", {}, [])
-    assert result["sources"] == [] and "모델명" in result["text"]
+def test_short_answer_reaches_advisor_with_original_survey_and_question(offline, monkeypatch):
+    survey = {
+        "mode": "replacement",
+        "budget": 1_000_000,
+        "purposes": ["video"],
+        "owned": {},
+        "problems": ["heat"],
+        "problemNote": "4년째 쓰는 컴퓨터",
+        "_design": {"reasons": {"cooler": "발열"}},
+    }
+    history = [{"role": "assistant", "content": "전에 냉각 부품을 교체한 적이 있나요?"}]
+    question = "교체한 적 없어요"
+
+    def classifier(schema, instruction, data):
+        assert data["survey"]["budget"] == survey["budget"] and data["history"] == history
+        return schema(category=None, requirement="", clarification="용도와 예산을 알려주세요.")
+
+    def provider(_key, request):
+        data = json.loads(request["input"])
+        assert data["current"]["survey"]["problems"] == ["heat"]
+        assert "_design" not in data["current"]["survey"]
+        assert data["history"] == [{"role": "assistant", "text": history[0]["content"]}]
+        assert data["question"] == question
+        return response(text="먼저 무거운 작업을 멈추고 본체를 식혀 주세요.", intent="chat")
+
+    monkeypatch.setattr(service.designer, "generate", classifier)
+    monkeypatch.setattr(advisor, "_request_openai", provider)
+    assert "식혀" in service.chat(question, survey, {}, history)["text"]
+
+
+@pytest.mark.parametrize("provider", ["openai", "local"])
+def test_overheating_guidance_accepts_unknown_measurement(provider, monkeypatch):
+    monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", provider)
+    monkeypatch.setattr(service.designer, "enabled", lambda: False)
+    if provider == "openai":
+        monkeypatch.setenv("OPENAI_API_KEY", "fixture")
+
+        def generate(_key, request):
+            data = json.loads(request["input"])
+            assert "발열" in request["instructions"]
+            text = "작업을 멈추고 식혀 주세요. 가벼운 작업에서도 뜨거운가요?"
+            if data["history"]:
+                assert data["question"] == "측정값은 없어요"
+                text = "통풍구 주변을 비워 주세요."
+            return response(text=text, grounding="clarification", intent="chat")
+
+        monkeypatch.setattr(advisor, "_request_openai", generate)
+    if provider == "local":
+        with pytest.raises(advisor.AdvisorError, match="상담 모델"):
+            service.chat("케이스 내부 전체가 발열이 엄청 나요", None, {}, [])
+        return
+    first = service.chat("케이스 내부 전체가 발열이 엄청 나요", None, {}, [])["text"]
+    assert "식혀" in first and first.count("?") == 1
+    history = [{"role": "assistant", "content": first}]
+    next_reply = service.chat("측정값은 없어요", None, {}, history)["text"]
+    assert "통풍구" in next_reply and "?" not in next_reply
 
 
 @pytest.mark.parametrize(
@@ -352,8 +520,16 @@ def test_fit_question_with_unidentified_products_requests_models(offline, monkey
         ("가장 조용한 완본체를 추천해 주세요.", "측정"),
     ],
 )
-def test_missing_evidence_is_identified_before_design(question, needed, offline, monkeypatch):
-    monkeypatch.setattr(service.designer, "generate", lambda *_: pytest.fail("Unexpected model"))
+def test_missing_evidence_reaches_model_as_a_clarification(question, needed, offline, monkeypatch):
+    monkeypatch.setattr(service.designer, "enabled", lambda: False)
+
+    def generate(_key, request):
+        assert json.loads(request["input"])["question"] == question
+        return response(
+            text=f"{needed} 정보를 알 수 있을까요?", grounding="clarification", intent="chat"
+        )
+
+    monkeypatch.setattr(advisor, "_request_openai", generate)
     reply = service.chat(question, None, {}, [])
     assert needed in reply["text"] and reply["sources"] == []
 
@@ -367,8 +543,7 @@ def test_missing_evidence_is_identified_before_design(question, needed, offline,
     ],
 )
 def test_supported_hardware_queries_stay_on_the_consultation_path(question):
-    assert advisor.hardware_clarification(question, {}) is None
-    assert advisor.seller_answer(question) is None
+    assert advisor.seller_topic(question) is None
 
 
 @pytest.mark.parametrize(
@@ -377,9 +552,10 @@ def test_supported_hardware_queries_stay_on_the_consultation_path(question):
 )
 def test_hardware_replacement_is_not_a_store_exchange(question, offline, monkeypatch):
     monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", "local")
-    result = service.chat(question, None, {}, [])
-    assert result["retrieval_mode"] == "keyword"
-    assert "판매처" not in result["text"]
+    assert advisor.seller_topic(question) is None
+    mode, sources = advisor._retrieve(question, {})
+    assert mode == "keyword"
+    assert all("판매처" not in source["title"] for source in sources)
 
 
 def test_no_api_key_stops_before_attempting_a_call(monkeypatch):
@@ -396,7 +572,7 @@ def test_provider_error_only_exposes_status(monkeypatch):
         assert request.unredirected_hdrs["Authorization"] == "Bearer test-token"
         raise HTTPError(request.full_url, 401, "mock secret details", {}, None)
 
-    monkeypatch.setattr(advisor, "urlopen", reject)
+    monkeypatch.setattr(advisor.llm, "urlopen", reject)
     with pytest.raises(advisor.AdvisorError, match="401") as exc:
         advisor._request_openai("test-token", {})
     assert "secret" not in str(exc.value) and "test-token" not in str(exc.value)

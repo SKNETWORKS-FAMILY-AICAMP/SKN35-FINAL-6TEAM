@@ -23,6 +23,9 @@ import {
 } from "../features/pc-consult/seller/SellerNavigation";
 import { SellerWorkspace } from "../features/pc-consult/seller/SellerWorkspace";
 import { AdminConsole } from "../admin/pages/AdminConsole";
+import { clearDraft } from "../features/interior-consult/state";
+import { apiSource } from "../features/interior-consult/data/apiSource";
+import { snapshotSource } from "../features/interior-consult/data/snapshotSource";
 import type { AdminDomain, AdminSession } from "../features/pc-consult/seller/adminSession";
 import type { SellerMenu, SellerSession } from "../features/pc-consult/seller/types";
 import { mockIntervalFromSearch } from "./mockPace";
@@ -31,8 +34,16 @@ import { useConsultation } from "./useConsultation";
 const SEARCH = new URLSearchParams(window.location.search);
 /** ?demo 면 처음부터 스냅샷 시연 데이터로 상담합니다. 기본은 상담 서버(부품 DB)에 붙습니다. */
 const FORCE_DEMO = SEARCH.has("demo");
-const START_STOREFRONT = FORCE_DEMO ? null : parseCustomerStorefront(SEARCH.get("storefront"));
 const PACE_MS = mockIntervalFromSearch(window.location.search);
+const LINKED_STOREFRONT = parseCustomerStorefront(SEARCH.get("storefront"));
+/** 예시 상품으로 둘러보는 가구 상담. 로그인 화면에서 열면 주소에 example 이 남아 새로고침해도 이어집니다. */
+const START_INTERIOR = (FORCE_DEMO || SEARCH.has("example")) && LINKED_STOREFRONT === "interior";
+const START_STOREFRONT = FORCE_DEMO || START_INTERIOR ? null : LINKED_STOREFRONT;
+const InteriorConsult = lazy(() =>
+  import("../features/interior-consult/InteriorConsult").then((module) => ({
+    default: module.InteriorConsult,
+  })),
+);
 /** 개발 서버 전용 음성 엔진 실험 화면. 빌드 결과에는 들어가지 않습니다. */
 const VOICE_LAB = import.meta.env.DEV && SEARCH.has("voice-lab");
 const VoiceLab = VOICE_LAB ? lazy(() => import("../features/chat/VoiceLab")) : null;
@@ -88,8 +99,15 @@ function Shell() {
   const [attempt, setAttempt] = useState(0);
   const [activeSection, setActiveSection] = useState(window.location.hash || "#workspace");
   const [status, setStatus] = useState<ShellStatus | null>(null);
-  const [account, setAccount] = useState<"personal" | "business" | null>(null);
-  const [storefront, setStorefront] = useState<CustomerStorefront>(START_STOREFRONT ?? "pc");
+  const [interiorExample, setInteriorExample] = useState(
+    START_INTERIOR && window.location.hash !== "#login",
+  );
+  const [account, setAccount] = useState<"personal" | "business" | null>(
+    interiorExample ? "personal" : null,
+  );
+  const [storefront, setStorefront] = useState<CustomerStorefront>(
+    START_INTERIOR ? "interior" : (START_STOREFRONT ?? "pc"),
+  );
   const [customerEntry, setCustomerEntry] = useState<{
     storefront: CustomerStorefront;
     session: CustomerSession;
@@ -125,7 +143,9 @@ function Shell() {
   }, []);
   const adminDomain = adminDomainFor(activeSection);
   const business = account === "business" && sellerSession !== null;
-  const personalLive = account === "personal" && !demo && customerEntry?.storefront !== "interior";
+  const interior =
+    account === "personal" && (customerEntry?.storefront === "interior" || interiorExample);
+  const personalLive = account === "personal" && !demo && !interior;
   const live = useConsultation(
     personalLive ? (customerEntry ? "required" : "guest") : null,
     attempt,
@@ -184,6 +204,7 @@ function Shell() {
   );
   const resetAccount = useCallback(() => {
     setAccount(null);
+    setInteriorExample(false);
     setCustomerEntry(null);
     setLogoutError("");
     setSellerSession(null);
@@ -194,8 +215,14 @@ function Shell() {
     setDemo(FORCE_DEMO);
     setMobileMenu(false);
   }, []);
-  function navigateCustomer(next: CustomerStorefront | null, section: "#workspace" | "#login") {
+  function navigateCustomer(
+    next: CustomerStorefront | null,
+    section: "#workspace" | "#login",
+    example = false,
+  ) {
     const url = new URL(window.location.href);
+    if (example) url.searchParams.set("example", "");
+    else url.searchParams.delete("example");
     if (next) url.searchParams.set("storefront", next);
     else url.searchParams.delete("storefront");
     url.hash = section;
@@ -208,6 +235,11 @@ function Shell() {
     navigateCustomer(store, "#login");
   }
   async function logout() {
+    if (interior) clearDraft();
+    if (interiorExample) {
+      showCustomerLogin("interior");
+      return;
+    }
     if (customerEntry) {
       if (logoutPending) return;
       setLogoutPending(true);
@@ -225,6 +257,15 @@ function Shell() {
     resetAccount();
     window.location.hash = "login";
   }
+  const expireInterior = useCallback(() => {
+    resetAccount();
+    setCustomerMessage("로그인이 만료되었습니다. 다시 로그인하면 이어서 볼 수 있습니다.");
+    const url = new URL(window.location.href);
+    url.searchParams.set("storefront", "interior");
+    url.hash = "#login";
+    window.history.replaceState(window.history.state, "", url);
+    setActiveSection("#login");
+  }, [resetAccount]);
   const showAdminLogin = useCallback(
     (message = "") => {
       resetAccount();
@@ -241,8 +282,11 @@ function Shell() {
   );
   // 기업을 바꾸거나 다시 보기를 누른 직후에는 이전 화면의 상태를 보이지 않습니다.
   const shown = status?.key === workspaceKey ? status : null;
-  const connection: { label: string; state: ConnectionState | "demo" } =
-    business || demo
+  const connection: { label: string; state: ConnectionState | "demo" } = interior
+    ? interiorExample
+      ? { label: demoLabel(shown), state: "demo" }
+      : { label: "판매점에 로그인됨", state: "open" }
+    : business || demo
       ? { label: demoLabel(shown), state: "demo" }
       : live.error
         ? { label: "연결 실패", state: "closed" }
@@ -328,34 +372,16 @@ function Shell() {
                         setAccount("personal");
                         navigateCustomer(next, "#workspace");
                       },
+                      onInteriorExample: () => {
+                        setInteriorExample(true);
+                        setCustomerMessage("");
+                        setAccount("personal");
+                        navigateCustomer("interior", "#workspace", true);
+                      },
                     }
               }
             />
           )}
-        </section>
-      </main>
-    );
-  }
-
-  if (customerEntry?.storefront === "interior") {
-    return (
-      <main className="entry-shell">
-        <section
-          className="pc-app pc-empty customer-account"
-          aria-labelledby="customer-account-title"
-        >
-          <h1 id="customer-account-title">{customerEntry.session.company_name}</h1>
-          <p>{customerEntry.session.login_id} 님</p>
-          <p>이 판매점의 온라인 상담을 준비 중입니다.</p>
-          {logoutError && <p role="alert">{logoutError}</p>}
-          <button
-            type="button"
-            className="pc-button pc-secondary"
-            disabled={logoutPending}
-            onClick={() => void logout()}
-          >
-            {logoutPending ? "로그아웃 중" : "로그아웃"}
-          </button>
         </section>
       </main>
     );
@@ -431,7 +457,7 @@ function Shell() {
               aria-current={activeSection === "#workspace" ? "location" : undefined}
             >
               <NavigationIcon kind="office" />
-              <span>사무실</span>
+              <span>{interior ? "방" : "사무실"}</span>
             </a>
             <a
               href="#conversation"
@@ -442,7 +468,7 @@ function Shell() {
             </a>
             <a href="#results" aria-current={activeSection === "#results" ? "location" : undefined}>
               <NavigationIcon kind="results" />
-              <span>PC 상담</span>
+              <span>{interior ? "가구 상담" : "PC 상담"}</span>
             </a>
           </nav>
         )}
@@ -455,7 +481,9 @@ function Shell() {
             <span className="header-context">
               {business
                 ? SELLER_MENUS.find((item) => item.id === normalizeSellerMenu(sellerMenu))?.label
-                : "AI 상담 직원 사무실"}
+                : interior
+                  ? "가구 상담"
+                  : "AI 상담 직원 사무실"}
             </span>
           </div>
           <p
@@ -490,7 +518,13 @@ function Shell() {
                   </span>
                 </span>
               ) : (
-                <span>{demo ? "개인 상담 · 시연 데이터" : "개인 상담"}</span>
+                <span>
+                  {interior
+                    ? "예시 상품으로 둘러보기"
+                    : demo
+                      ? "개인 상담 · 시연 데이터"
+                      : "개인 상담"}
+                </span>
               )}
               <button type="button" disabled={logoutPending} onClick={() => void logout()}>
                 {logoutPending ? "로그아웃 중" : "로그아웃"}
@@ -501,13 +535,17 @@ function Shell() {
             <span aria-hidden="true" className="badge-dot" />
             {business
               ? "가상 기업 데이터"
-              : demo
-                ? "시연 데이터 · DB 미기록"
-                : live.session
-                  ? "부품 DB 연결"
-                  : "상담 서버 연결 전"}
+              : interior
+                ? interiorExample
+                  ? "예시 상품 · 저장되지 않음"
+                  : "판매점 상품 · 상담 기록 저장"
+                : demo
+                  ? "시연 데이터 · DB 미기록"
+                  : live.session
+                    ? "부품 DB 연결"
+                    : "상담 서버 연결 전"}
           </span>
-          {account === "personal" && demo && (
+          {account === "personal" && demo && !interior && (
             <label className="company">
               <span title="기업을 바꾸면 새 상담을 시작합니다.">상담 기업</span>
               <select
@@ -536,6 +574,27 @@ function Shell() {
             policies={policies}
             onPolicyChange={saveCompanyPolicy}
           />
+        ) : interior ? (
+          <Suspense
+            fallback={
+              <p className="pc-loading" role="status">
+                가구 상담 화면을 여는 중입니다.
+              </p>
+            }
+          >
+            <InteriorConsult
+              key={workspaceKey}
+              source={customerEntry ? apiSource : snapshotSource}
+              companyName={customerEntry?.session.company_name ?? "예시 가구점"}
+              owner={
+                customerEntry
+                  ? `${customerEntry.session.company_id}:${customerEntry.session.login_id}`
+                  : "example"
+              }
+              onOffice={showOfficeStatus}
+              onExpired={expireInterior}
+            />
+          </Suspense>
         ) : demo ? (
           <IntegratedWorkspace
             key={workspaceKey}
@@ -575,7 +634,12 @@ function Shell() {
             </div>
           </section>
         ) : live.session ? (
-          <LiveWorkspace key={live.session.id} session={live.session} onOffice={showOfficeStatus} />
+          <LiveWorkspace
+            onPurchaseHome={() => setAttempt((value) => value + 1)}
+            key={live.session.id}
+            session={live.session}
+            onOffice={showOfficeStatus}
+          />
         ) : (
           <p className="pc-loading" role="status">
             상담 서버에 연결하고 있습니다.
@@ -584,11 +648,13 @@ function Shell() {
         <footer className="workspace-footer">
           {business
             ? "가상 기업·고객·판매 데이터 · 시연"
-            : demo
-              ? "테스트 가격 · 스냅샷 시연 · DB에 기록되지 않습니다"
-              : customerEntry
-                ? "부품 DB 기록 가격(달러 환산 테스트 가격) · 고객 계정으로 상담 중"
-                : "부품 DB 기록 가격(달러 환산 테스트 가격) · 견적은 상담 세션에만 보관"}
+            : interior
+              ? `${interiorExample ? "IKEA 영국 가격을 원화로 바꾼 참고 금액" : "판매점 상품 가격"} · 고른 가구와 배치는 이 탭에만 남고, 대화는 새로고침하면 지워집니다`
+              : demo
+                ? "테스트 가격 · 스냅샷 시연 · DB에 기록되지 않습니다"
+                : customerEntry
+                  ? "부품 DB 기록 가격(달러 환산 테스트 가격) · 고객 계정으로 상담 중"
+                  : "부품 DB 기록 가격(달러 환산 테스트 가격) · 견적은 상담 세션에만 보관"}
         </footer>
       </main>
     </div>

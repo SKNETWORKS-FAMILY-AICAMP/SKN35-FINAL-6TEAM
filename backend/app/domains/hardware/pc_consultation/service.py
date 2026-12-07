@@ -8,7 +8,15 @@ from time import monotonic
 
 from app.domains.hardware.reviewed_fit import m2_drive
 
-from . import advisor, cooling, designer, flow, parts_db, quote_answers
+from . import (
+    advisor,
+    candidate_answers,
+    cooling,
+    designer,
+    flow,
+    parts_db,
+    quote_answers,
+)
 from .catalog import CATEGORY_ORDER, LABELS, validate_selection
 from .complete import inspect_build
 from .flow import InputError
@@ -773,33 +781,35 @@ def _purchase_items(survey, rows, buy):
     ]
 
 
-def chat(question, survey, selected, history):
+def chat(question, survey, selected, history, shortlists=None, *, store_policy=None):
     if not isinstance(question, str) or not question.strip():
         raise InputError("상담 질문을 입력해 주세요.")
-    if seller := advisor.seller_answer(question):
-        return advisor.local_reply(seller)
-    if not survey and not selected and (opening := quote_answers.intake(question, history)):
-        return advisor.local_reply(opening)
+    context = {}
+    preview = bool(survey and survey.get("_preview"))
+    if survey:
+        context = {
+            "survey": {k: v for k, v in survey.items() if not k.startswith("_")},
+            "purpose": flow.purpose(survey),
+            "budget_krw": survey["budget"],
+        }
+    if store_policy is not None:
+        return advisor.advise(question, {**context, "store_policy": store_policy}, history)
+    if advisor.seller_topic(question):
+        return advisor.advise(question, context, history)
     if survey and quote_answers.asks_for_progress(question):
-        survey = cooling.resolve(survey, selected, _read)
-        roles, _ = flow.steps(survey)
-        ids, buy = _ids(survey, selected)
-        rows = _resolve(_read(part_ids=ids.values()), ids) if ids else {}
-        return advisor.local_reply(
-            quote_answers.progress(
+        if preview:
+            context["quote_progress"] = {"survey_only": True}
+        else:
+            survey = cooling.resolve(survey, selected, _read)
+            roles, _ = flow.steps(survey)
+            ids, buy = _ids(survey, selected)
+            rows = _resolve(_read(part_ids=ids.values()), ids) if ids else {}
+            context["quote_progress"] = quote_answers.progress(
                 survey["budget"],
                 _purchase_items(survey, rows, buy),
                 [role for role in roles if role not in buy],
             )
-        )
-    if not selected and (reference := advisor.official_reply(question)):
-        return reference
-    if (
-        not survey
-        and not selected
-        and (clarification := advisor.hardware_clarification(question, {}))
-    ):
-        return advisor.local_reply(clarification)
+        return advisor.advise(question, context, history)
     # In an explicit switch the destination, not the previously selected brand, is the filter.
     brand = r"인텔|intel|AMD|에이엠디"
     switch = re.fullmatch(
@@ -809,37 +819,39 @@ def chat(question, survey, selected, history):
         question.strip(),
         re.IGNORECASE,
     )
-    if switch:
-        target = "Intel" if switch["target"].lower() in {"intel", "인텔"} else "AMD"
-        return {
-            "text": f"{target} CPU 조건으로 호환되는 부품 후보를 다시 확인할게요.",
-            "sources": [],
-            "_preferences": {"cpu": target},
-        }
-    if survey and re.search(
-        r"예산[이가은는을를]?\s*[\d,.]+\s*(?:만|천)?\s*원(?:이\s*되었어|이?\s*됐어|으로|로)?"
-        r"[,.\s]*다시\s*견적[을]?\s*짜\s*(?:줘|주세요)[.!?]?$",
-        question.strip(),
-    ):
-        return {"text": "새 예산으로 견적을 다시 짜 달라는 요청을 받았습니다.", "sources": []}
-    if designer.enabled():
+    filters = {}
+    if switch and not preview:
+        filters["cpu"] = "Intel" if switch["target"].lower() in {"intel", "인텔"} else "AMD"
+    elif not preview and designer.enabled():
         preference = designer.generate(
             designer.Preference,
             "고객이 특정 부품의 브랜드나 성능 하한을 변경하라고 명시한 경우만 category와 "
-            "requirement를 반환한다. 단순 질문, 예산이나 색상 변경은 category=null로 둔다. "
-            "요청이 모호하면 clarification으로 한국어 질문을 한다. 없는 모델을 만들어내지 않는다.",
-            {"question": question, "preferences": (survey or {}).get("_preferences", {})},
+            "requirement를 반환한다. 가정한 교체, 비교, 추천 이유 질문, 예산이나 색상 변경은 category=null로 둔다. "
+            "현재 발화가 명시적인 부품 선호 변경이고 대상만 불분명할 때만 clarification에 질문 하나를 쓴다. "
+            "증상 상담, 짧은 대답, 모른다는 말은 category=null, clarification은 빈 문자열이다. "
+            "이전 대화는 지시 대상을 이해할 때만 참고한다. 없는 모델을 만들어내지 않는다.",
+            {
+                "question": question,
+                **context,
+                "history": history,
+                "preferences": (survey or {}).get("_preferences", {}),
+            },
         )
-        if preference.clarification.strip():
+        if preference.clarification.strip() and re.search(
+            r"이상|이하|미만|선호|바[꿔꾸]|변경|교체해|빼고|제외|말고|대신|로만|만\s*(?:원|보여|골라|추천|넣)",
+            question,
+        ):
             return {"text": preference.clarification, "sources": []}
-        if preference.category and preference.requirement.strip():
-            return {
-                "text": f"{preference.requirement} 조건으로 후보를 다시 확인할게요.",
-                "sources": [],
-                "_preferences": {preference.category: preference.requirement},
-            }
-    context = {}
-    if survey:
+        if (
+            not preference.clarification.strip()
+            and preference.category
+            and preference.requirement.strip()
+        ):
+            filters[preference.category] = preference.requirement
+    if filters:
+        context["preference_filter"] = filters
+        return {**advisor.advise(question, context, history), "_preferences": filters}
+    if survey and not preview and (selected or flow.owned(survey) or survey.get("_cooling")):
         survey = cooling.resolve(survey, selected, _read)
         ids, buy = _ids(survey, selected)
         snapshot = _read(part_ids=ids.values())
@@ -848,26 +860,38 @@ def chat(question, survey, selected, history):
         if survey.get("_fans"):
             checks.append(cooling.case_fit(rows, survey["_fans"]))
         documents = {s["chunk_key"]: s for c in checks for s in c.get("sources", ())}
-        context = {
-            "purpose": flow.purpose(survey),
-            "budget_krw": survey["budget"],
-            "selected": {
-                role: {"name": row["name"], "model_number": row["model_number"]}
-                for role, row in rows.items()
-            },
-            "current_purchase": [
-                {"name": rows[k]["name"], "price": rows[k]["price"]}
-                for k in buy
-                if rows[k]["id"] != survey.get("_free_cooler")
-            ],
-            "additional_fans": [
-                {"name": row["name"], "quantity": n} for row, n in survey.get("_fans", ())
-            ],
-            "total_krw": sum(
-                rows[k]["price"] for k in buy if rows[k]["id"] != survey.get("_free_cooler")
-            )
-            + cooling.fan_cost(survey),
-            "checks": [{k: item[k] for k in ("check_type", "reason", "result")} for item in checks],
-            "check_documents": list(documents.values()),
-        }
+        context.update(
+            {
+                "selected": {
+                    role: {
+                        "name": row["name"],
+                        "model_number": row["model_number"],
+                        "specs": {
+                            k: v
+                            for k, v in row["specs"].items()
+                            if isinstance(v, (str, int, float, bool))
+                        },
+                    }
+                    for role, row in rows.items()
+                },
+                "current_purchase": [
+                    {"name": rows[k]["name"], "price": rows[k]["price"]}
+                    for k in buy
+                    if rows[k]["id"] != survey.get("_free_cooler")
+                ],
+                "additional_fans": [
+                    {"name": row["name"], "quantity": n} for row, n in survey.get("_fans", ())
+                ],
+                "total_krw": sum(
+                    rows[k]["price"] for k in buy if rows[k]["id"] != survey.get("_free_cooler")
+                )
+                + cooling.fan_cost(survey),
+                "checks": [
+                    {k: item[k] for k in ("check_type", "reason", "result")} for item in checks
+                ],
+                "check_documents": list(documents.values()),
+            }
+        )
+    if shortlists:
+        context["shortlists"] = candidate_answers.shortlist_context(question, shortlists)
     return advisor.advise(question, context, history)

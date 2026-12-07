@@ -235,7 +235,7 @@ def apply_catalog(parts, records, *, power_reviews, gpu_estimates, reset=False, 
                     "이전 판매 상품 테이블이 있습니다. 기존 DB 교체에는 --apply --reset을 사용하세요."
                 )
             if reset:
-                unexpected = set(tables) - set(TABLES) - {"part_offers"}
+                unexpected = set(tables) - set(TABLES) - {"part_offers", "accounts", "companies"}
                 if unexpected or any(kind != "BASE TABLE" for kind in tables.values()):
                     raise ValueError(
                         "dev_database에 프로젝트 초기화 범위 밖의 테이블 또는 뷰가 있습니다."

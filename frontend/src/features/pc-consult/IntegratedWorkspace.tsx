@@ -42,6 +42,7 @@ export function IntegratedWorkspace({
   sessionId,
   intervalMs,
   onOffice,
+  onPurchaseHome,
   initialSurvey,
   requestedDiscountPercent,
   onConsultState,
@@ -53,6 +54,7 @@ export function IntegratedWorkspace({
   sessionId: string;
   intervalMs: number;
   onOffice: (office: OfficeState) => void;
+  onPurchaseHome?: () => void;
   initialSurvey?: Survey;
   requestedDiscountPercent?: number;
   onConsultState?: (state: ConsultState) => void;
@@ -116,6 +118,7 @@ export function IntegratedWorkspace({
       embedded
       onTransition={live ? undefined : bridge.receive}
       onAcceptedTransition={acceptedTransition}
+      onPurchaseHome={onPurchaseHome}
       initialSurvey={initialSurvey}
       requestedDiscountPercent={requestedDiscountPercent}
       onStateChange={rememberState}
@@ -155,15 +158,8 @@ export function IntegratedWorkspace({
                     : null;
                 const record = async () => {
                   if (live) return live.onSend(text);
-                  const result = consultState.current?.candidates;
                   setChat((current) =>
-                    appendConsultMessage(
-                      current,
-                      text,
-                      new Date().toISOString(),
-                      result,
-                      Boolean(change),
-                    ),
+                    appendConsultMessage(current, text, new Date().toISOString()),
                   );
                   return true;
                 };
@@ -212,9 +208,11 @@ export function IntegratedWorkspace({
 
 /** 상담 서버 세션(부품 DB · RAG)에 붙은 개인 상담. 대화는 서버에 보내고 사무실은 서버 이벤트로 움직입니다. */
 export function LiveWorkspace({
+  onPurchaseHome,
   session,
   onOffice,
 }: {
+  onPurchaseHome: () => void;
   session: { id: string; api: PcApi; office: OfficeState };
   onOffice: (office: OfficeState) => void;
 }) {
@@ -234,6 +232,7 @@ export function LiveWorkspace({
     <IntegratedWorkspace
       source={session.api}
       sessionId={session.id}
+      onPurchaseHome={onPurchaseHome}
       intervalMs={0}
       onOffice={onOffice}
       live={live}

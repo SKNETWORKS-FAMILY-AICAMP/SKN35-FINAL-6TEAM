@@ -1,0 +1,20 @@
+{"scenario": "현장 사무실 숙소에서 화상 인수인계를 해요. 뒷자리 이불만 보이지 않으면 돼요.", "variants": [{"detail": "위에 달고 천을 옆으로 모을 곳이 있어요.", "gold": ["interior-03"]}, {"detail": "천장부터 벽까지 전부 손댈 수 없어 바닥에 놔야 해요.", "gold": ["interior-04"]}]}
+{"scenario": "동거인이 낮잠 자는 구석을 분리하고 싶어요. 벽에 뭘 못 박는 집이에요.", "variants": [{"detail": "누워 있는 모습이 가려져야 해요.", "gold": ["interior-04"]}, {"detail": "누워 있는 모습은 보여도 되고 쉬는 곳의 분위기만 구분되면 돼요.", "gold": ["interior-05"]}]}
+{"scenario": "옷 넣는 장 한쪽과 책상 뒤가 나란해요. 실제 사용 공간은 어떻게 확인하죠?", "variants": [{"detail": "걸리는 게 장의 큰 여닫이예요.", "gold": ["interior-06"]}, {"detail": "걸리는 게 뒤로 빠지는 의자 등이에요.", "gold": ["interior-02"]}]}
+{"scenario": "수리 온 동안 침실에서 수업을 해야 하는데 가릴 게 필요해요.", "variants": [{"detail": "남겨 둘 책상 테두리에 판을 고정할 수 있는지 보고 싶어요.", "gold": ["interior-07"]}, {"detail": "책상과 별개로 바닥에 세워 빌려 쓰는 제품을 보고 싶어요.", "gold": ["interior-04"]}]}
+{"scenario": "높은 장을 사고 싶은데 상담 받을 때 어떤 치수를 보내야 할까요?", "variants": [{"detail": "이케아 팍스가 조립 중 천장에 닿는지가 쟁점이에요.", "gold": ["interior-26"]}, {"detail": "그 장의 긴 박스가 계단에서 몸을 틀 수 있는지가 쟁점이에요.", "gold": ["interior-25"]}]}
+{"scenario": "아이 방에 키 큰 가구를 하나 들이기로 했어요. 제품별 높이 기준이 궁금합니다.", "variants": [{"detail": "모델은 스모스타드 로프트 304.540.37이에요.", "gold": ["interior-27"]}, {"detail": "모델은 이케아 팍스에요.", "gold": ["interior-26"]}]}
+{"scenario": "벽면에서 커튼이 시작하게 하려는데 무엇을 확인하죠?", "variants": [{"detail": "Urban Concepts에서 파는 붙이는 레일로 정했고 표면이 맞는지 궁금해요.", "gold": ["interior-09"]}, {"detail": "달 제품은 아직이고 천을 걷고 펼치는 자리부터 정하고 싶어요.", "gold": ["interior-03"]}]}
+{"scenario": "친척 집 별채를 작업실로 쓰기로 했어요. 가장 먼저 확인할 건 무엇인가요?", "variants": [{"detail": "어떤 모양의 방인지, 기존 탁자 외곽은 어떤지조차 몰라요.", "gold": ["interior-01"]}, {"detail": "안에는 넉넉하고 포장째로 집 밖 좁은 곳을 지날 수 있을지 몰라요.", "gold": ["interior-25"]}]}
+{"scenario": "책상과 잠자리 사이에 변화를 주고 싶어요.", "variants": [{"detail": "가림판은 답답해서 불빛과 바닥을 바꿔 공간을 나누고 싶어요.", "gold": ["interior-05"]}, {"detail": "쓰던 상판을 살려서 앞쪽에 칸막이를 다는 방법을 알고 싶어요.", "gold": ["interior-07"]}]}
+{"scenario": "친구가 빈방 사진만 보내 줬는데 침대 위치를 결정하려면 어떤 실측을 더 부탁하죠?", "variants": [{"detail": "", "gold": ["interior-01"]}]}
+{"scenario": "책상 뒤에 침대가 있어서 밀고 나올 공간이 부족해요. 누가 앉은 상태로 재 봐야 할까요?", "variants": [{"detail": "", "gold": ["interior-02"]}]}
+{"scenario": "봄에는 천을 전부 옆으로 걷어서 방 가운데를 열어 두고 싶어요. 레일을 어디에 달까요?", "variants": [{"detail": "", "gold": ["interior-03"]}]}
+{"scenario": "공사 못 하는 임시 숙소에서 혼자 세울 가림막의 밑부분 크기를 알아야 하나요?", "variants": [{"detail": "", "gold": ["interior-04"]}]}
+{"scenario": "책상 쪽만 집중하는 분위기였으면 하고 방 한쪽이 가려지는 건 원치 않아요.", "variants": [{"detail": "", "gold": ["interior-05"]}]}
+{"scenario": "방문을 안쪽으로 밀면 새 협탁 꼭짓점에 닿을까 봐요. 배치 전에 어떻게 알죠?", "variants": [{"detail": "", "gold": ["interior-06"]}]}
+{"scenario": "사용 중인 테이블에 다는 전면 스크린이 다른 상판 두께도 받는지 궁금해요.", "variants": [{"detail": "", "gold": ["interior-07"]}]}
+{"scenario": "어반컨셉트 붙임 레일에 안감 댄 천을 걸 수 있는지 하중 좀 보고 싶어요.", "variants": [{"detail": "", "gold": ["interior-09"]}]}
+{"scenario": "계단 난간이 튀어나와 장을 돌리기 어려워요. 박스 기준으로 재야 하나요?", "variants": [{"detail": "", "gold": ["interior-25"]}]}
+{"scenario": "팍스 높은 장 문을 옆으로 미는 타입이면 방 높이가 좀 더 필요해요?", "variants": [{"detail": "", "gold": ["interior-26"]}]}
+{"scenario": "이케아 304.540.37 윗자리에 두꺼운 라텍스를 쓸 때 제조사 제한이 어떻게 돼요?", "variants": [{"detail": "", "gold": ["interior-27"]}]}

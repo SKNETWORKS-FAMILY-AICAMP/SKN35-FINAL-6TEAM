@@ -53,14 +53,18 @@ export function ConsultationsPage({
       <header className="adm-page-head">
         <h2>상담 기록</h2>
         <p>
-          고객이 한 말, AI 상담원이 만든 답, 각 업무팀이 처리한 단계와 견적을 상담 하나씩 봅니다.
+          고객이 한 말, {config.terms.answeredBy}, 각 업무팀이 처리한 단계와 견적을 상담 하나씩
+          봅니다.
           {includeTest ? " 시험 상담을 포함해 보고 있습니다." : ""}
         </p>
       </header>
       {recorderOff && (
         <div className="adm-callout" role="note">
-          <StatusText tone="attn">상담 기록 저장이 꺼져 있습니다</StatusText>
-          <p>지금 서버는 새 상담을 저장하지 않습니다. 아래 목록은 이전에 저장된 상담만 보입니다.</p>
+          <StatusText tone="attn">업무팀 이벤트 기록이 꺼져 있습니다</StatusText>
+          <p>
+            로그인 고객의 대화와 구매 동의는 저장됩니다. 시험 상담은 ‘시험 기록 보기’를 켜서
+            확인하세요.
+          </p>
         </div>
       )}
       <div className="adm-desk3">
@@ -216,7 +220,7 @@ function ConsultationDetail({
                   </p>
                 )}
                 <h4>대화</h4>
-                <MessageThread messages={data.messages_list} />
+                <MessageThread answeredBy={config.terms.answeredBy} messages={data.messages_list} />
                 <h4>처리 단계</h4>
                 <RunTimeline runs={data.runs} events={data.events} team={team} />
               </div>
@@ -322,6 +326,9 @@ function QuoteView({ quote, config }: { quote: Quote; config: AdminDomainConfig 
   );
   return (
     <>
+      <p>
+        견적 번호 {quote.quote_id} · 기록 시각 {formatDateTime(quote.recorded_at)}
+      </p>
       <table className="adm-table adm-table-compact" aria-label="견적 항목">
         <thead>
           <tr>
@@ -338,7 +345,7 @@ function QuoteView({ quote, config }: { quote: Quote; config: AdminDomainConfig 
           {quote.items.map((item) => (
             <tr key={item.part_id}>
               <th scope="row" title={item.part_name_snapshot ?? ""}>
-                {categoryLabel(config, item.category ?? "")}
+                {categoryLabel(config, item.category ?? "")} · {item.part_name_snapshot}
                 {item.quantity && item.quantity > 1 ? ` ×${item.quantity}` : ""}
               </th>
               <td className="adm-num">{formatWon(item.unit_price)}</td>
@@ -360,7 +367,9 @@ function QuoteView({ quote, config }: { quote: Quote; config: AdminDomainConfig 
         {changed.length
           ? `견적 뒤 가격이 바뀐 항목 ${changed.length}개. 승인된 견적은 견적 때 가격을 따릅니다.`
           : "견적 뒤 가격 변동 없음."}{" "}
-        {quote.fees_applied ? "" : "배송비·조립비·할인은 적용되지 않은 금액입니다."}
+        {quote.fees_applied
+          ? ""
+          : `배송비·${config.terms.assemblyFee}·할인은 적용되지 않은 금액입니다.`}
       </p>
     </>
   );

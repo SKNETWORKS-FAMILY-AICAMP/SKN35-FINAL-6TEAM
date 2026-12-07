@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BUILDWISE 검색 테스트</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #172535; background: #f3f6f7; }
+    body { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.25rem; }
+    header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; }
+    a { color: #075d79; }
+    h1 { margin: 0; font-size: clamp(1.65rem, 5vw, 2.3rem); }
+    p { line-height: 1.65; }
+    form, li { background: white; border: 1px solid #d5dfe5; border-radius: .7rem; padding: 1rem; }
+    form { display: grid; gap: .75rem; }
+    label { font-weight: 650; }
+    button, select, textarea { font: inherit; padding: .65rem; border: 1px solid #96a8b4; border-radius: .35rem; }
+    textarea { resize: vertical; min-height: 5rem; }
+    button { width: fit-content; cursor: pointer; background: #105b61; color: white; border-color: #105b61; }
+    button[type="button"] { background: white; color: #105b61; }
+    button:disabled { opacity: .55; cursor: wait; }
+    ol { display: grid; gap: .7rem; padding-left: 1.6rem; }
+    li p, #answer { white-space: pre-wrap; overflow-wrap: anywhere; }
+    small { display: block; margin-top: .5rem; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>BUILDWISE 검색 테스트</h1>
+    <a href="http://127.0.0.1:5173/">기존 상담 앱 열기</a>
+  </header>
+  <p>질문을 입력해 상위 검색 근거와 원문을 확인하거나, 인테리어 상담 답변을 받아 보세요.</p>
+  <form>
+    <label for="lane">검색 범위</label>
+    <select id="lane">
+      <option value="pc">PC 공식 문서 및 기존 자료</option>
+      <option value="official">인테리어 공식 문서</option>
+      <option value="consultation">인테리어 상담 카드</option>
+      <option value="interior-answer">인테리어 상담 답변</option>
+    </select>
+    <label for="question">질문</label>
+    <textarea id="question" required maxlength="500"></textarea>
+    <div><button type="submit">검색</button> <button type="button" id="sample">예시 질문 넣기</button> <button type="button" id="reset" hidden>새 상담</button></div>
+  </form>
+  <p id="status" role="status"></p>
+  <p id="answer" hidden></p>
+  <ol id="results" aria-label="순위별 검색 근거"></ol>
+  <script type="module">
+    const form = document.querySelector('form');
+    const lane = document.querySelector('#lane');
+    const question = document.querySelector('#question');
+    const status = document.querySelector('#status');
+    const answer = document.querySelector('#answer');
+    const results = document.querySelector('#results');
+    const submit = form.querySelector('[type=submit]');
+    const reset = document.querySelector('#reset');
+    let history = [], memory = null;
+    lane.onchange = () => { reset.hidden = lane.value !== 'interior-answer' || !history.length; };
+    reset.onclick = () => {
+      history = [];
+      memory = null;
+      question.value = '';
+      answer.hidden = reset.hidden = true;
+      status.textContent = '';
+      results.replaceChildren();
+      question.focus();
+    };
+    const samples = {
+      pc: 'Vulkan 1.4에서 maxPushConstantsSize의 최소 보장이 얼마로 변했나요?',
+      official: '주택건설기준 제17조가 적용되는 복도형 아파트에서 벽과 반자의 마감 재료는 무슨 등급이어야 하나요?',
+      consultation: '방은 실측해 두었고 작은방에서 의자를 뒤로 뺀 채 지나갈 길이 남는지 어떻게 확인하나요?',
+      'interior-answer': '작은방에서 의자를 뒤로 빼도 침대 옆을 지날 수 있는지 어떻게 확인해요?',
+    };
+    document.querySelector('#sample').onclick = () => {
+      question.value = samples[lane.value];
+      question.focus();
+    };
+    function appendText(parent, tag, value) {
+      const element = document.createElement(tag);
+      element.textContent = value;
+      parent.append(element);
+      return element;
+    }
+    function appendLink(parent, url, title) {
+      if (!url?.startsWith('https://')) return;
+      const link = appendText(parent, 'a', title);
+      link.href = url;
+      link.rel = 'noopener noreferrer';
+      link.target = '_blank';
+    }
+    function showHit(hit) {
+      const row = document.createElement('li');
+      appendText(row, 'strong', hit.title);
+      if (hit.text) appendText(row, 'p', hit.text);
+      for (const source of hit.sources) {
+        const line = appendText(row, 'div', '');
+        appendLink(line, source.url, source.title || '원문');
+        const detail = [source.edition, source.position].filter(value => typeof value === 'string').join(' · ');
+        if (detail) line.append(` · ${detail}`);
+        if (source.license_url) {
+          line.append(' · ');
+          appendLink(line, source.license_url, source.license || '라이선스');
+        }
+      }
+      if (hit.key) appendText(row, 'small', hit.key);
+      results.append(row);
+    }
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      const text = question.value.trim();
+      const consult = lane.value === 'interior-answer';
+      results.replaceChildren();
+      answer.hidden = true;
+      status.textContent = '근거 검색 중… 처음 검색할 때는 모델 준비에 시간이 걸릴 수 있습니다.';
+      submit.disabled = lane.disabled = reset.disabled = true;
+      try {
+        const response = await fetch('/rag-preview/search', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({lane: lane.value, question: text, ...(consult && {history, memory})}),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : '질문을 확인해 주세요.');
+        status.textContent = `${data.mode} · 근거 ${data.results.length}개`;
+        answer.textContent = data.answer || '';
+        answer.hidden = !data.answer;
+        data.results.forEach(showHit);
+        if (consult) {
+          history = [...history, {role: 'user', content: text}, {role: 'assistant', content: data.answer.slice(0, 1200)}].slice(-24);
+          memory = data.memory;
+          reset.hidden = false;
+        }
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        submit.disabled = lane.disabled = reset.disabled = false;
+      }
+    };
+  </script>
+</body>
+</html>

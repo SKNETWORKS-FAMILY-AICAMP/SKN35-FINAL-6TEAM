@@ -1,0 +1,95 @@
+{
+  "프로젝트_라벨_입력_SHA256": {
+    "data/rag/interior/contrast_v2/train.jsonl": "db31afedc9d95a123548e8886cc0041c8442f675475f92219f5bb3315a07a813",
+    "data/rag/interior/contrast_v2/validation.jsonl": "da8c3fb37465fa4df3c927269359c2b198c3840bcc77053e0a22e8fbeafacb4a",
+    "data/rag/interior/consultation_validation.jsonl": "d63770488d1928932b7be00f29597c6634f8dcd232bdc7c7c55885b5017ecfd2",
+    "data/rag/interior/contrast_v2/holdout.jsonl": "e528129db2dcdb7de236ddc351a297a10669141f8ac4b77ddef4f7705799f030",
+    "data/rag/interior/consultation_final_eval.jsonl": "fa6efbc47e014614f87d9d3ddd5ffa2771ee3dbf465c46aea3089d4367efed86"
+  },
+  "분할_수": {
+    "train": 64,
+    "validation": 13,
+    "regression": 14
+  },
+  "분할_상황수": {
+    "train": 33,
+    "validation": 7,
+    "regression": 8
+  },
+  "분할_판단유형": {
+    "train": {
+      "consultation": 4,
+      "mounting": 20,
+      "sightline": 20,
+      "clearance": 20
+    },
+    "validation": {
+      "mounting": 4,
+      "sightline": 4,
+      "clearance": 4,
+      "consultation": 1
+    },
+    "regression": {
+      "mounting": 4,
+      "sightline": 4,
+      "clearance": 4,
+      "consultation": 2
+    }
+  },
+  "행동전용_제외": {
+    "F02-09": "validation",
+    "F02-10": "validation",
+    "F02-06": "regression"
+  },
+  "분할_직접중복없음": [
+    "질문 ID",
+    "정규화한 전체 질문",
+    "정규화한 상황 그룹",
+    "정규화한 첫 발화",
+    "대조 쌍 ID"
+  ],
+  "공식_문항과_중복없음": [
+    "질문 ID",
+    "정규화한 전체 질문"
+  ],
+  "복습과_평가_공유_근거_카드": [
+    "interior-01",
+    "interior-03",
+    "interior-04",
+    "interior-05",
+    "interior-06",
+    "interior-07"
+  ],
+  "유사도_검사": {
+    "방식": "정규화한 문자 5그램 집합 자카드 계수. 의미 동등성을 판정하는 검사는 아님.",
+    "상위_5": [
+      {
+        "계수": 0.0308,
+        "복습": "I2-V02-B",
+        "회귀": "F02-08"
+      },
+      {
+        "계수": 0.0286,
+        "복습": "I2-T28-A",
+        "회귀": "I2-H06-A"
+      },
+      {
+        "계수": 0.0222,
+        "복습": "I2-T13-B",
+        "회귀": "I2-H02-B"
+      },
+      {
+        "계수": 0.0221,
+        "복습": "I2-T11-A",
+        "회귀": "I2-H02-B"
+      },
+      {
+        "계수": 0.0219,
+        "복습": "I2-T14-A",
+        "회귀": "I2-H04-A"
+      }
+    ]
+  },
+  "라벨_주의사항": "동일한 상담 근거 카드를 평가지식으로 공유하는 기존 3분할을 재사용했다. 고객 발화·상황을 독립 분리했으며 출처·카드 미지 일반화 평가로 해석할 수 없다.",
+  "복습_JSONL_SHA256": "9b974fdcc91585ac084a9d9686eb1876cfe3bcde1864d3b9333389e076add3df"
+}

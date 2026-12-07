@@ -366,7 +366,7 @@ def main():
         parser.error(f"Use a new output directory with an existing parent: {output}")
     with (
         TemporaryDirectory(prefix=".interior-condition-dpr-", dir=output.parent) as scratch,
-        open_encoder(args.model_cache, args.encoder_python) as (encoder, info),
+        open_encoder(args.model_cache, args.encoder_python, model="minilm") as (encoder, info),
     ):
         staged = Path(scratch) / "run"
         staged.mkdir()

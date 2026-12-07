@@ -81,6 +81,19 @@ describe("officeReducer", () => {
     expect(state.runError?.retryable).toBe(true);
   });
 
+  it("고객 답변을 기다리던 작업은 재시도 후 완료된다", () => {
+    const steps: Partial<AgentEvent>[] = [
+      { type: "task.started", status: "running" },
+      { type: "task.needs_input", status: "needs_input" },
+      { type: "task.started", status: "running" },
+      { type: "task.completed", status: "completed" },
+    ];
+    const state = steps
+      .map((step, i) => event({ ...step, seq: i + 1 }))
+      .reduce(officeReducer, initialOfficeState());
+    expect(state.teams.design).toMatchObject({ activeTasks: 0, status: "completed" });
+  });
+
   it("가짜 대본을 끝까지 돌리면 모든 팀이 완료된다", () => {
     const state = buildMockEvents().reduce(officeReducer, initialOfficeState());
     expect(state.runStatus).toBe("completed");

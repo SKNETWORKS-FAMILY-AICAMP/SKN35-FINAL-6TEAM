@@ -6,25 +6,47 @@ import platform
 import subprocess
 import sys
 from contextlib import contextmanager
+from functools import lru_cache
 from importlib.metadata import version
 from pathlib import Path
 
 from app.rag.embeddings import LocalEmbedder
 
 
-def encoder_info():
+def encoder_info(encoder):
     return {
         "python": platform.python_version(),
         "onnxruntime": version("onnxruntime"),
         "fastembed": version("fastembed"),
         "provider": "CPUExecutionProvider",
+        "checkpoint_sha256": getattr(encoder, "checkpoint_sha256", None),
     }
 
 
-def worker(cache, *, fetch_model=False):
-    encoder = LocalEmbedder(cache_dir=cache, local_files_only=not fetch_model)
+@lru_cache(maxsize=1)
+def _trained_bge(cache, checkpoint, checkpoint_sha, fetch_model):
+    from app.domains.interior.consultation.bge import BgeEncoder
+
+    return BgeEncoder.trained(cache, checkpoint=checkpoint, fetch_model=fetch_model)
+
+
+def _load(cache, model, fetch_model):
+    if model == "minilm":
+        return LocalEmbedder(cache_dir=cache, local_files_only=not fetch_model)
+    from app.domains.interior.consultation import bge
+
+    if model == "bge-base":
+        return bge.BgeEncoder(cache, None, fetch_model=fetch_model)
+    if model not in {"bge-trained", "bge-conditions", "bge-v1"}:
+        raise ValueError(f"알 수 없는 가구 인코더: {model}")
+    checkpoint = bge.CANDIDATE_CHECKPOINT if model == "bge-conditions" else bge.V1_CHECKPOINT
+    return _trained_bge(cache, checkpoint, bge.digest(checkpoint), fetch_model)
+
+
+def worker(cache, *, fetch_model=False, model="minilm"):
+    encoder = _load(cache, model, fetch_model)
     operations = {
-        "info": lambda _: encoder_info(),
+        "info": lambda _: encoder_info(encoder),
         "embed_documents": lambda texts: list(encoder.embed_documents(texts)),
         "embed_query": encoder.embed_query,
         "token_report": encoder.token_report,
@@ -46,7 +68,7 @@ class EncoderProcess:
         )
         line = self.process.stdout.readline()
         if not line:
-            raise RuntimeError("MiniLM worker closed output before returning an embedding.")
+            raise RuntimeError("Encoder worker closed output before returning an embedding.")
         return json.loads(line)
 
     def embed_documents(self, texts):
@@ -60,31 +82,42 @@ class EncoderProcess:
 
 
 @contextmanager
-def open_encoder(cache, python, *, fetch_model=False):
+def open_encoder(cache, python, *, fetch_model=False, model="bge-trained"):
     if python is None:
-        yield LocalEmbedder(cache_dir=cache, local_files_only=not fetch_model), encoder_info()
+        encoder = _load(cache, model, fetch_model)
+        yield encoder, encoder_info(encoder)
         return
     # Running the file avoids importing application packages that require the host Python.
-    command = [str(python), "-B", str(Path(__file__).resolve()), str(cache)]
+    command = [str(python), "-B", str(Path(__file__).resolve()), str(cache), model]
     if fetch_model:
         command.append("--fetch-model")
     # The alternate interpreter only needs the encoder dependencies and this source tree.
     backend = str(Path(__file__).resolve().parents[4])
     python_path = os.pathsep.join(filter(None, (backend, os.environ.get("PYTHONPATH"))))
-    with subprocess.Popen(
-        command,
-        env={**os.environ, "PYTHONPATH": python_path},
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        text=True,
-        encoding="utf-8",
-    ) as process:
+    try:
+        process = subprocess.Popen(
+            command,
+            env={**os.environ, "PYTHONPATH": python_path},
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+        )
+    except FileNotFoundError as error:
+        # Windows can omit the executable path from the launch error.
+        if error.filename is None:
+            error.filename = command[0]
+        raise
+    with process:
         try:
             encoder = EncoderProcess(process)
-            yield encoder, encoder.request("info")
+            info = encoder.request("info")
+            encoder.checkpoint_sha256 = info["checkpoint_sha256"]
+            yield encoder, info
         finally:
             process.stdin.close()
 
 
 if __name__ == "__main__":
-    worker(Path(sys.argv[1]), fetch_model="--fetch-model" in sys.argv[2:])
+    model = next((arg for arg in sys.argv[2:] if not arg.startswith("--")), "minilm")
+    worker(Path(sys.argv[1]), fetch_model="--fetch-model" in sys.argv[2:], model=model)

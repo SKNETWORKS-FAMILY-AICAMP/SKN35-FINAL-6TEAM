@@ -28,6 +28,7 @@ DEFAULT_OUTPUT = UNIT_ROOT / "inventory.json"
 DEFAULT_BASELINE = UNIT_ROOT / "inventory_baseline.json"
 SOURCE_SUFFIXES = {".py", ".ts", ".tsx", ".js", ".jsx"}
 EXCLUDED_DIRECTORIES = {
+    ".cache",
     ".git",
     ".mypy_cache",
     ".pytest_cache",
@@ -87,8 +88,19 @@ def relative_path(path: Path, project_root: Path) -> str:
     return path.relative_to(project_root).as_posix()
 
 
-def is_excluded(path: Path) -> bool:
-    return any(part in EXCLUDED_DIRECTORIES for part in path.parts)
+def source_files(project_root: Path) -> list[Path]:
+    sources = []
+    for directory, subdirs, filenames in project_root.walk():
+        subdirs[:] = [
+            name
+            for name in subdirs
+            if name not in EXCLUDED_DIRECTORIES and not name.startswith(".venv-")
+        ]
+        for name in filenames:
+            path = directory / name
+            if path.suffix.lower() in SOURCE_SUFFIXES and path.is_file():
+                sources.append(path)
+    return sorted(sources)
 
 
 def is_test_file(path: Path) -> bool:
@@ -696,10 +708,13 @@ def discover_python_environment(
                     required=False,
                 )
 
+        # Augmented assignment needs the previous value even though its target has Store context.
+        access = node.target if isinstance(node, ast.AugAssign) else node
         if (
-            isinstance(node, ast.Subscript)
-            and ast_path(node.value) == "os.environ"
-            and (name := ast_string(node.slice))
+            isinstance(access, ast.Subscript)
+            and (isinstance(node, ast.AugAssign) or not isinstance(access.ctx, ast.Store))
+            and ast_path(access.value) == "os.environ"
+            and (name := ast_string(access.slice))
         ):
             add_environment_variable(
                 records,
@@ -848,6 +863,8 @@ def discover_declared_routes(
     project_root: Path, production_files: list[Path]
 ) -> list[dict[str, Any]]:
     routes: dict[str, dict[str, Any]] = {}
+    modules = {}
+    literals = {}
     for path in production_files:
         if path.suffix.lower() != ".py":
             continue
@@ -859,7 +876,9 @@ def discover_declared_routes(
         except OSError, UnicodeDecodeError, SyntaxError:
             continue
 
-        constants = imported_route_constants(project_root, tree)
+        module = path.relative_to(project_root / "backend").with_suffix("")
+        modules[module] = tree
+        constants: dict[str, str] = {}
         for node in tree.body:
             if not isinstance(node, (ast.Assign, ast.AnnAssign)):
                 continue
@@ -870,7 +889,23 @@ def discover_declared_routes(
             for target in targets:
                 if isinstance(target, ast.Name):
                     constants[target.id] = value
+        literals[module] = constants
 
+    for module, tree in modules.items():
+        constants = imported_route_constants(project_root, tree)
+        constants.update(literals[module])
+        for node in tree.body:
+            if not isinstance(node, ast.ImportFrom) or not node.module:
+                continue
+            origin = Path(*node.module.split("."))
+            if node.level:
+                if node.level > len(module.parents):
+                    continue
+                origin = module.parents[node.level - 1] / origin
+            imported = literals.get(origin, literals.get(origin / "__init__", {}))
+            for alias in node.names:
+                if alias.name in imported:
+                    constants.setdefault(alias.asname or alias.name, imported[alias.name])
         prefixes: dict[str, str] = {}
         for node in tree.body:
             if not isinstance(node, ast.Assign) or not isinstance(node.value, ast.Call):
@@ -1038,11 +1073,7 @@ def discover_contracts(project_root: Path, production_files: list[Path]) -> dict
 
 def build_inventory(project_root: Path) -> dict[str, Any]:
     validate_python_runtime()
-    all_source_files = sorted(
-        path
-        for path in project_root.rglob("*")
-        if path.is_file() and path.suffix.lower() in SOURCE_SUFFIXES and not is_excluded(path)
-    )
+    all_source_files = source_files(project_root)
     test_documents = load_test_documents(project_root, all_source_files)
     production_files = [path for path in all_source_files if not is_test_file(path)]
 
@@ -1162,7 +1193,11 @@ def load_baseline(baseline_path: Path, project_root: Path) -> dict[str, Any]:
     baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
     if baseline.get("schemaVersion") not in {1, 2} or not isinstance(baseline.get("items"), list):
         raise RuntimeError(f"지원하지 않는 인벤토리 기준 파일입니다: {baseline_path}")
-    if baseline.get("projectRoot") != str(project_root):
+    # The baseline shipped in a checkout uses repository-relative keys on every machine.
+    bundled = project_root / "backend/tests/unit/inventory_baseline.json"
+    if baseline_path.resolve() != bundled.resolve() and baseline.get("projectRoot") != str(
+        project_root
+    ):
         raise RuntimeError(
             "인벤토리 기준 파일의 프로젝트가 현재 PROJECT_PATH와 다릅니다. "
             "확인 후 discover.py --accept-baseline을 실행하세요: "

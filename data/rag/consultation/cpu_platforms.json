@@ -1,0 +1,42 @@
+[
+  {
+    "chunk_key": "PCREF:PLATFORM:RADEON_INTEL",
+    "publisher": "Lenovo",
+    "model": "ThinkCentre neo 50t",
+    "topic": "CPU·GPU 조합",
+    "title": "Lenovo ThinkCentre neo 50t · 인텔 CPU와 Radeon 외장 그래픽 구성",
+    "source_url": "https://psref.lenovo.com/syspool/Sys/PDF/ThinkCentre/ThinkCentre_neo_50t/ThinkCentre_neo_50t_Spec.html",
+    "document_hash": "9a5cc7be4249723d35ecdbc33b70f59df27fe63db00cf800ec88097b1288cd05",
+    "text": "ThinkCentre neo 50t 데스크톱의 프로세서 옵션은 인텔 Core 계열이며, 외장 그래픽카드 옵션에 AMD Radeon RX 6400과 RX 6500 XT가 포함된다. 인텔 CPU와 라데온 GPU를 함께 구성한 제조사 사양이다."
+  },
+  {
+    "chunk_key": "PCREF:PLATFORM:AM5",
+    "publisher": "MSI",
+    "model": "MAG B650 TOMAHAWK WIFI",
+    "topic": "CPU 소켓 호환",
+    "title": "MSI MAG B650 TOMAHAWK WIFI · CPU 지원 및 AM5 소켓",
+    "source_url": "https://storage-asset.msi.com/datasheet/mb/global/MAG-B650-TOMAHAWK-WIFI.pdf",
+    "document_hash": "ea505f42c3b34279be9f5fd16482bd650351c1ea9c3203c4cd9d710e1683fd54",
+    "text": "MSI MAG B650 TOMAHAWK WIFI 메인보드는 AMD B650 칩셋 및 AM5 소켓을 사용한다. CPU 지원 대상은 AMD 라이젠 7000·8000·9000 시리즈 데스크톱 프로세서로 명시된다."
+  },
+  {
+    "chunk_key": "PCREF:PLATFORM:AM4",
+    "publisher": "MSI",
+    "model": "MAG B550 TOMAHAWK",
+    "topic": "CPU 소켓 호환",
+    "title": "MSI MAG B550 TOMAHAWK · CPU 지원 및 AM4 소켓",
+    "source_url": "https://storage-asset.msi.com/datasheet/mb/global/MAG-B550-TOMAHAWK.pdf",
+    "document_hash": "a5a59be738e6f40fe05d63fce2ced7a0f58065d3960bd3b362ee4f015a338958",
+    "text": "MSI MAG B550 TOMAHAWK 메인보드는 AMD B550 칩셋 및 AM4 소켓을 사용하며 AMD Ryzen 데스크톱 CPU를 지원한다. 지원 CPU와 BIOS 조건은 보드 모델에 따라 확인한다."
+  },
+  {
+    "chunk_key": "PCREF:PLATFORM:LGA1700",
+    "publisher": "Intel",
+    "model": "12th / 13th / 14th Gen Intel Core Desktop",
+    "topic": "CPU 소켓 호환",
+    "title": "Intel · 12~14세대 데스크톱 Core 프로세서의 소켓과 보드 호환 조건",
+    "source_url": "https://www.intel.com/content/www/us/en/support/articles/000092149/processors.html",
+    "document_hash": "560c2f412b794fd29001fe9bc8e0088f383c66c017cd60f972bd438267183fa0",
+    "text": "인텔 12·13·14세대 데스크톱 Core CPU는 LGA1700 소켓과 인텔 600 또는 700 시리즈 데스크톱 칩셋 보드를 사용한다. 세대 변경 시 제조사 BIOS 업데이트가 필요할 수 있다."
+  }
+]

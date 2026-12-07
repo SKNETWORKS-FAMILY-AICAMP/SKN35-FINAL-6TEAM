@@ -1,0 +1,11 @@
+[Unit]
+Description=Deploy BUILDWISE after the main branch passes CI
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=ubuntu
+ExecStart=/usr/bin/bash /usr/local/libexec/buildwise/deploy-ec2-ci.sh
+TimeoutStartSec=20min

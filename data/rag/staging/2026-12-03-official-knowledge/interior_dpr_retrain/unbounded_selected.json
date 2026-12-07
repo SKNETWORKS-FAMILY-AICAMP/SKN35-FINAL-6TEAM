@@ -1,0 +1,9 @@
+{
+  "method": "routed",
+  "trial": 2,
+  "checkpoint_sha256": "2a04e957910d6c3bddacda0480f85fe2e2d3568c9ae165f281c0cb12832e51b3",
+  "trial_file": "routed_validation_trials.json",
+  "validation_trials_sha256": "fc617af9fdbe0cefde4626bb31eda0e5e0afc504086e2748f4f7c70449047ddf",
+  "router_sha256": "25db55fbfab93512bc0b191d0834e7beb68db2f2d75b3d9bbc8cf4dc8225b115",
+  "previous_checkpoint_sha256": "323745cc30afe4e9783e2fa0c80f1eb4e351cd00c7eeca535148ef34bd7f907c"
+}

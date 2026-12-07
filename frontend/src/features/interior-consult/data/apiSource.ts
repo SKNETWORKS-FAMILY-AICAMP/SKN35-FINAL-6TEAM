@@ -1,0 +1,89 @@
+/** 로그인한 가구점 고객의 상품, 대화와 구매 내역. */
+import createClient from "openapi-fetch";
+import type { components, paths } from "../../../api/pcSchema";
+import { SourceError, type InteriorSource } from "./source";
+
+const api = createClient<paths>({ baseUrl: "", credentials: "same-origin", cache: "no-store" });
+
+type Memory = components["schemas"]["FurnitureMemory"];
+
+const PRODUCTS_FAILED = "판매점의 상품을 불러올 수 없습니다. 잠시 후 다시 불러와 주세요.";
+const ANSWER_FAILED: Record<number, string> = {
+  422: "질문을 알아듣지 못했어요. 조금 짧게 나눠서 적어 주세요.",
+  503: "상담 모델, 자료 또는 대화 저장소에 연결할 수 없습니다. 다시 시도해 주세요.",
+};
+
+export const apiSource: InteriorSource = {
+  kind: "live",
+  async transcript(sessionId) {
+    const { data, response } = await api.GET(
+      "/api/interior-consult/sessions/{session_id}/messages",
+      { params: { path: { session_id: sessionId } } },
+    );
+    if (!data) throw new SourceError(response.status, "상담 기록을 불러올 수 없습니다.");
+    return data;
+  },
+  async confirm(input) {
+    const { data, response } = await api.POST("/api/interior-consult/quotes/confirm", {
+      params: { header: { "X-Buildwise-Customer-Request": "1" } },
+      body: input,
+    });
+    if (!data)
+      throw new SourceError(
+        response.status,
+        response.status === 409
+          ? "상품 가격이나 재고가 변경됐습니다. 상품을 다시 골라 주세요."
+          : "견적을 확인하지 못했습니다. 다시 시도해 주세요.",
+      );
+    return data;
+  },
+  async purchase(input) {
+    const { data, response, error } = await api.POST("/api/interior-consult/purchases", {
+      params: { header: { "X-Buildwise-Customer-Request": "1" } },
+      body: input,
+    });
+    if (!data)
+      throw new SourceError(
+        response.status,
+        response.status === 409 && typeof error?.detail === "string"
+          ? error.detail
+          : "구매 내역을 저장하지 못했습니다. 다시 시도해 주세요.",
+      );
+    return data;
+  },
+  async purchases(offset, limit) {
+    const { data, response } = await api.GET("/api/interior-consult/purchases", {
+      params: { query: { offset, limit } },
+    });
+    if (!data) throw new SourceError(response.status, "구매 내역을 불러올 수 없습니다.");
+    return data;
+  },
+  async products(role, signal) {
+    const { data, response } = await api.GET("/api/interior-consult/products", {
+      params: { query: { role } },
+      signal,
+    });
+    if (!data) throw new SourceError(response.status, PRODUCTS_FAILED);
+    return data.items.map((item) => ({ ...item, price_note: data.price_note }));
+  },
+  async ask({ question, memory, plan, sessionId, turnId, screenNote }) {
+    const { data, response } = await api.POST("/api/interior-consult/messages", {
+      params: { header: { "X-Buildwise-Customer-Request": "1" } },
+      body: {
+        question,
+        memory: memory as Memory | null,
+        plan,
+        session_id: sessionId,
+        turn_id: turnId,
+        screen_note: screenNote,
+      },
+    });
+    if (!data)
+      throw new SourceError(
+        response.status,
+        ANSWER_FAILED[response.status] ??
+          "상담 서버가 답하지 못했어요. 상품 고르기와 배치는 계속할 수 있어요.",
+      );
+    return data;
+  },
+};

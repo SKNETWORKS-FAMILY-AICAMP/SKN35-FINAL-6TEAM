@@ -1,0 +1,427 @@
+/* 방 모형. preserve-3d 가 걸린 줄에는 filter · opacity · overflow 를 쓰지 않는다(입체가 눌린다). */
+.rm-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 280px;
+  overflow: hidden;
+  border-radius: 16px;
+  background:
+    radial-gradient(90% 70% at 30% 8%, #fffdf6 0%, transparent 62%),
+    linear-gradient(180deg, #edf2e8 0%, #dfe8dc 100%);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.rm-camera,
+.rm-turn,
+.rm-sway,
+.rm-room,
+.rm-wall,
+.rm-item,
+.rm-drop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-style: preserve-3d;
+  transform-origin: 0 0;
+}
+.rm-camera {
+  top: 50%;
+  left: 50%;
+}
+.rm-camera,
+.rm-turn {
+  transition: transform 0.75s cubic-bezier(0.3, 0.75, 0.25, 1);
+}
+.rm-room {
+  transition: transform 0.45s cubic-bezier(0.3, 0.75, 0.25, 1);
+}
+.rm-swaying {
+  animation: rm-sway 16s ease-in-out infinite alternate;
+}
+@keyframes rm-sway {
+  from {
+    transform: rotateZ(-9deg);
+  }
+  to {
+    transform: rotateZ(9deg);
+  }
+}
+.rm-face {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  overflow: hidden;
+  transform-origin: 0 0;
+  backface-visibility: hidden;
+  font-style: normal;
+}
+
+/* 바닥 */
+.rm-shadow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate3d(-18px, -8px, -19px);
+  border-radius: 24px;
+  background: rgb(43 66 52 / 0.26);
+  filter: blur(26px);
+}
+.rm-floor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  background:
+    linear-gradient(118deg, rgb(255 246 222 / 0.5), transparent 46%, rgb(94 66 34 / 0.16)),
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 198px,
+      rgb(116 82 46 / 0.16) 198px 199px,
+      transparent 199px 340px,
+      rgb(116 82 46 / 0.12) 340px 341px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      #dcbd92 0 29px,
+      #c9a677 29px 30px,
+      #d6b588 30px 59px,
+      #c7a373 59px 60px,
+      #e0c39a 60px 89px,
+      #cba97b 89px 90px
+    );
+  transition:
+    width 0.45s cubic-bezier(0.3, 0.75, 0.25, 1),
+    height 0.45s cubic-bezier(0.3, 0.75, 0.25, 1);
+}
+.rm-ground,
+.rm-gaps,
+.rm-route {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.rm-sun {
+  fill: rgb(255 249 226 / 0.55);
+  filter: blur(26px);
+}
+.rm-swing {
+  fill: rgb(255 255 255 / 0.36);
+  stroke: rgb(71 60 44 / 0.5);
+  stroke-width: 14;
+  stroke-dasharray: 60 46;
+}
+.rm-swing[data-bad] {
+  fill: color-mix(in srgb, var(--st-fail) 34%, transparent);
+  stroke: var(--st-fail);
+}
+.rm-zone {
+  position: absolute;
+  border: 2px dashed rgb(71 60 44 / 0.38);
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.2);
+}
+.rm-seat {
+  border-style: dotted;
+}
+.rm-zone[data-bad] {
+  border-color: var(--st-fail);
+  background: color-mix(in srgb, var(--st-fail) 32%, transparent);
+}
+.rm-contact {
+  position: absolute;
+  border-radius: 10px;
+  background: rgb(66 46 24 / 0.34);
+  box-shadow: 10px 12px 22px 4px rgb(66 46 24 / 0.34);
+}
+.rm-contact[data-role="table"],
+.rm-contact[data-role="desk"],
+.rm-contact[data-role="chair"] {
+  background: rgb(66 46 24 / 0.2);
+  box-shadow: 8px 10px 18px 0 rgb(66 46 24 / 0.2);
+}
+.rm-selected {
+  position: absolute;
+  margin: -7px;
+  padding: 7px;
+  box-sizing: content-box;
+  border: 4px solid var(--accent);
+  border-radius: 10px;
+}
+
+.rm-gaps line {
+  stroke: var(--accent);
+  stroke-width: 12;
+}
+
+/* 걸어가는 길: 이 화면의 신호색 */
+.rm-route polyline {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.rm-route-band {
+  opacity: 0.4;
+}
+.rm-route-band polyline {
+  stroke: #3f86ea;
+}
+.rm-route-flow polyline {
+  stroke: var(--st-run);
+  stroke-width: 34;
+  stroke-dasharray: 10 150;
+  animation: rm-flow 1.6s linear infinite;
+}
+.rm-route-band polyline[data-narrow] {
+  stroke: var(--st-fail);
+}
+.rm-route-flow polyline[data-narrow] {
+  stroke: var(--st-fail);
+}
+@keyframes rm-flow {
+  to {
+    stroke-dashoffset: -160;
+  }
+}
+
+/* 벽 */
+.rm-wall {
+  transition: transform 0.6s cubic-bezier(0.3, 0.75, 0.25, 1);
+}
+.rm-inner {
+  background: linear-gradient(180deg, #f8f7ef, #edeee3);
+}
+.rm-inner[data-light="west"],
+.rm-inner[data-light="east"] {
+  background: linear-gradient(180deg, #e6ebdf, #d9e1d3);
+}
+.rm-wall-face {
+  position: absolute;
+  inset: 0;
+  border-bottom: 14px solid #fbfaf4;
+  box-shadow: inset 0 -16px 0 -1px rgb(80 88 74 / 0.16);
+}
+.rm-opening {
+  position: absolute;
+  display: block;
+}
+.rm-window {
+  border: 9px solid #fffdf8;
+  border-radius: 3px;
+  background:
+    linear-gradient(
+      90deg,
+      transparent calc(50% - 4px),
+      #fffdf8 calc(50% - 4px) calc(50% + 4px),
+      transparent calc(50% + 4px)
+    ),
+    linear-gradient(180deg, #cfe6ee 0%, #eff7ee 58%, #b9d2ae 60%, #9fc095 100%);
+  box-shadow:
+    0 0 60px 18px rgb(255 250 224 / 0.75),
+    0 5px 0 0 #dfe2d4;
+}
+.rm-door {
+  border: 9px solid #fffdf8;
+  border-bottom: 0;
+  background:
+    radial-gradient(circle at 86% 52%, #8b8f87 0 6px, transparent 7px),
+    linear-gradient(90deg, #d8c3a2, #cdb590);
+}
+
+/* 가구 */
+.rm-item[data-editable] {
+  cursor: grab;
+}
+.rm-stage[data-dragging],
+.rm-stage[data-dragging] .rm-item {
+  cursor: grabbing;
+}
+.rm-item {
+  transition: transform 0.42s cubic-bezier(0.25, 0.9, 0.3, 1);
+}
+.rm-item[data-moving] {
+  transition: none;
+}
+.rm-item[data-editable] .rm-face {
+  touch-action: none;
+}
+.rm-item > .rm-drop {
+  animation: rm-land 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards;
+}
+@keyframes rm-land {
+  from {
+    translate: 0 0 130px;
+  }
+}
+.rm-drawers,
+.rm-doors,
+.rm-shelves,
+.rm-screen,
+.rm-fold {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.rm-drawers {
+  inset: 14% 4%;
+  background:
+    radial-gradient(circle at 25% 50%, rgb(0 0 0 / 0.42) 0 4px, transparent 5px),
+    radial-gradient(circle at 75% 50%, rgb(0 0 0 / 0.42) 0 4px, transparent 5px),
+    linear-gradient(
+      90deg,
+      transparent calc(50% - 1px),
+      rgb(0 0 0 / 0.26) calc(50% - 1px) calc(50% + 1px),
+      transparent calc(50% + 1px)
+    );
+  box-shadow: inset 0 0 0 2px rgb(0 0 0 / 0.16);
+}
+.rm-drawers-stack {
+  inset: 5% 8%;
+  background:
+    radial-gradient(circle at 50% 50%, rgb(0 0 0 / 0.42) 0 3px, transparent 4px) 0 0 / 100% 33.33%,
+    repeating-linear-gradient(
+      180deg,
+      transparent 0 calc(33.33% - 2px),
+      rgb(0 0 0 / 0.24) calc(33.33% - 2px) 33.33%
+    );
+}
+.rm-doors {
+  display: grid;
+  grid-template-columns: repeat(var(--doors), 1fr);
+}
+.rm-doors b {
+  position: relative;
+  box-shadow: inset 0 0 0 1.5px rgb(0 0 0 / 0.2);
+  background: linear-gradient(90deg, rgb(255 255 255 / 0.1), transparent 60%);
+}
+.rm-doors b::after {
+  content: "";
+  position: absolute;
+  top: 44%;
+  right: 8%;
+  width: 4px;
+  height: 11%;
+  border-radius: 3px;
+  background: rgb(60 56 48 / 0.55);
+}
+.rm-doors b[data-side="1"]::after {
+  right: auto;
+  left: 8%;
+}
+.rm-doors-slide b:first-child {
+  background: linear-gradient(115deg, rgb(255 255 255 / 0.45), rgb(140 160 160 / 0.25) 55%);
+}
+.rm-shelves {
+  background: repeating-linear-gradient(180deg, rgb(0 0 0 / 0.16) 0 3px, transparent 3px 46%);
+  box-shadow: inset 0 0 0 5px rgb(255 255 255 / 0.22);
+}
+.rm-screen {
+  inset: 6%;
+  background: linear-gradient(135deg, #7eb29b, #2f6350);
+}
+.rm-fold {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.72) 0 9%, transparent 10%);
+}
+
+/* 화면 위 글자 */
+.rm-measure,
+.rm-gap-label,
+.rm-route-label,
+.rm-tag {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  transition:
+    left 0.75s cubic-bezier(0.3, 0.75, 0.25, 1),
+    top 0.75s cubic-bezier(0.3, 0.75, 0.25, 1);
+}
+.rm-stage[data-dragging] .rm-tag,
+.rm-stage[data-dragging] .rm-gap-label,
+.rm-stage[data-dragging] .rm-route-label {
+  transition: none;
+}
+.rm-measure {
+  font-size: var(--fs-13);
+  font-weight: 700;
+  color: color-mix(in srgb, var(--text) 78%, transparent);
+  pointer-events: none;
+}
+.rm-gap-label {
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: var(--fs-12);
+  font-weight: 700;
+  color: var(--accent);
+  background: rgb(255 255 255 / 0.9);
+  pointer-events: none;
+}
+.rm-route-label {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: var(--fs-12);
+  font-weight: 700;
+  color: var(--st-run-ink);
+  background: var(--st-run);
+  pointer-events: none;
+}
+.rm-route-label[data-narrow] {
+  color: var(--st-fail-ink);
+  background: var(--st-fail);
+}
+.rm-tag {
+  min-height: 28px;
+  padding: 3px 11px;
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+  border-radius: 999px;
+  font-size: var(--fs-12);
+  font-weight: 700;
+  color: var(--text);
+  background: rgb(255 255 255 / 0.93);
+  box-shadow: 0 3px 10px rgb(32 59 49 / 0.14);
+  cursor: grab;
+  touch-action: none;
+}
+.rm-tag[aria-pressed="true"] {
+  color: #fff;
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.rm-tag[data-bad] {
+  color: #fff;
+  border-color: var(--st-fail);
+  background: var(--st-fail);
+}
+.rm-tag:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.rm-tag-ghost {
+  pointer-events: none;
+  border-style: dashed;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rm-stage *,
+  .rm-stage {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* 로그인 화면의 예시 방 */
+.rm-welcome {
+  height: 292px;
+  margin-top: 22px;
+}
+.rm-welcome .rm-stage {
+  overflow: visible;
+  background: none;
+}
+.rm-welcome[data-paused] * {
+  animation-play-state: paused !important;
+}

@@ -1,0 +1,12 @@
+{
+  "files": {
+    "/tmp/buildwise-full-rag/top1_r6.py": "6f2b259bdbc7a3ceac6ee9ea2761b37fa7928240509dbd447f2865c7f4c70a1d",
+    "/private/tmp/buildwise-full-rag/recall_r5c.py": "ea8bc93cf9c61ffc6e7a325d258ea0bb24aea8314b6f692b3b9114bab2b7a3e2",
+    "/tmp/buildwise-full-rag/recall_r5c/locked.json": "b4522bb8f8b8e08a1586c1b0838d07f0d0bc2efc005262876f359a9aa5f15aeb",
+    "/tmp/buildwise-full-rag/r6_top1/development.json": "aa67826f3223bd85f43d24b525fe26339d14add576cf9898bc92d41e8b47de27"
+  },
+  "settings": {
+    "weight": 0.4,
+    "outside_gate": 5
+  }
+}

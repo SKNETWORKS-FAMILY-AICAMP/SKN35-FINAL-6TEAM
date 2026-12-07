@@ -1263,6 +1263,1005 @@
         "title": "FeedbackSummaryOut",
         "type": "object"
       },
+      "FurnitureAnswerOut": {
+        "properties": {
+          "kind": {
+            "description": "quote는 상품 DB 계산, policy는 판매 정책 문서, consultation은 상담 자료, screen은 화면에서 계산한 답입니다.",
+            "enum": [
+              "quote",
+              "policy",
+              "consultation",
+              "screen"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "memory": {
+            "$ref": "#/components/schemas/FurnitureMemory"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/FurnitureSourceOut"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text",
+          "sources",
+          "memory"
+        ],
+        "title": "FurnitureAnswerOut",
+        "type": "object"
+      },
+      "FurnitureBasket": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "default": false,
+            "title": "Active",
+            "type": "boolean"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000000000000000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget"
+          },
+          "categories": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FurnitureRole"
+            },
+            "maxItems": 6,
+            "title": "Categories",
+            "type": "array"
+          },
+          "pending_constraint": {
+            "default": false,
+            "title": "Pending Constraint",
+            "type": "boolean"
+          }
+        },
+        "title": "FurnitureBasket",
+        "type": "object"
+      },
+      "FurnitureChatRow": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/FurnitureSourceOut"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "content",
+          "created_at"
+        ],
+        "title": "FurnitureChatRow",
+        "type": "object"
+      },
+      "FurnitureMemory": {
+        "additionalProperties": false,
+        "properties": {
+          "basket": {
+            "$ref": "#/components/schemas/FurnitureBasket",
+            "default": {
+              "active": false,
+              "categories": [],
+              "pending_constraint": false
+            }
+          },
+          "requirements": {
+            "$ref": "#/components/schemas/FurnitureRequirements",
+            "default": {
+              "active": false
+            }
+          }
+        },
+        "title": "FurnitureMemory",
+        "type": "object"
+      },
+      "FurnitureMessageIn": {
+        "additionalProperties": false,
+        "properties": {
+          "memory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FurnitureMemory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FurniturePlanIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "question": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "screen_note": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Screen Note"
+          },
+          "screen_reply": {
+            "anyOf": [
+              {
+                "maxLength": 8000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Screen Reply"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "turn_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turn Id"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "FurnitureMessageIn",
+        "type": "object"
+      },
+      "FurniturePlanIn": {
+        "additionalProperties": false,
+        "description": "Same rectangles as the consultation CLI's --layout file, in millimetres.",
+        "properties": {
+          "bed": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "maximum": 100000.0,
+                "minimum": -100000.0,
+                "type": "integer"
+              },
+              {
+                "maximum": 100000.0,
+                "minimum": -100000.0,
+                "type": "integer"
+              },
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100000.0,
+                "type": "integer"
+              },
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100000.0,
+                "type": "integer"
+              }
+            ],
+            "title": "Bed",
+            "type": "array"
+          },
+          "chair_space": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "maximum": 100000.0,
+                "minimum": -100000.0,
+                "type": "integer"
+              },
+              {
+                "maximum": 100000.0,
+                "minimum": -100000.0,
+                "type": "integer"
+              },
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100000.0,
+                "type": "integer"
+              },
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100000.0,
+                "type": "integer"
+              }
+            ],
+            "title": "Chair Space",
+            "type": "array"
+          },
+          "desk": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "maximum": 100000.0,
+                "minimum": -100000.0,
+                "type": "integer"
+              },
+              {
+                "maximum": 100000.0,
+                "minimum": -100000.0,
+                "type": "integer"
+              },
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100000.0,
+                "type": "integer"
+              },
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100000.0,
+                "type": "integer"
+              }
+            ],
+            "title": "Desk",
+            "type": "array"
+          },
+          "divider": {
+            "anyOf": [
+              {
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "maximum": 100000.0,
+                    "minimum": -100000.0,
+                    "type": "integer"
+                  },
+                  {
+                    "maximum": 100000.0,
+                    "minimum": -100000.0,
+                    "type": "integer"
+                  },
+                  {
+                    "exclusiveMinimum": 0.0,
+                    "maximum": 100000.0,
+                    "type": "integer"
+                  },
+                  {
+                    "exclusiveMinimum": 0.0,
+                    "maximum": 100000.0,
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Divider"
+          },
+          "keep_clear": {
+            "items": {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "maximum": 100000.0,
+                  "minimum": -100000.0,
+                  "type": "integer"
+                },
+                {
+                  "maximum": 100000.0,
+                  "minimum": -100000.0,
+                  "type": "integer"
+                },
+                {
+                  "exclusiveMinimum": 0.0,
+                  "maximum": 100000.0,
+                  "type": "integer"
+                },
+                {
+                  "exclusiveMinimum": 0.0,
+                  "maximum": 100000.0,
+                  "type": "integer"
+                }
+              ],
+              "type": "array"
+            },
+            "maxItems": 40,
+            "title": "Keep Clear",
+            "type": "array"
+          },
+          "passage": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "maximum": 100000.0,
+                "minimum": -100000.0,
+                "type": "integer"
+              },
+              {
+                "maximum": 100000.0,
+                "minimum": -100000.0,
+                "type": "integer"
+              },
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100000.0,
+                "type": "integer"
+              },
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100000.0,
+                "type": "integer"
+              }
+            ],
+            "title": "Passage",
+            "type": "array"
+          },
+          "room_mm": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100000.0,
+                "type": "integer"
+              },
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100000.0,
+                "type": "integer"
+              }
+            ],
+            "title": "Room Mm",
+            "type": "array"
+          }
+        },
+        "required": [
+          "room_mm",
+          "bed",
+          "desk",
+          "chair_space",
+          "passage",
+          "keep_clear"
+        ],
+        "title": "FurniturePlanIn",
+        "type": "object"
+      },
+      "FurnitureProductOut": {
+        "properties": {
+          "color": {
+            "title": "Color",
+            "type": "string"
+          },
+          "depth_mm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Depth Mm"
+          },
+          "height_mm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Mm"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price": {
+            "title": "Price",
+            "type": "integer"
+          },
+          "product_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Type"
+          },
+          "role": {
+            "$ref": "#/components/schemas/FurnitureRole"
+          },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "stock": {
+            "title": "Stock",
+            "type": "integer"
+          },
+          "width_mm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width Mm"
+          }
+        },
+        "required": [
+          "sku",
+          "role",
+          "name",
+          "product_type",
+          "color",
+          "price",
+          "width_mm",
+          "depth_mm",
+          "height_mm",
+          "image_url",
+          "source_url",
+          "stock"
+        ],
+        "title": "FurnitureProductOut",
+        "type": "object"
+      },
+      "FurnitureProductsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FurnitureProductOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "price_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "가격을 읽은 기준. 시연 판매사가 아니면 판매사 등록 가격이라 비어 있습니다.",
+            "title": "Price Note"
+          }
+        },
+        "required": [
+          "price_note",
+          "items"
+        ],
+        "title": "FurnitureProductsOut",
+        "type": "object"
+      },
+      "FurniturePurchaseIn": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FurnitureSelection"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "quote_id": {
+            "format": "uuid",
+            "title": "Quote Id",
+            "type": "string"
+          },
+          "room_mm": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100000.0,
+                "type": "integer"
+              },
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100000.0,
+                "type": "integer"
+              }
+            ],
+            "title": "Room Mm",
+            "type": "array"
+          },
+          "session_id": {
+            "format": "uuid",
+            "title": "Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "quote_id",
+          "room_mm",
+          "items"
+        ],
+        "title": "FurniturePurchaseIn",
+        "type": "object"
+      },
+      "FurniturePurchaseItem": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/FurnitureRole"
+          },
+          "sku": {
+            "maxLength": 191,
+            "minLength": 1,
+            "title": "Sku",
+            "type": "string"
+          },
+          "unit_price": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 9999999999999.0,
+            "title": "Unit Price",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sku",
+          "role",
+          "unit_price",
+          "name"
+        ],
+        "title": "FurniturePurchaseItem",
+        "type": "object"
+      },
+      "FurniturePurchaseOut": {
+        "properties": {
+          "agreed_at": {
+            "format": "date-time",
+            "title": "Agreed At",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FurniturePurchaseItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "quote_id": {
+            "format": "uuid",
+            "title": "Quote Id",
+            "type": "string"
+          },
+          "room_mm": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100000.0,
+                "type": "integer"
+              },
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100000.0,
+                "type": "integer"
+              }
+            ],
+            "title": "Room Mm",
+            "type": "array"
+          },
+          "total_amount": {
+            "title": "Total Amount",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "quote_id",
+          "room_mm",
+          "agreed_at",
+          "items",
+          "total_amount"
+        ],
+        "title": "FurniturePurchaseOut",
+        "type": "object"
+      },
+      "FurnitureRequirements": {
+        "additionalProperties": false,
+        "description": "Conditions the engine heard so far. The browser returns them unchanged.",
+        "properties": {
+          "active": {
+            "default": false,
+            "title": "Active",
+            "type": "boolean"
+          },
+          "area_pyeong": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{1,4}(\\.\\d{1,4})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area Pyeong"
+          },
+          "bed_mm": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "exclusiveMinimum": 0.0,
+                    "maximum": 100000.0,
+                    "type": "integer"
+                  },
+                  {
+                    "exclusiveMinimum": 0.0,
+                    "maximum": 100000.0,
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bed Mm"
+          },
+          "ceiling_drilling": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ceiling Drilling"
+          },
+          "chair_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chair Mm"
+          },
+          "desk_mm": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "exclusiveMinimum": 0.0,
+                    "maximum": 100000.0,
+                    "type": "integer"
+                  },
+                  {
+                    "exclusiveMinimum": 0.0,
+                    "maximum": 100000.0,
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Desk Mm"
+          },
+          "divider_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Divider Mm"
+          },
+          "divider_topic": {
+            "anyOf": [
+              {
+                "enum": [
+                  "파티션 책상",
+                  "독립형 스크린",
+                  "접착식 커튼 레일"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Divider Topic"
+          },
+          "intent": {
+            "anyOf": [
+              {
+                "enum": [
+                  "privacy",
+                  "zone"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intent"
+          },
+          "passage_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passage Mm"
+          },
+          "rail_manufacturer": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rail Manufacturer"
+          },
+          "room_mm": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "exclusiveMinimum": 0.0,
+                    "maximum": 100000.0,
+                    "type": "integer"
+                  },
+                  {
+                    "exclusiveMinimum": 0.0,
+                    "maximum": 100000.0,
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Mm"
+          }
+        },
+        "title": "FurnitureRequirements",
+        "type": "object"
+      },
+      "FurnitureRole": {
+        "enum": [
+          "bed",
+          "desk",
+          "chair",
+          "wardrobe",
+          "sofa",
+          "table"
+        ],
+        "type": "string"
+      },
+      "FurnitureSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/FurnitureRole"
+          },
+          "sku": {
+            "maxLength": 191,
+            "minLength": 1,
+            "title": "Sku",
+            "type": "string"
+          },
+          "unit_price": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 9999999999999.0,
+            "title": "Unit Price",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sku",
+          "role",
+          "unit_price"
+        ],
+        "title": "FurnitureSelection",
+        "type": "object"
+      },
+      "FurnitureSourceOut": {
+        "properties": {
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "FurnitureSourceOut",
+        "type": "object"
+      },
+      "FurnitureTranscript": {
+        "properties": {
+          "memory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FurnitureMemory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/FurnitureChatRow"
+            },
+            "title": "Messages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "messages"
+        ],
+        "title": "FurnitureTranscript",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1986,6 +2985,80 @@
         "exclusiveMinimum": 0.0,
         "maximum": 9007199254740991.0,
         "type": "integer"
+      },
+      "PurchaseIn": {
+        "additionalProperties": false,
+        "properties": {
+          "quote_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Quote Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "quote_id"
+        ],
+        "title": "PurchaseIn",
+        "type": "object"
+      },
+      "PurchaseOut": {
+        "properties": {
+          "agreed_at": {
+            "format": "date-time",
+            "title": "Agreed At",
+            "type": "string"
+          },
+          "configuration": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/OwnedPart"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/Category"
+            },
+            "title": "Configuration",
+            "type": "object"
+          },
+          "consultation_id": {
+            "title": "Consultation Id",
+            "type": "string"
+          },
+          "currency": {
+            "const": "KRW",
+            "title": "Currency",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "quote_id": {
+            "title": "Quote Id",
+            "type": "string"
+          },
+          "survey": {
+            "$ref": "#/components/schemas/Survey"
+          },
+          "total_amount": {
+            "title": "Total Amount",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "quote_id",
+          "consultation_id",
+          "agreed_at",
+          "survey",
+          "configuration",
+          "items",
+          "total_amount",
+          "currency"
+        ],
+        "title": "PurchaseOut",
+        "type": "object"
       },
       "QuoteBrief": {
         "properties": {
@@ -4095,6 +5168,366 @@
         ]
       }
     },
+    "/api/interior-consult/messages": {
+      "post": {
+        "operationId": "ask_api_interior_consult_messages_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Buildwise-Customer-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Buildwise-Customer-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FurnitureMessageIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FurnitureAnswerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "가구 판매점 고객 로그인이 필요합니다."
+          },
+          "403": {
+            "description": "가구 상담 화면의 요청 헤더가 필요합니다."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "상품 DB나 상담 자료 색인을 쓸 수 없습니다."
+          }
+        },
+        "summary": "Ask",
+        "tags": [
+          "가구 상담"
+        ]
+      }
+    },
+    "/api/interior-consult/products": {
+      "get": {
+        "operationId": "list_products_api_interior_consult_products_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "role",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/FurnitureRole"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FurnitureProductsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "가구 판매점 고객 로그인이 필요합니다."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "상품 DB나 상담 자료 색인을 쓸 수 없습니다."
+          }
+        },
+        "summary": "List Products",
+        "tags": [
+          "가구 상담"
+        ]
+      }
+    },
+    "/api/interior-consult/purchases": {
+      "get": {
+        "operationId": "purchases_api_interior_consult_purchases_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FurniturePurchaseOut"
+                  },
+                  "title": "Response Purchases Api Interior Consult Purchases Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "가구 판매점 고객 로그인이 필요합니다."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "상품 DB나 상담 자료 색인을 쓸 수 없습니다."
+          }
+        },
+        "summary": "Purchases",
+        "tags": [
+          "가구 상담"
+        ]
+      },
+      "post": {
+        "operationId": "purchase_api_interior_consult_purchases_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Buildwise-Customer-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Buildwise-Customer-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FurniturePurchaseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FurniturePurchaseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "가구 판매점 고객 로그인이 필요합니다."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "상품 DB나 상담 자료 색인을 쓸 수 없습니다."
+          }
+        },
+        "summary": "Purchase",
+        "tags": [
+          "가구 상담"
+        ]
+      }
+    },
+    "/api/interior-consult/quotes/confirm": {
+      "post": {
+        "operationId": "confirm_api_interior_consult_quotes_confirm_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Buildwise-Customer-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Buildwise-Customer-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FurniturePurchaseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "format": "uuid",
+                  "title": "Response Confirm Api Interior Consult Quotes Confirm Post",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "가구 판매점 고객 로그인이 필요합니다."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "상품 DB나 상담 자료 색인을 쓸 수 없습니다."
+          }
+        },
+        "summary": "Confirm",
+        "tags": [
+          "가구 상담"
+        ]
+      }
+    },
+    "/api/interior-consult/sessions/{session_id}/messages": {
+      "get": {
+        "operationId": "messages_api_interior_consult_sessions__session_id__messages_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FurnitureTranscript"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "가구 판매점 고객 로그인이 필요합니다."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "상품 DB나 상담 자료 색인을 쓸 수 없습니다."
+          }
+        },
+        "summary": "Messages",
+        "tags": [
+          "가구 상담"
+        ]
+      }
+    },
     "/api/pc-admin/catalog/health": {
       "get": {
         "operationId": "read_catalog_health_api_pc_admin_catalog_health_get",
@@ -5178,6 +6611,66 @@
         ]
       }
     },
+    "/api/pc-consult/purchases": {
+      "get": {
+        "operationId": "my_purchases_api_pc_consult_purchases_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PurchaseOut"
+                  },
+                  "title": "Response My Purchases Api Pc Consult Purchases Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "My Purchases",
+        "tags": [
+          "PC 상담"
+        ]
+      }
+    },
     "/api/pc-consult/sessions": {
       "post": {
         "operationId": "create_session_api_pc_consult_sessions_post",
@@ -5607,6 +7100,58 @@
           }
         },
         "summary": "Plan",
+        "tags": [
+          "PC 상담"
+        ]
+      }
+    },
+    "/api/pc-consult/sessions/{session_id}/purchases": {
+      "post": {
+        "operationId": "record_purchase_api_pc_consult_sessions__session_id__purchases_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchaseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record Purchase",
         "tags": [
           "PC 상담"
         ]

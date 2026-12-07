@@ -126,3 +126,32 @@ test("한 기업 로그인 폼을 통해 가구 관리자 안에서 재고를 �
   await expect(chooser).toHaveValue("interior");
   await expect(page.getByText("3,322개")).toHaveCount(0);
 });
+
+test("화면 견본: 가구 관리자의 모든 메뉴가 가구 예시로 채워지고 PC 말이 섞이지 않는다", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  await page.goto("/?admin-preview#admin-interior");
+  await expect(page.getByText("화면 견본", { exact: true })).toBeVisible();
+  await expect(page.locator(".adm-checks")).toContainText("대기 4건");
+  const menu = page.getByRole("navigation", { name: "관리자 메뉴" }).getByRole("button");
+  await expect(menu).toHaveCount(17);
+  const main = page.locator(".adm-page");
+  for (const item of await menu.all()) {
+    await item.click();
+    await expect(main).toBeVisible();
+    await expect(main.locator(".adm-skeleton, [aria-busy=true]")).toHaveCount(0);
+    await expect(main).not.toContainText(
+      /부품|조립비|그래픽카드|메인보드|게임|서버 기능이 없|연결되지 않았습니다|불러오는 중/,
+    );
+  }
+  expect(errors).toEqual([]);
+
+  await page.getByRole("button", { name: /^판매 정책/ }).click();
+  await expect(page.getByLabel("설치비 (원)")).toHaveValue("45000");
+  await page.getByRole("button", { name: /^AI·사람 직원/ }).click();
+  await expect(page.getByRole("table", { name: "업무팀별 처리" })).toContainText(
+    "글을 새로 만들지 않습니다",
+  );
+});

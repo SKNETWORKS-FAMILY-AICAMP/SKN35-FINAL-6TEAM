@@ -1,0 +1,55 @@
+# RAG 실험 결과의 SHA-256 체크섬
+e832aa859202757369bbc14f58016633461f097f:data/rag/staging/2026-12-03-official-knowledge/full_experiment/run_manifest.json:generic-api-key:11
+e832aa859202757369bbc14f58016633461f097f:data/rag/staging/2026-12-03-official-knowledge/full_experiment/run_manifest.json:generic-api-key:37
+e832aa859202757369bbc14f58016633461f097f:data/rag/staging/2026-12-03-official-knowledge/full_experiment/source_coverage.json:generic-api-key:17
+e832aa859202757369bbc14f58016633461f097f:data/rag/staging/2026-12-03-official-knowledge/pilot/token_report.json:generic-api-key:4
+
+# 이슈 이력 테스트에서 사용하는 중복 방지 키
+d0fee57478920a667acc43f667119efb72573d47:backend/tests/hardware_data/test_issue_history.py:generic-api-key:187
+
+# 삼성 보증 페이지의 브라우저용 성능 측정 및 CAPTCHA 식별값
+6562ae5f153fe7a7547ff8af218e3957ceeeaa7f:data/admin/raw/samsung_ssd_warranty.html:generic-api-key:164
+6562ae5f153fe7a7547ff8af218e3957ceeeaa7f:data/admin/raw/samsung_ssd_warranty.html:generic-api-key:7693
+
+# RAG 평가의 질문·리뷰 연결 ID와 출력 스키마의 예시 ID
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/judgment_1.jsonl:generic-api-key:3
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/judgment_1.jsonl:generic-api-key:7
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/judgment_1.jsonl:generic-api-key:14
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/judgment_1.jsonl:generic-api-key:15
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/judgment_1.jsonl:generic-api-key:17
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/judgment_1.jsonl:generic-api-key:31
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/judgment_2.jsonl:generic-api-key:3
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/judgment_2.jsonl:generic-api-key:7
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/judgment_2.jsonl:generic-api-key:14
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/judgment_2.jsonl:generic-api-key:15
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/judgment_2.jsonl:generic-api-key:17
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/judgment_2.jsonl:generic-api-key:31
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/judgment_3.jsonl:generic-api-key:3
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/judgment_3.jsonl:generic-api-key:7
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/judgment_3.jsonl:generic-api-key:14
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/judgment_3.jsonl:generic-api-key:15
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/judgment_3.jsonl:generic-api-key:17
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/judgment_3.jsonl:generic-api-key:31
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/questions_only.jsonl:generic-api-key:3
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/questions_only.jsonl:generic-api-key:7
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/questions_only.jsonl:generic-api-key:14
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/questions_only.jsonl:generic-api-key:15
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/questions_only.jsonl:generic-api-key:17
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/questions_only.jsonl:generic-api-key:31
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_consultation/semantic_prompt.md:generic-api-key:12
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_official/question_shard_1.jsonl:generic-api-key:3
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_official/question_shard_1.jsonl:generic-api-key:10
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_official/question_shard_1.jsonl:generic-api-key:12
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_official/question_shard_2.jsonl:generic-api-key:4
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_official/question_shard_2.jsonl:generic-api-key:5
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_official/question_shard_2.jsonl:generic-api-key:7
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_official/question_shard_2.jsonl:generic-api-key:10
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_official/question_shard_3.jsonl:generic-api-key:4
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_official/review_1.jsonl:generic-api-key:3
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_official/review_1.jsonl:generic-api-key:10
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_official/review_1.jsonl:generic-api-key:12
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_official/review_2.jsonl:generic-api-key:4
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_official/review_2.jsonl:generic-api-key:5
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_official/review_2.jsonl:generic-api-key:7
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_official/review_2.jsonl:generic-api-key:10
+b7e770b457167a76e848f2e25f7a39e1ae0d6b8e:data/rag/staging/2026-12-03-official-knowledge/interior_top1_r6_official/review_3.jsonl:generic-api-key:4
