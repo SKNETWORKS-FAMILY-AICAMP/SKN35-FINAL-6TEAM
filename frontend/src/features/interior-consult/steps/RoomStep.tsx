@@ -1,5 +1,6 @@
 import { useId, useState, type Dispatch } from "react";
 import { wallLength } from "../arrange";
+import { freeStarts, nearestFree, OPENING_SPACING, openingClashes } from "../openings";
 import { ROOM_MAX, ROOM_MIN } from "../parseNeeds";
 import { RoleIcon } from "../RoleIcon";
 import { canOpen, type ConsultAction, type ConsultState } from "../state";
@@ -17,6 +18,13 @@ import {
 import { CmField, Segments, StepHeading } from "./fields";
 
 const WALL_OPTIONS = WALLS.map((wall) => ({ value: wall, label: WALL_LABELS[wall] }));
+const OPENING_NAMES = { door: "문", window: "창" } as const;
+
+/** 이 문·창과 겹치는 다른 문·창 */
+const clashesWith = (room: ConsultState["room"], opening: Opening) =>
+  openingClashes(room).flatMap(([a, b]) =>
+    a.id === opening.id ? [b] : b.id === opening.id ? [a] : [],
+  );
 const PASSAGES = [500, 600, 700, 800, 900];
 
 /** 이미 있는 가구를 켤 때 처음 채워 두는 크기. 고객이 자기 가구를 재서 바꾼다 */
@@ -45,6 +53,11 @@ function OpeningFields({
     dispatch({ type: "OPENING", id: opening.id, change: value });
   const fromLabel =
     opening.wall === "north" || opening.wall === "south" ? "왼쪽 끝에서" : "위쪽 끝에서";
+  const others = clashesWith(room, opening);
+  const ranges = freeStarts(room, opening).map(([a, b]) =>
+    a === b ? `${cm(a)}cm` : `${cm(a)}~${cm(b)}cm`,
+  );
+  const spot = nearestFree(room, opening, OPENING_SPACING) ?? nearestFree(room, opening);
   return (
     <div className="ic-opening">
       <Segments
@@ -71,6 +84,25 @@ function OpeningFields({
           }
         />
       </div>
+      {others.length > 0 && (
+        <div className="ic-clash">
+          <p className="pc-error">
+            {others.map((other) => OPENING_NAMES[other.kind]).join(", ")}과 겹칩니다.{" "}
+            {ranges.length
+              ? `${fromLabel} ${ranges.join(" 또는 ")}로 적으면 겹치지 않습니다.`
+              : "이 벽에는 겹치지 않게 둘 자리가 없습니다. 다른 벽을 고르거나 폭을 줄여 주세요."}
+          </p>
+          {spot !== null && (
+            <button
+              type="button"
+              className="pc-inline-button"
+              onClick={() => change({ offset: spot })}
+            >
+              가까운 빈 자리로 옮기기
+            </button>
+          )}
+        </div>
+      )}
       {door && (
         <Segments
           label="여는 방식"
@@ -158,14 +190,17 @@ export function RoomStep({
   };
   const door = room.openings.find((opening) => opening.id === "door");
   const window = room.openings.find((opening) => opening.id === "window");
+  const clash = openingClashes(room)[0];
   // 집에 있는 가구만 넣었으면 고를 것이 없어 바로 배치로 간다.
   const next = state.buy.length || !state.items.length ? "pick" : "place";
-  const ready = canOpen(state, next);
+  const ready = canOpen(state, next) && !clash;
   const reason = !measured
     ? "방의 가로와 세로를 적어 주세요."
-    : !state.buy.length && !state.items.length
-      ? "살 가구를 하나 이상 골라 주세요."
-      : null;
+    : clash
+      ? "문과 창이 겹칩니다. 자리를 바꿔 주세요."
+      : !state.buy.length && !state.items.length
+        ? "살 가구를 하나 이상 골라 주세요."
+        : null;
 
   return (
     <div className="ic-step">
@@ -239,6 +274,12 @@ export function RoomStep({
             창이 있어요
           </label>
         </details>
+        {clash && (
+          <p className="pc-error" role="alert">
+            {OPENING_NAMES[clash[0].kind]}과 {OPENING_NAMES[clash[1].kind]}이{" "}
+            {WALL_LABELS[clash[0].wall]}에서 겹칩니다. 위에서 문이나 창을 펼쳐 자리를 바꿔 주세요.
+          </p>
+        )}
       </section>
 
       <section className="pc-section" aria-labelledby="ic-roles">

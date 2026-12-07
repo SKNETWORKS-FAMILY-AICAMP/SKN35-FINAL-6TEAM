@@ -12,8 +12,17 @@ import {
   type Issue,
   type Rect,
 } from "./layout";
+import { openingClashes } from "./openings";
 import { findRoutes, type Destination, type Front, type Point, type Route } from "./route";
-import { cm, type Opening, type Placement, type Room, type Size, type Turn } from "./types";
+import {
+  cm,
+  WALL_LABELS,
+  type Opening,
+  type Placement,
+  type Room,
+  type Size,
+  type Turn,
+} from "./types";
 
 /** 끌거나 화살표로 옮길 때의 한 칸 */
 export const GRID = 50;
@@ -258,6 +267,24 @@ export function evaluate(room: Room, items: Placement[], rules: ArrangeRules): V
   };
 }
 
+const OPENING_NAMES = { door: "문", window: "창" } as const;
+
+/**
+ * 화면에 보이는 판정. 가구 판정에 문과 창이 겹친 것까지 더한다.
+ * 자리 찾기는 evaluate 를 그대로 쓴다. 방 자체의 문제로 모든 자리가 막히면 안 된다.
+ */
+export function inspect(room: Room, items: Placement[], rules: ArrangeRules): Verdict {
+  const verdict = evaluate(room, items, rules);
+  const clashes = openingClashes(room).map(([a, b]) => ({
+    key: `opening:${a.id}+${b.id}`,
+    ids: [a.id, b.id],
+    text: `${withAnd(OPENING_NAMES[a.kind])} ${withSubject(OPENING_NAMES[b.kind])} ${WALL_LABELS[a.wall]}에서 겹쳐요. 방 단계에서 자리를 바꿔 주세요.`,
+  }));
+  return clashes.length
+    ? { ...verdict, issues: [...clashes, ...verdict.issues], blocked: true }
+    : verdict;
+}
+
 /** 걸리는 곳이 없을 때, 무엇까지 쟀는지 */
 export function passText({ wanted }: Verdict, rules: ArrangeRules) {
   if (wanted === null)
@@ -454,10 +481,9 @@ export function snap(room: Room, items: Placement[], item: Placement): Placement
   });
 }
 
-/** 가운데를 지키며 90도 돌린다 */
-export function turned(room: Room, item: Placement): Placement {
+/** 가운데를 지키며 정한 방향으로 돌린다 */
+export function turnedTo(room: Room, item: Placement, turn: Turn): Placement {
   const before = footprint(item);
-  const turn = ((item.turn + 1) % 4) as Turn;
   const after = footprint({ ...item, turn });
   return clampTo(room, {
     ...item,
@@ -466,6 +492,10 @@ export function turned(room: Room, item: Placement): Placement {
     y: Math.round((before.y + (before.depth - after.depth) / 2) / 10) * 10,
   });
 }
+
+/** 90도씩 돌린다. 1 은 위에서 볼 때 시계 방향 */
+export const turned = (room: Room, item: Placement, by: 1 | -1 = 1) =>
+  turnedTo(room, item, ((item.turn + by + 4) % 4) as Turn);
 
 export interface Gap {
   side: "north" | "east" | "south" | "west";

@@ -17,7 +17,7 @@ import type { ChatState } from "../chat/chatState";
 import { OfficeBoard } from "../office/OfficeBoard";
 import { teamNotesForOffice } from "../office/officeNotes";
 import type { OfficeState } from "../office/officeState";
-import { evaluate, serverPlan, type Verdict } from "./arrange";
+import { inspect, serverPlan, type Verdict } from "./arrange";
 import { clearestCorner } from "./camera";
 import { measureFit } from "./candidates";
 import { SourceError, type InteriorSource, type SourceNote } from "./data/source";
@@ -234,7 +234,7 @@ export function InteriorConsult({
   // 끌고 있는 동안에는 그림부터 따라오고 길 계산은 뒤따른다.
   const settled = useDeferredValue(state);
   const verdict: Verdict = useMemo(
-    () => evaluate(settled.room, settled.items, settled.rules),
+    () => inspect(settled.room, settled.items, settled.rules),
     [settled.room, settled.items, settled.rules],
   );
 

@@ -787,13 +787,23 @@
 }
 .ic-position {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   gap: 10px;
   padding: 12px 2px 14px;
 }
-.ic-position > .pc-button {
-  margin-top: 28px;
+/* 방향은 네 쪽이 한 줄에 같은 폭으로 서게 한 줄을 다 쓴다 */
+.ic-position > .ic-segments {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.ic-position > .ic-segments > div {
+  flex: 1 1 100%;
+  flex-wrap: nowrap;
+}
+.ic-position > .ic-segments label {
+  flex: 1 1 0;
+  min-width: 0;
 }
 .ic-position dl {
   grid-column: 1 / -1;

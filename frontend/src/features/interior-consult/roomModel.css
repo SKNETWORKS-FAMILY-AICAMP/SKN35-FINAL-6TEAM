@@ -221,6 +221,10 @@
     0 0 60px 18px rgb(255 250 224 / 0.75),
     0 5px 0 0 #dfe2d4;
 }
+.rm-opening[data-bad] {
+  outline: 10px solid var(--st-fail);
+  outline-offset: 4px;
+}
 .rm-door {
   border: 9px solid #fffdf8;
   border-bottom: 0;
@@ -397,6 +401,52 @@
 .rm-tag:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
+}
+/* 고른 가구 이름표 아래의 돌리기 단추 */
+.rm-turn-tools {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  gap: 6px;
+  transform: translate(-50%, 22px);
+  transition:
+    left 0.75s cubic-bezier(0.3, 0.75, 0.25, 1),
+    top 0.75s cubic-bezier(0.3, 0.75, 0.25, 1);
+}
+.rm-stage[data-dragging] .rm-turn-tools {
+  visibility: hidden;
+}
+.rm-turn-tools button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+  border-radius: 999px;
+  color: var(--accent);
+  background: rgb(255 255 255 / 0.95);
+  box-shadow: 0 3px 10px rgb(32 59 49 / 0.16);
+  cursor: pointer;
+}
+.rm-turn-tools button:hover {
+  border-color: var(--accent);
+}
+.rm-turn-tools button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.rm-turn-tools svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.rm-turn-tools svg[data-flip] {
+  transform: scaleX(-1);
 }
 .rm-tag-ghost {
   pointer-events: none;

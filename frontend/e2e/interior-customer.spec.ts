@@ -110,6 +110,47 @@ test("글쇠만으로 가구를 고르고 화면에서 누른 쪽으로 옮긴�
   await expect(tag).toBeFocused();
 });
 
+test("문과 창이 같은 벽에서 겹치지 않게 하고, 겹치면 고칠 자리를 알려 준다", async ({ page }) => {
+  await page.goto(EXAMPLE);
+  await fillRoom(page, "300", "400");
+  await buy(page, "침대");
+  const door = page.locator(".ic-details").first();
+  const alert = page.locator(".ic-step [role='alert']");
+  await door.locator("summary").click();
+  // 창이 있는 벽으로 옮기면 겹치지 않는 자리에 둔다.
+  await door.getByText("위쪽 벽", { exact: true }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(page.locator(".rm-opening[data-bad]")).toHaveCount(0);
+
+  await door.getByLabel("왼쪽 끝에서").fill("100");
+  await expect(alert).toHaveText(/문과 창이 위쪽 벽에서 겹칩니다/);
+  await expect(page.locator(".rm-opening[data-bad]")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "가구 고르기" })).toBeDisabled();
+  await door.getByRole("button", { name: "가까운 빈 자리로 옮기기" }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "가구 고르기" })).toBeEnabled();
+});
+
+test("배치에서 가구 방향을 쪽으로 고르거나 방 그림의 단추로 돌린다", async ({ page }) => {
+  await page.goto(EXAMPLE);
+  await fillRoom(page, "330", "420");
+  await buy(page, "침대");
+  await page.getByRole("button", { name: "가구 고르기" }).click();
+  await page.getByTestId("candidate").first().getByRole("button").click();
+  await page.getByRole("button", { name: "배치 확인하기" }).click();
+
+  await page.getByTestId("room-tag-bed").click();
+  const facing = page.getByRole("group", { name: "방향: 머리를 두는 쪽" });
+  await facing.getByText("왼쪽", { exact: true }).click();
+  await expect(facing.getByRole("radio", { name: "왼쪽" })).toBeChecked();
+  // 위에서 볼 때 시계 방향으로 돌면 머리가 왼쪽에서 위로 간다.
+  await page.getByTestId("turn-right").click();
+  await expect(facing.getByRole("radio", { name: "위" })).toBeChecked();
+  await page.getByTestId("turn-left").click();
+  await expect(facing.getByRole("radio", { name: "왼쪽" })).toBeChecked();
+  await expect(page.getByTestId("room-status")).toHaveText("걸리는 곳이 없습니다.");
+});
+
 test("휴대폰 폭에서 방이 위에 붙고 옆으로 밀리지 않는다", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(EXAMPLE);

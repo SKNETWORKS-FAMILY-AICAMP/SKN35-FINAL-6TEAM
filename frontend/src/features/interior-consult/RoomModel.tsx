@@ -26,6 +26,7 @@ import {
 import { axisOf, farWalls, fit, floorDelta, PLAN, project, PX, solidCamera } from "./camera";
 import { Box, FurnitureShape } from "./FurnitureShape";
 import type { Rect } from "./layout";
+import { openingClashes } from "./openings";
 import type { Point, Route } from "./route";
 import { cm, sizeText, WALLS, type Opening, type Placement, type Room, type Wall } from "./types";
 import "./roomModel.css";
@@ -64,7 +65,8 @@ const boxOf = (rect: Rect): CSSProperties => ({
   height: px(rect.depth),
 });
 
-function WallFace({ wall, room }: { wall: Wall; room: Room }) {
+/** clashed: 다른 문·창과 겹친 문·창 id 를 빈칸으로 이은 것 */
+function WallFace({ wall, room, clashed }: { wall: Wall; room: Room; clashed: string }) {
   const long = wall === "north" || wall === "south" ? room.width : room.depth;
   const flipped = wall === "west" || wall === "south";
   return (
@@ -79,6 +81,7 @@ function WallFace({ wall, room }: { wall: Wall; room: Room }) {
             <span
               key={opening.id}
               className={`rm-opening rm-${opening.kind}`}
+              data-bad={clashed.split(" ").includes(opening.id) || undefined}
               style={{
                 left: px(left),
                 top: px(Math.max(0, top)),
@@ -94,7 +97,15 @@ function WallFace({ wall, room }: { wall: Wall; room: Room }) {
 
 const PAINT: [number, number, number] = [236, 238, 230];
 
-const Walls = memo(function Walls({ room, tall }: { room: Room; tall: Wall[] }) {
+const Walls = memo(function Walls({
+  room,
+  tall,
+  clashed,
+}: {
+  room: Room;
+  tall: Wall[];
+  clashed: string;
+}) {
   const { width: w, depth: d, height: h } = room;
   const t = WALL_THICK;
   const shape: Record<Wall, { x: number; y: number; w: number; d: number }> = {
@@ -124,7 +135,7 @@ const Walls = memo(function Walls({ room, tall }: { room: Room; tall: Wall[] }) 
           data-light={wall}
           style={{ width: px(long), height: px(h), transform: inner[wall] }}
         >
-          <WallFace wall={wall} room={room} />
+          <WallFace wall={wall} room={room} clashed={clashed} />
         </i>
       </div>
     );
@@ -247,6 +258,14 @@ export function RoomModel({
     return { left: box.width / 2 + at.x * scale, top: box.height / 2 + shift + at.y * scale };
   };
   const tall = useMemo(() => farWalls(camera), [camera]);
+  const clashed = useMemo(
+    () =>
+      openingClashes(room)
+        .flat()
+        .map((opening) => opening.id)
+        .join(" "),
+    [room],
+  );
   const badIds = useMemo(
     () => new Set(verdict?.issues.flatMap((issue) => issue.ids) ?? []),
     [verdict],
@@ -366,7 +385,7 @@ export function RoomModel({
       onMove?.(clampTo(room, { ...item, x: item.x + axis.x * step, y: item.y + axis.y * step }));
     } else if (event.key === "r" || event.key === "R" || event.key === "ㄱ") {
       event.preventDefault();
-      onMove?.(turned(room, item));
+      onMove?.(turned(room, item, event.shiftKey ? -1 : 1));
     } else if (event.key === "Escape") {
       onSelect?.(null);
     }
@@ -502,7 +521,7 @@ export function RoomModel({
                     </svg>
                   )}
                 </div>
-                <Walls room={room} tall={tall} />
+                <Walls room={room} tall={tall} clashed={clashed} />
                 {shown.map((raw) => {
                   const item = seatOf(raw);
                   const rect = footprint(item);
@@ -599,6 +618,33 @@ export function RoomModel({
                 </button>
               );
             })}
+          {editable && chosen && !ghost && (
+            <span
+              className="rm-turn-tools"
+              style={screen(
+                footprint(chosen).x + footprint(chosen).width / 2,
+                footprint(chosen).y + footprint(chosen).depth / 2,
+                camera.tilt ? chosen.height + 120 : 0,
+              )}
+              onPointerDown={(event) => event.stopPropagation()}
+            >
+              {([-1, 1] as const).map((by) => (
+                <button
+                  key={by}
+                  type="button"
+                  data-testid={by === 1 ? "turn-right" : "turn-left"}
+                  aria-label={`${chosen.label} ${by === 1 ? "시계 방향으로" : "반대 방향으로"} 돌리기`}
+                  title={by === 1 ? "시계 방향으로 돌리기 (R)" : "반대 방향으로 돌리기 (Shift+R)"}
+                  onClick={() => onMove?.(turned(room, chosen, by))}
+                >
+                  <svg viewBox="0 0 20 20" aria-hidden="true" data-flip={by === -1 || undefined}>
+                    <path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9" />
+                    <path d="M14.4 2.8v3.6h-3.6" />
+                  </svg>
+                </button>
+              ))}
+            </span>
+          )}
           {ghost && (
             <span
               className="rm-tag rm-tag-ghost"

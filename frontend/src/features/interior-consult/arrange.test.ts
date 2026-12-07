@@ -10,6 +10,7 @@ import {
   serverPlan,
   snap,
   turned,
+  turnedTo,
 } from "./arrange";
 import { checkBedroomPlan } from "./layout";
 import { ROLE_LABELS, type Placement, type Role, type Room } from "./types";
@@ -167,6 +168,15 @@ describe("옮기기", () => {
   it("돌리면 가로세로가 바뀌고 방 안에 남는다", () => {
     const next = turned(room(), { ...bed, x: 2100, y: 0 });
     expect(footprint(next)).toMatchObject({ width: 2000, depth: 900, x: 1000 });
+  });
+
+  it("양쪽으로 돌리고, 정한 방향으로 바로 돌린다", () => {
+    expect(turned(room(), bed, -1).turn).toBe(3);
+    expect(turned(room(), { ...bed, turn: 3 }).turn).toBe(0);
+    const facing = turnedTo(room(), { ...bed, x: 1000, y: 1000 }, 2);
+    expect(facing.turn).toBe(2);
+    // 가운데를 지키므로 반 바퀴 돌려도 자리는 그대로다.
+    expect(footprint(facing)).toMatchObject({ x: 1000, y: 1000, width: 900, depth: 2000 });
   });
 
   it("벽과 가구까지 거리를 잰다", () => {

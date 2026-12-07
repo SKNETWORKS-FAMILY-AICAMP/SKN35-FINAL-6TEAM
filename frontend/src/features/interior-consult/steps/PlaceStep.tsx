@@ -6,15 +6,38 @@ import {
   gapsAround,
   pairedChair,
   passText,
-  turned,
+  turnedTo,
   type Verdict,
 } from "../arrange";
 import { RoleIcon } from "../RoleIcon";
 import { canOpen, type ConsultAction, type ConsultState } from "../state";
-import { cm, sizeText } from "../types";
-import { CmField, StepHeading } from "./fields";
+import { cm, sizeText, type Role, type Turn } from "../types";
+import { CmField, Segments, StepHeading } from "./fields";
 
 const SIDES = { north: "위", east: "오른쪽", south: "아래", west: "왼쪽" } as const;
+
+/** 방향을 묻는 말. 침대는 머리(뒤), 나머지는 앞이 보는 쪽으로 묻는다 */
+const FACING: Record<Role, { label: string; back: boolean }> = {
+  bed: { label: "머리를 두는 쪽", back: true },
+  desk: { label: "앉는 쪽", back: false },
+  chair: { label: "앉는 쪽", back: false },
+  wardrobe: { label: "문을 여는 쪽", back: false },
+  sofa: { label: "앉는 쪽", back: false },
+  table: { label: "앞이 보는 쪽", back: false },
+};
+/** 돌린 횟수마다 앞이 보는 쪽. 0 이면 등이 위쪽 벽을 보고 앞이 아래를 향한다 */
+const FRONT: Record<Turn, string> = { 0: "아래", 1: "왼쪽", 2: "위", 3: "오른쪽" };
+const ORDER = ["위", "오른쪽", "아래", "왼쪽"];
+
+function facingOptions(role: Role) {
+  const turns: Turn[] = [0, 1, 2, 3];
+  return turns
+    .map((turn) => ({
+      value: turn,
+      label: FRONT[(FACING[role].back ? (turn + 2) % 4 : turn) as Turn],
+    }))
+    .sort((a, b) => ORDER.indexOf(a.label) - ORDER.indexOf(b.label));
+}
 
 export function PlaceStep({
   state,
@@ -55,7 +78,8 @@ export function PlaceStep({
         방 그림에서 가구를 끌어 옮기세요.
         <span className="ic-hover-only">
           {" "}
-          키보드로는 화살표 5cm, Shift와 함께 누르면 1cm, R은 90도 돌리기입니다.
+          키보드로는 화살표 5cm, Shift와 함께 누르면 1cm 옮깁니다. R은 시계 방향, Shift+R은 반대로
+          돌립니다.
         </span>
       </StepHeading>
 
@@ -143,13 +167,14 @@ export function PlaceStep({
                     max={Math.max(0, room.depth - rect.depth)}
                     onChange={(y) => move({ y })}
                   />
-                  <button
-                    type="button"
-                    className="pc-button pc-secondary"
-                    onClick={() => dispatch({ type: "MOVE", item: turned(room, item) })}
-                  >
-                    90도 돌리기
-                  </button>
+                  <Segments
+                    label={`방향: ${FACING[item.role].label}`}
+                    value={item.turn}
+                    options={facingOptions(item.role)}
+                    onChange={(turn) =>
+                      dispatch({ type: "MOVE", item: turnedTo(room, item, turn) })
+                    }
+                  />
                   <dl>
                     {gapsAround(room, items, item).map((gap) => (
                       <div key={gap.side}>

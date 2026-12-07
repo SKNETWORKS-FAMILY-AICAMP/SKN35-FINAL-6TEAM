@@ -4,11 +4,13 @@ import {
   clampTo,
   DEFAULT_RULES,
   evaluate,
+  inspect,
   findSpot,
   wallLength,
   type ArrangeRules,
   type Verdict,
 } from "./arrange";
+import { placeOpening, separateOpenings, settleOpening } from "./openings";
 import type { Needs } from "./parseNeeds";
 import {
   ROLE_LABELS,
@@ -169,13 +171,18 @@ export function place(state: ConsultState, item: Placement): Placement[] {
   return next;
 }
 
-function withRoom(state: ConsultState, room: Room): ConsultState {
+/** tidy 는 문·창을 비켜 놓는 방법. 고객이 위치를 적는 중에는 옮기지 않는다 */
+function withRoom(
+  state: ConsultState,
+  room: Room,
+  tidy: (room: Room) => Room = (same) => same,
+): ConsultState {
   const openings = room.openings.map((opening) => {
     const long = wallLength(opening.wall, room);
     const width = Math.min(opening.width, long);
     return { ...opening, width, offset: Math.min(Math.max(0, opening.offset), long - width) };
   });
-  const next = { ...room, openings };
+  const next = tidy({ ...room, openings });
   return {
     ...state,
     room: next,
@@ -194,12 +201,13 @@ export function reducer(state: ConsultState, action: ConsultAction): ConsultStat
       return canOpen(state, action.step) ? { ...state, step: action.step } : state;
     case "ROOM":
       return reopened({
-        ...withRoom(state, { ...state.room, ...action.size }),
+        ...withRoom(state, { ...state.room, ...action.size }, separateOpenings),
         measured: action.measured ?? true,
       });
     case "OPENING": {
       const { openings } = state.room;
-      const exists = openings.some((opening) => opening.id === action.id);
+      const before = openings.find((opening) => opening.id === action.id);
+      const exists = Boolean(before);
       const next =
         action.change === null
           ? openings.filter((opening) => opening.id !== action.id)
@@ -214,7 +222,13 @@ export function reducer(state: ConsultState, action: ConsultAction): ConsultStat
                   ...action.change,
                 },
               ];
-      return reopened(withRoom(state, { ...state.room, openings: next }));
+      // 새로 달거나 벽을 바꾸면 원래 위치 값이 그 벽에서는 뜻이 없으니, 겹치면 빈 자리로 옮긴다.
+      const tidy = !before
+        ? (room: Room) => placeOpening(room, action.id)
+        : action.change?.wall && action.change.wall !== before.wall
+          ? (room: Room) => settleOpening(room, action.id)
+          : undefined;
+      return reopened(withRoom(state, { ...state.room, openings: next }, tidy));
     }
     case "BUY": {
       const { role, on } = action;
@@ -348,7 +362,7 @@ export function quoteOf(state: ConsultState) {
 export type Quote = ReturnType<typeof quoteOf>;
 
 export function judge(state: ConsultState): Verdict {
-  return evaluate(state.room, state.items, state.rules);
+  return inspect(state.room, state.items, state.rules);
 }
 
 /* ── 새로고침해도 남게 ─────────────────────────────────────────────── */
