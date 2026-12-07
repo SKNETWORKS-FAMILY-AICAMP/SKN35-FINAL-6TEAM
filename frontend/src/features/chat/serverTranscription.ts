@@ -111,7 +111,8 @@ export function createServerTranscriber(options: TranscriberOptions): Transcribe
   let limit: ReturnType<typeof setTimeout> | undefined;
   /** 시작·취소마다 올립니다. 마이크 권한을 기다리는 사이에 취소되면, 열린 마이크를 바로 닫습니다. */
   let generation = 0;
-  let starting = false;
+  /** 마이크를 여는 중인 시작. 그동안 다시 누르면 이것을 기다립니다. */
+  let opening: Promise<void> | null = null;
   /** 올리는 중인 받아쓰기 요청. 취소하면 끊습니다. */
   let upload: AbortController | null = null;
 
@@ -121,36 +122,48 @@ export function createServerTranscriber(options: TranscriberOptions): Transcribe
     stream = null;
   }
 
+  async function open(onAutoStop: () => void) {
+    const mine = ++generation;
+    chunks = [];
+    let opened: StreamLike;
+    try {
+      opened = await getStream();
+    } catch {
+      throw new TranscriptionError(
+        "마이크를 쓰지 못했습니다. 브라우저 사이트 설정에서 마이크를 허용하거나 글로 입력해 주세요.",
+      );
+    }
+    if (mine !== generation) {
+      // 기다리는 사이에 취소됐습니다. 녹음을 시작하지 않고 마이크를 놓습니다.
+      for (const track of opened.getTracks()) track.stop();
+      throw new TranscriptionCancelled();
+    }
+    stream = opened;
+    const current = createRecorder(opened);
+    current.ondataavailable = ({ data }) => {
+      if (data.size) chunks.push(data);
+    };
+    recorder = current;
+    current.start(1000);
+    limit = setTimeout(onAutoStop, maxMs);
+  }
+
   return {
     supported,
     async start(onAutoStop) {
-      if (recorder || starting) return;
-      const mine = ++generation;
-      starting = true;
-      chunks = [];
-      let opened: StreamLike;
+      // 앞서 누른 시작이 마이크를 여는 중이면 그 결과를 기다립니다. 열렸으면 그대로 쓰고, 취소됐으면 새로 엽니다.
+      while (opening) {
+        await opening.catch(() => undefined);
+        if (recorder) return;
+      }
+      if (recorder) return;
+      const attempt = open(onAutoStop);
+      opening = attempt;
       try {
-        opened = await getStream();
-      } catch {
-        throw new TranscriptionError(
-          "마이크를 쓰지 못했습니다. 브라우저 사이트 설정에서 마이크를 허용하거나 글로 입력해 주세요.",
-        );
+        await attempt;
       } finally {
-        starting = false;
+        if (opening === attempt) opening = null;
       }
-      if (mine !== generation) {
-        // 기다리는 사이에 취소됐습니다. 녹음을 시작하지 않고 마이크를 놓습니다.
-        for (const track of opened.getTracks()) track.stop();
-        throw new TranscriptionCancelled();
-      }
-      stream = opened;
-      const current = createRecorder(opened);
-      current.ondataavailable = ({ data }) => {
-        if (data.size) chunks.push(data);
-      };
-      recorder = current;
-      current.start(1000);
-      limit = setTimeout(onAutoStop, maxMs);
     },
     async stop() {
       const current = recorder;

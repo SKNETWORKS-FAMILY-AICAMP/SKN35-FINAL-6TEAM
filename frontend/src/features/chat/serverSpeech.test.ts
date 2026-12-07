@@ -411,6 +411,30 @@ describe("createServerSpeech", () => {
     expect(off.browser.spoken.map((item) => item.text)).toEqual(["알티엑스 오공칠공"]);
   });
 
+  it("놓은 뒤 늦게 도착한 미리 받기는 오디오 장치를 다시 열지 않는다", async () => {
+    let created = 0;
+    const network = fakeFetch();
+    const speech = createServerSpeech({
+      endpoint: "/api/pc-consult/sessions/s1/speech",
+      fallback: fakeBrowser().adapter,
+      fetch: network.fn,
+      createContext: () => {
+        created += 1;
+        return new FakeContext();
+      },
+      now: () => 0,
+    });
+    await speech.load?.();
+    speech.prepare?.("다음 문장입니다.");
+    await flush();
+    expect(network.calls).toHaveLength(1);
+    // 본문을 다 받은 바로 그때 음성 상담을 끝냅니다.
+    network.calls[0].respond(200);
+    speech.release?.();
+    await flush();
+    expect(created).toBe(0);
+  });
+
   it("unlock resumes a suspended context inside the user gesture", async () => {
     const { speech, context } = await setup();
     context.state = "suspended";

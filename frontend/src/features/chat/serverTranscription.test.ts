@@ -86,6 +86,54 @@ describe("createServerTranscriber", () => {
   });
 });
 
+describe("여는 중에 다시 누를 때", () => {
+  function opener() {
+    const grants: ((stream: { getTracks: () => { stop(): void }[] }) => void)[] = [];
+    const tracks: { stop: ReturnType<typeof vi.fn> }[] = [];
+    const recorder = fakeRecorder();
+    const transcriber = createServerTranscriber({
+      endpoint: "/t",
+      fetch: vi.fn(),
+      getStream: () => new Promise((resolve) => grants.push(resolve)),
+      createRecorder: () => recorder,
+      maxMs: 60_000,
+    });
+    const grant = (index: number) => {
+      const track = { stop: vi.fn() };
+      tracks.push(track);
+      grants[index]({ getTracks: () => [track] });
+    };
+    return { transcriber, recorder, grants, tracks, grant };
+  }
+
+  it("두 번 눌러도 마이크를 한 번만 열고 둘 다 그 녹음을 쓴다", async () => {
+    const { transcriber, recorder, grants, grant } = opener();
+    const first = transcriber.start(vi.fn());
+    const second = transcriber.start(vi.fn());
+    await Promise.resolve();
+    expect(grants).toHaveLength(1);
+    grant(0);
+    await Promise.all([first, second]);
+    expect(recorder.start).toHaveBeenCalledOnce();
+  });
+
+  it("끝내기 뒤 바로 다시 누르면 앞의 시작은 취소되고 마이크를 새로 연다", async () => {
+    const { transcriber, recorder, grants, tracks, grant } = opener();
+    const first = transcriber.start(vi.fn());
+    transcriber.cancel();
+    const again = transcriber.start(vi.fn());
+    grant(0);
+    await expect(first).rejects.toBeInstanceOf(TranscriptionCancelled);
+    expect(tracks[0].stop).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(grants).toHaveLength(2));
+    grant(1);
+    await again;
+    expect(recorder.start).toHaveBeenCalledOnce();
+    expect(tracks[1].stop).not.toHaveBeenCalled();
+    transcriber.cancel();
+  });
+});
+
 describe("끝내기·재클릭과 겹칠 때", () => {
   it("마이크 권한을 기다리는 사이에 취소하면 녹음하지 않고 마이크를 바로 놓는다", async () => {
     const track = { stop: vi.fn() };
@@ -100,8 +148,6 @@ describe("끝내기·재클릭과 겹칠 때", () => {
       maxMs: 10,
     });
     const started = transcriber.start(autoStop);
-    // 기다리는 중에는 두 번째 시작을 받지 않습니다.
-    await transcriber.start(autoStop);
     transcriber.cancel();
     grant({ getTracks: () => [track] });
     await expect(started).rejects.toBeInstanceOf(TranscriptionCancelled);

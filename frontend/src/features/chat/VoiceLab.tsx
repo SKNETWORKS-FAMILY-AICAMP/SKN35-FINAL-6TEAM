@@ -28,7 +28,8 @@ const SERVER_TTS = new URLSearchParams(window.location.search).get("tts") === "s
 const FAKE_CORRECTION = new URLSearchParams(window.location.search).has("fake-correction");
 
 /** 받아쓴 글 확인을 가짜로 끼웁니다(?fake-check). 상담 서버의 /transcript-check 와 같은 모양을 돌려줍니다.
- * "오공팔공 티아이"는 카탈로그에 없는 번호라 확인 질문, "오공칠공 티아이"는 RTX 5070 Ti 로 연결합니다. */
+ * "오공팔공 티아이"는 카탈로그에 없는 번호라 확인 질문, "오공칠공 티아이"는 RTX 5070 Ti 로 연결합니다.
+ * "확인 실패"가 든 말은 확인 요청이 실패한 것처럼 받아쓴 글을 그대로 돌려줍니다. */
 const FAKE_CHECK = new URLSearchParams(window.location.search).has("fake-check");
 
 function fakeChecker(text: string): Promise<CheckOutcome> {
@@ -67,6 +68,8 @@ function fakeChecker(text: string): Promise<CheckOutcome> {
             null,
           ),
         );
+      } else if (text.includes("확인 실패")) {
+        resolve({ ...outcome(text, null, null), llm: "off", catalog: "unknown", failed: true });
       } else if (text.includes("오공칠공 티아이")) {
         resolve(
           outcome(text.replace(/(알티엑스 )?오공칠공 티아이/, "RTX 5070 Ti"), null, "RTX 5070 Ti"),

@@ -213,6 +213,8 @@ export function createServerSpeech(options: ServerSpeechOptions): SpeechAdapter 
           };
         }
         const data = await response.arrayBuffer();
+        // 받는 사이에 놓았으면(release) 오디오 장치를 다시 열지 않습니다.
+        if (entry.cancelled) return { ok: false, failure: "aborted" };
         // 디코딩이 버퍼를 비우기 전에 크기를 잽니다.
         const bytes = data.byteLength;
         const context = audio();

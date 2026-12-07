@@ -3,7 +3,7 @@
  * 같은 상태와 들은 말, 마이크 단추를 한 줄로 보입니다. 상태는 음성 칸과 같은 계산(voiceStatus)을 씁니다.
  */
 import { useContext } from "react";
-import { VoiceBarContext } from "./voiceBarContext";
+import { VoiceBarContext, type VoiceBarModel } from "./voiceBarContext";
 
 export function MicrophoneIcon() {
   return (
@@ -12,6 +12,19 @@ export function MicrophoneIcon() {
       <path d="M5 10.5v1a7 7 0 0 0 14 0v-1M12 18.5v3M8.5 21.5h7" />
     </svg>
   );
+}
+
+/**
+ * 창이 열려 있으면 대화 칸의 입력칸은 창 뒤에 가려집니다. 대기와 추가 질문 대기의 안내("아래 칸에 적어 주세요")
+ * 대신 창을 띄운 채로 할 수 있는 일을 적습니다.
+ */
+function detailFor(bar: VoiceBarModel, placement: "window" | "dock"): string {
+  if (bar.heard) return `"${bar.heard}"`;
+  if (placement === "window" && (bar.status.kind === "idle" || bar.status.kind === "awaiting"))
+    return bar.talk && bar.micDisabled
+      ? "누르고 말하기를 누르고 말씀하세요"
+      : "마이크를 켜면 창을 띄운 채로 말할 수 있어요";
+  return bar.status.detail;
 }
 
 export function VoiceBar({ placement }: { placement: "window" | "dock" }) {
@@ -28,7 +41,7 @@ export function VoiceBar({ placement }: { placement: "window" | "dock" }) {
       {/* 창 안에서는 뒤쪽 음성 칸을 읽을 수 없어 여기서 상태를 알립니다. 아래쪽 줄은 음성 칸과 겹치지 않게 조용히 둡니다. */}
       <p className="voice-bar-text" role={placement === "window" ? "status" : undefined}>
         <strong>{bar.status.label}</strong>
-        <span>{bar.heard ? `"${bar.heard}"` : bar.status.detail}</span>
+        <span>{detailFor(bar, placement)}</span>
       </p>
       {bar.reading ? (
         <button type="button" className="voice-bar-button voice-bar-stop" onClick={bar.stopReading}>

@@ -852,9 +852,9 @@ export function useVoiceConsultation({
       dispatch({ type: "notice", text: "마이크를 여는 중이에요." });
       try {
         await transcriber.start(() => void finishTalk());
-        setTalkStarting(false);
-        // 마이크를 여는 사이에 끝내기를 눌렀으면 녹음기 쪽이 이미 버렸습니다.
+        // 마이크를 여는 사이에 끝내기나 새 누르기가 있었으면 그쪽이 상태를 맡습니다.
         if (mine !== talkGeneration.current) return;
+        setTalkStarting(false);
         draft.current = { start: Date.now() };
         setRecording(true);
         dispatch({
@@ -862,10 +862,11 @@ export function useVoiceConsultation({
           text: "말씀하신 뒤 '보내기'를 누르세요. 30초가 지나면 저절로 보내요.",
         });
       } catch (cause) {
+        if (mine !== talkGeneration.current) return;
         setTalkStarting(false);
         setRecording(false);
         draft.current = {};
-        if (cause instanceof TranscriptionCancelled || mine !== talkGeneration.current) return;
+        if (cause instanceof TranscriptionCancelled) return;
         dispatch({
           type: "failed",
           source: "recognition",

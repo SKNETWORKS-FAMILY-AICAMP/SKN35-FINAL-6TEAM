@@ -49,6 +49,23 @@ describe("얇은 음성 줄", () => {
     expect(render({}, "dock")).not.toContain('role="status"');
   });
 
+  it("창 안에서는 창 뒤에 가려진 입력칸 대신 창을 띄운 채로 할 수 있는 일을 적는다", () => {
+    expect(render({})).toContain("마이크를 켜면 창을 띄운 채로 말할 수 있어요");
+    expect(render({})).not.toContain("아래 칸");
+    expect(render({}, "dock")).toContain("마이크로 말하거나 아래 칸에 적어 주세요");
+    const talk = { label: "누르고 말하기", pressed: false, disabled: false, run: noop };
+    expect(render({ micDisabled: true, talk })).toContain("누르고 말하기를 누르고 말씀하세요");
+    // 듣거나 일하는 중에는 음성 칸과 같은 설명을 씁니다.
+    const working = render({
+      status: {
+        kind: "working",
+        label: "에이전트 작업 중",
+        detail: "업무팀이 받은 작업을 처리하고 있어요",
+      },
+    });
+    expect(working).toContain("업무팀이 받은 작업을 처리하고 있어요");
+  });
+
   it("읽는 동안에는 마이크 대신 그만 읽기를 둔다", () => {
     const markup = render({ reading: true, micEnabled: true });
     expect(markup).toContain("그만 읽기");

@@ -463,6 +463,72 @@ test("확인 질문에 번호를 다시 말하면 처음 문장에 넣어 보낸
   await expect(page.getByTestId("chat-user").last()).toContainText("RTX 5070 Ti 가격 알려 주세요");
 });
 
+test("확인 질문에 '네'라고만 하면 어느 쪽인지 다시 묻고, 아니라며 고쳐 말한 후보를 처음 요청에 넣어 보낸다", async ({
+  page,
+}) => {
+  await open(page, 200, "&fake-check");
+  await say(page, "알티엑스 오공팔공 티아이 가격 알려 주세요");
+  await expect(page.getByTestId("voice-confirm")).toBeVisible({ timeout: 5000 });
+  await expect(spoken(page).last()).toContainText("어느 쪽인가요", { timeout: 5000 });
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 5000 });
+  await say(page, "네");
+  await expect(spoken(page).last()).toContainText("어느 쪽인지 모델 이름이나", { timeout: 5000 });
+  await expect(page.getByTestId("chat-user")).toHaveCount(0);
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 5000 });
+  await say(page, "아니요, 5070 Ti요");
+  await expect(page.getByTestId("chat-user").last()).toContainText("RTX 5070 Ti 가격 알려 주세요");
+  await expect(page.getByTestId("voice-confirm")).toHaveCount(0);
+});
+
+test("확인이 실패하면 처음 질문을 다시 묻고, 세 번째에도 풀리지 않으면 처음 요청을 그대로 보낸다", async ({
+  page,
+}) => {
+  await open(page, 200, "&fake-check");
+  await say(page, "알티엑스 오공팔공 티아이 가격 알려 주세요");
+  await expect(page.getByTestId("voice-confirm")).toBeVisible({ timeout: 5000 });
+  await expect(spoken(page).last()).toContainText("어느 쪽인가요", { timeout: 5000 });
+  const retries = spoken(page).filter({ hasText: "그럼 모델 이름을" });
+  for (const round of [1, 2]) {
+    await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 5000 });
+    await say(page, "확인 실패요");
+    await expect(retries).toHaveCount(round, { timeout: 5000 });
+    await expect(page.getByTestId("voice-text-suggest")).toBeVisible();
+    await expect(page.getByTestId("chat-user")).toHaveCount(0);
+  }
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 5000 });
+  await say(page, "확인 실패요");
+  await expect(page.getByTestId("chat-user").last()).toContainText("RTX 5080 Ti 가격 알려 주세요");
+  await expect(page.getByTestId("voice-confirm")).toHaveCount(0);
+});
+
+test("확인 질문 뒤 상품 없이 길게 말하면 새 요청으로 보고 그 말을 보낸다", async ({ page }) => {
+  await open(page, 200, "&fake-check");
+  await say(page, "알티엑스 오공팔공 티아이 가격 알려 주세요");
+  await expect(page.getByTestId("voice-confirm")).toBeVisible({ timeout: 5000 });
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 5000 });
+  await say(page, "그냥 예산 이백만 원으로 맞춰 주세요");
+  await expect(page.getByTestId("chat-user").last()).toContainText(
+    "그냥 예산 이백만 원으로 맞춰 주세요",
+  );
+  await expect(page.getByTestId("voice-confirm")).toHaveCount(0);
+});
+
+test("답을 기다리는 중에 음성 상담을 끝내면 늦게 온 답은 화면에만 두고 읽지 않는다", async ({
+  page,
+}) => {
+  await open(page, 2500);
+  await say(page, "그래픽카드 추천해 주세요");
+  await expect(spoken(page).first()).toHaveText(ACK_PATTERN, { timeout: 3000 });
+  await page.getByTestId("voice-end").click();
+  await expect(page.getByTestId("voice-status")).toHaveText("음성 중단");
+  const before = await spoken(page).count();
+  await expect(page.getByTestId("chat-assistant")).toHaveCount(1, { timeout: 8000 });
+  // 답이 온 뒤 잠시 기다려도 새로 읽은 문장이 없어야 합니다.
+  await page.waitForTimeout(800);
+  await expect(spoken(page)).toHaveCount(before);
+  await expect(page.getByTestId("voice-mic")).toHaveAttribute("aria-pressed", "false");
+});
+
 test("직접 고치기는 질문을 거두고 입력칸에 글을 채우며, 아니라고 거듭하면 글 입력을 권한다", async ({
   page,
 }) => {
