@@ -225,6 +225,39 @@ for (const height of [900, 800]) {
   });
 }
 
+test("가구 화면 휴대폰 폭에서 아래쪽 음성 줄이 합계 띠와 메뉴를 가리지 않는다", async ({
+  page,
+}) => {
+  await page.route(/ikea\.com/, (route) => route.abort());
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fakeRecognition(page);
+  await page.goto("/?demo&storefront=interior");
+  await page.getByTestId("room-width").fill("330");
+  await page.getByTestId("room-depth").fill("420");
+  for (const name of ["침대", "책상"])
+    await page
+      .locator(".ic-roles li", { hasText: name })
+      .getByRole("button", { name: "살 거예요" })
+      .click();
+  await page.getByLabel("가구에 쓸 돈").fill("300000");
+  await page.getByRole("button", { name: "가구 고르기" }).click();
+  await expect(page.getByRole("heading", { name: "침대 고르기" })).toBeVisible();
+  await page.getByTestId("voice-mic").click();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const dock = page.getByTestId("voice-bar-dock");
+  await expect(dock).toBeVisible();
+  const [bar, sum, nav] = await Promise.all([
+    dock.boundingBox(),
+    page.locator(".ic-sum").boundingBox(),
+    page.locator(".app-rail").boundingBox(),
+  ]);
+  expect(bar && sum && nav).toBeTruthy();
+  // 합계 띠(다음 단계 단추) 아래에 음성 줄, 그 아래에 메뉴 띠가 겹치지 않고 놓입니다.
+  expect(sum!.y + sum!.height).toBeLessThanOrEqual(bar!.y);
+  expect(bar!.y + bar!.height).toBeLessThanOrEqual(nav!.y);
+  await expect(page.locator(".ic-sum").getByRole("button")).toBeVisible();
+});
+
 test.describe("브라우저 음성 인식이 없는 환경", () => {
   // 가짜 마이크로 실제 녹음과 업로드를 거칩니다.
   test.use({ permissions: ["microphone"] });
