@@ -67,7 +67,8 @@ test("늦은 답에는 즉시 반응을 먼저 읽고, 답은 문장 순서대�
   await open(page, 2000);
   await say(page, "그래픽카드 추천해 주세요");
   await expect(spoken(page).first()).toHaveText(ACK_PATTERN, { timeout: 3000 });
-  await expect(page.getByTestId("voice-status")).toHaveText(/보내는 중/);
+  // 즉시 반응을 읽는 동안에도 답은 아직 오지 않았으니 '답변 준비 중'입니다.
+  await expect(page.getByTestId("voice-status")).toHaveText("답변 준비 중");
   await expect(spoken(page)).toHaveCount(1 + LONG_SENTENCES, { timeout: 8000 });
   await expect(spoken(page).nth(1)).toContainText("실험용 답입니다.");
   await expect(spoken(page).last()).toContainText(MORE_ON_SCREEN);
@@ -88,7 +89,9 @@ test("답을 읽는 중에 말하면 읽기를 멈추고 다시 듣는다", asyn
   await open(page, 100);
   await say(page, "그래픽카드 추천해 주세요");
   await interruptWhileSpeaking(page);
-  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+  // 말소리로 끊었다는 것을 보이고, 마이크는 그대로 듣습니다.
+  await expect(page.getByTestId("voice-status")).toHaveText("끼어들기 감지");
+  await expect(page.getByTestId("voice-mic")).toHaveAttribute("aria-pressed", "true");
   await expect(spoken(page).first()).toHaveAttribute("data-cancelled", "true");
   await page.waitForTimeout(1500);
   await expect(spoken(page)).toHaveCount(1);
@@ -303,7 +306,8 @@ test("서버 실패로 브라우저가 읽는 중에 그만 읽기를 누르면 
       }),
   );
   expect(countAtStop).toBeGreaterThan(0);
-  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+  await expect(page.getByTestId("voice-status")).toHaveText("음성 중단");
+  await expect(page.getByTestId("voice-mic")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator('[data-testid="voice-lab-spoken"] li[data-cancelled]')).toHaveCount(1);
   await page.waitForTimeout(1500);
   await expect(spoken(page)).toHaveCount(countAtStop);
@@ -334,9 +338,21 @@ test("서버 음성을 읽는 중에 그만 읽기를 누르면 더 재생하지
       }),
   );
   expect(serverAtStop).toBeGreaterThan(0);
-  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+  await expect(page.getByTestId("voice-status")).toHaveText("음성 중단");
   await page.waitForTimeout(2500);
   expect(await readings(page)).toMatchObject({ server: serverAtStop, browser: 0 });
+});
+
+test("답 소리가 나기 전에는 답변 준비 중, 소리가 나면 말하는 중으로 보인다", async ({ page }) => {
+  await fakeSpeechServer(page, { delayMs: 1500, seconds: 2 });
+  await openServerVoice(page, 100);
+  await say(page, "그래픽카드 추천해 주세요");
+  const voiceConsole = page.locator(".voice-console");
+  // 답은 왔고 읽을 소리를 받는 중입니다. 이때 '말하는 중'이라고 하지 않습니다.
+  await expect(voiceConsole).toHaveAttribute("data-phase", "speaking", { timeout: 5000 });
+  await expect(page.getByTestId("voice-status")).toHaveText("답변 준비 중");
+  await expect(page.getByTestId("voice-status")).toHaveText("말하는 중", { timeout: 8000 });
+  await expect(voiceConsole).toHaveAttribute("data-status", "speaking");
 });
 
 test("마이크 없이 글만 보내도 서버 음성으로 읽는다", async ({ page }) => {
@@ -381,6 +397,7 @@ test("음성 상담 끝내기는 마이크와 읽기를 끄고 다시 켜면 새
   await open(page, 100);
   await page.getByTestId("voice-end").click();
   await expect(page.getByTestId("voice-notice")).toContainText("음성 상담을 끝냈어요");
+  await expect(page.getByTestId("voice-status")).toHaveText("음성 중단");
   await expect(page.getByTestId("voice-mic")).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByTestId("voice-reply")).toHaveAttribute("aria-pressed", "false");
   await page.getByTestId("voice-reply").click();

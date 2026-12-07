@@ -129,7 +129,9 @@ describe("상담 전사 화면", () => {
     expect(markup).toContain('data-testid="voice-reply"');
     expect(markup).toContain('data-variant="primary"');
     expect(markup).toContain('placeholder="예: 노트북 추천, 예산 300만 원"');
-    expect(markup).toContain("음성 상담 대기");
+    // 고객 말에 답이 와 있으니 다음 말을 기다립니다.
+    expect(markup).toContain("추가 질문 대기");
+    expect(markup).toContain('data-status="awaiting"');
     expect(markup).toContain("녹음 파일은 만들거나 저장하지 않습니다");
     expect(markup).not.toContain("시연 대본입니다");
   });
@@ -144,15 +146,25 @@ describe("상담 전사 화면", () => {
           ...props,
         }),
       );
+    expect(render({})).toContain("음성 상담 대기");
     const working = render({ officeRunStatus: "running" });
     expect(working).toContain('data-display="working"');
-    expect(working).toContain("팀이 작업 중이에요");
+    expect(working).toContain('data-status="working"');
+    expect(working).toContain("에이전트 작업 중");
     expect(working).not.toContain("음성 상담 대기");
-    expect(render({ officeRunStatus: "pending" })).toContain("팀이 작업 중이에요");
-    expect(render({ officeRunStatus: "needs_input" })).toContain("고객 확인을 기다려요");
+    expect(render({ officeRunStatus: "pending" })).toContain("에이전트 작업 중");
+    const team = render({
+      officeRunStatus: "running",
+      officeTeams: {
+        design: { status: "running", message: "CPU 후보를 찾는 중", activeTasks: 1, log: [] },
+      },
+    });
+    expect(team).toContain("설계·분석팀 작업 중");
+    expect(team).toContain("CPU 후보를 찾는 중");
+    expect(render({ officeRunStatus: "needs_input" })).toContain("추가 질문 대기");
     const done = render({ officeRunStatus: "completed" });
     expect(done).toContain('data-display="done"');
-    expect(done).toContain("답변 준비됨");
+    expect(done).toContain("추가 질문 대기");
     expect(done).toContain('data-phase="idle"');
     expect(done).toContain('data-variant="primary"');
     expect(done).toContain('placeholder="예: 노트북 추천, 예산 300만 원"');

@@ -25,7 +25,8 @@
   flex-direction: column;
   gap: 16px;
   min-width: 0;
-  max-height: calc(100svh - 32px);
+  /* 처음 화면에서는 머리말(약 144px) 아래에서 시작한다. 그 자리에서도 음성 칸과 입력칸이 보이도록 높이를 잡는다 */
+  max-height: calc(100svh - 160px);
 }
 
 /* 오른쪽: 방 */

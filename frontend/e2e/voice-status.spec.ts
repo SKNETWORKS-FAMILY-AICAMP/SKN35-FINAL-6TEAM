@@ -1,0 +1,263 @@
+import { expect, test, type Page } from "@playwright/test";
+import { fixtureParts } from "../src/features/pc-consult/fixtures/demoSnapshot.fixture";
+
+/**
+ * 음성 상태 표시와 얇은 음성 줄. 상담 서버는 흉내 내고, 화면은 실제 대화 칸과 상담 화면을 그대로 씁니다.
+ * 마이크와 스피커는 쓰지 않습니다.
+ */
+// 소리는 내보내지 않습니다. 가짜 마이크는 누르고 말하기 시험만 엽니다(다른 시험은 마이크를 열지 않습니다).
+test.use({
+  launchOptions: {
+    args: ["--mute-audio", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
+  },
+});
+
+const STEPS = ["cpu", "motherboard", "ram", "gpu", "storage"] as const;
+type Step = (typeof STEPS)[number];
+const partsOf = (step: Step) =>
+  fixtureParts.filter((part) => part.category === step && part.current_price !== null);
+
+const LIMIT_TEXT = "이 상담의 대화 한도에 도달했습니다. 새 상담을 시작해 주세요.";
+
+/** 브라우저 음성 인식만 대신합니다. 말끝을 알아채고 보내는 과정은 화면 코드 그대로입니다. */
+async function fakeRecognition(page: Page) {
+  await page.addInitScript(() => {
+    class HeardSpeech {
+      onresult: ((event: { results: unknown[] }) => void) | null = null;
+      onaudiostart: (() => void) | null = null;
+      start() {
+        setTimeout(() => this.onaudiostart?.());
+        Object.assign(window, {
+          hear: (transcript: string) =>
+            this.onresult?.({ results: [{ isFinal: true, 0: { transcript } }] }),
+        });
+      }
+      abort() {}
+    }
+    Object.assign(window, { SpeechRecognition: HeardSpeech, webkitSpeechRecognition: HeardSpeech });
+  });
+}
+
+async function hear(page: Page, text: string) {
+  await page.evaluate(
+    (value) => (window as unknown as { hear: (text: string) => void }).hear(value),
+    text,
+  );
+}
+
+async function openLive(
+  page: Page,
+  options: { messageStatus?: number; transcription?: string } = {},
+) {
+  const sent: string[] = [];
+  const uploads: string[] = [];
+  const messages: Array<{ id: number; role: string; content: string; created_at: string }> = [];
+  await page.route("**/api/pc-consult/sessions**", async (route) => {
+    const path = new URL(route.request().url()).pathname.split("/").at(-1);
+    // 서버 받아쓰기를 켠 시험만 음성 상태와 받아쓰기를 흉내 냅니다(읽기는 브라우저 기본 읽기).
+    // 녹음 본문은 JSON 이 아니라서 본문을 읽기 전에 처리합니다.
+    if (options.transcription !== undefined && path === "speech")
+      return route.fulfill({ json: { enabled: false, dictionary: [], transcription: true } });
+    if (options.transcription !== undefined && path === "transcription") {
+      uploads.push(route.request().headers()["content-type"] ?? "");
+      return route.fulfill({ json: { text: options.transcription } });
+    }
+    const body = route.request().postDataJSON();
+    switch (path) {
+      case "sessions":
+        return route.fulfill({ json: { session_id: "status-test" } });
+      case "stream":
+        return route.fulfill({ contentType: "text/event-stream", body: ": test\n\n" });
+      case "messages": {
+        if (!body) return route.fulfill({ json: messages });
+        sent.push(body.text);
+        if (options.messageStatus && options.messageStatus !== 200)
+          return route.fulfill({
+            status: options.messageStatus,
+            json: {
+              detail: options.messageStatus === 429 ? LIMIT_TEXT : "상담 답을 만들지 못했습니다.",
+            },
+          });
+        for (const [role, content] of [
+          ["user", body.text],
+          ["assistant", "말씀하신 조건을 반영했어요."],
+        ])
+          messages.push({
+            id: messages.length + 1,
+            role,
+            content,
+            created_at: new Date().toISOString(),
+          });
+        return route.fulfill({ json: { text: messages.at(-1)!.content, sources: [], messages } });
+      }
+      case "plan":
+        return route.fulfill({
+          json: {
+            steps: STEPS,
+            reasons: {},
+            criteria: [],
+            allocations: Object.fromEntries(
+              STEPS.map((step) => [step, Math.floor(body.survey.budget / STEPS.length)]),
+            ),
+          },
+        });
+      case "candidates": {
+        const parts = partsOf(body.category as Step).slice(0, 3);
+        return route.fulfill({
+          json: {
+            basis: "api",
+            passed: parts.map((part, index) => ({
+              part,
+              validation: { status: "PASS", checks: [], basis: "api" },
+              recommended: index === 0,
+              reason: "시험 후보",
+            })),
+            needsReview: [],
+            rejectedCount: 0,
+            missingColorCount: 0,
+            criteria: [],
+            sortLabel: "시험 순서",
+          },
+        });
+      }
+    }
+    return route.abort();
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "개인용", exact: true }).click();
+  await page.getByRole("button", { name: "로그인 없이 PC 상담 시작" }).click();
+  return { sent, uploads };
+}
+
+async function startSelection(page: Page) {
+  await page.locator(".pc-type-new").click();
+  await page.locator("#pc-budget").fill("2000000");
+  await page.getByRole("checkbox", { name: /고사양 게임/ }).check();
+  await page.locator(".pc-survey button[type=submit]").click();
+  await page.locator(".pc-review .pc-primary").click();
+  await expect(page.locator('.pc-steps [aria-current="step"]')).toContainText("CPU");
+}
+
+test("조건 입력 창이 화면을 막아도 창 안의 음성 줄로 상태를 보고 말할 수 있다", async ({
+  page,
+}) => {
+  await fakeRecognition(page);
+  const server = await openLive(page);
+  await page.locator(".pc-type-new").click();
+  const bar = page.getByTestId("voice-bar-window");
+  await expect(bar).toBeVisible();
+  await expect(bar).toHaveAttribute("data-status", "idle");
+  await expect(bar).toContainText("음성 상담 대기");
+
+  await bar.getByRole("button", { name: "마이크 켜기" }).click();
+  await expect(bar).toContainText("듣는 중");
+  // 창 안 줄과 음성 칸은 같은 마이크입니다.
+  await expect(page.getByTestId("voice-mic")).toHaveAttribute("aria-pressed", "true");
+
+  await hear(page, "게임용으로 맞춰 주세요");
+  await expect.poll(() => server.sent).toEqual(["게임용으로 맞춰 주세요"]);
+  await expect(page.getByTestId("chat-assistant").last()).toContainText("조건을 반영했어요");
+  await expect(bar).toHaveAttribute("data-status", "listening", { timeout: 5000 });
+
+  await bar.getByRole("button", { name: "마이크 끄기" }).click();
+  await expect(bar).toHaveAttribute("data-status", "awaiting");
+  await expect(bar).toContainText("추가 질문 대기");
+});
+
+test("휴대폰 폭에서 음성 칸이 화면 밖이면 아래쪽에 음성 줄이 뜨고, 거기서 마이크를 끈다", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fakeRecognition(page);
+  await openLive(page);
+  await startSelection(page);
+  const dock = page.getByTestId("voice-bar-dock");
+  await page.getByTestId("voice-mic").click();
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+  // 음성 칸이 보이는 동안에는 띄우지 않습니다.
+  await expect(dock).toHaveCount(0);
+
+  await page.locator("#results").evaluate((element) => element.scrollIntoView());
+  await expect(dock).toBeVisible();
+  await expect(dock).toContainText("듣는 중");
+  const box = await dock.boundingBox();
+  const nav = await page.locator(".workspace-nav").boundingBox();
+  // 아래쪽 메뉴 바로 위에 붙고 메뉴를 가리지 않습니다.
+  expect(box && nav && box.y + box.height <= nav.y).toBe(true);
+
+  await dock.getByRole("button", { name: "마이크 끄기" }).click();
+  await expect(dock).toHaveCount(0);
+  await expect(page.getByTestId("voice-mic")).toHaveAttribute("aria-pressed", "false");
+});
+
+test("상담 서버가 대화 한도로 거절하면 이용 제한과 그 이유를 보인다", async ({ page }) => {
+  await openLive(page, { messageStatus: 429 });
+  await page.getByTestId("chat-input").fill("안녕하세요");
+  await page.getByTestId("chat-send").click();
+  await expect(page.getByTestId("voice-status")).toHaveText("이용 제한");
+  await expect(page.locator(".voice-console")).toHaveAttribute("data-status", "limited");
+  await expect(page.locator(".voice-console-detail")).toContainText("대화 한도");
+});
+
+test("상담 서버가 요청을 처리하지 못하면 연결 오류로 보인다", async ({ page }) => {
+  await openLive(page, { messageStatus: 500 });
+  await page.getByTestId("chat-input").fill("안녕하세요");
+  await page.getByTestId("chat-send").click();
+  await expect(page.getByTestId("voice-status")).toHaveText("연결 오류");
+  await expect(page.locator(".voice-console")).toHaveAttribute("data-status", "error");
+});
+
+for (const height of [900, 800]) {
+  test(`가구 화면 1440×${height} 첫 화면에서 음성 칸과 입력칸이 잘리지 않는다`, async ({
+    page,
+  }) => {
+    await page.route(/ikea\.com/, (route) => route.abort());
+    await page.setViewportSize({ width: 1440, height });
+    await page.goto("/?demo&storefront=interior");
+    await expect(page.getByTestId("room-width")).toBeVisible();
+    for (const target of [
+      page.locator(".ic-side .voice-console"),
+      page.getByTestId("chat-input"),
+    ]) {
+      const box = await target.boundingBox();
+      expect(box && box.y >= 0 && box.y + box.height <= height).toBe(true);
+    }
+  });
+}
+
+test.describe("브라우저 음성 인식이 없는 환경", () => {
+  // 가짜 마이크로 실제 녹음과 업로드를 거칩니다.
+  test.use({ permissions: ["microphone"] });
+
+  test("조건 입력 창 안 음성 줄의 누르고 말하기로 말해서 보낸다", async ({ page }) => {
+    await page.addInitScript(() => {
+      for (const name of ["SpeechRecognition", "webkitSpeechRecognition"])
+        Object.defineProperty(window, name, { value: undefined, configurable: true });
+    });
+    const server = await openLive(page, { transcription: "게임용으로 맞춰 주세요" });
+    await page.locator(".pc-type-new").click();
+    const bar = page.getByTestId("voice-bar-window");
+    // 켤 수 없는 마이크 단추 대신 누르고 말하기만 둡니다.
+    await expect(bar.getByRole("button", { name: "누르고 말하기" })).toBeVisible();
+    await expect(bar.getByRole("button", { name: "마이크 켜기" })).toHaveCount(0);
+
+    await bar.getByRole("button", { name: "누르고 말하기" }).click();
+    await expect(bar).toHaveAttribute("data-status", "listening");
+    await expect(bar).toContainText("보내기를 누르세요");
+    await page.waitForTimeout(1200);
+    await bar.getByRole("button", { name: "보내기" }).click();
+    await expect.poll(() => server.sent).toEqual(["게임용으로 맞춰 주세요"]);
+    expect(server.uploads).toHaveLength(1);
+    expect(server.uploads[0]).toMatch(/^audio\//);
+    await expect(page.getByTestId("chat-assistant").last()).toContainText("조건을 반영했어요");
+    // 말로 보낸 턴의 답은 소리로도 읽습니다. 창 안 줄에서 읽기를 멈추고 다시 말할 수 있어야 합니다.
+    const talk = bar.getByRole("button", { name: "누르고 말하기" });
+    const stop = bar.getByRole("button", { name: "그만 읽기" });
+    await expect(talk.or(stop)).toBeVisible();
+    if (await stop.isVisible()) {
+      await stop.click();
+      await expect(bar).toHaveAttribute("data-status", "stopped");
+    }
+    await expect(talk).toBeEnabled();
+  });
+});

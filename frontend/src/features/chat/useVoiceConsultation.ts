@@ -9,6 +9,7 @@ import { speakable, splitSentences } from "./sentenceSplitter";
 import { createServerSpeech } from "./serverSpeech";
 import {
   TranscriptionCancelled,
+  TranscriptionError,
   createServerTranscriber,
   type Transcriber,
 } from "./serverTranscription";
@@ -35,6 +36,7 @@ import {
   findVoiceReply,
   initialVoiceState,
   isListening,
+  type SpeakingKind,
   type VoiceAction,
   type VoiceReplyBoundary,
 } from "./voiceState";
@@ -195,6 +197,12 @@ export function useVoiceConsultation({
   const finishing = useRef(false);
   /** 마이크를 켠 뒤 소리를 받기 시작했는지. 그 전까지 화면에 '연결 중'을 보입니다. */
   const [micReady, setMicReady] = useState(false);
+  /** 지금 읽기에서 실제로 소리가 난 종류. 답 소리가 나기 전에는 화면에 '답변 준비 중'으로 보입니다. */
+  const [audibleKind, setAudibleKind] = useState<SpeakingKind | null>(null);
+  /** 상담 서버로 넘긴 마지막 턴. 그 전까지 음성 턴은 '질문 이해 중'입니다. */
+  const [sentTurn, setSentTurn] = useState(0);
+  /** 누르고 말하기로 녹음한 말을 글로 바꾸는 중. */
+  const [converting, setConverting] = useState(false);
   /** 서버 음성은 영문 이름을 원문대로 받고(숫자만 말로), 브라우저 음성은 전부 말로 바꾼 글을 받습니다. */
   const spoken = useCallback(
     (text: string) =>
@@ -255,6 +263,7 @@ export function useVoiceConsultation({
       const send = (finalText: string) => {
         if (!mounted.current || activeTurn.current !== turn) return;
         turn.text = finalText;
+        setSentTurn(turnId);
         timer.mark(turnId, "requestSent", Date.now());
         try {
           void Promise.resolve(onSend(finalText, quickReply))
@@ -438,8 +447,10 @@ export function useVoiceConsultation({
           erred = true;
           transientRetries.current = attempt + 1;
           dispatch({
-            type: "notice",
-            text: `음성 인식 연결이 끊겨 다시 듣는 중이에요 (${attempt + 1}/${RECOGNITION_RETRY_MS.length}).`,
+            type: "retry_wait",
+            recognitionId,
+            attempt: attempt + 1,
+            max: RECOGNITION_RETRY_MS.length,
           });
           retryTimer = setTimeout(() => {
             dispatch({ type: "recognition_retry", recognitionId });
@@ -565,7 +576,12 @@ export function useVoiceConsultation({
       (turn.sawPending || turn.completed)
     ) {
       activeTurn.current = null;
-      dispatch({ type: "failed", source: "send", error: chat.error });
+      dispatch({
+        type: "failed",
+        source: "send",
+        error: chat.error,
+        limit: chat.errorStatus === 429,
+      });
       return;
     }
     if (!current.current.awaitingReply) return;
@@ -601,6 +617,7 @@ export function useVoiceConsultation({
     adapter,
     cancelSpeech,
     chat.error,
+    chat.errorStatus,
     chat.messages,
     chat.pending,
     completionRevision,
@@ -641,6 +658,7 @@ export function useVoiceConsultation({
         started: (info) => {
           const now = Date.now();
           utteranceStartedAt.current = now;
+          setAudibleKind(kind);
           if (turn === null) return;
           timer.read(turn, info);
           timer.mark(turn, "firstAudio", now);
@@ -689,6 +707,10 @@ export function useVoiceConsultation({
     state.speechId,
     timer,
   ]);
+
+  useEffect(() => {
+    if (state.phase !== "speaking") setAudibleKind(null);
+  }, [state.phase]);
 
   // 끼어들기: 읽는 중에 사람 소리가 잡히면 읽기를 멈추고 다시 듣습니다.
   useEffect(() => {
@@ -823,6 +845,7 @@ export function useVoiceConsultation({
           type: "failed",
           source: "recognition",
           error: cause instanceof Error ? cause.message : "마이크를 쓰지 못했습니다.",
+          limit: cause instanceof TranscriptionError && cause.limit,
         });
       }
       return;
@@ -836,6 +859,7 @@ export function useVoiceConsultation({
     finishing.current = true;
     const mine = talkGeneration.current;
     setRecording(false);
+    setConverting(true);
     draft.current.end = Date.now();
     dispatch({ type: "notice", text: "말씀을 글로 바꾸는 중이에요." });
     try {
@@ -857,9 +881,11 @@ export function useVoiceConsultation({
         type: "failed",
         source: "recognition",
         error: cause instanceof Error ? cause.message : "말씀을 글로 바꾸지 못했습니다.",
+        limit: cause instanceof TranscriptionError && cause.limit,
       });
     } finally {
       finishing.current = false;
+      setConverting(false);
     }
   }
 
@@ -915,6 +941,16 @@ export function useVoiceConsultation({
     talkStarting,
     /** 마이크를 켠 뒤 아직 소리를 받기 전이면 true(화면의 '연결 중'). 듣기를 다시 시작할 때는 다시 띄우지 않습니다. */
     connecting: listening && !micReady,
+    /** 지금 읽는 답의 소리가 나기 시작했는지. 그 전에는 '답변 준비 중'입니다. */
+    audible:
+      state.phase === "speaking" && state.speakingKind === "content" && audibleKind === "content",
+    /** 받아쓴 말을 상담 서버로 보내기 전에 확인하는 중인지(음성 턴만). */
+    understanding:
+      state.awaitingReply &&
+      state.sentEndpoint?.turnId === state.turnId &&
+      sentTurn !== state.turnId,
+    /** 누르고 말하기로 녹음한 말을 글로 바꾸는 중인지. */
+    converting,
     bargeIn: bargeIn && detector.supported && bargeInError === null,
     bargeInError,
     timer,

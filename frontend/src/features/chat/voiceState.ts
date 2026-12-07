@@ -56,6 +56,12 @@ export interface VoiceState {
   notice: string | null;
   /** 진행 안내("아직 답을 만들고 있어요")를 이미 한 음성 턴. 한 턴에 한 번만 합니다. */
   progressFor: number | null;
+  /** 고객이 읽기를 끊은 방법. 말소리로 끊었으면 barge_in, 그만 읽기·끝내기면 stopped. 다음 말이나 전송에서 지웁니다. */
+  interruption: "barge_in" | "stopped" | null;
+  /** error 가 한도(글자 수·사용량)에 걸린 것인지, 연결·장치 문제인지. */
+  errorKind: "connection" | "limit" | null;
+  /** 음성 인식이 끊겨 다시 켜기를 기다리는 중이면 몇 번째 시도인지. */
+  retry: { attempt: number; max: number } | null;
 }
 
 /** 고정 대기 정책(시험과 예전 동작). 가변 정책은 useVoiceConsultation 이 endpointDelay 로 만듭니다. */
@@ -147,6 +153,9 @@ export function initialVoiceState(): VoiceState {
     silentReply: false,
     notice: null,
     progressFor: null,
+    interruption: null,
+    errorKind: null,
+    retry: null,
   };
 }
 
@@ -157,6 +166,8 @@ export type VoiceAction =
   | { type: "activity"; recognitionId: number; speaking: boolean; now: number }
   | { type: "recognition_ended"; recognitionId: number; now: number }
   | { type: "recognition_retry"; recognitionId: number }
+  /** 음성 인식이 잠깐 끊겨 attempt 번째로 다시 켜기를 기다립니다. */
+  | { type: "retry_wait"; recognitionId: number; attempt: number; max: number }
   | { type: "silence"; recognitionId: number; deadline: number; now: number }
   | { type: "manual_send" }
   | { type: "ack_due"; turnId: number; text: string }
@@ -167,7 +178,13 @@ export type VoiceAction =
   | { type: "speech_ended"; speechId: number }
   | { type: "barge_in"; speechId: number }
   | { type: "stop_reading" }
-  | { type: "failed"; error: string; source: "recognition" | "synthesis" | "send" }
+  | {
+      type: "failed";
+      error: string;
+      source: "recognition" | "synthesis" | "send";
+      /** 글자 수·사용량 한도에 걸린 실패. 화면에 '이용 제한'으로 보입니다. */
+      limit?: boolean;
+    }
   | { type: "disabled" }
   /** 대화 칸이 잠깐 잠김(설계 수정 중 등). 듣던 말만 비우고 마이크·읽기 설정과 기다리던 답은 그대로 둡니다. */
   | { type: "hold" }
@@ -222,11 +239,15 @@ function fail(
   state: VoiceState,
   error: string,
   source: "recognition" | "synthesis" | "send",
+  limit = false,
 ): VoiceState {
   return {
     ...state,
     phase: "error",
     error,
+    errorKind: limit ? "limit" : "connection",
+    interruption: null,
+    retry: null,
     micEnabled: false,
     speechEnabled: source === "synthesis" ? false : state.speechEnabled,
     interimText: "",
@@ -260,7 +281,10 @@ export function createVoiceReducer(policy: EndpointPolicy) {
           ...state,
           micEnabled: action.enabled,
           error: null,
+          errorKind: null,
           notice: null,
+          interruption: null,
+          retry: null,
           phase: occupied ? state.phase : action.enabled ? "listening" : "idle",
           recognitionId: state.recognitionId + 1,
           finalText: action.enabled ? "" : state.finalText,
@@ -276,6 +300,7 @@ export function createVoiceReducer(policy: EndpointPolicy) {
           ...state,
           speechEnabled: action.enabled,
           error: null,
+          errorKind: null,
           phase: state.phase === "error" ? "idle" : state.phase,
           ackFor: action.enabled ? state.ackFor : null,
         };
@@ -295,6 +320,11 @@ export function createVoiceReducer(policy: EndpointPolicy) {
           finalText,
           interimText,
           notice: finalText || interimText ? null : state.notice,
+          interruption:
+            (finalText || interimText) && state.interruption === "stopped"
+              ? null
+              : state.interruption,
+          retry: null,
           phase: finalText || interimText ? "transcribing" : "listening",
           ...(waiting ? schedule(finalText, action.now) : { silenceAt: null, endpoint: null }),
         };
@@ -342,6 +372,14 @@ export function createVoiceReducer(policy: EndpointPolicy) {
           recognitionBase: state.finalText,
           interimText: "",
           speechActive: false,
+          retry: null,
+        };
+      case "retry_wait":
+        if (!isListening(state) || action.recognitionId !== state.recognitionId) return state;
+        return {
+          ...state,
+          retry: { attempt: action.attempt, max: action.max },
+          notice: `음성 인식 연결이 끊겨 다시 듣는 중이에요 (${action.attempt}/${action.max}).`,
         };
       case "silence": {
         if (
@@ -359,6 +397,7 @@ export function createVoiceReducer(policy: EndpointPolicy) {
             state,
             "한 번에 500자까지 보낼 수 있습니다. 짧게 다시 말하거나 글로 나누어 입력해 주세요.",
             "recognition",
+            true,
           );
         }
         const turnId = state.turnId + 1;
@@ -382,6 +421,8 @@ export function createVoiceReducer(policy: EndpointPolicy) {
           ackFor: state.speechEnabled ? turnId : null,
           silentReply: false,
           notice: null,
+          interruption: null,
+          retry: null,
         };
       }
       case "manual_send":
@@ -389,7 +430,10 @@ export function createVoiceReducer(policy: EndpointPolicy) {
           ...state,
           phase: "sending",
           error: null,
+          errorKind: null,
           notice: null,
+          interruption: null,
+          retry: null,
           awaitingReply: true,
           turnId: state.turnId + 1,
           finalText: "",
@@ -438,7 +482,9 @@ export function createVoiceReducer(policy: EndpointPolicy) {
           request: null,
           awaitingReply: false,
           error: null,
+          errorKind: null,
           ackFor: null,
+          interruption: null,
         };
         if (state.silentReply) {
           const silent = { ...next, silentReply: false };
@@ -480,6 +526,7 @@ export function createVoiceReducer(policy: EndpointPolicy) {
           speechQueue: sentences.slice(1),
           speakingKind: "content",
           speakingTurn: null,
+          interruption: null,
         };
       }
       case "reply_missing": {
@@ -520,16 +567,21 @@ export function createVoiceReducer(policy: EndpointPolicy) {
           return state;
         // 즉시 반응 중이면 요청이 처리 중이라 말을 받을 수 없습니다. 반응만 끊고 답은 화면에만 둡니다.
         return state.awaitingReply
-          ? { ...afterSpeech(state, true), silentReply: true, notice: WAIT_NOTICE }
-          : afterSpeech(state, true);
+          ? {
+              ...afterSpeech(state, true),
+              silentReply: true,
+              notice: WAIT_NOTICE,
+              interruption: "barge_in",
+            }
+          : { ...afterSpeech(state, true), interruption: "barge_in" };
       }
       case "stop_reading":
         if (state.phase !== "speaking") return state;
         return state.awaitingReply
-          ? { ...afterSpeech(state, true), silentReply: true }
-          : afterSpeech(state, true);
+          ? { ...afterSpeech(state, true), silentReply: true, interruption: "stopped" }
+          : { ...afterSpeech(state, true), interruption: "stopped" };
       case "failed":
-        return fail(state, action.error, action.source);
+        return fail(state, action.error, action.source, action.limit);
       case "hold":
         if (!isListening(state)) return state;
         return {
@@ -550,6 +602,7 @@ export function createVoiceReducer(policy: EndpointPolicy) {
             state,
             "한 번에 500자까지 보낼 수 있습니다. 짧게 다시 말하거나 글로 나누어 입력해 주세요.",
             "recognition",
+            true,
           );
         }
         const turnId = state.turnId + 1;
@@ -557,7 +610,10 @@ export function createVoiceReducer(policy: EndpointPolicy) {
           ...state,
           phase: "sending",
           error: null,
+          errorKind: null,
           notice: null,
+          interruption: null,
+          retry: null,
           finalText: text,
           interimText: "",
           recognitionBase: "",
@@ -625,6 +681,7 @@ export function createVoiceReducer(policy: EndpointPolicy) {
           speechId: state.speechId + 1,
           turnId: state.turnId,
           notice: END_NOTICE,
+          interruption: "stopped",
         };
       case "disabled":
         return {

@@ -4,6 +4,7 @@
  * 업무팀의 작업은 상담 직원의 말과 섞지 않고 팀 작업 기록 한 줄로 따로 그립니다.
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { QuickReply, QuickReplyIn } from "../../api/client";
 import type { TeamNote } from "../office/officeNotes";
 import {
@@ -22,6 +23,9 @@ import {
 } from "./transcriptDisplay";
 import { conditionTags, formatMessageTime } from "./transcript";
 import { useVoiceConsultation, type VoiceEngineOptions } from "./useVoiceConsultation";
+import { MicrophoneIcon, VoiceBar } from "./VoiceBar";
+import { VoiceBarContext, type VoiceBarModel } from "./voiceBarContext";
+import { voiceStatus } from "./voiceStatus";
 import { PAGE_VOICE_FLAGS } from "./voiceFlags";
 import { VoiceTimingPanel } from "./VoiceTimingPanel";
 import "./transcript.css";
@@ -66,59 +70,10 @@ const PAGE_ENGINE: VoiceEngineOptions = {
 // 바닥에서 이만큼 안쪽에 있으면 새 기록이 올 때 따라 내려갑니다.
 const FOLLOW_GAP = 48;
 
-const DISPLAY_LABEL: Record<ConsoleDisplay, string> = {
-  idle: "음성 상담 대기",
-  listening: "듣는 중",
-  transcribing: "듣는 중 · 받아쓰는 중",
-  sending: "보내는 중 · 답변을 기다려요",
-  speaking: "AI 상담 직원이 읽는 중",
-  error: "음성 기능 확인 필요",
-  working: "팀이 작업 중이에요",
-  waiting: "고객 확인을 기다려요",
-  done: "답변 준비됨",
-};
-
-function displayDetail(display: ConsoleDisplay, micPaused: boolean, bargeIn: boolean): string {
-  if (micPaused) {
-    if (display !== "speaking") return "마이크 켜짐 · 듣기 일시정지";
-    return bargeIn
-      ? "마이크 켜짐 · 말씀하시면 읽기를 멈춰요"
-      : "마이크 켜짐 · 답 읽기가 끝나면 다시 들어요";
-  }
-  switch (display) {
-    case "listening":
-    case "transcribing":
-      return "말씀을 마치면 바로 보내요";
-    case "sending":
-      return "글과 선택지로도 이어갈 수 있어요";
-    case "speaking":
-      return "그만 읽기를 누르면 멈춰요";
-    case "error":
-      return "아래 안내를 확인해 주세요";
-    case "working":
-      return "상담 직원이 팀 결과를 기다려요";
-    case "waiting":
-      return "대화 기록의 질문에 답해 주세요";
-    case "done":
-      return "대화 기록에서 결과를 확인하세요";
-    default:
-      return "마이크로 말하거나 아래 칸에 적어 주세요";
-  }
-}
-
 function EndIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path d="M6 6l12 12M18 6L6 18" />
-    </svg>
-  );
-}
-
-function MicrophoneIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="8.5" y="2.5" width="7" height="12" rx="3.5" />
-      <path d="M5 10.5v1a7 7 0 0 0 14 0v-1M12 18.5v3M8.5 21.5h7" />
     </svg>
   );
 }
@@ -207,6 +162,10 @@ export function ChatPanel({
   const [pendingAt, setPendingAt] = useState<string | null>(null);
   const [pinRequest, setPinRequest] = useState(false);
   const logRef = useRef<HTMLOListElement>(null);
+  const consoleRef = useRef<HTMLDivElement>(null);
+  /** 음성 칸이 화면 안에 보이는지. 휴대폰에서 아래로 내려 보면 아래쪽에 얇은 음성 줄을 띄웁니다. */
+  const [consoleInView, setConsoleInView] = useState(true);
+  const [mounted, setMounted] = useState(false);
   const following = useRef(true);
   const voice = useVoiceConsultation({
     chat: state,
@@ -227,7 +186,7 @@ export function ChatPanel({
       : undefined,
   });
   const { micEnabled, speechEnabled, finalText, interimText, speakingKind } = voice.state;
-  // 즉시 반응을 읽는 동안은 아직 답을 기다리는 중이라 '보내는 중'으로 보여 줍니다.
+  // 즉시 반응을 읽는 동안은 아직 답을 기다리는 중이라 표시판은 보내는 중 모양으로 둡니다(문구는 voiceStatus).
   const phase =
     voice.state.phase === "speaking" && speakingKind === "ack" ? "sending" : voice.state.phase;
   const chips = currentQuickReplies(state);
@@ -236,22 +195,55 @@ export function ChatPanel({
   const hasVoiceText =
     Boolean(finalText || interimText) && phase !== "sending" && phase !== "speaking";
   const display = consoleDisplay(phase, officeRunStatus);
-  // 답을 기다리는 동안에는 받은 이벤트로 지금 일하는 팀을 보여 줍니다(진행률은 만들지 않습니다).
-  const team = display === "sending" || display === "working" ? workingTeam(officeTeams) : null;
-  const label = voice.recording
-    ? "녹음 중"
-    : voice.connecting
-      ? "마이크 연결 중"
-      : team
-        ? `${TEAM_LABELS[team.team]} 작업 중`
-        : DISPLAY_LABEL[display];
-  const detail = voice.recording
-    ? "말씀을 마치면 보내기를 누르세요"
-    : voice.connecting
-      ? "브라우저가 마이크를 여는 중이에요"
-      : team?.message
-        ? team.message
-        : displayDetail(display, micEnabled && !hearing && phase !== "error", voice.bargeIn);
+  const lastRequest = state.messages.findLastIndex((message) => message.role === "user");
+  const answered =
+    lastRequest >= 0 &&
+    state.messages.slice(lastRequest + 1).some((message) => message.role === "assistant");
+  // 받은 신호만으로 지금 상태 하나를 정합니다. 진행률이나 남은 시간은 만들지 않습니다.
+  const status = voiceStatus({
+    phase: voice.state.phase,
+    speakingKind,
+    audible: voice.audible,
+    micEnabled,
+    preparing: voice.connecting || voice.talkStarting,
+    recording: voice.recording,
+    converting: voice.converting,
+    heard: Boolean(finalText || interimText) || voice.state.speechActive,
+    understanding: voice.understanding || voice.correcting !== null,
+    confirming: voice.confirming !== null,
+    team: workingTeam(officeTeams),
+    runStatus: officeRunStatus,
+    answered,
+    interruption: voice.state.interruption,
+    retry: voice.state.retry,
+    error: voice.state.error,
+    errorKind: voice.state.errorKind,
+    notice: voice.state.notice,
+    chatError: state.error,
+    chatLimited: state.errorStatus === 429,
+    bargeIn: voice.bargeIn,
+  });
+  const bar: VoiceBarModel = {
+    status,
+    heard: hearing ? [finalText, interimText].filter(Boolean).join(" ") : "",
+    micEnabled,
+    micDisabled: !voice.recognitionSupported || disabled,
+    reading: phase === "speaking",
+    toggleMic: voice.toggleMic,
+    stopReading: voice.stopReading,
+    talk: voice.serverTranscription
+      ? {
+          label: voice.talkStarting
+            ? "마이크 여는 중"
+            : voice.recording
+              ? "보내기"
+              : "누르고 말하기",
+          pressed: voice.recording,
+          disabled: voice.talkStarting || (!voice.recording && busy),
+          run: () => void voice.talk(),
+        }
+      : null,
+  };
   const voiceActive = micEnabled || speechEnabled || voice.recording;
   // 말로 상담하는 동안에는 첫 화면 카드·안내 대신 대화를 챗봇처럼 크게 보여 줍니다.
   // 글로 보낸 턴은 답을 기다리는 동안에도 카드를 누를 수 있게 그대로 둡니다.
@@ -281,6 +273,15 @@ export function ChatPanel({
     if (hasVoiceText) setDraftAt((previous) => previous ?? new Date().toISOString());
     else setDraftAt(null);
   }, [hasVoiceText]);
+
+  useEffect(() => {
+    setMounted(true);
+    const element = consoleRef.current;
+    if (!element || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setConsoleInView(entry.isIntersecting));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     setPendingAt(state.pending === null ? null : new Date().toISOString());
@@ -354,14 +355,20 @@ export function ChatPanel({
         </button>
       </header>
       <div className="transcript-voice-section">
-        <div className="voice-console" data-phase={phase} data-display={display}>
+        <div
+          ref={consoleRef}
+          className="voice-console"
+          data-phase={phase}
+          data-display={display}
+          data-status={status.kind}
+        >
           <VoiceCore display={display} />
           <div className="voice-console-copy">
             <p className="voice-indicator" role="status" data-testid="voice-status">
-              {label}
+              {status.label}
             </p>
-            <p className="voice-console-detail" title={detail}>
-              {detail}
+            <p className="voice-console-detail" title={status.detail}>
+              {status.detail}
             </p>
           </div>
           <div className="voice-controls">
@@ -393,23 +400,17 @@ export function ChatPanel({
                 </span>
               </button>
             )}
-            {voice.serverTranscription && phase !== "speaking" && (
+            {bar.talk && phase !== "speaking" && (
               <button
                 type="button"
                 className="voice-talk-button"
                 data-testid="voice-talk"
-                aria-pressed={voice.recording}
-                onClick={() => void voice.talk()}
-                disabled={voice.talkStarting || (!voice.recording && busy)}
+                aria-pressed={bar.talk.pressed}
+                onClick={bar.talk.run}
+                disabled={bar.talk.disabled}
               >
                 <MicrophoneIcon />
-                <span className="voice-button-text">
-                  {voice.talkStarting
-                    ? "마이크 여는 중"
-                    : voice.recording
-                      ? "보내기"
-                      : "누르고 말하기"}
-                </span>
+                <span className="voice-button-text">{bar.talk.label}</span>
               </button>
             )}
             {voiceActive && (
@@ -469,7 +470,9 @@ export function ChatPanel({
           </p>
         )}
       </div>
-      {(keepChildren || !voiceChat) && children}
+      {(keepChildren || !voiceChat) && (
+        <VoiceBarContext.Provider value={bar}>{children}</VoiceBarContext.Provider>
+      )}
       <div className="transcript-conversation">
         <History className="transcript-history">
           {folded ? (
@@ -682,6 +685,15 @@ export function ChatPanel({
         )}
       </div>
       {showTimings && <VoiceTimingPanel timer={voice.timer} />}
+      {mounted &&
+        !consoleInView &&
+        (voiceActive || voice.state.awaitingReply) &&
+        createPortal(
+          <VoiceBarContext.Provider value={bar}>
+            <VoiceBar placement="dock" />
+          </VoiceBarContext.Provider>,
+          document.body,
+        )}
     </section>
   );
 }

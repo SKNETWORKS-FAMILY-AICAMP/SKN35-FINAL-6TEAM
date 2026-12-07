@@ -71,16 +71,24 @@ export function transcriptionSupported(): boolean {
 }
 
 /** 화면에 그대로 보여 줄 한국어 안내를 담은 오류. */
-export class TranscriptionError extends Error {}
+export class TranscriptionError extends Error {
+  /** 길이·사용량 한도에 걸린 실패. 화면에 '이용 제한'으로 보입니다. */
+  readonly limit: boolean;
+  constructor(message: string, limit = false) {
+    super(message);
+    this.limit = limit;
+  }
+}
 /** 사용자가 끝내기를 눌러 그만둔 녹음·요청. 화면에 알리지 않습니다. */
 export class TranscriptionCancelled extends Error {}
 
 function failure(status: number, detail: string | undefined): Error {
   if (status === 413)
-    return new TranscriptionError("말씀이 너무 깁니다. 30초 안으로 나누어 말씀해 주세요.");
+    return new TranscriptionError("말씀이 너무 깁니다. 30초 안으로 나누어 말씀해 주세요.", true);
   if (status === 429)
     return new TranscriptionError(
       "받아쓰기 사용량이 많아 잠시 쉬어야 합니다. 잠시 뒤 다시 말씀하거나 글로 입력해 주세요.",
+      true,
     );
   // 503 은 꺼짐과 혼잡 둘 다라서, 서버가 준 안내가 있으면 그것을 씁니다.
   if (status === 503)
