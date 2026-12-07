@@ -1,5 +1,7 @@
 """상품 연결: 카탈로그에 정확히 하나일 때만 확정하고, 없으면 묻습니다. 숫자는 비슷하다고 고치지 않습니다."""
 
+import threading
+
 from fastapi.testclient import TestClient
 
 from app.domains.hardware.pc_consultation import voice_lexicon
@@ -9,6 +11,7 @@ from app.voice.correction import CorrectionService, CorrectionSettings
 from app.voice.linking import CatalogIndex
 from app.voice.profile import VoiceProfile, voice_profile
 from app.voice.speech import SpeechService, SpeechSettings
+from app.voice.usage import SessionMeter
 
 GPUS = (
     "GeForce RTX 5070",
@@ -182,4 +185,72 @@ def test_route_returns_question_and_options(monkeypatch):
             == 404
         )
     finally:
+        voice_profile.cache_clear()
+
+
+def _app():
+    app = create_app()
+    app.state.speech = SpeechService(SpeechSettings(), None, None)
+    app.state.correction = CorrectionService(CorrectionSettings(), None)
+    return app
+
+
+def _session(client: TestClient) -> str:
+    return client.post("/api/pc-consult/sessions").json()["session_id"]
+
+
+def test_check_route_is_rate_limited_per_session(monkeypatch):
+    monkeypatch.setattr(voice_lexicon, "catalog", lambda company_id: _index(company_id))
+    voice_profile.cache_clear()
+    try:
+        app = _app()
+        app.state.check_meter = SessionMeter(per_minute=2)
+        first, second = TestClient(app), TestClient(app)
+        url = "/api/pc-consult/sessions/{}/transcript-check"
+        mine, other = url.format(_session(first)), url.format(_session(second))
+        for _ in range(2):
+            assert first.post(mine, json={"text": "RTX 5070 Ti"}).status_code == 200
+        limited = first.post(mine, json={"text": "RTX 5070 Ti"})
+        assert limited.status_code == 429
+        assert int(limited.headers["retry-after"]) > 0
+        assert second.post(other, json={"text": "RTX 5070 Ti"}).status_code == 200
+    finally:
+        voice_profile.cache_clear()
+
+
+def test_status_starts_one_catalog_warmup_at_a_time(monkeypatch):
+    from app.api import voice as voice_api
+
+    gate = threading.Event()
+
+    def slow(company_id):
+        gate.wait(5)
+        return _index(company_id)
+
+    started: list[threading.Thread] = []
+    real = voice_api.Thread
+
+    def counting(*args, **kwargs):
+        thread = real(*args, **kwargs)
+        started.append(thread)
+        return thread
+
+    monkeypatch.setattr(voice_lexicon, "catalog", slow)
+    monkeypatch.setattr(voice_api, "Thread", counting)
+    # 앞 시험이 띄운 미리 읽기가 아직 돌고 있어도 이 시험의 잠금과 섞이지 않게 새 잠금을 씁니다.
+    monkeypatch.setattr(voice_api, "_warming", threading.Lock())
+    voice_profile.cache_clear()
+    try:
+        client = TestClient(_app())
+        url = f"/api/pc-consult/sessions/{_session(client)}/speech"
+        for _ in range(3):
+            assert client.get(url).status_code == 200
+        assert len(started) == 1
+        gate.set()
+        started[0].join(5)
+        assert client.get(url).status_code == 200
+        assert len(started) == 2
+        started[1].join(5)
+    finally:
+        gate.set()
         voice_profile.cache_clear()

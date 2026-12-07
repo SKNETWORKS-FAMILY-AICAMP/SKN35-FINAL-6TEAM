@@ -6,7 +6,7 @@
 - 받아쓴 글 교정(`/transcript-correction`): 소리가 비슷해 잘못 받아쓴 낱말을 고칩니다. 꺼져 있거나 실패하면
   받은 글을 그대로 돌려줍니다. 글은 저장하지 않습니다.
 - 받아쓴 글 확인(`/transcript-check`): 상품 이름을 표준 표기로 바꾸고 매장 카탈로그에 잇습니다. 카탈로그에 없는
-  번호면 보내기 전에 고객에게 물을 질문과 후보를 돌려줍니다. 글은 저장하지 않습니다.
+  번호면 보내기 전에 고객에게 물을 질문과 후보를 돌려줍니다. 글은 저장하지 않습니다. 세션마다 분당 20번까지입니다.
 """
 
 from threading import Lock, Thread
@@ -43,6 +43,8 @@ from app.voice.usage import BudgetExceeded, SessionMeter
 router = APIRouter(prefix="/api/pc-consult/sessions/{session_id}")
 
 _setup = Lock()
+# 카탈로그 색인 미리 읽기는 한 번에 하나만 돌립니다. 상태 조회가 몰려도 스레드가 쌓이지 않게.
+_warming = Lock()
 
 _ERRORS = {
     404: {"description": "상담 세션이 없거나 만료됨"},
@@ -87,6 +89,21 @@ def _company(request: Request) -> int:
     return sessions.company_id
 
 
+def check_meter(request: Request) -> SessionMeter:
+    state = request.app.state
+    with _setup:
+        if getattr(state, "check_meter", None) is None:
+            state.check_meter = SessionMeter(per_minute=20)
+    return state.check_meter
+
+
+def _warm_catalog(profile, company: int, lock: Lock) -> None:
+    try:
+        profile.catalog(company)
+    finally:
+        lock.release()
+
+
 def _session(request: Request, session_id: str) -> GuestSession:
     sessions: GuestSessions = request.app.state.pc_sessions
     return sessions.read(session_id, request.cookies.get(COOKIE))
@@ -107,7 +124,15 @@ def speech_status(request: Request, session_id: str) -> SpeechStatusOut:
     _session(request, session_id)
     profile = voice_profile(_DOMAIN)
     # 음성 화면이 열릴 때 카탈로그 색인을 미리 읽어 둡니다. 첫 확인이 DB 를 기다리지 않게.
-    Thread(target=profile.catalog, args=(_company(request),), daemon=True).start()
+    lock = _warming
+    if lock.acquire(blocking=False):
+        try:
+            Thread(
+                target=_warm_catalog, args=(profile, _company(request), lock), daemon=True
+            ).start()
+        except BaseException:
+            lock.release()
+            raise
     service = speech_service(request)
     return SpeechStatusOut(
         enabled=service.enabled,
@@ -257,12 +282,19 @@ def _check_out(result: CheckResult) -> TranscriptCheckOut:
     "/transcript-check",
     tags=["음성 받아쓰기"],
     response_model=TranscriptCheckOut,
-    responses={404: _ERRORS[404]},
+    responses={
+        404: _ERRORS[404],
+        429: {"description": "세션마다 분당 확인 횟수를 넘음. Retry-After 초 뒤 다시"},
+    },
 )
 def check_spoken_transcript(
     request: Request, session_id: str, body: TranscriptCorrectionIn
 ) -> TranscriptCheckOut:
     _session(request, session_id)
+    try:
+        check_meter(request).hit(session_id)
+    except BudgetExceeded as exc:
+        raise _too_many(exc) from None
     profile = voice_profile(_DOMAIN)
     service = correction_service(request)
     terms = profile.correction_terms()

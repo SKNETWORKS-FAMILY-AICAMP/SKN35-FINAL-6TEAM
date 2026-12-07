@@ -7813,6 +7813,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "429": {
+            "description": "세션마다 분당 확인 횟수를 넘음. Retry-After 초 뒤 다시"
           }
         },
         "summary": "Check Spoken Transcript",

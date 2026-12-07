@@ -138,6 +138,7 @@ class SessionMeter:
     """상담 세션마다 합성 글자와 요청 빈도를 셉니다. 세션이 실제로 받은 답 글자에 예산을 묶습니다.
 
     서버가 만든 확인 질문은 답처럼 예산에 더합니다(grant). 첫 말부터 질문이 나와도 서버 음성으로 읽게.
+    질문은 답 없이도 만들 수 있으므로 세션마다 max_granted 글자(질문 서너 개)까지만 더합니다.
     즉시 반응(고정 문장)은 여기서 세지 않습니다. 서버 캐시에 한 번 만들어 두고 다시 씁니다.
     """
 
@@ -147,7 +148,7 @@ class SessionMeter:
         ratio: int = 3,
         per_minute: int = 40,
         max_sessions: int = 512,
-        max_granted: int = 1_000,
+        max_granted: int = 200,
         clock: Callable[[], float] = monotonic,
     ):
         self.ratio = ratio

@@ -145,24 +145,30 @@ class OpenAITranscriber:
 
 
 class TranscriptionMeter:
-    """세션마다 요청 빈도를, 서버 전체로 하루 받은 소리 바이트를 셉니다. 메모리에서만 셉니다."""
+    """세션마다 요청 빈도를, 서버 전체로 하루 받은 소리 바이트를 셉니다. 메모리에서만 셉니다.
+
+    session_bytes 를 주면 한 세션이 하루에 쓸 수 있는 몫도 셉니다. 한 세션이 그날 한도를 다 쓰지 못하게.
+    """
 
     def __init__(
         self,
         *,
         daily_bytes: int,
         per_minute: int = 12,
+        session_bytes: int | None = None,
         max_sessions: int = 512,
         clock: Callable[[], float] = time.monotonic,
         now: Callable[[], datetime] = lambda: datetime.now(KST),
     ):
         self.daily_bytes = daily_bytes
         self.per_minute = per_minute
+        self.session_bytes = session_bytes
         self.max_sessions = max_sessions
         self._clock = clock
         self._now = now
         self._hits: OrderedDict[str, deque[float]] = OrderedDict()
         self._days: dict[str, int] = {}
+        self._spent: OrderedDict[str, tuple[str, int]] = OrderedDict()
         self._lock = threading.Lock()
 
     def charge(self, session: str, size: int) -> None:
@@ -173,6 +179,9 @@ class TranscriptionMeter:
             self._hits.move_to_end(session)
             while len(self._hits) > self.max_sessions:
                 self._hits.popitem(last=False)
+            spent_day, spent = self._spent.get(session, (day, 0))
+            if spent_day != day:
+                spent = 0
             while hits and now - hits[0] >= 60:
                 hits.popleft()
             if len(hits) >= self.per_minute:
@@ -180,10 +189,18 @@ class TranscriptionMeter:
                     "받아쓰기 요청이 너무 잦습니다. 잠시 뒤 다시 말씀해 주세요.",
                     max(1, int(60 - (now - hits[0])) + 1),
                 )
+            if self.session_bytes is not None and spent + size > self.session_bytes:
+                raise BudgetExceeded(
+                    "이 상담의 오늘 받아쓰기 한도에 도달했습니다. 글로 입력해 주세요.", 3600
+                )
             if self._days.get(day, 0) + size > self.daily_bytes:
                 raise BudgetExceeded("오늘 받아쓰기 한도에 도달했습니다. 글로 입력해 주세요.", 3600)
             hits.append(now)
             self._days[day] = self._days.get(day, 0) + size
+            self._spent[session] = (day, spent + size)
+            self._spent.move_to_end(session)
+            while len(self._spent) > self.max_sessions:
+                self._spent.popitem(last=False)
 
 
 class TranscriptionService:
@@ -197,7 +214,11 @@ class TranscriptionService:
     ):
         self.settings = settings
         self.provider = provider
-        self.meter = TranscriptionMeter(daily_bytes=settings.daily_bytes)
+        # 한 세션은 그날 한도의 10분의 1까지(기본 6MB, 짧은 말 수십 번). 가장 긴 녹음 하나는 늘 받습니다.
+        self.meter = TranscriptionMeter(
+            daily_bytes=settings.daily_bytes,
+            session_bytes=max(MAX_AUDIO_BYTES, settings.daily_bytes // 10),
+        )
         self._slots = threading.BoundedSemaphore(concurrency)
         self._slot_wait = slot_wait
 

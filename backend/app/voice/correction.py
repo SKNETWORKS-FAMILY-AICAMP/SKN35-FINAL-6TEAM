@@ -189,7 +189,12 @@ class CorrectionService:
     ):
         self.settings = settings
         self.provider = provider
-        self.meter = TranscriptionMeter(daily_bytes=settings.daily_chars, per_minute=20)
+        # 한 세션은 그날 교정 글자의 10분의 1까지(기본 3만 자).
+        self.meter = TranscriptionMeter(
+            daily_bytes=settings.daily_chars,
+            per_minute=20,
+            session_bytes=max(500, settings.daily_chars // 10),
+        )
         self._slots = threading.BoundedSemaphore(concurrency)
         self._slot_wait = slot_wait
 

@@ -4741,6 +4741,13 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+            /** @description 세션마다 분당 확인 횟수를 넘음. Retry-After 초 뒤 다시 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     correct_transcript_api_pc_consult_sessions__session_id__transcript_correction_post: {

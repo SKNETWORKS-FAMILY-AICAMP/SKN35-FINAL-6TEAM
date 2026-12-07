@@ -126,6 +126,27 @@ def test_session_rate_and_daily_bytes_limits():
     meter.charge("b", 3_000)
 
 
+def test_one_session_cannot_spend_the_whole_day():
+    meter = TranscriptionMeter(
+        daily_bytes=10_000, per_minute=100, session_bytes=3_000, clock=lambda: 100.0
+    )
+    meter.charge("a", 2_000)
+    with pytest.raises(BudgetExceeded):
+        meter.charge("a", 1_500)  # 세션 몫
+    meter.charge("a", 1_000)
+    meter.charge("b", 3_000)
+    meter.charge("c", 3_000)
+    with pytest.raises(BudgetExceeded):
+        meter.charge("d", 1_500)  # 서버 하루 한도(9,000 + 1,500)
+
+
+def test_service_gives_each_session_a_tenth_of_the_day():
+    service = _service(FakeTranscriber(), daily_bytes=60_000_000)
+    assert service.meter.session_bytes == 6_000_000
+    small = _service(FakeTranscriber(), daily_bytes=1_000_000)
+    assert small.meter.session_bytes == MAX_AUDIO_BYTES
+
+
 def test_rate_limit_returns_429_with_retry_after():
     service = _service(FakeTranscriber())
     service.meter = TranscriptionMeter(daily_bytes=10_000_000, per_minute=1)

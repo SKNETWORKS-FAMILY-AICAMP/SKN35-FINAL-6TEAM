@@ -163,6 +163,15 @@ def test_confirm_question_is_read_before_any_answer(tmp_path, monkeypatch):
         voice_profile.cache_clear()
 
 
+def test_default_question_budget_is_a_few_questions():
+    meter = SessionMeter()
+    for _ in range(10):
+        meter.grant("a", 60)
+    meter.charge("a", 0, 600)
+    with pytest.raises(BudgetExceeded):
+        meter.charge("a", 0, 1)
+
+
 def test_question_budget_is_capped_per_session():
     meter = SessionMeter(max_granted=100)
     for _ in range(5):
