@@ -86,6 +86,28 @@ function budgetSummary(state: ConsultState): string {
     : `남은 예산은 ${won(remaining)}입니다.`;
 }
 
+/**
+ * 화면이 바로 처리한 말과 답을 대화 칸에 끼웁니다. 상담 서버에는 없는 줄이라 번호를
+ * 마지막 메시지 번호 뒤의 소수로 매겨, 서버가 다음 번호를 주어도 순서가 바뀌지 않습니다.
+ */
+export function screenTurn(
+  messages: readonly ChatMessage[],
+  text: string,
+  reply: string,
+  sessionId: string,
+  now: string,
+): ChatMessage[] {
+  const last = messages.reduce((largest, message) => Math.max(largest, message.id), 0);
+  return [user(text.trim()), assistant(reply)].map((line, index) => ({
+    ...line,
+    id: last + (index + 1) / 1000,
+    session_id: sessionId,
+    created_at: now,
+    nlu: null,
+    quick_replies: [],
+  }));
+}
+
 /** Only accepted reducer transitions become dialogue. No progress/worker log is invented. */
 export function appendConsultTransition(
   chat: ChatState,
@@ -94,7 +116,7 @@ export function appendConsultTransition(
   next: ConsultState,
   now?: string,
 ): ChatState {
-  if (prev === next) return chat;
+  if (prev === next || ("spoken" in event && event.spoken)) return chat;
   const sessionId = next.consultationId || prev.consultationId || LOCAL_SESSION;
   const category = currentCategory(prev);
   const categoryLabel = category ? CATEGORY_LABELS[category] : "부품";

@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import type { ConsultDataSource } from "./data/ConsultDataSource";
 import { ReviewScreen, SurveyScreen, TypeScreen } from "./components/SurveyScreen";
 import { CandidateScreen } from "./components/CandidateScreen";
@@ -28,6 +29,7 @@ import {
 import { CATEGORY_LABELS, selectionLines, type CandidateRequest, type Survey } from "./types";
 import { PurchaseHistory } from "./components/PurchaseHistory";
 import type { DesignRevision } from "./designRevision";
+import { revisitMove, type PartRevisit, type RevisitMove } from "./partRevisit";
 import type { QuoteIntake } from "./quoteIntake";
 import "./pcConsult.css";
 
@@ -64,6 +66,7 @@ export function PcConsult({
     revise: (change: DesignRevision, record: () => Promise<boolean>) => Promise<void>,
     revisionPending: boolean,
     startIntake: (intake: QuoteIntake, record: () => Promise<boolean>) => Promise<void>,
+    revisit: (request: PartRevisit) => Promise<RevisitMove | null>,
   ) => ReactNode;
   initialSurvey?: Survey;
   requestedDiscountPercent?: number;
@@ -420,6 +423,15 @@ export function PcConsult({
       setReplanning(false);
     }
   }
+  /** 말로 부탁한 부품 탭으로 옮깁니다. 같은 상담의 요청은 서버가 차례로 처리하므로, 뒤이어 보낼 대화보다
+   *  후보 조회가 먼저 나가도록 화면을 바로 반영합니다. */
+  async function revisit(request: PartRevisit) {
+    // 음성은 effect 안에서 말을 보냅니다. 그 effect 가 끝난 뒤라야 화면을 바로 반영할 수 있습니다.
+    await Promise.resolve();
+    const move = revisitMove(stateRef.current, request);
+    if (move?.events.length) flushSync(() => move.events.forEach(dispatch));
+    return move;
+  }
   async function confirm(acceptConditions = false) {
     if (!quote || saving.current) return;
     saving.current = true;
@@ -749,6 +761,7 @@ export function PcConsult({
         revise,
         replanning || state.savePending,
         startIntake,
+        revisit,
       )
     : screen;
 }

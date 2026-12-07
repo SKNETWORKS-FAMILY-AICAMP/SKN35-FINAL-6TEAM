@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ChatMessage } from "../../api/client";
 import { ChatPanel } from "../chat/ChatPanel";
 import { useChat } from "../chat/useChat";
 import { OfficeBoard } from "../office/OfficeBoard";
@@ -6,6 +7,7 @@ import { teamNotesForOffice } from "../office/officeNotes";
 import type { OfficeState } from "../office/officeState";
 import { PcConsult } from "./PcConsult";
 import { designRevision } from "./designRevision";
+import { partRevisit } from "./partRevisit";
 import { quoteIntake } from "./quoteIntake";
 import { ConsultWindow } from "./components/ConsultWindow";
 import type { ConsultDataSource } from "./data/ConsultDataSource";
@@ -21,6 +23,7 @@ import {
   appendConsultMessage,
   appendConsultTransition,
   initialConsultChatState,
+  screenTurn,
 } from "./consultTranscript";
 import "./consultationLayout.css";
 
@@ -74,7 +77,19 @@ export function IntegratedWorkspace({
     },
     [onConsultState],
   );
-  const chat = live?.chat ?? demoChat;
+  // 화면이 바로 처리한 말은 상담 서버에 없으므로 여기서 들고 있다가 대화 칸에만 끼워 보여 줍니다.
+  const [screenTurns, setScreenTurns] = useState<ChatMessage[]>([]);
+  const baseChat = live?.chat ?? demoChat;
+  const chat = useMemo(
+    () =>
+      screenTurns.length
+        ? {
+            ...baseChat,
+            messages: [...baseChat.messages, ...screenTurns].sort((a, b) => a.id - b.id),
+          }
+        : baseChat,
+    [baseChat, screenTurns],
+  );
   const notes = useMemo(() => teamNotesForOffice(office), [office]);
   useEffect(() => onOffice(office), [office, onOffice]);
   const displayedChat = useMemo(
@@ -122,7 +137,16 @@ export function IntegratedWorkspace({
       initialSurvey={initialSurvey}
       requestedDiscountPercent={requestedDiscountPercent}
       onStateChange={rememberState}
-      renderLayout={(content, intake, summary, screen, revise, revisionPending, startIntake) => (
+      renderLayout={(
+        content,
+        intake,
+        summary,
+        screen,
+        revise,
+        revisionPending,
+        startIntake,
+        revisit,
+      ) => (
         <div
           className="layout integrated-workspace"
           data-layout={intake ? "intake" : "selection"}
@@ -151,11 +175,25 @@ export function IntegratedWorkspace({
               state={displayedChat}
               disabled={revisionPending}
               onSend={async (text) => {
-                const change =
+                const editable =
                   ["selection", "budget", "quote"].includes(screen) &&
-                  !consultState.current?.receipt
-                    ? designRevision(text)
-                    : null;
+                  !consultState.current?.receipt;
+                const change = editable ? designRevision(text) : null;
+                const part = editable && !change ? partRevisit(text) : null;
+                const move = part && (await revisit(part));
+                if (part?.plain && move) {
+                  setScreenTurns((turns) => [
+                    ...turns,
+                    ...screenTurn(
+                      [...baseChat.messages, ...turns],
+                      text,
+                      move.reply,
+                      sessionId,
+                      new Date().toISOString(),
+                    ),
+                  ]);
+                  return;
+                }
                 const record = async () => {
                   if (live) return live.onSend(text);
                   setChat((current) =>
@@ -169,7 +207,11 @@ export function IntegratedWorkspace({
                 else await record();
               }}
               inputPlaceholder={
-                live && screen === "type" ? "예: 150만 원 안에서 게임용 PC 맞춰줘" : undefined
+                live && screen === "type"
+                  ? "예: 150만 원 안에서 게임용 PC 맞춰줘"
+                  : screen === "selection"
+                    ? "예: CPU를 다시 고르고 싶어"
+                    : undefined
               }
               notes={notes}
               officeRunStatus={office.runStatus}
