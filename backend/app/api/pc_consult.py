@@ -382,9 +382,8 @@ def messages(request: Request, session_id: str):
 
 @router.post("/sessions/{session_id}/messages", response_model=c.ReplyOut)
 def send_message(request: Request, session_id: str, body: c.MessageIn):
-    from app.companies.policy_consultation import answer_policy
+    from app.companies.policy_consultation import lookup_policy
     from app.domains.hardware.pc_consultation import service
-    from app.domains.hardware.pc_consultation.candidate_answers import answer_question
 
     with _operation(request, session_id, Team.consultation, "상담 근거 검색 및 답변") as (
         session,
@@ -402,17 +401,17 @@ def send_message(request: Request, session_id: str, body: c.MessageIn):
         elif current:
             survey = session.survey_inputs(current, body.cooling)
         history = session.history()
+        policy = lookup_policy(body.text, domain="hardware", company_id=session.log.company_id)
+        answer = _call(
+            service.chat,
+            body.text,
+            survey,
+            body.selected,
+            history,
+            {} if preview else session.candidate_explanations,
+            **({"store_policy": policy} if policy is not None else {}),
+        )
         session.add_message("user", body.text)
-        answer = answer_policy(body.text, domain="hardware", company_id=session.log.company_id)
-        if answer is None:
-            answer = _call(
-                answer_question,
-                body.text,
-                {} if preview else session.candidate_explanations,
-                survey,
-            )
-        if answer is None:
-            answer = _call(service.chat, body.text, survey, body.selected, history)
         reply = session.add_message("assistant", answer["text"], answer.get("sources", []))
         session.candidate_preferences.update(answer.get("_preferences", ()))
         if answer.get("_preferences"):

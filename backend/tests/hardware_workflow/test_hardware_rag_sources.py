@@ -76,7 +76,15 @@ def test_advisor_retrieves_extended_verified_specs_and_blocks_unverified(monkeyp
     monkeypatch.setattr(advisor, "_build_index", lambda points: (points, None, None))
     try:
         points, _, _ = advisor._index()
-        assert len(points) == 85 + 14 + 3141
+        platforms = {
+            p.payload["chunk_key"]
+            for p in points
+            if p.payload["chunk_key"].startswith("PCREF:PLATFORM:")
+        }
+        assert platforms == {
+            f"PCREF:PLATFORM:{key}" for key in ("AM5", "AM4", "LGA1700", "RADEON_INTEL")
+        }
+        assert len(points) == 85 + 14 + 3141 + len(platforms)
 
         _, nzxt_sources = advisor._retrieve("NZXT H5 Flow (2024) 최대 GPU 길이가 몇 mm인가요?", {})
         assert any(

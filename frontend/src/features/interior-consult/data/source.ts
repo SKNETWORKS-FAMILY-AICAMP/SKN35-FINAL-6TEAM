@@ -14,7 +14,6 @@ export interface Ask {
   question: string;
   sessionId: string;
   turnId: string;
-  screenReply?: string | null;
   screenNote?: string | null;
   /** 서버가 지난 답에 함께 준 조건. 뜻을 풀지 않고 그대로 돌려준다 */
   memory: unknown;

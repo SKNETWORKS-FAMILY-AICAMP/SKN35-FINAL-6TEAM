@@ -1,0 +1,1514 @@
+{
+  "holdout_sha256": "8a6bf1bce7093f149a9668288a6e6fe29448bec1d06609bc930f1dccbfa4eca2",
+  "questions": 22,
+  "indexed_cards": 12,
+  "corpus_sha256": {
+    "consultation_cards.jsonl": "9e6ee321792a39c64df6a230d024df8382f37a5d7e309d5f2dd013e396cdf66d",
+    "consultation_supplement.jsonl": "2949f7055fae1eae87b37df629af4eed95aa7d44cae2091718b21c44b55eae9c"
+  },
+  "results": {
+    "condition_dpr": {
+      "model": {
+        "schema_version": 1,
+        "embedding_model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+        "embedding_revision": "faf4aa4225822f3bc6376869cb1164e8e3feedd0",
+        "token_limit": 128,
+        "checkpoint_sha256": "487358a93a513c29a725c72e8ebea88d0e017f92549b314eda610371f675f170"
+      },
+      "dense": {
+        "top1": 11,
+        "hit_at_3": 18,
+        "mrr": 0.672077922077922,
+        "questions": [
+          {
+            "top3": [
+              "interior-06",
+              "interior-25",
+              "interior-09"
+            ],
+            "gold_rank": 4
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-26",
+              "interior-27"
+            ],
+            "gold_rank": 7
+          },
+          {
+            "top3": [
+              "interior-02",
+              "interior-07",
+              "interior-06"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-07",
+              "interior-06"
+            ],
+            "gold_rank": 7
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-06",
+              "interior-26"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-06",
+              "interior-09"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-02",
+              "interior-27",
+              "interior-01"
+            ],
+            "gold_rank": 4
+          },
+          {
+            "top3": [
+              "interior-02",
+              "interior-01",
+              "interior-04"
+            ],
+            "gold_rank": 3
+          },
+          {
+            "top3": [
+              "interior-01",
+              "interior-05",
+              "interior-02"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-06",
+              "interior-01",
+              "interior-05"
+            ],
+            "gold_rank": 3
+          },
+          {
+            "top3": [
+              "interior-06",
+              "interior-03",
+              "interior-25"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-06",
+              "interior-07",
+              "interior-03"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-07",
+              "interior-01",
+              "interior-09"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-05",
+              "interior-07",
+              "interior-01"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-09",
+              "interior-01",
+              "interior-25"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-09",
+              "interior-03",
+              "interior-25"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-02",
+              "interior-26"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-09",
+              "interior-25"
+            ],
+            "gold_rank": 3
+          },
+          {
+            "top3": [
+              "interior-26",
+              "interior-09",
+              "interior-27"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-26",
+              "interior-25"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-27",
+              "interior-26"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-27",
+              "interior-09",
+              "interior-25"
+            ],
+            "gold_rank": 1
+          }
+        ]
+      },
+      "hybrid_lexical": {
+        "top1": 17,
+        "hit_at_3": 21,
+        "mrr": 0.854978354978355,
+        "questions": [
+          {
+            "top3": [
+              "interior-25",
+              "interior-06",
+              "interior-01"
+            ],
+            "gold_rank": 3
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-06",
+              "interior-01"
+            ],
+            "gold_rank": 3
+          },
+          {
+            "top3": [
+              "interior-02",
+              "interior-07",
+              "interior-01"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-02",
+              "interior-06"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-27",
+              "interior-26"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-25",
+              "interior-05"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-02",
+              "interior-27",
+              "interior-25"
+            ],
+            "gold_rank": 7
+          },
+          {
+            "top3": [
+              "interior-04",
+              "interior-02",
+              "interior-27"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-05",
+              "interior-01",
+              "interior-07"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-05",
+              "interior-09",
+              "interior-01"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-06",
+              "interior-27"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-06",
+              "interior-03",
+              "interior-25"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-07",
+              "interior-05",
+              "interior-04"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-07",
+              "interior-05",
+              "interior-01"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-09",
+              "interior-01",
+              "interior-03"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-09",
+              "interior-03",
+              "interior-25"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-26",
+              "interior-27"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-06",
+              "interior-26"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-26",
+              "interior-27",
+              "interior-04"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-26",
+              "interior-27",
+              "interior-01"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-27",
+              "interior-06",
+              "interior-01"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-27",
+              "interior-04",
+              "interior-26"
+            ],
+            "gold_rank": 1
+          }
+        ]
+      }
+    },
+    "preview_consultation_dpr": {
+      "model": {
+        "schema_version": 1,
+        "embedding_model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+        "embedding_revision": "faf4aa4225822f3bc6376869cb1164e8e3feedd0",
+        "token_limit": 128,
+        "checkpoint_sha256": "a414f7cbdb716513c126a746d3d07d497e599242d617e766f8c436ff2c3db1f0"
+      },
+      "dense": {
+        "top1": 13,
+        "hit_at_3": 18,
+        "mrr": 0.7323232323232324,
+        "questions": [
+          {
+            "top3": [
+              "interior-25",
+              "interior-06",
+              "interior-09"
+            ],
+            "gold_rank": 4
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-01",
+              "interior-26"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-07",
+              "interior-02",
+              "interior-05"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-07",
+              "interior-03",
+              "interior-05"
+            ],
+            "gold_rank": 6
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-06",
+              "interior-25"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-06",
+              "interior-09"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-07",
+              "interior-02",
+              "interior-27"
+            ],
+            "gold_rank": 9
+          },
+          {
+            "top3": [
+              "interior-04",
+              "interior-01",
+              "interior-09"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-05",
+              "interior-07",
+              "interior-01"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-07",
+              "interior-05",
+              "interior-02"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-06",
+              "interior-03",
+              "interior-25"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-06",
+              "interior-03",
+              "interior-04"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-07",
+              "interior-01",
+              "interior-05"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-07",
+              "interior-05",
+              "interior-26"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-09",
+              "interior-01",
+              "interior-25"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-09",
+              "interior-25",
+              "interior-26"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-06",
+              "interior-26"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-06",
+              "interior-09"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-27",
+              "interior-26"
+            ],
+            "gold_rank": 3
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-06",
+              "interior-03"
+            ],
+            "gold_rank": 4
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-27",
+              "interior-26"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-27",
+              "interior-09",
+              "interior-25"
+            ],
+            "gold_rank": 1
+          }
+        ]
+      },
+      "hybrid_lexical": {
+        "top1": 18,
+        "hit_at_3": 21,
+        "mrr": 0.8928571428571429,
+        "questions": [
+          {
+            "top3": [
+              "interior-25",
+              "interior-01",
+              "interior-06"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-01",
+              "interior-25",
+              "interior-06"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-02",
+              "interior-07",
+              "interior-04"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-02",
+              "interior-06"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-04",
+              "interior-27"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-25",
+              "interior-05"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-02",
+              "interior-09",
+              "interior-27"
+            ],
+            "gold_rank": 7
+          },
+          {
+            "top3": [
+              "interior-04",
+              "interior-25",
+              "interior-27"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-05",
+              "interior-01",
+              "interior-07"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-05",
+              "interior-07",
+              "interior-02"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-06",
+              "interior-27"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-06",
+              "interior-25",
+              "interior-03"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-07",
+              "interior-05",
+              "interior-04"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-07",
+              "interior-05",
+              "interior-01"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-09",
+              "interior-01",
+              "interior-03"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-09",
+              "interior-25",
+              "interior-03"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-26",
+              "interior-06"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-06",
+              "interior-01"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-26",
+              "interior-27",
+              "interior-04"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-26",
+              "interior-06",
+              "interior-27"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-27",
+              "interior-01",
+              "interior-06"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-27",
+              "interior-04",
+              "interior-25"
+            ],
+            "gold_rank": 1
+          }
+        ]
+      }
+    },
+    "bge-base": {
+      "model": {
+        "schema_version": 1,
+        "embedding_model": "BAAI/bge-m3",
+        "embedding_revision": "25b9af8e87a38eb120cfe87125383677b9cd309e",
+        "tokenizer_revision": "5617a9f61b028005a4858fdac845db406aefb181",
+        "dense_dimensions": 1024,
+        "token_limit": 8192
+      },
+      "dense": {
+        "top1": 18,
+        "hit_at_3": 21,
+        "mrr": 0.8825757575757576,
+        "questions": [
+          {
+            "top3": [
+              "interior-01",
+              "interior-25",
+              "interior-06"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-01",
+              "interior-02",
+              "interior-25"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-02",
+              "interior-03",
+              "interior-07"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-02",
+              "interior-07",
+              "interior-03"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-04",
+              "interior-05"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-04",
+              "interior-07"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-04",
+              "interior-03",
+              "interior-06"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-04",
+              "interior-03",
+              "interior-07"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-04",
+              "interior-07",
+              "interior-05"
+            ],
+            "gold_rank": 3
+          },
+          {
+            "top3": [
+              "interior-05",
+              "interior-03",
+              "interior-07"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-01",
+              "interior-02",
+              "interior-07"
+            ],
+            "gold_rank": 4
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-02",
+              "interior-06"
+            ],
+            "gold_rank": 3
+          },
+          {
+            "top3": [
+              "interior-07",
+              "interior-06",
+              "interior-04"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-07",
+              "interior-04",
+              "interior-05"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-09",
+              "interior-03",
+              "interior-05"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-09",
+              "interior-27",
+              "interior-03"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-26",
+              "interior-06"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-26",
+              "interior-01"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-26",
+              "interior-27",
+              "interior-01"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-26",
+              "interior-01",
+              "interior-06"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-07",
+              "interior-27",
+              "interior-03"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-27",
+              "interior-26",
+              "interior-01"
+            ],
+            "gold_rank": 1
+          }
+        ]
+      },
+      "hybrid_lexical": {
+        "top1": 18,
+        "hit_at_3": 21,
+        "mrr": 0.8954545454545455,
+        "questions": [
+          {
+            "top3": [
+              "interior-01",
+              "interior-25",
+              "interior-06"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-01",
+              "interior-06",
+              "interior-04"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-02",
+              "interior-03",
+              "interior-04"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-02",
+              "interior-04",
+              "interior-03"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-04",
+              "interior-05"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-05",
+              "interior-04"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-04",
+              "interior-02"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-04",
+              "interior-03",
+              "interior-07"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-04",
+              "interior-05",
+              "interior-07"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-05",
+              "interior-04",
+              "interior-07"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-01",
+              "interior-02",
+              "interior-03"
+            ],
+            "gold_rank": 5
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-06",
+              "interior-02"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-07",
+              "interior-05",
+              "interior-04"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-07",
+              "interior-02",
+              "interior-05"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-09",
+              "interior-03",
+              "interior-27"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-09",
+              "interior-03",
+              "interior-25"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-26",
+              "interior-06"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-01",
+              "interior-06"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-26",
+              "interior-27",
+              "interior-04"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-26",
+              "interior-01",
+              "interior-06"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-27",
+              "interior-03",
+              "interior-06"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-27",
+              "interior-26",
+              "interior-04"
+            ],
+            "gold_rank": 1
+          }
+        ]
+      }
+    },
+    "bge-trained": {
+      "model": {
+        "schema_version": 1,
+        "embedding_model": "BAAI/bge-m3",
+        "embedding_revision": "25b9af8e87a38eb120cfe87125383677b9cd309e",
+        "tokenizer_revision": "5617a9f61b028005a4858fdac845db406aefb181",
+        "checkpoint_sha256": "d4ec0456a56e7b237759fe5496336d71860f0186a4bab45206641d75ea8672f8",
+        "dense_dimensions": 1024,
+        "token_limit": 8192
+      },
+      "dense": {
+        "top1": 12,
+        "hit_at_3": 21,
+        "mrr": 0.7537878787878788,
+        "questions": [
+          {
+            "top3": [
+              "interior-25",
+              "interior-01",
+              "interior-06"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-01",
+              "interior-27"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-27",
+              "interior-02"
+            ],
+            "gold_rank": 3
+          },
+          {
+            "top3": [
+              "interior-27",
+              "interior-02",
+              "interior-06"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-04",
+              "interior-03",
+              "interior-09"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-04",
+              "interior-09"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-27",
+              "interior-26",
+              "interior-09"
+            ],
+            "gold_rank": 4
+          },
+          {
+            "top3": [
+              "interior-04",
+              "interior-09",
+              "interior-26"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-04",
+              "interior-05",
+              "interior-07"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-09",
+              "interior-05",
+              "interior-04"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-06",
+              "interior-09",
+              "interior-27"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-06",
+              "interior-09"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-07",
+              "interior-26",
+              "interior-09"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-07",
+              "interior-26",
+              "interior-04"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-09",
+              "interior-03",
+              "interior-27"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-09",
+              "interior-26",
+              "interior-27"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-26",
+              "interior-06"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-26",
+              "interior-27"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-26",
+              "interior-27",
+              "interior-09"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-26",
+              "interior-04",
+              "interior-06"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-09",
+              "interior-27",
+              "interior-25"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-27",
+              "interior-26",
+              "interior-09"
+            ],
+            "gold_rank": 1
+          }
+        ]
+      },
+      "hybrid_lexical": {
+        "top1": 16,
+        "hit_at_3": 21,
+        "mrr": 0.85,
+        "questions": [
+          {
+            "top3": [
+              "interior-25",
+              "interior-01",
+              "interior-06"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-01",
+              "interior-25",
+              "interior-06"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-02",
+              "interior-03",
+              "interior-04"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-02",
+              "interior-06",
+              "interior-04"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-04",
+              "interior-03",
+              "interior-27"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-03",
+              "interior-04",
+              "interior-05"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-09",
+              "interior-27",
+              "interior-03"
+            ],
+            "gold_rank": 5
+          },
+          {
+            "top3": [
+              "interior-04",
+              "interior-27",
+              "interior-03"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-04",
+              "interior-05",
+              "interior-07"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-05",
+              "interior-09",
+              "interior-04"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-27",
+              "interior-06",
+              "interior-03"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-06",
+              "interior-03"
+            ],
+            "gold_rank": 2
+          },
+          {
+            "top3": [
+              "interior-07",
+              "interior-05",
+              "interior-04"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-07",
+              "interior-05",
+              "interior-06"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-09",
+              "interior-03",
+              "interior-27"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-09",
+              "interior-03",
+              "interior-25"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-26",
+              "interior-06"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-25",
+              "interior-26",
+              "interior-01"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-26",
+              "interior-27",
+              "interior-04"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-26",
+              "interior-04",
+              "interior-06"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-27",
+              "interior-03",
+              "interior-01"
+            ],
+            "gold_rank": 1
+          },
+          {
+            "top3": [
+              "interior-27",
+              "interior-26",
+              "interior-04"
+            ],
+            "gold_rank": 1
+          }
+        ]
+      }
+    }
+  }
+}
