@@ -1,3 +1,4 @@
+import { asking, plainText } from "./koreanRequest";
 import type { ConsultEvent, ConsultState } from "./state";
 import { CATEGORIES, CATEGORY_LABELS, type Category } from "./types";
 
@@ -46,15 +47,6 @@ const MENTION = new RegExp(
   "g",
 );
 
-// "바꾸고 싶어 · 바꿀래 · 바꿔 줘"처럼 부탁하는 끝맺음만 받습니다. "바꾸면", "바꿔야 해?"는 질문입니다.
-const WANT = "고\\s*싶(?:어(?!\\s*[지하])|은데|습니다|다|네|거든)[가-힣]*";
-const GIVE =
-  "\\s*(?:줘(?!야)|줄래|줄\\s*수\\s*있|주(?:세요|라|실래|실\\s*수\\s*있|시겠|십시오|시면)|달라)[가-힣]*";
-const TRY = "\\s*(?:볼래|볼게|볼께|보자|보고\\s*싶)[가-힣]*";
-const WILL =
-  "(?:(?:래|게|께)요?(?![가-힣])|\\s*거(?:야|예요|에요)|\\s*수\\s*있(?:어|나|을까|죠|습니까)[가-힣]*)";
-const asking = (stem: string, joined: string, future: string) =>
-  `(?:(?:${stem})(?:${WANT}|자(?![가-힣])|겠[가-힣]*)|(?:${joined})(?:${GIVE}|${TRY}|야겠[가-힣]*)|(?:${future})${WILL})`;
 const PICK = asking("고르|선택하|보", "골라|선택해|보여|추천해|찾아|뽑아", "고를|선택할|볼");
 const KIND = "(?:걸|거|것|제품|모델|후보|종류|부품)(?:으?로|를|을|도)?";
 const INTENT = new RegExp(
@@ -91,13 +83,20 @@ const FILLER = new RegExp(
   ].join("|")})$`,
 );
 
+/** 문장에 나온 부품과, 부품 이름을 조사까지 뺀 나머지 글. */
+export function partMentions(text: string): { categories: Category[]; rest: string } {
+  const found = new Set<string>();
+  const rest = text.replace(MENTION, (...args) => {
+    const groups = args.at(-1) as Partial<Record<Category, string>>;
+    found.add(CATEGORIES.find((entry) => groups[entry])!);
+    return " ";
+  });
+  return { categories: CATEGORIES.filter((entry) => found.has(entry)), rest };
+}
+
 /** 부품을 다시 고르겠다고 분명히 부탁한 말만 읽습니다. 질문, 가정, 거절은 대화로 남깁니다. */
 export function partRevisit(message: string): PartRevisit | null {
-  const text = message
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[.!?~…"'“”‘’]+/g, " ")
-    .trim();
+  const text = plainText(message);
   if (DECLINED.test(text)) return null;
 
   const asked: { category: Category; particle: string }[] = [];
@@ -141,7 +140,7 @@ export function partRevisit(message: string): PartRevisit | null {
 }
 
 /** 라벨 가운데 받침으로 끝나는 것은 RAM(램)뿐입니다. */
-const withParticle = (category: Category, closed: string, open: string) =>
+export const withParticle = (category: Category, closed: string, open: string) =>
   CATEGORY_LABELS[category] + (category === "ram" ? closed : open);
 
 /** 지금 구성에서 부품을 바꾸면 다시 맞춰 봐야 하는 뒤 단계 부품. */

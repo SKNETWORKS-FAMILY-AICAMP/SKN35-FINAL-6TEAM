@@ -86,25 +86,36 @@ function budgetSummary(state: ConsultState): string {
     : `남은 예산은 ${won(remaining)}입니다.`;
 }
 
+/** 화면이 대화 칸에 적는 말. text 는 고객이 한 말이고, 일이 끝나 이어서 알리는 말에는 없습니다. */
+export interface ScreenLine {
+  text?: string;
+  reply: string;
+  /** 답 아래 단추. 누르면 그 글을 말한 것과 같습니다. */
+  choices?: string[];
+}
+
 /**
  * 화면이 바로 처리한 말과 답을 대화 칸에 끼웁니다. 상담 서버에는 없는 줄이라 번호를
  * 마지막 메시지 번호 뒤의 소수로 매겨, 서버가 다음 번호를 주어도 순서가 바뀌지 않습니다.
  */
 export function screenTurn(
   messages: readonly ChatMessage[],
-  text: string,
-  reply: string,
+  { text, reply, choices = [] }: ScreenLine,
   sessionId: string,
   now: string,
 ): ChatMessage[] {
   const last = messages.reduce((largest, message) => Math.max(largest, message.id), 0);
-  return [user(text.trim()), assistant(reply)].map((line, index) => ({
+  const said = text?.trim();
+  const lines = said ? [user(said), assistant(reply)] : [assistant(reply)];
+  return lines.map((line, index) => ({
     ...line,
     id: last + (index + 1) / 1000,
     session_id: sessionId,
     created_at: now,
     nlu: null,
-    quick_replies: [],
+    quick_replies: line.role === "assistant" ? choices.map((label) => ({ label })) : [],
+    // 고객 말에 대한 답이 아니라 화면이 먼저 알린 말이라는 표시입니다. 음성 상담이 소리로 읽을 줄을 고를 때 씁니다.
+    ...(!said && { announce: true as const }),
   }));
 }
 

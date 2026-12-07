@@ -11,6 +11,7 @@ import {
 } from "../types";
 import { Modal, PartGlyph, ValidationDetails } from "./ui";
 import { CandidateCard } from "./CandidateCard";
+import { pickList } from "../partPick";
 
 interface Props {
   category: Category;
@@ -74,6 +75,10 @@ export function CandidateScreen({
   const [warning, setWarning] = useState<Candidate | null>(null);
   const label = CATEGORY_LABELS[category];
   const onlyReview = Boolean(result && !result.passed.length && result.needsReview.length);
+  // 말로 고르는 번호와 같은 순서입니다(케이스 팬은 쿨러와 함께 고르므로 번호가 없습니다).
+  const numbers = new Map(
+    (result ? pickList(result) : []).map(({ part }, index) => [part.source_key, index + 1]),
+  );
   const phase = progress?.phase;
   const message =
     phase === "loading"
@@ -210,6 +215,7 @@ export function CandidateScreen({
                   <CandidateCard
                     key={candidate.part.source_key}
                     candidate={candidate}
+                    number={numbers.get(candidate.part.source_key)}
                     onChoose={() => onChoose(candidate)}
                   />
                 ))}

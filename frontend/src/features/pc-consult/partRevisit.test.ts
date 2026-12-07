@@ -245,8 +245,13 @@ describe("revisitMove 화면 동작", () => {
 
 it("화면이 처리한 말은 서버가 다음 번호를 주어도 자리가 바뀌지 않는다", () => {
   const chat = initialConsultChatState("2026-12-04T11:00:00Z");
-  const first = screenTurn(chat.messages, " CPU 바꿔줘 ", "답", "s", "2026-12-04T11:00:01Z");
-  const second = screenTurn([...chat.messages, ...first], "램도", "답", "s", "");
+  const first = screenTurn(
+    chat.messages,
+    { text: " CPU 바꿔줘 ", reply: "답" },
+    "s",
+    "2026-12-04T11:00:01Z",
+  );
+  const second = screenTurn([...chat.messages, ...first], { text: "램도", reply: "답" }, "s", "");
   const ids = [...first, ...second].map((message) => message.id);
   expect(ids).toEqual([...ids].sort((a, b) => a - b));
   expect(new Set(ids).size).toBe(4);

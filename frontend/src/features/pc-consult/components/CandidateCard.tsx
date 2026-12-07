@@ -10,8 +10,11 @@ export function CandidateCard({
   disabled = false,
   description,
   action,
+  number,
 }: {
   candidate: Pick<Candidate, "part"> & Partial<Candidate>;
+  /** 말로 "3번으로 할게"라고 고를 때 쓰는 번호. */
+  number?: number;
   onChoose?: () => void;
   disabled?: boolean;
   description?: string;
@@ -38,6 +41,7 @@ export function CandidateCard({
         <PartVisual category={part.category} name={part.name} imageUrl={part.image_url} />
         <div className="pc-product">
           <span className="pc-eyebrow">
+            {number !== undefined && `${number}번 · `}
             {!part.brand || /^(unknown|unconfirmed|unverified)$/i.test(part.brand)
               ? "브랜드 미확인"
               : part.brand}

@@ -52,6 +52,8 @@ export interface ChatMessage {
     slots: Record<string, number | string | string[]>;
   } | null;
   sources?: { title: string; url?: string | null; text?: string | null }[];
+  /** 화면이 고객 말 없이 먼저 알리는 줄. 화면에만 있고 서버 대화에는 없습니다. */
+  announce?: true;
 }
 export interface ChatTurn {
   user_message: ChatMessage;

@@ -87,17 +87,25 @@ export interface ConsultState {
   } | null;
 }
 
+// spoken: 말로 부탁한 화면 동작. 대화 칸에는 고객이 실제로 한 말과 답이 따로 남습니다.
 export type ConsultEvent =
   | { type: "ENTER"; account: AccountKind }
-  | { type: "CHOOSE_MODE"; mode: ConsultMode; intake?: QuoteIntake; owned?: Survey["owned"] }
-  | { type: "SURVEY_REVIEW"; survey: Survey }
-  | { type: "EDIT_SURVEY" }
+  | {
+      type: "CHOOSE_MODE";
+      mode: ConsultMode;
+      intake?: QuoteIntake;
+      owned?: Survey["owned"];
+      spoken?: true;
+    }
+  | { type: "SURVEY_REVIEW"; survey: Survey; spoken?: true }
+  | { type: "EDIT_SURVEY"; spoken?: true }
   | {
       type: "START";
       survey: Survey;
       plan: ConsultPlan;
       consultationId: string;
       revision?: DesignRevision;
+      spoken?: true;
     }
   | { type: "REQUEST"; requestId: number }
   | { type: "PROGRESS"; requestId: number; progress: Progress }
@@ -110,15 +118,15 @@ export type ConsultEvent =
       allowUnknown?: boolean;
       fans?: FanSelection[];
       automatic?: boolean;
+      spoken?: true;
     }
-  // spoken: 말로 부탁한 화면 동작. 대화 칸에는 고객이 실제로 한 말과 답이 따로 남습니다.
   | { type: "VISIT_STEP"; index: number; spoken?: true }
   | { type: "OPEN_BUDGET" }
   | { type: "BUDGET_PROPOSAL"; proposal: BudgetProposal; amount?: number }
   | { type: "ACCEPT_BUDGET" }
   | { type: "REJECT_BUDGET"; spoken?: true }
   | { type: "QUOTE_REQUEST"; requestId: number }
-  | { type: "QUOTE_READY"; requestId: number; quote: Quote }
+  | { type: "QUOTE_READY"; requestId: number; quote: Quote; spoken?: true }
   | { type: "EDIT_QUOTE"; category: Category; color?: string; note?: string; spoken?: true }
   | { type: "SET_CONDITIONS"; color: string; note: string }
   | { type: "CANCEL_EDIT"; spoken?: true }

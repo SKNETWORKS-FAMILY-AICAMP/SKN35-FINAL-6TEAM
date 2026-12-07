@@ -208,7 +208,11 @@ test("마이크로 말해도 같은 탭으로 돌아간다", async ({ page }) =>
   );
   await expect(currentStep(page)).toContainText("CPU");
   await expect(page.getByTestId("chat-user").last()).toContainText("씨피유 다시 골라줘.");
-  await expect(page.getByTestId("chat-assistant").last()).toContainText("CPU 후보를 다시");
+  await expect(
+    page.getByTestId("chat-assistant").filter({ hasText: "CPU 후보를 다시" }),
+  ).toHaveCount(1);
+  // 후보가 오면 이미 고른 것을 빼고 다른 후보를 이어서 알려 줍니다.
+  await expect(page.getByTestId("chat-assistant").last()).toContainText("다른 CPU 후보는 2번");
   // 화면이 답했으니 마이크는 답을 기다리느라 멈춰 있지 않고 다음 말을 듣습니다.
   await expect(page.getByTestId("voice-status")).toContainText("듣는 중");
   expect(server.calls.filter((call) => call.startsWith("message:"))).toEqual([]);

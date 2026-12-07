@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { flushSync } from "react-dom";
+import type { ChatMessage } from "../../api/client";
 import type { ConsultDataSource } from "./data/ConsultDataSource";
 import { ReviewScreen, SurveyScreen, TypeScreen } from "./components/SurveyScreen";
 import { CandidateScreen } from "./components/CandidateScreen";
@@ -29,9 +29,31 @@ import {
 import { CATEGORY_LABELS, selectionLines, type CandidateRequest, type Survey } from "./types";
 import { PurchaseHistory } from "./components/PurchaseHistory";
 import type { DesignRevision } from "./designRevision";
-import { revisitMove, type PartRevisit, type RevisitMove } from "./partRevisit";
+import { pickList } from "./partPick";
 import type { QuoteIntake } from "./quoteIntake";
+import type { ScreenLine } from "./consultTranscript";
+import { useScreenSpeech, type Recorder } from "./useScreenSpeech";
 import "./pcConsult.css";
+
+/** 서버 응답과 진행 표시. 사람이 화면을 움직인 것이 아닙니다. */
+const SYSTEM_EVENTS = new Set<ConsultEvent["type"]>([
+  "REQUEST",
+  "PROGRESS",
+  "CANDIDATES",
+  "ERROR",
+  "QUOTE_REQUEST",
+  "QUOTE_READY",
+  "CONFIRMED",
+  "BUDGET_PROPOSAL",
+]);
+
+/** 손으로 화면을 움직였는지. 말로 부탁한 동작, 자동으로 담은 부품, 다시 설계한 시작은 빼고 셉니다. */
+function byHand(event: ConsultEvent) {
+  if (SYSTEM_EVENTS.has(event.type)) return false;
+  if ("spoken" in event && event.spoken) return false;
+  if ("automatic" in event && event.automatic) return false;
+  return !(event.type === "START" && event.revision);
+}
 
 export function PcConsult({
   source,
@@ -46,6 +68,8 @@ export function PcConsult({
   initialSurvey,
   requestedDiscountPercent,
   onStateChange,
+  messages,
+  say,
 }: {
   source: ConsultDataSource;
   /** 상담 서버 세션 번호. 있으면 상담 번호로 그대로 씁니다(실제 백엔드). 없으면 시연용 번호를 만듭니다. */
@@ -57,20 +81,25 @@ export function PcConsult({
   embedded?: boolean;
   onTransition?: (event: ConsultEvent, previous: ConsultState, next: ConsultState) => Promise<void>;
   onAcceptedTransition?: (event: ConsultEvent, previous: ConsultState, next: ConsultState) => void;
-  /** The shell places intake inside voice consultation without remounting this controller. */
+  /**
+   * The shell places intake inside voice consultation without remounting this controller.
+   * send 는 대화 칸에서 보낸 말을 받습니다. 화면이 알아들은 말은 바로 처리하고, 나머지는 record 로 상담 서버에 보냅니다.
+   */
   renderLayout?: (
     content: ReactNode,
     intake: boolean,
     summary: ReactNode,
     screen: ConsultState["screen"],
-    revise: (change: DesignRevision, record: () => Promise<boolean>) => Promise<void>,
-    revisionPending: boolean,
-    startIntake: (intake: QuoteIntake, record: () => Promise<boolean>) => Promise<void>,
-    revisit: (request: PartRevisit) => Promise<RevisitMove | null>,
+    send: (text: string, record: Recorder) => Promise<void>,
+    pending: boolean,
   ) => ReactNode;
   initialSurvey?: Survey;
   requestedDiscountPercent?: number;
   onStateChange?: (state: ConsultState) => void;
+  /** 대화 칸의 말. 화면이 물은 것에 대한 대답인지 볼 때 씁니다. */
+  messages?: readonly ChatMessage[];
+  /** 화면이 대화 칸에 줄을 적습니다. */
+  say?: (line: ScreenLine) => void;
 }) {
   const initial = () => {
     let initialState = embedded
@@ -113,25 +142,30 @@ export function PcConsult({
     transition.current = onTransition;
     acceptedTransition.current = onAcceptedTransition;
   }, [onTransition, onAcceptedTransition]);
+  // 손으로 화면을 움직인 횟수. 말로 맡겨 둔 일은 이 수가 바뀌면 그만둡니다.
+  const touched = useRef(0);
   const dispatch = useCallback((event: ConsultEvent) => {
     const previous = stateRef.current;
     const next = consultReducer(previous, event);
     if (previous === next) return;
+    if (byHand(event)) touched.current += 1;
     stateRef.current = next;
     rawDispatch(event);
     acceptedTransition.current?.(event, previous, next);
     void transition.current?.(event, previous, next);
   }, []);
   // Results enter the consultation after the same completed work has reached the office.
-  const deliver = useCallback(async (event: ConsultEvent) => {
+  /** settle 은 연출을 기다린 뒤 실제로 반영할 사건을 정합니다(그사이 바뀐 것을 반영할 때). */
+  const deliver = useCallback(async (event: ConsultEvent, settle?: () => ConsultEvent) => {
     const previous = stateRef.current;
     const next = consultReducer(previous, event);
     if (previous === next) return;
     await transition.current?.(event, previous, next);
     if (stateRef.current !== previous) return;
+    const settled = settle?.() ?? event;
     stateRef.current = next;
-    rawDispatch(event);
-    acceptedTransition.current?.(event, previous, next);
+    rawDispatch(settled);
+    acceptedTransition.current?.(settled, previous, next);
   }, []);
   const [draft, setDraft] = useState<Survey | null>(null);
   useEffect(() => {
@@ -235,6 +269,24 @@ export function PcConsult({
     category,
     requestedDiscountPercent,
   ]);
+  const { send, waiting: speechWaiting } = useScreenSpeech({
+    state,
+    stateRef,
+    dispatch,
+    touched,
+    messages: messages ?? [],
+    say,
+    draft,
+    setDraft,
+    budget: request?.budget ?? 0,
+    starting,
+    start,
+    revise,
+    startIntake,
+    live: sessionId !== undefined,
+    retry: () => setRetry((value) => value + 1),
+    retryQuote: () => setQuoteRetry((value) => value + 1),
+  });
 
   useEffect(() => {
     if (replanning || state.screen !== "selection" || !state.awaitingSelection || !request) return;
@@ -260,7 +312,9 @@ export function PcConsult({
             result.handoff?.required
           )
             return;
-          const candidate = result.passed.find((item) => item.recommended) ?? result.passed[0];
+          // 쿨러 후보에 섞인 케이스 팬은 쿨러로 담을 수 없습니다.
+          const list = pickList(result);
+          const candidate = list.find((item) => item.recommended) ?? list[0];
           if (candidate && ["PASS", "CONDITIONAL"].includes(candidate.validation.status))
             dispatch({
               type: "SELECT",
@@ -308,7 +362,15 @@ export function PcConsult({
       })
       .then(
         (result) => {
-          if (active) void deliver({ type: "QUOTE_READY", requestId, quote: result });
+          // 말로 부탁해 기다리던 견적이면 대화 칸의 알림은 화면 답이 맡습니다.
+          // 연출을 기다리는 동안 말로 부탁할 수도 있어 반영하는 순간에 봅니다.
+          if (active)
+            void deliver({ type: "QUOTE_READY", requestId, quote: result }, () => ({
+              type: "QUOTE_READY",
+              requestId,
+              quote: result,
+              ...(speechWaiting() ? { spoken: true as const } : {}),
+            }));
         },
         (failure: unknown) => {
           if (active)
@@ -335,6 +397,7 @@ export function PcConsult({
     dispatch,
     deliver,
     requestedDiscountPercent,
+    speechWaiting,
   ]);
 
   useEffect(() => {
@@ -351,17 +414,26 @@ export function PcConsult({
     lastFocus.current = position;
   }, [state.screen, category, embedded]);
 
-  async function start() {
-    if (!state.survey || starting) return;
+  const startLock = useRef(false);
+  /** 확인한 설문으로 상담을 시작합니다. 실패하면 화면에 띄운 문구를 돌려줍니다. */
+  async function start(spoken?: true): Promise<{ error?: string } | null> {
+    // 말로 시작하면 같은 순간에 설문을 확인 화면으로 넘긴 뒤 부르므로 최신 상태에서 읽습니다.
+    const survey = stateRef.current.survey;
+    if (!survey || startLock.current) return null;
+    startLock.current = true;
     setStarting(true);
     setStartError("");
     try {
-      const plan = await source.planConsultation(state.survey);
+      const plan = await source.planConsultation(survey);
       const consultationId = newConsultationId();
-      dispatch({ type: "START", survey: state.survey, plan, consultationId });
+      dispatch({ type: "START", survey, plan, consultationId, ...(spoken && { spoken }) });
+      return {};
     } catch (failure) {
-      setStartError(failure instanceof Error ? failure.message : "상담을 준비하지 못했습니다.");
+      const message = failure instanceof Error ? failure.message : "상담을 준비하지 못했습니다.";
+      setStartError(message);
+      return { error: message };
     } finally {
+      startLock.current = false;
       setStarting(false);
     }
   }
@@ -422,15 +494,6 @@ export function PcConsult({
       replanLock.current = false;
       setReplanning(false);
     }
-  }
-  /** 말로 부탁한 부품 탭으로 옮깁니다. 같은 상담의 요청은 서버가 차례로 처리하므로, 뒤이어 보낼 대화보다
-   *  후보 조회가 먼저 나가도록 화면을 바로 반영합니다. */
-  async function revisit(request: PartRevisit) {
-    // 음성은 effect 안에서 말을 보냅니다. 그 effect 가 끝난 뒤라야 화면을 바로 반영할 수 있습니다.
-    await Promise.resolve();
-    const move = revisitMove(stateRef.current, request);
-    if (move?.events.length) flushSync(() => move.events.forEach(dispatch));
-    return move;
   }
   async function confirm(acceptConditions = false) {
     if (!quote || saving.current) return;
@@ -758,10 +821,8 @@ export function PcConsult({
         ["type", "survey", "review"].includes(state.screen),
         selectionSummary,
         state.screen,
-        revise,
+        send,
         replanning || state.savePending,
-        startIntake,
-        revisit,
       )
     : screen;
 }
