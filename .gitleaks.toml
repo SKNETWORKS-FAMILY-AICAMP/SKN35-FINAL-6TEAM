@@ -172,6 +172,7 @@ condition = "AND"
 regexTarget = "match"
 paths = [
     '''^frontend/src/features/pc-consult/fixtures/snapshot\.fixture\.ts$''',
+    '''^frontend/src/features/pc-consult/fixtures/demoSnapshot\.fixture\.ts$''',
 ]
 regexes = [
     '''^(?:source_key|part_[ab]_key)[ \t]*:[ \t]*"(?:amd-ryzen-5-(?:7600|8600g)|amd-ryzen-7-9800x3d|mb-asus-prime-b650-plus|ram-gskill-f5-6000j3636f32gx2-fx5|verified-cpu-e2017af2302a9f77)"$''',
