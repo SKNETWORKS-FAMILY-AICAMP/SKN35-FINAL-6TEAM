@@ -105,6 +105,22 @@ export function findVoiceReply(
     : null;
 }
 
+/**
+ * 화면이 먼저 알리는 말을 지금 읽어도 되는지. 고객이 말하는 중이거나 다른 답을 기다리면
+ * 화면에만 두고 읽지 않습니다. 읽는 중이면 그 뒤에 잇습니다.
+ */
+export function canAnnounce(state: VoiceState): boolean {
+  return (
+    state.speechEnabled &&
+    !state.awaitingReply &&
+    !state.error &&
+    state.phase !== "sending" &&
+    state.phase !== "transcribing" &&
+    !state.speechActive &&
+    !(state.finalText + state.interimText).trim()
+  );
+}
+
 export function initialVoiceState(): VoiceState {
   return {
     phase: "idle",
@@ -146,6 +162,8 @@ export type VoiceAction =
   | { type: "ack_due"; turnId: number; text: string }
   | { type: "reply"; text: string; sentences?: string[] }
   | { type: "reply_missing" }
+  /** 화면이 고객 말 없이 먼저 알리는 말(후보가 나왔다, 견적이 나왔다). */
+  | { type: "announce"; sentences: string[] }
   | { type: "speech_ended"; speechId: number }
   | { type: "barge_in"; speechId: number }
   | { type: "stop_reading" }
@@ -444,6 +462,24 @@ export function createVoiceReducer(policy: EndpointPolicy) {
           speechQueue: sentences.slice(1),
           speakingKind: "content",
           speakingTurn: state.turnId,
+        };
+      }
+      case "announce": {
+        const sentences = action.sentences.filter((text) => text.trim());
+        if (!sentences.length || !canAnnounce(state)) return state;
+        if (state.phase === "speaking")
+          return { ...state, speechQueue: [...state.speechQueue, ...sentences] };
+        return {
+          ...state,
+          phase: "speaking",
+          recognitionId: state.recognitionId + 1,
+          silenceAt: null,
+          endpoint: null,
+          speechId: state.speechId + 1,
+          speakingText: sentences[0],
+          speechQueue: sentences.slice(1),
+          speakingKind: "content",
+          speakingTurn: null,
         };
       }
       case "reply_missing": {

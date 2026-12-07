@@ -30,6 +30,7 @@ import {
   LATE_TEXT,
   PROGRESS_AFTER_MS,
   PROGRESS_SENTENCES,
+  canAnnounce,
   createVoiceReducer,
   findVoiceReply,
   initialVoiceState,
@@ -167,6 +168,10 @@ export function useVoiceConsultation({
   const activeTurn = useRef<ActiveTurn | null>(null);
   const [completionRevision, setCompletionRevision] = useState(0);
   const seen = useRef(
+    new Set(chat.messages.map((message) => `${message.session_id}:${message.id}`)),
+  );
+  /** 화면이 먼저 알린 줄 가운데 이미 본 것. 처음 열 때 있던 줄은 읽지 않습니다. */
+  const announced = useRef(
     new Set(chat.messages.map((message) => `${message.session_id}:${message.id}`)),
   );
   /** 아직 보내지 않은 말의 시작·끝 시각. 보낼 때 시간 기록으로 옮깁니다. */
@@ -604,6 +609,25 @@ export function useVoiceConsultation({
     spoken,
     timer,
   ]);
+
+  // 화면이 고객 말 없이 먼저 알리는 줄(후보가 나왔다, 견적이 나왔다)을 읽습니다.
+  // 지금 읽을 수 없으면 화면에만 두고, 나중에 몰아 읽지 않습니다.
+  useEffect(() => {
+    const fresh = chat.messages.filter(
+      (message) =>
+        message.announce && !announced.current.has(`${message.session_id}:${message.id}`),
+    );
+    if (!fresh.length) return;
+    for (const message of fresh) announced.current.add(`${message.session_id}:${message.id}`);
+    if (!canAnnounce(current.current)) return;
+    const sentences = fresh.flatMap((message) =>
+      splitSentences(shapeSpeech ? shapeForSpeech(message.content).text : message.content)
+        .map(speakable)
+        .filter(Boolean),
+    );
+    for (const sentence of sentences.slice(0, 2)) adapter.prepare?.(spoken(sentence));
+    dispatch({ type: "announce", sentences });
+  }, [adapter, chat.messages, dispatch, shapeSpeech, spoken]);
 
   useEffect(() => {
     if (state.phase !== "speaking") return;

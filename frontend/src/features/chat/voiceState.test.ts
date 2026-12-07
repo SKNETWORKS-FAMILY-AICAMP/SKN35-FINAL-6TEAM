@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "../../api/client";
 import {
+  canAnnounce,
   findVoiceReply,
   initialVoiceState,
   isListening,
@@ -191,6 +192,43 @@ describe("voiceReducer", () => {
     expect(isListening(state)).toBe(true);
     expect(state.speechQueue).toEqual([]);
     expect(voiceReducer(state, { type: "speech_ended", speechId })).toBe(state);
+  });
+
+  it("reads what the screen announces without a customer turn, then listens again", () => {
+    const quiet = listening();
+    expect(voiceReducer(quiet, { type: "announce", sentences: ["후보가 나왔어요."] })).toBe(quiet);
+    let state = voiceReducer(quiet, { type: "speech", enabled: true });
+    state = voiceReducer(state, {
+      type: "announce",
+      sentences: ["후보가 나왔어요.", " ", "이걸로 담을까요?"],
+    });
+    expect(state).toMatchObject({
+      phase: "speaking",
+      speakingText: "후보가 나왔어요.",
+      speechQueue: ["이걸로 담을까요?"],
+      speakingKind: "content",
+      speakingTurn: null,
+    });
+    state = voiceReducer(state, { type: "announce", sentences: ["견적이 나왔어요."] });
+    expect(state.speechQueue).toEqual(["이걸로 담을까요?", "견적이 나왔어요."]);
+    for (let read = 0; read < 3; read += 1)
+      state = voiceReducer(state, { type: "speech_ended", speechId: state.speechId });
+    expect(isListening(state)).toBe(true);
+  });
+
+  it("keeps announcements on screen while the customer talks or waits for a reply", () => {
+    const ready = voiceReducer(listening(), { type: "speech", enabled: true });
+    expect(canAnnounce(ready)).toBe(true);
+    const talking = result(ready, "", "추천으로");
+    expect(canAnnounce(talking)).toBe(false);
+    expect(voiceReducer(talking, { type: "announce", sentences: ["후보가 나왔어요."] })).toBe(
+      talking,
+    );
+    const waiting = silence(result(ready, "파워는 몇 와트면 돼요"));
+    expect(waiting.awaitingReply).toBe(true);
+    expect(voiceReducer(waiting, { type: "announce", sentences: ["후보가 나왔어요."] })).toBe(
+      waiting,
+    );
   });
 
   it("turning off the microphone cancels pending automatic submission", () => {
