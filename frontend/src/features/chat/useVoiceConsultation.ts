@@ -17,6 +17,7 @@ import { shapeForSpeech } from "./speechShaping";
 import { toSpoken, type ReadingEntry } from "./speechText";
 import {
   createTranscriptChecker,
+  looksLikeNewRequest,
   pickConfirmReply,
   resolveWithOutcome,
   type CheckOption,
@@ -87,6 +88,10 @@ interface Options {
 const CHECK_BUBBLE_MS = 300;
 export const CONFIRM_RETRY_TEXT =
   "그럼 모델 이름을 한 번 더 말씀해 주시거나, 아래 입력칸에 적어 주세요.";
+/** 후보가 여럿인데 "네"처럼 어느 쪽인지 알 수 없게 답했을 때. */
+export const CONFIRM_WHICH_TEXT = "어느 쪽인지 모델 이름이나 첫 번째, 두 번째처럼 말씀해 주세요.";
+/** 같은 확인을 이만큼 다시 물어도 풀리지 않으면 처음 요청을 들은 그대로 보냅니다. */
+const CONFIRM_MAX_RETRIES = 2;
 
 type ActiveTurn = VoiceReplyBoundary & { turnId: number };
 
@@ -297,6 +302,22 @@ export function useVoiceConsultation({
         setTextSuggested(false);
         send(finalText);
       };
+      // 확인 질문의 답을 풀지 못했습니다. 처음 요청(base)은 지키고 다시 묻습니다.
+      const reask = (pending: PendingConfirm, vague: boolean) => {
+        if (pending.retries >= CONFIRM_MAX_RETRIES) {
+          // 세 번째에도 풀리지 않으면 처음 요청을 들은 그대로 보냅니다. 없는 상품이면 상담 직원이 그렇게 답합니다.
+          settle(pending.base);
+          return;
+        }
+        const question = !vague
+          ? CONFIRM_RETRY_TEXT
+          : pending.options.length > 1
+            ? CONFIRM_WHICH_TEXT
+            : pending.options.length
+              ? pending.question
+              : CONFIRM_RETRY_TEXT;
+        ask({ ...pending, retries: pending.retries + 1 }, question);
+      };
       if (!correct) {
         if (confirmRef.current) {
           confirmRef.current = null;
@@ -314,8 +335,8 @@ export function useVoiceConsultation({
             settle(reply.option.text);
             return;
           }
-          if (reply?.kind === "no") {
-            ask({ ...pending, retries: pending.retries + 1 }, CONFIRM_RETRY_TEXT);
+          if (reply) {
+            reask(pending, reply.kind === "vague");
             return;
           }
         }
@@ -335,11 +356,15 @@ export function useVoiceConsultation({
               settle(resolved);
               return;
             }
+            // 다시 알아듣지 못했거나 확인이 실패했으면 처음 질문을 다시 묻습니다. 새 요청으로 보이면 그 말을 보냅니다.
+            if (!looksLikeNewRequest(text, outcome)) {
+              reask(pending, false);
+              return;
+            }
           }
           if (outcome.confirm) {
-            const retries = pending ? pending.retries + 1 : 0;
             ask(
-              { ...outcome.confirm, base: outcome.normalized, retries },
+              { ...outcome.confirm, base: outcome.normalized, retries: 0 },
               outcome.confirm.question,
             );
             return;

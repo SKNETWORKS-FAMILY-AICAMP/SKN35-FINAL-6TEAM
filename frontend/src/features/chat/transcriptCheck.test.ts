@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createTranscriptChecker,
+  looksLikeNewRequest,
   pickConfirmReply,
   resolveWithOutcome,
   type CheckOutcome,
@@ -127,19 +128,88 @@ describe("pickConfirmReply", () => {
     });
   });
 
-  it("후보가 하나일 때만 '네'를 그 후보로 받는다", () => {
+  it("후보가 하나일 때만 '네'를 그 후보로 받고, 여럿이면 어느 쪽인지 모르는 답으로 본다", () => {
     const single = { ...PENDING, options: [PENDING.options[1]] };
     expect(pickConfirmReply("네 맞아요", single)).toEqual({
       kind: "option",
       option: PENDING.options[1],
     });
-    expect(pickConfirmReply("네 맞아요", PENDING)).toBeNull();
+    expect(pickConfirmReply("네 맞아요", PENDING)).toEqual({ kind: "vague" });
+    expect(pickConfirmReply("그걸로 해 주세요", PENDING)).toEqual({ kind: "vague" });
+    expect(pickConfirmReply("잠깐만요", single)).toEqual({ kind: "vague" });
+    expect(pickConfirmReply("네", { ...PENDING, options: [] })).toEqual({ kind: "vague" });
   });
 
-  it("아니라고 하면 다시 묻고, 알아듣지 못한 답은 서버 확인으로 넘긴다", () => {
+  it("번호만 말해도 그 후보를 고른다", () => {
+    expect(pickConfirmReply("5070 Ti요", PENDING)).toEqual({
+      kind: "option",
+      option: PENDING.options[1],
+    });
+    expect(pickConfirmReply("네, 5080이요", PENDING)).toEqual({
+      kind: "option",
+      option: PENDING.options[0],
+    });
+  });
+
+  it("아니라고 하면서 고쳐 말한 후보는 그 후보로 받는다", () => {
+    expect(pickConfirmReply("아니요, 5070 Ti요", PENDING)).toEqual({
+      kind: "option",
+      option: PENDING.options[1],
+    });
+    expect(pickConfirmReply("5070 Ti 말고 5080이요", PENDING)).toEqual({
+      kind: "option",
+      option: PENDING.options[0],
+    });
+    expect(pickConfirmReply("첫 번째 말고 두 번째요", PENDING)).toEqual({
+      kind: "option",
+      option: PENDING.options[1],
+    });
+  });
+
+  it("아니라고만 하면 다시 묻고, 알아듣지 못한 답은 서버 확인으로 넘긴다", () => {
     expect(pickConfirmReply("아니요", PENDING)).toEqual({ kind: "no" });
+    expect(pickConfirmReply("그거 말고", PENDING)).toEqual({ kind: "no" });
     expect(pickConfirmReply("오공칠공 티아이요", PENDING)).toBeNull();
-    expect(pickConfirmReply("네", { ...PENDING, options: [] })).toBeNull();
+    expect(pickConfirmReply("네, 오공칠공 티아이요", PENDING)).toBeNull();
+    expect(pickConfirmReply("아뇨 그게 아니라 오공칠공 티아이요", PENDING)).toBeNull();
+  });
+});
+
+describe("looksLikeNewRequest", () => {
+  const nothing = {
+    text: "",
+    confirm: null,
+    mentions: [],
+    normalized: "",
+    llm: "off",
+    catalog: "ok",
+    serverMs: 1,
+    failed: false,
+  };
+  it("상품을 말하지 않은 긴 말만 새 요청으로 본다", () => {
+    expect(looksLikeNewRequest("예산 이백으로 해 주세요", nothing)).toBe(true);
+    expect(looksLikeNewRequest("음 잘 모르겠어요", nothing)).toBe(false);
+    expect(looksLikeNewRequest("아니요 그건 잘 모르겠는데요", nothing)).toBe(false);
+    const named = {
+      ...nothing,
+      mentions: [
+        {
+          heard: "RTX 5090",
+          status: "linked" as const,
+          kind: "gpu",
+          product: "RTX 5090",
+          candidates: [],
+        },
+        {
+          heard: "RTX 5080",
+          status: "linked" as const,
+          kind: "gpu",
+          product: "RTX 5080",
+          candidates: [],
+        },
+      ],
+    };
+    expect(looksLikeNewRequest("RTX 5090이랑 RTX 5080 중에 고민이에요", named)).toBe(false);
   });
 });
 

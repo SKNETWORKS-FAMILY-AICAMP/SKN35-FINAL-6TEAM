@@ -117,31 +117,71 @@ const ORDINALS: [RegExp, number][] = [
 ];
 const YES = /^(네|예|응|맞아|맞습니다|그거|그걸로|좋아요)/;
 const NO = /^(아니|아뇨|그거\s?말고)/;
+const NO_WORD = /^(아니(요|오)?|아뇨|그거\s?말고)[\s,.!?~]*/;
+/** 어느 후보인지 알 수 없는 맞장구나 머뭇거림만으로 된 말(예: "네", "네 맞아요", "음", "잠깐만요"). */
+const VAGUE =
+  /^((네|예|응|맞아요?|맞습니다|그거요?|그걸로요?|해\s?주세요|할게요|좋아요|음+|어+|잠깐만요?|잠시만요?|글쎄요?)[\s,.!?~]*)+$/;
+/** 이만큼 길고 상품을 말하지 않았으면 확인 질문의 답이 아니라 새 요청으로 봅니다. */
+const NEW_REQUEST_CHARS = 10;
 
 function compact(value: string): string {
   return value.replace(/[\s-]/g, "").toUpperCase();
 }
 
-export type ConfirmReply = { kind: "option"; option: CheckOption } | { kind: "no" } | null;
+/** 후보 이름에서 숫자가 처음 나오는 곳부터 끝까지(예: "RTX 5070 Ti" 는 "5070 Ti"). 번호만 말한 답을 맞춥니다. */
+function core(label: string): string {
+  const tokens = label.split(/\s+/);
+  const start = tokens.findIndex((token) => /\d/.test(token));
+  return start < 0 ? "" : tokens.slice(start).join(" ");
+}
+
+function pickOption(said: string, options: CheckOption[]): CheckOption | null {
+  const heard = compact(said);
+  const byKey = (key: (option: CheckOption) => string) =>
+    options
+      .filter((option) => key(option) && heard.includes(compact(key(option))))
+      .sort((a, b) => compact(key(b)).length - compact(key(a)).length)[0] ?? null;
+  const named = byKey((option) => option.label) ?? byKey((option) => core(option.label));
+  if (named) return named;
+  for (const [pattern, index] of ORDINALS) {
+    if (pattern.test(said)) {
+      const option = index < 0 ? options[options.length - 1] : options[index];
+      if (option) return option;
+    }
+  }
+  return null;
+}
+
+export type ConfirmReply =
+  | { kind: "option"; option: CheckOption }
+  /** 아니라고만 했습니다. */
+  | { kind: "no" }
+  /** 어느 후보인지 알 수 없는 말입니다(후보가 여럿일 때의 "네", "음", "잠깐만요"). */
+  | { kind: "vague" }
+  | null;
 
 /** 확인 질문에 말로 답한 것을 후보에 맞춥니다. 숫자·이름이 안 맞으면 null(서버 확인으로 넘김). */
 export function pickConfirmReply(reply: string, pending: CheckConfirm): ConfirmReply {
   const said = reply.trim();
   const options = pending.options;
-  if (NO.test(said)) return { kind: "no" };
-  if (!options.length) return null;
-  const named = options
-    .filter((option) => compact(said).includes(compact(option.label)))
-    .sort((a, b) => compact(b.label).length - compact(a.label).length);
-  if (named.length) return { kind: "option", option: named[0] };
-  for (const [pattern, index] of ORDINALS) {
-    if (pattern.test(said)) {
-      const option = index < 0 ? options[options.length - 1] : options[index];
-      if (option) return { kind: "option", option };
-    }
-  }
+  // "5080 말고 5070이요"는 '말고' 뒤만, "아니요, 두 번째요"는 '아니요' 뒤만 봅니다.
+  const negative = NO.test(said) || said.includes("말고");
+  const rest = said.includes("말고")
+    ? said.slice(said.lastIndexOf("말고") + 2)
+    : said.replace(NO_WORD, "");
+  const option = pickOption(rest, options);
+  if (option) return { kind: "option", option };
+  if (negative) return /[0-9A-Za-z가-힣]{2,}/.test(rest) ? null : { kind: "no" };
   if (options.length === 1 && YES.test(said)) return { kind: "option", option: options[0] };
+  if (VAGUE.test(said)) return { kind: "vague" };
   return null;
+}
+
+/** 확인 질문 뒤에 한 말이 그 질문의 답이 아니라 새 요청으로 보이는지. 상품을 말하지 않은 긴 말입니다. */
+export function looksLikeNewRequest(reply: string, outcome: CheckOutcome): boolean {
+  if (NO.test(reply.trim()) || reply.includes("말고")) return false;
+  if (outcome.mentions.length || outcome.confirm) return false;
+  return compact(reply.replace(/[.,!?~]/g, "")).length >= NEW_REQUEST_CHARS;
 }
 
 /** 확인 답을 서버가 확인한 결과로 풉니다. 상품 하나로 연결되면 질문했던 글에 그 상품을 넣습니다. */
