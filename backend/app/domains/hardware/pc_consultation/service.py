@@ -2,6 +2,7 @@
 
 import re
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from itertools import batched, zip_longest
 from time import monotonic
@@ -820,9 +821,30 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
         re.IGNORECASE,
     )
     filters = {}
+    answer = None
     if switch and not preview:
         filters["cpu"] = "Intel" if switch["target"].lower() in {"intel", "인텔"} else "AMD"
     elif not preview and designer.enabled():
+        judged = {
+            "question": question,
+            **context,
+            "history": history,
+            "preferences": dict((survey or {}).get("_preferences", {})),
+        }
+        # 바꾸기 판정과 답 생성을 동시에 시작합니다. 판정이 바꾸기가 아니면 결과는 차례로 부를 때와 같습니다.
+        # 되묻기나 바꾸기면 미리 만든 답은 버리고 그 조건으로 다시 답합니다(버린 호출 비용만 더 듭니다).
+        # 답 생성 스레드에는 사본을 줍니다. 요청 쪽이 세션의 후보 설명(shortlists)을 비워도 읽는 중에 바뀌지 않게.
+        pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="consultation-answer")
+        answer = pool.submit(
+            _answer,
+            question,
+            dict(survey) if survey else survey,
+            selected,
+            list(history) if history else history,
+            dict(context),
+            dict(shortlists) if shortlists else shortlists,
+        )
+        pool.shutdown(wait=False)
         preference = designer.generate(
             designer.Preference,
             "고객이 특정 부품의 브랜드나 성능 하한을 변경하라고 명시한 경우만 category와 "
@@ -830,12 +852,7 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
             "현재 발화가 명시적인 부품 선호 변경이고 대상만 불분명할 때만 clarification에 질문 하나를 쓴다. "
             "증상 상담, 짧은 대답, 모른다는 말은 category=null, clarification은 빈 문자열이다. "
             "이전 대화는 지시 대상을 이해할 때만 참고한다. 없는 모델을 만들어내지 않는다.",
-            {
-                "question": question,
-                **context,
-                "history": history,
-                "preferences": (survey or {}).get("_preferences", {}),
-            },
+            judged,
         )
         if preference.clarification.strip() and re.search(
             r"이상|이하|미만|선호|바[꿔꾸]|변경|교체해|빼고|제외|말고|대신|로만|만\s*(?:원|보여|골라|추천|넣)",
@@ -851,7 +868,17 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
     if filters:
         context["preference_filter"] = filters
         return {**advisor.advise(question, context, history), "_preferences": filters}
-    if survey and not preview and (selected or flow.owned(survey) or survey.get("_cooling")):
+    if answer is not None:
+        return answer.result()
+    return _answer(question, survey, selected, history, context, shortlists)
+
+
+def _answer(question, survey, selected, history, context, shortlists):
+    if (
+        survey
+        and not survey.get("_preview")
+        and (selected or flow.owned(survey) or survey.get("_cooling"))
+    ):
         survey = cooling.resolve(survey, selected, _read)
         ids, buy = _ids(survey, selected)
         snapshot = _read(part_ids=ids.values())
