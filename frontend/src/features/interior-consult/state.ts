@@ -31,6 +31,8 @@ export const STEP_LABELS: Record<Step, string> = {
 };
 
 export interface ConsultState {
+  sessionId: string;
+  quoteId: string | null;
   step: Step;
   room: Room;
   /** 고객이 방 크기를 직접 넣었는가. 넣기 전에는 예시 크기로 그린다 */
@@ -58,7 +60,25 @@ export const EXAMPLE_ROOM: Room = {
   ],
 };
 
+// randomUUID is unavailable when a demo server is opened over LAN HTTP.
+export function newId(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20),
+  ].join("-");
+}
+
 export const initialState = (): ConsultState => ({
+  sessionId: newId(),
+  quoteId: null,
   step: "room",
   room: EXAMPLE_ROOM,
   measured: false,
@@ -86,7 +106,7 @@ export type ConsultAction =
   | { type: "AUTO"; items: Placement[] }
   | { type: "UNDO_AUTO" }
   | { type: "NEEDS"; needs: Needs }
-  | { type: "CONFIRM"; at: string }
+  | { type: "CONFIRM"; at: string; quoteId: string }
   | { type: "RESTORE"; state: ConsultState }
   | { type: "RESET" };
 
@@ -166,7 +186,7 @@ function withRoom(state: ConsultState, room: Room): ConsultState {
 
 /** 조건이 바뀌면 확정한 견적은 더 이상 이 배치의 견적이 아니다 */
 const reopened = (state: ConsultState): ConsultState =>
-  state.confirmedAt ? { ...state, confirmedAt: null } : state;
+  state.confirmedAt ? { ...state, confirmedAt: null, quoteId: null } : state;
 
 export function reducer(state: ConsultState, action: ConsultAction): ConsultState {
   switch (action.type) {
@@ -284,7 +304,7 @@ export function reducer(state: ConsultState, action: ConsultAction): ConsultStat
       return next;
     }
     case "CONFIRM":
-      return { ...state, confirmedAt: action.at };
+      return { ...state, confirmedAt: action.at, quoteId: action.quoteId };
     case "RESTORE":
       return action.state;
     case "RESET":
@@ -350,7 +370,11 @@ export function loadDraft(owner: string): ConsultState | null {
       state: ConsultState;
     } | null;
     if (saved?.owner !== owner || !STEPS.includes(saved.state.step)) return null;
-    return { ...initialState(), ...saved.state };
+    return {
+      ...initialState(),
+      ...saved.state,
+      confirmedAt: saved.state.quoteId ? saved.state.confirmedAt : null,
+    };
   } catch {
     return null;
   }

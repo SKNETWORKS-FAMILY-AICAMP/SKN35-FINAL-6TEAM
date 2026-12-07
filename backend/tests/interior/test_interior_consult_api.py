@@ -4,6 +4,7 @@ import json
 from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import MagicMock
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,7 +18,6 @@ from app.domains.interior.consultation.quote_catalog import QuoteItem
 from app.domains.interior.consultation.quote_dialogue import QuoteRequest
 from app.domains.interior.consultation.requirements import Requirements
 from app.domains.interior.consultation.retrieval import Evidence
-from app.domains.interior.consultation.service import Reply
 from app.main import create_app
 
 PRODUCTS = "/api/interior-consult/products"
@@ -38,7 +38,7 @@ def client(monkeypatch):
 @pytest.fixture
 def signed_in(monkeypatch):
     def sign_in(company_id=INTERIOR_COMPANY_ID):
-        session = SimpleNamespace(identity=SimpleNamespace(company_id=company_id))
+        session = SimpleNamespace(identity=SimpleNamespace(company_id=company_id, account_id=21))
 
         def read(request, storefront, *, revalidate=False):
             assert storefront == "interior" and revalidate
@@ -46,8 +46,55 @@ def signed_in(monkeypatch):
 
         monkeypatch.setattr(api, "session_from_cookie", read)
 
+    conversations = {}
+
+    def record(customer, body, respond):
+        key = customer.company_id, customer.account_id, body.session_id
+        history, memory = conversations.get(key, ([], None))
+        answer = respond(history, memory)
+        conversations[key] = (
+            [
+                *history,
+                {"role": "user", "content": body.question},
+                {"role": "assistant", "content": answer.text},
+            ],
+            answer.memory,
+        )
+        return answer
+
+    monkeypatch.setattr(api.records, "record", record)
     sign_in()
     return sign_in
+
+
+@pytest.fixture(autouse=True)
+def model_requests(monkeypatch):
+    monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "fixture")
+    search = SimpleNamespace(search_official=lambda _: None, search=lambda *args, **kw: [])
+    monkeypatch.setattr(api, "open_retriever", lambda: nullcontext(search))
+    calls = []
+
+    def respond(_key, payload):
+        data = json.loads(payload["input"])
+        calls.append(data)
+        catalog = data["server"].get("catalog", {})
+        text = f"테스트 모델 답변 {len(calls)}"
+        if "subtotal_krw" in catalog:
+            text += f" 상품 소계는 {catalog['subtotal_krw']:,}원이에요."
+        result = {"text": text, "citations": [0] if data["documents"] else []}
+        return {
+            "status": "completed",
+            "output": [
+                {
+                    "role": "assistant",
+                    "content": [{"type": "output_text", "text": json.dumps(result)}],
+                }
+            ],
+        }
+
+    monkeypatch.setattr(api.llm, "request_openai", respond)
+    return calls
 
 
 @pytest.fixture
@@ -133,7 +180,7 @@ def test_quote_conditions_travel_in_the_request_and_reach_the_next_turn(
     assert "300,000원" in second.json()["text"]
     assert second.json()["memory"]["basket"]["budget"] == 500_000
     assert asked == [(17, ("bed",), None)]
-    # Another request starts from nothing because the server keeps no conversation.
+    # An unbound request starts a new session.
     third = client.post(MESSAGES, json={"question": "예산은 50만 원이야"}, headers=WRITE)
     assert third.json()["memory"]["basket"]["categories"] == []
 
@@ -141,28 +188,35 @@ def test_quote_conditions_travel_in_the_request_and_reach_the_next_turn(
 def test_policy_answers_use_the_signed_in_seller(client, signed_in, monkeypatch):
     def policy(question, *, domain, company_id):
         assert (domain, company_id) == ("interior", 17)
-        return {"text": "[1] 3만 원", "sources": [{"title": "배송 정책 (v2)", "url": None}]}
+        return {
+            "status": {"shipping_fee": "published"},
+            "passages": [{"title": "배송 정책 (v2)", "url": None, "text": "3만 원"}],
+        }
 
-    monkeypatch.setattr(api, "answer_policy", policy)
+    monkeypatch.setattr(api, "lookup_policy", policy)
     signed_in(17)
     body = client.post(MESSAGES, json={"question": "배송비 얼마예요?"}, headers=WRITE).json()
     assert body["kind"] == "policy"
     assert body["sources"] == [{"title": "배송 정책 (v2)", "url": None, "text": None}]
 
 
-def test_consultation_cards_receive_the_conditions_and_the_plan(client, signed_in, monkeypatch):
+def test_consultation_cards_receive_the_conditions_and_the_plan(
+    client, signed_in, monkeypatch, model_requests
+):
     card = Evidence(
-        "k", "통로", "본문", ({"title": "자료", "url": "https://example.test/a"},), ("통로",)
+        "k",
+        "통로",
+        "검색된 문서 원문",
+        ({"title": "자료", "url": "https://example.test/a"},),
+        ("통로",),
     )
-
-    def consult(question, *, retriever, state, plan):
-        assert retriever == "cards"
-        assert state == Requirements(active=True, room_mm=(3000, 4000), passage_mm=700)
-        assert plan.room_mm == (3000, 4000) and plan.keep_clear[0].width == 800
-        return Reply(state, "배치 답", (card,))
-
-    monkeypatch.setattr(api, "open_retriever", lambda: nullcontext("cards"))
-    monkeypatch.setattr(api, "consult", consult)
+    unused = Evidence(
+        "z", "다른 자료", "미인용 원문", ({"title": "미인용", "url": "https://example.test/b"},), ()
+    )
+    search = SimpleNamespace(
+        search_official=lambda _: None, search=lambda *args, **kw: [card, unused]
+    )
+    monkeypatch.setattr(api, "open_retriever", lambda: nullcontext(search))
     memory = {"requirements": {"active": True, "room_mm": [3000, 4000], "passage_mm": 700}}
     response = client.post(
         MESSAGES,
@@ -170,11 +224,145 @@ def test_consultation_cards_receive_the_conditions_and_the_plan(client, signed_i
         headers=WRITE,
     )
     assert response.status_code == 200, response.text
-    assert response.json()["kind"] == "consultation"
-    assert response.json()["sources"] == [
-        {"title": "자료", "url": "https://example.test/a", "text": "통로"}
+    data = response.json()
+    assert data["text"] == "테스트 모델 답변 1" and data["kind"] == "consultation"
+    assert data["sources"] == [{"title": "자료", "url": "https://example.test/a", "text": None}]
+    request = model_requests[0]
+    assert request["conditions"]["requirements"]["room_mm"] == [3000, 4000]
+    assert request["server"]["plan"]["keep_clear"][0]["width"] == 800
+    assert request["server"]["layout"]["status"] == CASES[0]["status"]
+    assert request["documents"][0]["fact"] == card.text
+
+
+def test_followups_restore_owned_history_and_honor_corrections(
+    client, signed_in, monkeypatch, model_requests
+):
+    monkeypatch.setattr(
+        "app.domains.interior.consultation.quote_dialogue.find_quote_items", lambda *a, **kw: {}
+    )
+
+    def ask(session, text, **fields):
+        response = client.post(
+            MESSAGES,
+            headers=WRITE,
+            json={"session_id": session, "turn_id": str(uuid4()), "question": text, **fields},
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    sid = str(uuid4())
+    first = "방은 300×400cm, 예산은 70만 원이에요. 기존 책상은 두고 침대를 보고 있어요."
+    ask(sid, first)
+    ask(
+        sid,
+        "그럼 창가를 비우려면 어디부터 재요?",
+        screen_reply="이 문장을 그대로 보내면 안 됩니다.",
+    )
+    assert model_requests[-1]["history"][0]["content"] == first
+    assert model_requests[-1]["conditions"]["requirements"]["room_mm"] == [3000, 4000]
+    assert model_requests[-1]["conditions"]["basket"]["categories"] == ["bed"]
+    assert model_requests[-1]["conditions"]["basket"]["budget"] == 700000
+    assert "그대로 보내면" not in str(model_requests[-1])
+    ask(sid, "다시 재 보니 방은 320×400cm이고 예산은 55만 원이에요.")
+    assert model_requests[-1]["server"]["changed_conditions"]["budget"] == 550_000
+    ask(sid, "그러면요?", memory={"basket": {"budget": 1}})
+    assert model_requests[-1]["conditions"]["requirements"]["room_mm"] == [3200, 4000]
+    assert model_requests[-1]["conditions"]["basket"]["budget"] == 550000
+    for session in (str(uuid4()), sid):
+        if session == sid:
+            signed_in(17)
+        ask(session, "그러면요?")
+        assert model_requests[-1]["history"] == []
+        assert "room_mm" not in model_requests[-1]["conditions"]["requirements"]
+
+
+@pytest.mark.parametrize(
+    "output",
+    [
+        {"text": "다시 볼 링크 https://example.test", "citations": []},
+        {"text": "상담 답변", "citations": [99]},
+        {
+            "text": "이 문장은 검색된 문서 원문이므로 상담 답변에 그대로 옮겨 쓰면 안 되는 테스트 자료입니다.",
+            "citations": [0],
+        },
+    ],
+)
+def test_generated_answer_must_have_valid_text_and_references(
+    client, signed_in, monkeypatch, output
+):
+    card = Evidence(
+        "k",
+        "자료",
+        "이 문장은 검색된 문서 원문이므로 상담 답변에 그대로 옮겨 쓰면 안 되는 테스트 자료입니다.",
+        ({"title": "자료", "url": "https://example.test"},),
+        (),
+    )
+    monkeypatch.setattr(
+        api,
+        "open_retriever",
+        lambda: nullcontext(
+            SimpleNamespace(search_official=lambda _: None, search=lambda *args, **kw: [card])
+        ),
+    )
+    monkeypatch.setattr(
+        api.llm,
+        "request_openai",
+        lambda *args: {
+            "status": "completed",
+            "output": [
+                {
+                    "role": "assistant",
+                    "content": [{"type": "output_text", "text": json.dumps(output)}],
+                }
+            ],
+        },
+    )
+    result = client.post(MESSAGES, json={"question": "한쪽을 비울까요?"}, headers=WRITE)
+    assert result.status_code == 503
+    assert card.text not in result.text
+
+
+def test_generated_inline_citation_is_retried_before_the_message_is_saved(
+    client, signed_in, monkeypatch
+):
+    emitted = iter(["가상 모델 문장[0]", "가상 모델이 다시 작성한 문장"])
+    monkeypatch.setattr(
+        api.llm,
+        "generate",
+        lambda *_, verbosity: api.generation.FurnitureReply(text=next(emitted), citations=[]),
+    )
+    response = client.post(MESSAGES, json={"question": "출입구는 어떻게 재나요?"}, headers=WRITE)
+    assert response.status_code == 200 and response.json()["text"] == "가상 모델이 다시 작성한 문장"
+    assert response.json()["sources"] == []
+
+
+def test_followup_keeps_the_new_advice_without_repeating_the_same_clarification(monkeypatch):
+    question = "출입문과 창문 위치를 알려주실래요?"
+
+    def generate(*_args, verbosity):
+        assert verbosity == "low"
+        return api.generation.FurnitureReply(
+            text="먼저 책상 옆의 빈 벽을 재 보세요. " + question, citations=[]
+        )
+
+    monkeypatch.setattr(api.llm, "generate", generate)
+    history = [
+        {"role": "assistant", "content": "방 치수를 확인했어요. " + question},
+        {"role": "user", "content": "예산만 줄일게요."},
     ]
-    assert response.json()["memory"]["requirements"]["room_mm"] == [3000, 4000]
+    answer, _ = api.generation.compose(
+        "어디부터 재요?", history, {}, [], facts={}, seller_sources=[]
+    )
+    assert answer == "먼저 책상 옆의 빈 벽을 재 보세요."
+    fresh, _ = api.generation.compose("어디부터 재요?", [], {}, [], facts={}, seller_sources=[])
+    assert fresh.endswith(question)
+
+
+def test_disabled_model_does_not_show_cards_as_chat(client, signed_in, monkeypatch):
+    monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", "local")
+    response = client.post(MESSAGES, json={"question": "어느 쪽을 먼저 재나요?"}, headers=WRITE)
+    assert response.status_code == 503
+    assert "모델" in response.json()["detail"]
 
 
 def test_missing_cards_are_reported_without_the_server_path(client, signed_in, monkeypatch):
@@ -246,3 +434,21 @@ def test_layout_cases_shared_with_the_screen(case):
         case["passage_mm"],
         case["reasons"],
     )
+
+
+def test_long_valid_reply_gets_one_edit_and_survives_editor_failure(monkeypatch):
+    draft = "가구를 옮길 경로에 요철이 있는지 확인해 보세요. " * 13
+    requests = []
+
+    def generate(schema, instructions, inputs, *, verbosity):
+        requests.append(inputs)
+        if len(requests) == 2:
+            raise api.llm.ModelError("편집 요청 실패")
+        return schema(text=draft, citations=[])
+
+    monkeypatch.setattr(api.llm, "generate", generate)
+    text, references = api.generation.compose(
+        "무엇부터 재요?", [], {}, [], facts={}, seller_sources=[]
+    )
+    assert text == draft.strip() and references == []
+    assert len(requests) == 2 and requests[1]["draft"] == text

@@ -102,10 +102,13 @@ def _policy(row, company_id) -> Policy:
     )
 
 
-def effective_policy(cursor, company_id: int, created_at: datetime | str) -> Policy | None:
+def effective_policy(
+    cursor, company_id: int, created_at: datetime | str, *, interior: bool = False
+) -> Policy | None:
     """Read the latest approved policy that was effective when a draft was created."""
+    table = "buildwise_interior.policies" if interior else "policies"
     cursor.execute(
-        "SELECT policy_id, version, fees, effective_at FROM policies"
+        f"SELECT policy_id, version, fees, effective_at FROM {table}"
         " WHERE company_id=%s AND effective_at<=%s"
         " ORDER BY effective_at DESC, version DESC LIMIT 1",
         (company_id, policy_datetime(created_at).replace(tzinfo=None)),

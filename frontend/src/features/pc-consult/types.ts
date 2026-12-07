@@ -39,7 +39,10 @@ export function selectionLines(selected: SelectionMap): FanSelection[] {
     ...(selected.cooler?.cooling?.fans ?? []),
   ];
 }
+export type Purchase = Wire["PurchaseOut"];
+
 export interface OwnedPart {
+  part_id?: number | null;
   category: Category;
   name: string;
   part: Part | null;

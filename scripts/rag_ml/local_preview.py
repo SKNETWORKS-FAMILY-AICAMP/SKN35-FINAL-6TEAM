@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Literal
 
 import uvicorn
+from app.contracts.interior_consult import FurnitureMemory
 from fastapi import HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
@@ -17,9 +18,16 @@ _PAGE = Path(__file__).with_suffix(".html")
 _LOG = logging.getLogger(__name__)
 
 
+class PreviewMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=1200)
+
+
 class SearchInput(BaseModel):
     lane: Literal["pc", "consultation", "official", "interior-answer"]
     question: str = Field(min_length=1, max_length=500)
+    history: list[PreviewMessage] = Field(default_factory=list, max_length=24)
+    memory: FurnitureMemory | None = None
 
 
 def _pc_results(question: str) -> tuple[str, list[dict]]:
@@ -62,22 +70,32 @@ def _interior_results(
         else "인테리어 공식 문서 DPR · BGE"
     )
     return label, [
-        {"key": hit.key, "title": hit.title, "text": hit.text[:480], "sources": hit.sources}
+        {
+            "key": hit.key,
+            "title": hit.title,
+            "text": hit.text[:480],
+            "sources": hit.sources,
+        }
         for hit in search_preview(question, lane=lane, limit=3)
     ]
 
 
-def _interior_answer(question: str) -> dict:
-    from app.api.interior_consult import _answer_from_cards
-    from app.domains.interior.consultation.quote_dialogue import QuoteRequest
-    from app.domains.interior.consultation.requirements import Requirements
+def _interior_answer(question: str, request: SearchInput) -> dict:
+    from app.api.interior_consult import _answer
+    from app.contracts.interior_consult import FurnitureMessageIn
+    from app.domains.interior.admin_inventory import INTERIOR_COMPANY_ID
 
-    reply = _answer_from_cards(question, Requirements(), QuoteRequest(), None)
+    reply = _answer(
+        INTERIOR_COMPANY_ID, FurnitureMessageIn(question=question), question,
+        [row.model_dump() for row in request.history], request.memory,
+    )
     return {
         "mode": "인테리어 상담 답변",
         "answer": reply.text,
+        "memory": reply.memory.model_dump(mode="json", exclude_none=True),
         "results": [
-            {"title": source.text, "sources": [source.model_dump()]} for source in reply.sources
+            {"title": source.title, "sources": [source.model_dump()]}
+            for source in reply.sources
         ],
     }
 
@@ -99,12 +117,12 @@ def create_preview_app():
             raise HTTPException(422, "질문을 입력해 주세요.")
         try:
             if request.lane == "interior-answer":
-                return _interior_answer(question)
+                return _interior_answer(question, request)
             if request.lane == "pc":
                 mode, results = _pc_results(question)
             else:
                 mode, results = _interior_results(question, request.lane)
-        except ImportError, OSError, RuntimeError, TimeoutError, ValueError:
+        except (ImportError, OSError, RuntimeError, TimeoutError, ValueError):
             _LOG.exception("로컬 RAG 검색 실패 (%s)", request.lane)
             raise HTTPException(
                 503, "검색기를 준비하지 못했습니다. 로컬 서버 로그를 확인해 주세요."
@@ -117,7 +135,9 @@ def create_preview_app():
 def main() -> None:
     parser = argparse.ArgumentParser(description="BUILDWISE 로컬 RAG 테스트")
     parser.add_argument("--encoder-python", required=True, type=Path)
-    parser.add_argument("--vectors-dir", default=_REPO / "backend/.cache/rag-preview", type=Path)
+    parser.add_argument(
+        "--vectors-dir", default=_REPO / "backend/.cache/rag-preview", type=Path
+    )
     args = parser.parse_args()
     if not args.encoder_python.is_file():
         parser.error("ONNX 인코더 Python 경로를 확인해 주세요.")
@@ -126,8 +146,7 @@ def main() -> None:
     os.environ["BUILDWISE_RAG_PREVIEW_VECTORS_DIR"] = str(args.vectors_dir.absolute())
     os.environ["PARTS_MYSQL_HOST"] = "127.0.0.1"
     os.environ["BUILDWISE_RECORDER"] = "off"
-    os.environ["BUILDWISE_CONSULTATION_PROVIDER"] = "local"
-    uvicorn.run(create_preview_app(), host="127.0.0.1", port=8000)
+    uvicorn.run(create_preview_app(), host="127.0.0.1", port=8010)
 
 
 if __name__ == "__main__":

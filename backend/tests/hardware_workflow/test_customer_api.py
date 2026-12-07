@@ -92,6 +92,16 @@ def customer_database(monkeypatch):
 @pytest.fixture
 def client(monkeypatch, customer_database):
     monkeypatch.setenv("BUILDWISE_RECORDER", "off")
+    # This fixture owns an in-memory account database; isolate the new mandatory session write too.
+    from app.recorder.writer import Writer
+
+    def record_session(operation, company_id, session_id, payload):
+        assert operation == "session" and company_id == PC_COMPANY["company_id"] and session_id
+        assert any(
+            row[0] == payload["customer_id"] for row in customer_database["hardware"].values()
+        )
+
+    monkeypatch.setattr(Writer, "write_customer_record", record_session)
 
     def validate_pc_customer(identity):
         assert isinstance(identity, CustomerIdentity)
@@ -207,6 +217,29 @@ def test_customer_login_attempts_are_bounded_per_storefront(client, monkeypatch)
     assert PC_COOKIE not in response.cookies
     assert authenticate.call_count == 8
     assert client.post(INTERIOR_SESSION, json=LOGIN, headers=WRITE).status_code == 401
+
+
+def test_purchase_endpoints_use_customer_identity_and_require_a_confirmed_quote(
+    client, monkeypatch
+):
+    from app.recorder import purchases
+
+    lookup = MagicMock(return_value=None)
+    history = MagicMock(return_value=[])
+    monkeypatch.setattr(purchases, "existing", lookup)
+    monkeypatch.setattr(purchases, "history", history)
+    route = "/api/pc-consult/purchases"
+    assert client.get(route).status_code == 401
+    guest = client.post(CONSULTATIONS, headers=GUEST).json()["session_id"]
+    body = {"quote_id": "fixture-unconfirmed"}
+    assert client.post(f"{CONSULTATIONS}/{guest}/purchases", json=body).status_code == 401
+    lookup.assert_not_called()
+    assert client.post(PC_SIGNUP, json=LOGIN, headers=WRITE).status_code == 201
+    session = client.post(CONSULTATIONS, headers=REQUIRED).json()["session_id"]
+    assert client.post(f"{CONSULTATIONS}/{session}/purchases", json=body).status_code == 409
+    listing = client.get(route, params={"limit": 10, "offset": 20})
+    assert listing.json() == [] and listing.headers["Cache-Control"] == "no-store"
+    history.assert_called_once_with(PC_COMPANY["company_id"], 1, limit=10, offset=20)
 
 
 def test_consultation_uses_pc_cookie_and_requires_owner_for_existing_session(client):

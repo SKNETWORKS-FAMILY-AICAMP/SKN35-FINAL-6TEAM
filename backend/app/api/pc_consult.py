@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Header, HTTPException, Path, Query, Request, Response
 from fastapi.responses import StreamingResponse
+from mysql.connector import Error as MySQLError
 from starlette.concurrency import run_in_threadpool
 
 from app import recorder
@@ -17,6 +18,9 @@ from app.api.pc_sessions import COOKIE, SESSION_TTL, GuestSession, GuestSessions
 from app.contracts import pc_consult as c
 from app.contracts.customer import PcCustomerSessionMode
 from app.contracts.schemas import AgentEventOut, Team
+from app.db.accounts import AccountUnavailable
+from app.db.reference_quotes import ReferenceQuoteConflict
+from app.recorder import purchases
 
 PREFIX = "/api/pc-consult"
 router = APIRouter(prefix=PREFIX, tags=["PC 상담"])
@@ -47,16 +51,21 @@ def _read_session(request: Request, session_id: str, *, revalidate: bool = True)
 def _visit_session(request: Request, session_id: str):
     with _sessions(request).visit(session_id, request.cookies.get(COOKIE)) as session:
         _check_owner(request, session, revalidate=True)
-        yield session
+        try:
+            yield session
+        except (MySQLError, OSError) as exc:
+            raise HTTPException(503, "상담 기록을 저장할 수 없습니다. 다시 시도해 주세요.") from exc
 
 
 def _call(function: Callable, *args, **kwargs):
     from app.domains.hardware.pc_consultation.advisor import AdvisorError
-    from app.domains.hardware.pc_consultation.flow import InputError
+    from app.domains.hardware.pc_consultation.flow import ClarificationNeeded, InputError
     from app.domains.hardware.pc_consultation.parts_db import PartsCatalogError
 
     try:
         return function(*args, **kwargs)
+    except ClarificationNeeded:
+        raise
     except InputError as exc:
         raise HTTPException(422, str(exc)) from exc
     except (PartsCatalogError, AdvisorError) as exc:
@@ -94,11 +103,19 @@ def create_session(
     if mode == "required" and customer is None:
         raise HTTPException(401, "고객 로그인이 만료되었습니다. 다시 로그인해 주세요.")
     session = _sessions(request).create(customer=customer)
-    recorder.attach(
-        session.log,
-        request.app.state.pc_recorder,
-        traffic_header=request.headers.get("X-Buildwise-Traffic"),
-    )
+    try:
+        attach = recorder.attach_customer if customer else recorder.attach
+        attach(
+            session.log,
+            request.app.state.pc_recorder,
+            traffic_header=request.headers.get("X-Buildwise-Traffic"),
+        )
+    except AccountUnavailable as exc:
+        _sessions(request).discard(session.log.id)
+        raise HTTPException(401, "구매자 계정을 확인할 수 없습니다. 다시 로그인해 주세요.") from exc
+    except (MySQLError, OSError, ValueError) as exc:
+        _sessions(request).discard(session.log.id)
+        raise HTTPException(503, "상담 기록을 시작할 수 없습니다. 다시 시도해 주세요.") from exc
     response.set_cookie(
         COOKIE,
         session.token,
@@ -128,6 +145,7 @@ def search_parts(
 @router.post("/sessions/{session_id}/plan", response_model=c.PlanOut)
 def plan(request: Request, session_id: str, body: c.PlanIn):
     from app.domains.hardware.pc_consultation import service
+    from app.domains.hardware.pc_consultation.flow import ClarificationNeeded
 
     with _visit_session(request, session_id) as session:
         prior_version = session.log.current_requirement_version
@@ -135,14 +153,20 @@ def plan(request: Request, session_id: str, body: c.PlanIn):
         try:
             with session.work(Team.consultation, "상담 조건 분석"):
                 inputs = session.survey_inputs(body.survey)
-                inputs.update(_design={}, _assessments={})
-                result = c.PlanOut.model_validate(_call(service.plan, inputs))
+                inputs.update(_design={}, _assessments={}, _history=session.history())
+                try:
+                    result = c.PlanOut.model_validate(_call(service.plan, inputs))
+                except ClarificationNeeded as exc:
+                    session.add_message("assistant", str(exc))
+                    session.pending_survey = body.survey
+                    raise
+                recorder.requirements(session.log, body.survey)
                 session.design = inputs["_design"]
                 session.assessments = inputs["_assessments"]
                 session.candidate_explanations.clear()
                 session.draft = session.draft_input = None
                 session.survey = body.survey
-                recorder.requirements(session.log, body.survey)
+                session.pending_survey = None
                 return result
         except Exception:
             session.log.current_requirement_version = prior_version
@@ -261,7 +285,6 @@ def create_quote(request: Request, session_id: str, body: c.QuoteIn):
             draft = _quote(body, session, str(uuid4()), datetime.now(UTC), stage)
             session.draft, session.draft_input = draft, body
             session.draft_preferences = session.candidate_preferences.copy()
-            recorder.quote(session.log, draft)
             return draft
 
 
@@ -293,8 +316,62 @@ def confirm_quote(
                     raise HTTPException(422, "조건부·미확인 호환 항목을 확인한 후 승인해 주세요.")
                 draft = draft.model_copy(update={"status": "CONFIRMED"})
                 session.draft = draft
-                recorder.quote(session.log, draft)
+            session.approval_run_id = session.log.events[-1].run_id
         return c.ReceiptOut(quote=draft, message="현재 상담 세션에서 견적을 승인했습니다.")
+
+
+@router.post("/sessions/{session_id}/purchases", response_model=c.PurchaseOut)
+def record_purchase(request: Request, session_id: str, body: c.PurchaseIn, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    with _visit_session(request, session_id) as session:
+        if session.log.customer_id is None:
+            raise HTTPException(401, "구매 이력을 저장하려면 고객 로그인이 필요합니다.")
+        if saved := purchases.existing(session.log, body.quote_id):
+            return saved
+        draft = session.draft
+        if (
+            not draft
+            or draft.status != "CONFIRMED"
+            or draft.quote_id != body.quote_id
+            or not session.draft_input
+            or not session.approval_run_id
+        ):
+            raise HTTPException(409, "현재 상담에서 승인한 견적을 확인해 주세요.")
+        with session.work(Team.quotation, "구매 동의 전 견적 확인") as stage:
+            current = _quote(session.draft_input, session, draft.quote_id, draft.created_at, stage)
+            if current.model_copy(update={"status": "CONFIRMED"}) != draft:
+                raise HTTPException(
+                    409, "가격 또는 호환 조건이 바뀌었습니다. 새 견적을 확인해 주세요."
+                )
+        try:
+            return purchases.save(
+                session.log,
+                draft,
+                session.draft_input,
+                session.approval_run_id,
+                preferences=session.draft_preferences,
+            )
+        except ReferenceQuoteConflict as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+
+@router.get("/purchases", response_model=list[c.PurchaseOut])
+def my_purchases(
+    request: Request,
+    response: Response,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+):
+    customer = session_from_cookie(request, "pc", revalidate=True)
+    if not customer:
+        raise HTTPException(401, "내 구매 내역을 보려면 로그인해 주세요.")
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return purchases.history(
+            customer.identity.company_id, customer.identity.account_id, offset=offset, limit=limit
+        )
+    except (MySQLError, OSError) as exc:
+        raise HTTPException(503, "구매 내역을 읽지 못했습니다.") from exc
 
 
 @router.get("/sessions/{session_id}/messages", response_model=list[c.MessageOut])
@@ -305,37 +382,37 @@ def messages(request: Request, session_id: str):
 
 @router.post("/sessions/{session_id}/messages", response_model=c.ReplyOut)
 def send_message(request: Request, session_id: str, body: c.MessageIn):
-    from app.companies.policy_consultation import answer_policy
+    from app.companies.policy_consultation import lookup_policy
     from app.domains.hardware.pc_consultation import service
-    from app.domains.hardware.pc_consultation.candidate_answers import answer_question
 
-    with _operation(
-        request, session_id, Team.consultation, "상담 근거 검색 및 답변", survey=body.survey
-    ) as (session, _):
-        if len(session.messages) >= 200:
+    with _operation(request, session_id, Team.consultation, "상담 근거 검색 및 답변") as (
+        session,
+        _,
+    ):
+        if len(session.messages) > 198:
             raise HTTPException(429, "이 상담의 대화 한도에 도달했습니다. 새 상담을 시작해 주세요.")
-        survey = session.survey_inputs(session.survey, body.cooling) if session.survey else None
-        history = [m.model_dump(mode="json") for m in session.messages[-8:]]
-        answer = answer_policy(body.text, domain="hardware", company_id=session.log.company_id)
-        if answer is None:
-            answer = _call(answer_question, body.text, session.candidate_explanations, survey)
-        if answer is None:
-            answer = _call(service.chat, body.text, survey, body.selected, history)
-        question = c.MessageOut(
-            id=len(session.messages) + 1,
-            created_at=datetime.now(UTC),
-            content=body.text,
-            role="user",
+        current = body.survey or session.survey or session.pending_survey
+        preview = current is not None and current != session.survey
+        survey = None
+        if preview:
+            if body.selected or body.cooling:
+                session.check_survey(current)
+            survey = {**current.model_dump(), "_preview": True}
+        elif current:
+            survey = session.survey_inputs(current, body.cooling)
+        history = session.history()
+        policy = lookup_policy(body.text, domain="hardware", company_id=session.log.company_id)
+        answer = _call(
+            service.chat,
+            body.text,
+            survey,
+            body.selected,
+            history,
+            {} if preview else session.candidate_explanations,
+            **({"store_policy": policy} if policy is not None else {}),
         )
-        reply = c.MessageOut(
-            id=len(session.messages) + 2,
-            created_at=datetime.now(UTC),
-            content=answer["text"],
-            sources=answer.get("sources", []),
-            role="assistant",
-        )
-        session.messages.extend([question, reply])
-        recorder.messages(session.log, [question, reply])
+        session.add_message("user", body.text)
+        reply = session.add_message("assistant", answer["text"], answer.get("sources", []))
         session.candidate_preferences.update(answer.get("_preferences", ()))
         if answer.get("_preferences"):
             session.candidate_explanations.clear()

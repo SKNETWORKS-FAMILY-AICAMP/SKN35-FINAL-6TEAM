@@ -85,7 +85,7 @@ describe("가구 상담 상태", () => {
     const confirmed = run([
       ...ready,
       { type: "PICK", product: product("00228705") },
-      { type: "CONFIRM", at: "2026-12-03T10:00:00Z" },
+      { type: "CONFIRM", quoteId: "fixture", at: "2026-12-03T10:00:00Z" },
     ]);
     expect(confirmed.confirmedAt).not.toBeNull();
     expect(reducer(confirmed, { type: "BUDGET", budget: 1 }).confirmedAt).toBeNull();
@@ -97,7 +97,7 @@ describe("가구 상담 상태", () => {
     const confirmed = run(
       [
         { type: "AUTO", items: picked.items.map((item) => ({ ...item, x: 2000 })) },
-        { type: "CONFIRM", at: "2026-12-03T10:00:00Z" },
+        { type: "CONFIRM", quoteId: "fixture", at: "2026-12-03T10:00:00Z" },
       ],
       picked,
     );

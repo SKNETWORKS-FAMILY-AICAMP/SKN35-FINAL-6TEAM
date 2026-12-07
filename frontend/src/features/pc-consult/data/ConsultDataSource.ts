@@ -8,6 +8,7 @@ import type {
   ConsultPlan,
   Part,
   Progress,
+  Purchase,
   Quote,
   SaveReceipt,
   SelectionMap,
@@ -20,6 +21,8 @@ export interface ConsultDataSource {
   initialize?(): Promise<void>;
   getCatalogSummary?(): Promise<CatalogSummary>;
   getDemoSurvey?(): Promise<Survey>;
+  purchase?(quoteId: string): Promise<Purchase>;
+  purchases?(offset: number, limit: number): Promise<Purchase[]>;
   searchParts(category: Category, query: string): Promise<Part[]>;
   planConsultation(survey: Survey): Promise<ConsultPlan>;
   getCandidates(

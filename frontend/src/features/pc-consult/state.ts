@@ -22,6 +22,20 @@ export type ConsultScreen =
 
 type ActivePlan = ConsultPlan & { fixedBudgetCategory?: Category };
 
+export function surveyErrors(survey: Survey) {
+  const errors: Partial<Record<"budget" | "purposes" | "owned" | "problems", string>> = {};
+  if (!Number.isSafeInteger(survey.budget) || survey.budget <= 0 || survey.budget > 1_000_000_000)
+    errors.budget = "전체 예산을 1원 이상 10억 원 이하로 입력해 주세요.";
+  if (!survey.purposes.length) errors.purposes = "사용 목적을 하나 이상 선택해 주세요.";
+  if (survey.mode === "replacement") {
+    if (!Object.values(survey.owned).some(Boolean))
+      errors.owned = "현재 보유한 부품을 하나 이상 선택하거나 직접 입력해 주세요.";
+    if (!survey.problems.length)
+      errors.problems = "교체 대상을 정할 수 있도록 가까운 문제를 하나 이상 선택해 주세요.";
+  }
+  return errors;
+}
+
 export function categoryBudget(
   survey: Survey,
   plan: ActivePlan,
@@ -75,7 +89,7 @@ export interface ConsultState {
 
 export type ConsultEvent =
   | { type: "ENTER"; account: AccountKind }
-  | { type: "CHOOSE_MODE"; mode: ConsultMode; intake?: QuoteIntake }
+  | { type: "CHOOSE_MODE"; mode: ConsultMode; intake?: QuoteIntake; owned?: Survey["owned"] }
   | { type: "SURVEY_REVIEW"; survey: Survey }
   | { type: "EDIT_SURVEY" }
   | {
@@ -259,7 +273,11 @@ export function consultReducer(state: ConsultState, event: ConsultEvent): Consul
         ...initialConsultState(),
         account: state.account,
         screen: "survey",
-        survey: { ...blankSurvey(event.mode), ...event.intake },
+        survey: {
+          ...blankSurvey(event.mode),
+          ...event.intake,
+          ...(event.owned && { owned: event.owned }),
+        },
       };
     case "SURVEY_REVIEW":
       return { ...withoutRequest(state), screen: "review", survey: event.survey };

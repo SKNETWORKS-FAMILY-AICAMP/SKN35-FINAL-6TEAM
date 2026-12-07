@@ -1,0 +1,2116 @@
+{
+  "seed": 3107,
+  "train": 130,
+  "validation": 41,
+  "split_sha256": {
+    "train": "a3895006f59b5fe5511c9895d86ab5e1a97414488e3ccf1f86e190a5b0162637",
+    "validation": "444cbb17052157d122cec82ab215442973ef88c9e2f8ecfe1e938f939b593e31"
+  },
+  "base_validation": {
+    "top1": 26,
+    "n": 41,
+    "both": 5,
+    "pairs": 15,
+    "single": 10,
+    "singles": 11,
+    "mrr": 0.7804878048780488
+  },
+  "selection": "mean of both-correct pair rate and single top1; then MRR, then simpler model",
+  "batch_size": 12,
+  "lr": 0.001,
+  "max_epochs": 30,
+  "patience": 5,
+  "anchor_strength": 2,
+  "hard_negative_weight": 2,
+  "temperature": 0.06,
+  "trials": {
+    "old_data_norm": {
+      "selected_epoch": 5,
+      "epochs_run": 10,
+      "optimizer_updates": 60,
+      "history": [
+        {
+          "epoch": 1,
+          "train": {
+            "top1": 34,
+            "n": 64,
+            "both": 5,
+            "pairs": 30,
+            "single": 3,
+            "singles": 4,
+            "mrr": 0.6859375
+          },
+          "validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7845528455284553
+          },
+          "float_validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7845528455284553
+          }
+        },
+        {
+          "epoch": 2,
+          "train": {
+            "top1": 33,
+            "n": 64,
+            "both": 4,
+            "pairs": 30,
+            "single": 3,
+            "singles": 4,
+            "mrr": 0.6807291666666666
+          },
+          "validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7845528455284553
+          },
+          "float_validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7845528455284553
+          }
+        },
+        {
+          "epoch": 3,
+          "train": {
+            "top1": 33,
+            "n": 64,
+            "both": 4,
+            "pairs": 30,
+            "single": 3,
+            "singles": 4,
+            "mrr": 0.6809895833333333
+          },
+          "validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7845528455284553
+          },
+          "float_validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7845528455284553
+          }
+        },
+        {
+          "epoch": 4,
+          "train": {
+            "top1": 33,
+            "n": 64,
+            "both": 4,
+            "pairs": 30,
+            "single": 3,
+            "singles": 4,
+            "mrr": 0.6809895833333333
+          },
+          "validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7865853658536586
+          },
+          "float_validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7865853658536586
+          }
+        },
+        {
+          "epoch": 5,
+          "train": {
+            "top1": 34,
+            "n": 64,
+            "both": 4,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.6888020833333333
+          },
+          "validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7886178861788616
+          },
+          "float_validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7886178861788616
+          }
+        },
+        {
+          "epoch": 6,
+          "train": {
+            "top1": 34,
+            "n": 64,
+            "both": 4,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.6940104166666666
+          },
+          "validation": {
+            "top1": 25,
+            "n": 41,
+            "both": 4,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7764227642276422
+          },
+          "float_validation": {
+            "top1": 25,
+            "n": 41,
+            "both": 4,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7764227642276422
+          }
+        },
+        {
+          "epoch": 7,
+          "train": {
+            "top1": 33,
+            "n": 64,
+            "both": 4,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.6885416666666666
+          },
+          "validation": {
+            "top1": 25,
+            "n": 41,
+            "both": 4,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7764227642276422
+          },
+          "float_validation": {
+            "top1": 25,
+            "n": 41,
+            "both": 4,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7764227642276422
+          }
+        },
+        {
+          "epoch": 8,
+          "train": {
+            "top1": 33,
+            "n": 64,
+            "both": 4,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.6885416666666666
+          },
+          "validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 4,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7886178861788616
+          },
+          "float_validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 4,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7886178861788616
+          }
+        },
+        {
+          "epoch": 9,
+          "train": {
+            "top1": 33,
+            "n": 64,
+            "both": 4,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.6893229166666667
+          },
+          "validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 4,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7886178861788616
+          },
+          "float_validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 4,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7886178861788616
+          }
+        },
+        {
+          "epoch": 10,
+          "train": {
+            "top1": 33,
+            "n": 64,
+            "both": 4,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.6888020833333333
+          },
+          "validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 4,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7886178861788616
+          },
+          "float_validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 4,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7886178861788616
+          }
+        }
+      ],
+      "trainable_parameters": 2048,
+      "exported_validation": {
+        "top1": 26,
+        "n": 41,
+        "both": 5,
+        "pairs": 15,
+        "single": 10,
+        "singles": 11,
+        "mrr": 0.7886178861788616
+      }
+    },
+    "old_data_projection": {
+      "selected_epoch": 17,
+      "epochs_run": 22,
+      "optimizer_updates": 132,
+      "history": [
+        {
+          "epoch": 1,
+          "train": {
+            "top1": 34,
+            "n": 64,
+            "both": 5,
+            "pairs": 30,
+            "single": 3,
+            "singles": 4,
+            "mrr": 0.6859375
+          },
+          "validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7845528455284553
+          },
+          "float_validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7845528455284553
+          }
+        },
+        {
+          "epoch": 2,
+          "train": {
+            "top1": 33,
+            "n": 64,
+            "both": 4,
+            "pairs": 30,
+            "single": 3,
+            "singles": 4,
+            "mrr": 0.6794270833333333
+          },
+          "validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7845528455284553
+          },
+          "float_validation": {
+            "top1": 25,
+            "n": 41,
+            "both": 4,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7723577235772358
+          }
+        },
+        {
+          "epoch": 3,
+          "train": {
+            "top1": 33,
+            "n": 64,
+            "both": 4,
+            "pairs": 30,
+            "single": 3,
+            "singles": 4,
+            "mrr": 0.6815104166666666
+          },
+          "validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7845528455284553
+          },
+          "float_validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 3,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7947154471544714
+          }
+        },
+        {
+          "epoch": 4,
+          "train": {
+            "top1": 34,
+            "n": 64,
+            "both": 4,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.6893229166666666
+          },
+          "validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7845528455284553
+          },
+          "float_validation": {
+            "top1": 28,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.823170731707317
+          }
+        },
+        {
+          "epoch": 5,
+          "train": {
+            "top1": 35,
+            "n": 64,
+            "both": 5,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.7052083333333333
+          },
+          "validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 4,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7886178861788616
+          },
+          "float_validation": {
+            "top1": 31,
+            "n": 41,
+            "both": 7,
+            "pairs": 15,
+            "single": 9,
+            "singles": 11,
+            "mrr": 0.8597560975609756
+          }
+        },
+        {
+          "epoch": 6,
+          "train": {
+            "top1": 38,
+            "n": 64,
+            "both": 6,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.7341145833333333
+          },
+          "validation": {
+            "top1": 29,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8353658536585366
+          },
+          "float_validation": {
+            "top1": 31,
+            "n": 41,
+            "both": 7,
+            "pairs": 15,
+            "single": 9,
+            "singles": 11,
+            "mrr": 0.8597560975609756
+          }
+        },
+        {
+          "epoch": 7,
+          "train": {
+            "top1": 39,
+            "n": 64,
+            "both": 6,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.7552083333333333
+          },
+          "validation": {
+            "top1": 30,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.8516260162601625
+          },
+          "float_validation": {
+            "top1": 30,
+            "n": 41,
+            "both": 6,
+            "pairs": 15,
+            "single": 9,
+            "singles": 11,
+            "mrr": 0.8463414634146342
+          }
+        },
+        {
+          "epoch": 8,
+          "train": {
+            "top1": 38,
+            "n": 64,
+            "both": 6,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.75
+          },
+          "validation": {
+            "top1": 31,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.8638211382113822
+          },
+          "float_validation": {
+            "top1": 29,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 9,
+            "singles": 11,
+            "mrr": 0.8300813008130081
+          }
+        },
+        {
+          "epoch": 9,
+          "train": {
+            "top1": 38,
+            "n": 64,
+            "both": 6,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.7505208333333333
+          },
+          "validation": {
+            "top1": 31,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.8678861788617886
+          },
+          "float_validation": {
+            "top1": 29,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 9,
+            "singles": 11,
+            "mrr": 0.8292682926829268
+          }
+        },
+        {
+          "epoch": 10,
+          "train": {
+            "top1": 40,
+            "n": 64,
+            "both": 10,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.7838541666666667
+          },
+          "validation": {
+            "top1": 31,
+            "n": 41,
+            "both": 6,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8638211382113822
+          },
+          "float_validation": {
+            "top1": 30,
+            "n": 41,
+            "both": 6,
+            "pairs": 15,
+            "single": 9,
+            "singles": 11,
+            "mrr": 0.8434959349593496
+          }
+        },
+        {
+          "epoch": 11,
+          "train": {
+            "top1": 43,
+            "n": 64,
+            "both": 11,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.8072916666666667
+          },
+          "validation": {
+            "top1": 30,
+            "n": 41,
+            "both": 6,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8516260162601628
+          },
+          "float_validation": {
+            "top1": 30,
+            "n": 41,
+            "both": 6,
+            "pairs": 15,
+            "single": 9,
+            "singles": 11,
+            "mrr": 0.8463414634146342
+          }
+        },
+        {
+          "epoch": 12,
+          "train": {
+            "top1": 44,
+            "n": 64,
+            "both": 12,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.8229166666666667
+          },
+          "validation": {
+            "top1": 32,
+            "n": 41,
+            "both": 7,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8760162601626017
+          },
+          "float_validation": {
+            "top1": 30,
+            "n": 41,
+            "both": 6,
+            "pairs": 15,
+            "single": 9,
+            "singles": 11,
+            "mrr": 0.8422764227642277
+          }
+        },
+        {
+          "epoch": 13,
+          "train": {
+            "top1": 45,
+            "n": 64,
+            "both": 12,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.8385416666666667
+          },
+          "validation": {
+            "top1": 31,
+            "n": 41,
+            "both": 6,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8565040650406505
+          },
+          "float_validation": {
+            "top1": 30,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8390243902439026
+          }
+        },
+        {
+          "epoch": 14,
+          "train": {
+            "top1": 47,
+            "n": 64,
+            "both": 13,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.8567708333333333
+          },
+          "validation": {
+            "top1": 31,
+            "n": 41,
+            "both": 6,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8552845528455284
+          },
+          "float_validation": {
+            "top1": 31,
+            "n": 41,
+            "both": 6,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.851219512195122
+          }
+        },
+        {
+          "epoch": 15,
+          "train": {
+            "top1": 49,
+            "n": 64,
+            "both": 15,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.875
+          },
+          "validation": {
+            "top1": 31,
+            "n": 41,
+            "both": 6,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8538908246225321
+          },
+          "float_validation": {
+            "top1": 31,
+            "n": 41,
+            "both": 6,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8504065040650407
+          }
+        },
+        {
+          "epoch": 16,
+          "train": {
+            "top1": 50,
+            "n": 64,
+            "both": 16,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.8880208333333334
+          },
+          "validation": {
+            "top1": 31,
+            "n": 41,
+            "both": 6,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8579558652729384
+          },
+          "float_validation": {
+            "top1": 31,
+            "n": 41,
+            "both": 6,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8579558652729384
+          }
+        },
+        {
+          "epoch": 17,
+          "train": {
+            "top1": 52,
+            "n": 64,
+            "both": 18,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.9036458333333334
+          },
+          "validation": {
+            "top1": 32,
+            "n": 41,
+            "both": 6,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.870150987224158
+          },
+          "float_validation": {
+            "top1": 31,
+            "n": 41,
+            "both": 6,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8579558652729384
+          }
+        },
+        {
+          "epoch": 18,
+          "train": {
+            "top1": 53,
+            "n": 64,
+            "both": 19,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.9140625
+          },
+          "validation": {
+            "top1": 32,
+            "n": 41,
+            "both": 7,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.870150987224158
+          },
+          "float_validation": {
+            "top1": 30,
+            "n": 41,
+            "both": 6,
+            "pairs": 15,
+            "single": 9,
+            "singles": 11,
+            "mrr": 0.8457607433217189
+          }
+        },
+        {
+          "epoch": 19,
+          "train": {
+            "top1": 54,
+            "n": 64,
+            "both": 20,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.921875
+          },
+          "validation": {
+            "top1": 31,
+            "n": 41,
+            "both": 6,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8579558652729384
+          },
+          "float_validation": {
+            "top1": 31,
+            "n": 41,
+            "both": 6,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8579558652729384
+          }
+        },
+        {
+          "epoch": 20,
+          "train": {
+            "top1": 56,
+            "n": 64,
+            "both": 22,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.9375
+          },
+          "validation": {
+            "top1": 31,
+            "n": 41,
+            "both": 6,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8534552845528456
+          },
+          "float_validation": {
+            "top1": 31,
+            "n": 41,
+            "both": 6,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8534552845528456
+          }
+        },
+        {
+          "epoch": 21,
+          "train": {
+            "top1": 56,
+            "n": 64,
+            "both": 22,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.9375
+          },
+          "validation": {
+            "top1": 32,
+            "n": 41,
+            "both": 7,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8656504065040651
+          },
+          "float_validation": {
+            "top1": 32,
+            "n": 41,
+            "both": 7,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8656504065040651
+          }
+        },
+        {
+          "epoch": 22,
+          "train": {
+            "top1": 57,
+            "n": 64,
+            "both": 23,
+            "pairs": 30,
+            "single": 4,
+            "singles": 4,
+            "mrr": 0.9453125
+          },
+          "validation": {
+            "top1": 32,
+            "n": 41,
+            "both": 7,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8656504065040651
+          },
+          "float_validation": {
+            "top1": 32,
+            "n": 41,
+            "both": 7,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8656504065040651
+          }
+        }
+      ],
+      "trainable_parameters": 43008,
+      "exported_validation": {
+        "top1": 32,
+        "n": 41,
+        "both": 6,
+        "pairs": 15,
+        "single": 11,
+        "singles": 11,
+        "mrr": 0.870150987224158
+      },
+      "changed_int8_weights": 1192630
+    },
+    "augmented_norm": {
+      "selected_epoch": 1,
+      "epochs_run": 6,
+      "optimizer_updates": 66,
+      "history": [
+        {
+          "epoch": 1,
+          "train": {
+            "top1": 79,
+            "n": 130,
+            "both": 13,
+            "pairs": 55,
+            "single": 17,
+            "singles": 20,
+            "mrr": 0.7473076923076923
+          },
+          "validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7845528455284553
+          },
+          "float_validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7845528455284553
+          }
+        },
+        {
+          "epoch": 2,
+          "train": {
+            "top1": 79,
+            "n": 130,
+            "both": 13,
+            "pairs": 55,
+            "single": 17,
+            "singles": 20,
+            "mrr": 0.7483333333333333
+          },
+          "validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7845528455284553
+          },
+          "float_validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7845528455284553
+          }
+        },
+        {
+          "epoch": 3,
+          "train": {
+            "top1": 80,
+            "n": 130,
+            "both": 13,
+            "pairs": 55,
+            "single": 18,
+            "singles": 20,
+            "mrr": 0.7534615384615384
+          },
+          "validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7845528455284553
+          },
+          "float_validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7845528455284553
+          }
+        },
+        {
+          "epoch": 4,
+          "train": {
+            "top1": 80,
+            "n": 130,
+            "both": 13,
+            "pairs": 55,
+            "single": 18,
+            "singles": 20,
+            "mrr": 0.7537179487179486
+          },
+          "validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7825203252032519
+          },
+          "float_validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7825203252032519
+          }
+        },
+        {
+          "epoch": 5,
+          "train": {
+            "top1": 81,
+            "n": 130,
+            "both": 14,
+            "pairs": 55,
+            "single": 18,
+            "singles": 20,
+            "mrr": 0.7601282051282051
+          },
+          "validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7825203252032519
+          },
+          "float_validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7825203252032519
+          }
+        },
+        {
+          "epoch": 6,
+          "train": {
+            "top1": 81,
+            "n": 130,
+            "both": 14,
+            "pairs": 55,
+            "single": 18,
+            "singles": 20,
+            "mrr": 0.7614102564102564
+          },
+          "validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7825203252032519
+          },
+          "float_validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7825203252032519
+          }
+        }
+      ],
+      "trainable_parameters": 2048,
+      "exported_validation": {
+        "top1": 26,
+        "n": 41,
+        "both": 5,
+        "pairs": 15,
+        "single": 10,
+        "singles": 11,
+        "mrr": 0.7845528455284553
+      }
+    },
+    "augmented_projection": {
+      "selected_epoch": 22,
+      "epochs_run": 27,
+      "optimizer_updates": 297,
+      "history": [
+        {
+          "epoch": 1,
+          "train": {
+            "top1": 78,
+            "n": 130,
+            "both": 12,
+            "pairs": 55,
+            "single": 17,
+            "singles": 20,
+            "mrr": 0.7434615384615385
+          },
+          "validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7845528455284553
+          },
+          "float_validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7845528455284553
+          }
+        },
+        {
+          "epoch": 2,
+          "train": {
+            "top1": 79,
+            "n": 130,
+            "both": 12,
+            "pairs": 55,
+            "single": 18,
+            "singles": 20,
+            "mrr": 0.7483333333333333
+          },
+          "validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7845528455284553
+          },
+          "float_validation": {
+            "top1": 28,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8272357723577235
+          }
+        },
+        {
+          "epoch": 3,
+          "train": {
+            "top1": 81,
+            "n": 130,
+            "both": 14,
+            "pairs": 55,
+            "single": 18,
+            "singles": 20,
+            "mrr": 0.7614102564102563
+          },
+          "validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7825203252032519
+          },
+          "float_validation": {
+            "top1": 30,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8597560975609756
+          }
+        },
+        {
+          "epoch": 4,
+          "train": {
+            "top1": 87,
+            "n": 130,
+            "both": 17,
+            "pairs": 55,
+            "single": 18,
+            "singles": 20,
+            "mrr": 0.7911538461538461
+          },
+          "validation": {
+            "top1": 26,
+            "n": 41,
+            "both": 4,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.7804878048780487
+          },
+          "float_validation": {
+            "top1": 31,
+            "n": 41,
+            "both": 6,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8719512195121951
+          }
+        },
+        {
+          "epoch": 5,
+          "train": {
+            "top1": 86,
+            "n": 130,
+            "both": 16,
+            "pairs": 55,
+            "single": 18,
+            "singles": 20,
+            "mrr": 0.7920512820512821
+          },
+          "validation": {
+            "top1": 29,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8211382113821137
+          },
+          "float_validation": {
+            "top1": 32,
+            "n": 41,
+            "both": 7,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8760162601626016
+          }
+        },
+        {
+          "epoch": 6,
+          "train": {
+            "top1": 90,
+            "n": 130,
+            "both": 19,
+            "pairs": 55,
+            "single": 19,
+            "singles": 20,
+            "mrr": 0.8097435897435897
+          },
+          "validation": {
+            "top1": 29,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8272357723577235
+          },
+          "float_validation": {
+            "top1": 35,
+            "n": 41,
+            "both": 9,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.9207317073170732
+          }
+        },
+        {
+          "epoch": 7,
+          "train": {
+            "top1": 90,
+            "n": 130,
+            "both": 19,
+            "pairs": 55,
+            "single": 19,
+            "singles": 20,
+            "mrr": 0.8128205128205127
+          },
+          "validation": {
+            "top1": 31,
+            "n": 41,
+            "both": 5,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.855691056910569
+          },
+          "float_validation": {
+            "top1": 32,
+            "n": 41,
+            "both": 6,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.8739837398373984
+          }
+        },
+        {
+          "epoch": 8,
+          "train": {
+            "top1": 91,
+            "n": 130,
+            "both": 20,
+            "pairs": 55,
+            "single": 19,
+            "singles": 20,
+            "mrr": 0.8251282051282052
+          },
+          "validation": {
+            "top1": 32,
+            "n": 41,
+            "both": 6,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.8678861788617885
+          },
+          "float_validation": {
+            "top1": 33,
+            "n": 41,
+            "both": 7,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.8841463414634146
+          }
+        },
+        {
+          "epoch": 9,
+          "train": {
+            "top1": 98,
+            "n": 130,
+            "both": 25,
+            "pairs": 55,
+            "single": 20,
+            "singles": 20,
+            "mrr": 0.861153846153846
+          },
+          "validation": {
+            "top1": 32,
+            "n": 41,
+            "both": 8,
+            "pairs": 15,
+            "single": 9,
+            "singles": 11,
+            "mrr": 0.8760162601626017
+          },
+          "float_validation": {
+            "top1": 33,
+            "n": 41,
+            "both": 8,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8849593495934959
+          }
+        },
+        {
+          "epoch": 10,
+          "train": {
+            "top1": 98,
+            "n": 130,
+            "both": 26,
+            "pairs": 55,
+            "single": 20,
+            "singles": 20,
+            "mrr": 0.8624358974358974
+          },
+          "validation": {
+            "top1": 33,
+            "n": 41,
+            "both": 8,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8849593495934959
+          },
+          "float_validation": {
+            "top1": 34,
+            "n": 41,
+            "both": 9,
+            "pairs": 15,
+            "single": 10,
+            "singles": 11,
+            "mrr": 0.8963414634146342
+          }
+        },
+        {
+          "epoch": 11,
+          "train": {
+            "top1": 105,
+            "n": 130,
+            "both": 30,
+            "pairs": 55,
+            "single": 20,
+            "singles": 20,
+            "mrr": 0.8955128205128204
+          },
+          "validation": {
+            "top1": 34,
+            "n": 41,
+            "both": 8,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.8957607433217191
+          },
+          "float_validation": {
+            "top1": 35,
+            "n": 41,
+            "both": 9,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.9075203252032521
+          }
+        },
+        {
+          "epoch": 12,
+          "train": {
+            "top1": 106,
+            "n": 130,
+            "both": 31,
+            "pairs": 55,
+            "single": 20,
+            "singles": 20,
+            "mrr": 0.9019230769230769
+          },
+          "validation": {
+            "top1": 35,
+            "n": 41,
+            "both": 9,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.9075203252032521
+          },
+          "float_validation": {
+            "top1": 35,
+            "n": 41,
+            "both": 9,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.9075203252032521
+          }
+        },
+        {
+          "epoch": 13,
+          "train": {
+            "top1": 110,
+            "n": 130,
+            "both": 35,
+            "pairs": 55,
+            "single": 20,
+            "singles": 20,
+            "mrr": 0.9217948717948717
+          },
+          "validation": {
+            "top1": 35,
+            "n": 41,
+            "both": 9,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.9075203252032521
+          },
+          "float_validation": {
+            "top1": 35,
+            "n": 41,
+            "both": 9,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.9075203252032521
+          }
+        },
+        {
+          "epoch": 14,
+          "train": {
+            "top1": 116,
+            "n": 130,
+            "both": 41,
+            "pairs": 55,
+            "single": 20,
+            "singles": 20,
+            "mrr": 0.9461538461538461
+          },
+          "validation": {
+            "top1": 33,
+            "n": 41,
+            "both": 8,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.883130081300813
+          },
+          "float_validation": {
+            "top1": 35,
+            "n": 41,
+            "both": 9,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.9075203252032521
+          }
+        },
+        {
+          "epoch": 15,
+          "train": {
+            "top1": 119,
+            "n": 130,
+            "both": 44,
+            "pairs": 55,
+            "single": 20,
+            "singles": 20,
+            "mrr": 0.9576923076923077
+          },
+          "validation": {
+            "top1": 36,
+            "n": 41,
+            "both": 10,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.9197154471544716
+          },
+          "float_validation": {
+            "top1": 36,
+            "n": 41,
+            "both": 10,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.9197154471544716
+          }
+        },
+        {
+          "epoch": 16,
+          "train": {
+            "top1": 121,
+            "n": 130,
+            "both": 46,
+            "pairs": 55,
+            "single": 20,
+            "singles": 20,
+            "mrr": 0.9653846153846154
+          },
+          "validation": {
+            "top1": 35,
+            "n": 41,
+            "both": 10,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.9034552845528456
+          },
+          "float_validation": {
+            "top1": 35,
+            "n": 41,
+            "both": 10,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.9034552845528456
+          }
+        },
+        {
+          "epoch": 17,
+          "train": {
+            "top1": 125,
+            "n": 130,
+            "both": 50,
+            "pairs": 55,
+            "single": 20,
+            "singles": 20,
+            "mrr": 0.9807692307692307
+          },
+          "validation": {
+            "top1": 36,
+            "n": 41,
+            "both": 10,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.9258130081300812
+          },
+          "float_validation": {
+            "top1": 36,
+            "n": 41,
+            "both": 10,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.9258130081300812
+          }
+        },
+        {
+          "epoch": 18,
+          "train": {
+            "top1": 127,
+            "n": 130,
+            "both": 52,
+            "pairs": 55,
+            "single": 20,
+            "singles": 20,
+            "mrr": 0.9884615384615385
+          },
+          "validation": {
+            "top1": 34,
+            "n": 41,
+            "both": 9,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.8973577235772358
+          },
+          "float_validation": {
+            "top1": 34,
+            "n": 41,
+            "both": 9,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.9014227642276421
+          }
+        },
+        {
+          "epoch": 19,
+          "train": {
+            "top1": 128,
+            "n": 130,
+            "both": 53,
+            "pairs": 55,
+            "single": 20,
+            "singles": 20,
+            "mrr": 0.9923076923076923
+          },
+          "validation": {
+            "top1": 34,
+            "n": 41,
+            "both": 9,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.8949864498644986
+          },
+          "float_validation": {
+            "top1": 34,
+            "n": 41,
+            "both": 9,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.8949864498644986
+          }
+        },
+        {
+          "epoch": 20,
+          "train": {
+            "top1": 128,
+            "n": 130,
+            "both": 53,
+            "pairs": 55,
+            "single": 20,
+            "singles": 20,
+            "mrr": 0.9923076923076923
+          },
+          "validation": {
+            "top1": 35,
+            "n": 41,
+            "both": 10,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.9092140921409213
+          },
+          "float_validation": {
+            "top1": 35,
+            "n": 41,
+            "both": 10,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.9092140921409213
+          }
+        },
+        {
+          "epoch": 21,
+          "train": {
+            "top1": 128,
+            "n": 130,
+            "both": 53,
+            "pairs": 55,
+            "single": 20,
+            "singles": 20,
+            "mrr": 0.9923076923076923
+          },
+          "validation": {
+            "top1": 34,
+            "n": 41,
+            "both": 9,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.8947154471544716
+          },
+          "float_validation": {
+            "top1": 34,
+            "n": 41,
+            "both": 9,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.8947154471544716
+          }
+        },
+        {
+          "epoch": 22,
+          "train": {
+            "top1": 129,
+            "n": 130,
+            "both": 54,
+            "pairs": 55,
+            "single": 20,
+            "singles": 20,
+            "mrr": 0.9961538461538462
+          },
+          "validation": {
+            "top1": 36,
+            "n": 41,
+            "both": 11,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.9231707317073171
+          },
+          "float_validation": {
+            "top1": 35,
+            "n": 41,
+            "both": 10,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.9109756097560976
+          }
+        },
+        {
+          "epoch": 23,
+          "train": {
+            "top1": 130,
+            "n": 130,
+            "both": 55,
+            "pairs": 55,
+            "single": 20,
+            "singles": 20,
+            "mrr": 1.0
+          },
+          "validation": {
+            "top1": 35,
+            "n": 41,
+            "both": 10,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.9066888396156688
+          },
+          "float_validation": {
+            "top1": 35,
+            "n": 41,
+            "both": 10,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.9066888396156688
+          }
+        },
+        {
+          "epoch": 24,
+          "train": {
+            "top1": 130,
+            "n": 130,
+            "both": 55,
+            "pairs": 55,
+            "single": 20,
+            "singles": 20,
+            "mrr": 1.0
+          },
+          "validation": {
+            "top1": 35,
+            "n": 41,
+            "both": 10,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.9066888396156688
+          },
+          "float_validation": {
+            "top1": 35,
+            "n": 41,
+            "both": 10,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.9066888396156688
+          }
+        },
+        {
+          "epoch": 25,
+          "train": {
+            "top1": 130,
+            "n": 130,
+            "both": 55,
+            "pairs": 55,
+            "single": 20,
+            "singles": 20,
+            "mrr": 1.0
+          },
+          "validation": {
+            "top1": 34,
+            "n": 41,
+            "both": 9,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.8944937176644493
+          },
+          "float_validation": {
+            "top1": 34,
+            "n": 41,
+            "both": 9,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.8944937176644493
+          }
+        },
+        {
+          "epoch": 26,
+          "train": {
+            "top1": 130,
+            "n": 130,
+            "both": 55,
+            "pairs": 55,
+            "single": 20,
+            "singles": 20,
+            "mrr": 1.0
+          },
+          "validation": {
+            "top1": 35,
+            "n": 41,
+            "both": 10,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.905469327420547
+          },
+          "float_validation": {
+            "top1": 35,
+            "n": 41,
+            "both": 10,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.9066888396156688
+          }
+        },
+        {
+          "epoch": 27,
+          "train": {
+            "top1": 130,
+            "n": 130,
+            "both": 55,
+            "pairs": 55,
+            "single": 20,
+            "singles": 20,
+            "mrr": 1.0
+          },
+          "validation": {
+            "top1": 34,
+            "n": 41,
+            "both": 9,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.8965262379896526
+          },
+          "float_validation": {
+            "top1": 34,
+            "n": 41,
+            "both": 9,
+            "pairs": 15,
+            "single": 11,
+            "singles": 11,
+            "mrr": 0.8965262379896526
+          }
+        }
+      ],
+      "trainable_parameters": 43008,
+      "exported_validation": {
+        "top1": 36,
+        "n": 41,
+        "both": 11,
+        "pairs": 15,
+        "single": 11,
+        "singles": 11,
+        "mrr": 0.9231707317073171
+      },
+      "changed_int8_weights": 2426722
+    }
+  },
+  "previous_data_diagnostic": {
+    "public": {
+      "old_train": {
+        "top1": 34,
+        "n": 64,
+        "both": 5,
+        "pairs": 30,
+        "single": 3,
+        "singles": 4,
+        "mrr": 0.6833333333333333
+      },
+      "old_validation": {
+        "top1": 6,
+        "n": 12,
+        "both": 2,
+        "pairs": 6,
+        "single": 0,
+        "singles": 0,
+        "mrr": 0.6944444444444443
+      },
+      "current_validation": {
+        "top1": 26,
+        "n": 41,
+        "both": 5,
+        "pairs": 15,
+        "single": 10,
+        "singles": 11,
+        "mrr": 0.7804878048780488
+      }
+    },
+    "v1": {
+      "old_train": {
+        "top1": 60,
+        "n": 64,
+        "both": 26,
+        "pairs": 30,
+        "single": 4,
+        "singles": 4,
+        "mrr": 0.96875
+      },
+      "old_validation": {
+        "top1": 11,
+        "n": 12,
+        "both": 5,
+        "pairs": 6,
+        "single": 0,
+        "singles": 0,
+        "mrr": 0.9375
+      },
+      "current_validation": {
+        "top1": 29,
+        "n": 41,
+        "both": 8,
+        "pairs": 15,
+        "single": 7,
+        "singles": 11,
+        "mrr": 0.8112078977932637
+      }
+    }
+  },
+  "selected": "augmented_projection",
+  "checkpoint_sha256": "50c3d822b4e581b70740a2544c3d2cdd7f7c8658b0962beee3e120a3e5076138",
+  "fit_and_export_seconds": 129.96267294700374,
+  "base_onnx_sha256": "2237f770aad5c71bbc1fc2d361a57f9a37400574cc9eff32626f0cdb49234730",
+  "training_corpus_sha256": {
+    "consultation_cards.jsonl": "9e6ee321792a39c64df6a230d024df8382f37a5d7e309d5f2dd013e396cdf66d",
+    "consultation_supplement.jsonl": "2949f7055fae1eae87b37df629af4eed95aa7d44cae2091718b21c44b55eae9c"
+  }
+}

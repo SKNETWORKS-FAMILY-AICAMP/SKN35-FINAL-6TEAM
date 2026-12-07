@@ -13,9 +13,6 @@ from app.domains.hardware.ingestion.paths import DATA as DATA
 CATEGORIES = ("cpu", "motherboard", "ram", "gpu", "storage", "psu", "case", "cooler")
 COMPATIBILITY_REVIEWS = DATA / "docyx_compatibility.json"
 TABLES = (
-    "users",
-    "consultations",
-    "messages",
     "parts",
     "quotes",
     "quote_items",

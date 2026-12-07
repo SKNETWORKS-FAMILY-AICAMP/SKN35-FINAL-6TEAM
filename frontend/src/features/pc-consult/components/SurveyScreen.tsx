@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { PartVisual } from "./PartVisual";
 import "./surveyWindowLayout.css";
 import type { ConsultDataSource } from "../data/ConsultDataSource";
+import { surveyErrors } from "../state";
 import {
   CATEGORIES,
   CATEGORY_LABELS,
@@ -127,8 +128,10 @@ function OwnedPicker({
         <strong>{CATEGORY_LABELS[category]}</strong>
         <span>{value?.name ?? "보유 부품 선택"}</span>
         {value && (
-          <span className={`pc-badge ${value.part ? "pc-badge-ok" : "pc-badge-warn"}`}>
-            {value.part ? "목록에서 선택" : "미확인"}
+          <span
+            className={`pc-badge ${value.part || value.part_id ? "pc-badge-ok" : "pc-badge-warn"}`}
+          >
+            {value.part ? "목록에서 선택" : value.part_id ? "구매 내역에서 불러옴" : "미확인"}
           </span>
         )}
       </summary>
@@ -217,7 +220,7 @@ function OwnedPicker({
   );
 }
 
-type FormErrors = Partial<Record<"budget" | "purposes" | "owned" | "problems", string>>;
+type FormErrors = ReturnType<typeof surveyErrors>;
 
 export function SurveyScreen({
   survey,
@@ -245,14 +248,7 @@ export function SurveyScreen({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const next: FormErrors = {};
-    if (!Number.isSafeInteger(survey.budget) || survey.budget <= 0)
-      next.budget = "전체 예산을 1원 이상의 정수로 입력해 주세요.";
-    if (survey.purposes.length === 0) next.purposes = "사용 목적을 하나 이상 선택해 주세요.";
-    if (replacement && Object.values(survey.owned).filter(Boolean).length === 0)
-      next.owned = "현재 보유한 부품을 하나 이상 선택하거나 직접 입력해 주세요.";
-    if (replacement && survey.problems.length === 0)
-      next.problems = "교체 대상을 정할 수 있도록 가까운 문제를 하나 이상 선택해 주세요.";
+    const next = surveyErrors(survey);
     setErrors(next);
     if (Object.keys(next).length) {
       requestAnimationFrame(() =>
@@ -599,7 +595,9 @@ export function ReviewScreen({
                     <li key={category}>
                       <span>{CATEGORY_LABELS[category]}</span>
                       <strong>{owned.name}</strong>
-                      {!owned.part && <span className="pc-badge pc-badge-warn">미확인</span>}
+                      {!owned.part && !owned.part_id && (
+                        <span className="pc-badge pc-badge-warn">미확인</span>
+                      )}
                     </li>
                   );
                 })}

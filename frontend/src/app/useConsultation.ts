@@ -34,12 +34,13 @@ export function useConsultation(mode: PcCustomerSessionMode | null, attempt: num
     setConnection("connecting");
     setFailure(null);
     if (opening.current?.mode !== mode || opening.current.attempt !== attempt) {
+      setSession(null);
       opening.current = { mode, attempt, request: openSession(mode) };
     }
     void opening.current.request
       .then(({ session_id: id }) => {
         if (!active) return;
-        const api = createApiSource(id);
+        const api = createApiSource(id, mode === "required");
         setSession({ id, api, office: initialOfficeState() });
         unsubscribe = api.subscribe(
           (event) =>

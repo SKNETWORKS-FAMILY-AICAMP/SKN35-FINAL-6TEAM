@@ -108,10 +108,11 @@ describe("PC consultation transcript bridge", () => {
   it("appends only a memo and transparent guidance for typed or transcribed speech", () => {
     const chat = initialConsultChatState(now);
     const result = appendConsultMessage(chat, "  흰색 케이스로 바꿔 주세요.  ", now);
-    expect(result.messages.slice(-2).map((message) => message.role)).toEqual(["user", "assistant"]);
-    expect(result.messages.at(-2)!.content).toBe("흰색 케이스로 바꿔 주세요.");
-    expect(result.messages.at(-1)!.content).toContain("아래 선택 항목에서 반영");
-    expect(result.messages.at(-1)!.content).toContain("견적이 바뀌지 않습니다");
+    expect(result.messages).toHaveLength(chat.messages.length + 1);
+    expect(result.messages.at(-1)).toMatchObject({
+      role: "user",
+      content: "흰색 케이스로 바꿔 주세요.",
+    });
     expect(result.messages.every((message) => message.nlu === null)).toBe(true);
     expect(chat.messages).toHaveLength(1);
     expect(appendConsultMessage(chat, " \n ", now)).toBe(chat);
@@ -120,19 +121,15 @@ describe("PC consultation transcript bridge", () => {
     const chat = initialConsultChatState(now);
     const first = appendConsultMessage(chat, "요청 메모", now);
     const second = appendConsultMessage(first, "추가 메모", now);
-    expect(second.messages.map((message) => message.id)).toEqual([1, 2, 3, 4, 5]);
+    expect(second.messages.map((message) => message.id)).toEqual([1, 2, 3]);
     expect(appendConsultMessage(first, "추가 메모", now)).toEqual(second);
     expect(second.messages[0]).toBe(chat.messages[0]);
   });
-  it("answers an explicit why question using the displayed demo recommendation", () => {
-    const chat = appendConsultMessage(
-      initialChatState(),
-      "왜 추천해요?",
-      now,
-      readyToSelect().candidates,
-    );
-    expect(chat.messages.at(-1)?.content).toContain(candidate.part.name);
-    expect(chat.messages.at(-1)?.content).toContain(candidate.reason);
+  it("keeps a free-form demo question as a memo without synthesizing a reply", () => {
+    const chat = appendConsultMessage(initialChatState(), "왜 추천해요?", now);
+    expect(chat.messages.map(({ role, content }) => ({ role, content }))).toEqual([
+      { role: "user", content: "왜 추천해요?" },
+    ]);
   });
   it("records actual mode and survey choices in Korean", () => {
     const mode = transition(initialConsultState(), { type: "CHOOSE_MODE", mode: "new" });

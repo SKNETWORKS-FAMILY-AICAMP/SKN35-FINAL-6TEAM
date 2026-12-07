@@ -22,13 +22,14 @@ import { clearestCorner } from "./camera";
 import { measureFit } from "./candidates";
 import { SourceError, type InteriorSource, type SourceNote } from "./data/source";
 import { parseNeeds } from "./parseNeeds";
-import { answerFromScreen, GREETING, heard, nextHint, NO_MATERIAL, settle } from "./reply";
+import { GREETING, heard, screenContext, settle } from "./reply";
 import { RoomModel, type RoomView } from "./RoomModel";
 import {
   canOpen,
   initialState,
   judge,
   loadDraft,
+  newId,
   place,
   productPlacement,
   quoteOf,
@@ -41,6 +42,7 @@ import {
 import { PickStep, type Shelf } from "./steps/PickStep";
 import { PlaceStep } from "./steps/PlaceStep";
 import { QuoteStep } from "./steps/QuoteStep";
+import { FurnitureHistory } from "./steps/FurnitureHistory";
 import { RoomStep } from "./steps/RoomStep";
 import { cm, ROLE_LABELS, won, type Product, type Role } from "./types";
 import { useInteriorOffice } from "./useInteriorOffice";
@@ -66,7 +68,7 @@ function message(
     created_at: now(),
     quick_replies: [],
     nlu: null,
-    ...(sources?.length ? { sources } : {}),
+    ...(sources?.length ? { sources: sources.map(({ title, url }) => ({ title, url })) } : {}),
   };
 }
 
@@ -83,7 +85,49 @@ function useInteriorChat(
     pending: null,
     error: null,
   }));
+  const [formNotice, setFormNotice] = useState("");
   const memory = useRef<unknown>(null);
+  const [ready, setReady] = useState(!source.transcript);
+  const [reload, setReload] = useState(0);
+  const retryTurn = useRef<{ text: string; id: string } | null>(null);
+  const sending = useRef(false);
+  useEffect(() => {
+    let active = true;
+    setFormNotice("");
+    memory.current = null;
+    retryTurn.current = null;
+    const greeting = message(0, sessionId, "assistant", GREETING[source.kind]);
+    setChat({ messages: [greeting], pending: null, error: null });
+    setReady(!source.transcript);
+    if (source.transcript) {
+      source
+        .transcript(sessionId)
+        .then((data) => {
+          if (!active) return;
+          memory.current = data.memory ?? null;
+          setChat({
+            messages: [
+              greeting,
+              ...data.messages.map((row) => ({
+                ...message(row.id, sessionId, row.role, row.content, row.sources),
+                created_at: row.created_at,
+              })),
+            ],
+            pending: null,
+            error: null,
+          });
+          setReady(true);
+        })
+        .catch((error: unknown) => {
+          if (!active) return;
+          if (error instanceof SourceError && error.status === 401) return onExpired();
+          setChat((current) => ({ ...current, error: "상담 기록을 불러올 수 없습니다." }));
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [source, sessionId, onExpired, reload]);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -95,58 +139,63 @@ function useInteriorChat(
   const send = useCallback(
     async (raw: string) => {
       const text = raw.trim();
-      if (!text) return;
-      const add = (content: string, sources?: SourceNote[]) =>
+      if (!text || !ready || sending.current) return;
+      const add = (content?: string, sources?: SourceNote[]) =>
         setChat((current) => {
           const id = (current.messages.at(-1)?.id ?? 0) + 1;
           return {
             messages: [
               ...current.messages,
               message(id, sessionId, "user", text),
-              message(id + 1, sessionId, "assistant", content, sources),
+              ...(content ? [message(id + 1, sessionId, "assistant", content, sources)] : []),
             ],
             pending: null,
             error: null,
           };
         });
       const noted = apply(text);
-      const question = /\?|어떻|어떤|언제|되나|될까|인가|까요|나요|알려|추천|왜/.test(text);
-      const local =
-        noted && !question
-          ? null
-          : answerFromScreen(text, stateRef.current, judge(stateRef.current));
-      if (source.ask && !local && (question || !noted)) {
-        setChat((current) => ({ ...current, pending: text, error: null }));
-        try {
-          const state = stateRef.current;
-          const answer = await source.ask({
-            question: text,
-            memory: memory.current,
-            plan: serverPlan(state.room, state.items, judge(state)),
-          });
-          if (!alive.current) return;
-          memory.current = answer.memory;
-          add([noted, answer.text].filter(Boolean).join("\n\n"), answer.sources);
-        } catch (error) {
-          if (!alive.current) return;
-          if (error instanceof SourceError && error.status === 401) return onExpired();
-          const reason =
-            error instanceof SourceError
-              ? error.message
-              : "상담 서버에 닿지 않습니다. 상품 고르기와 배치는 계속할 수 있어요.";
-          add([noted, reason].filter(Boolean).join("\n\n"));
-        }
+      if (!source.ask) {
+        setFormNotice(
+          noted ?? "예시 화면에 메모했습니다. AI 상담은 판매점에 로그인하면 이용할 수 있어요.",
+        );
+        add();
         return;
       }
-      add(
-        [noted, local ?? (noted ? nextHint(stateRef.current) : NO_MATERIAL)]
-          .filter(Boolean)
-          .join("\n\n"),
-      );
+      sending.current = true;
+      if (retryTurn.current?.text !== text) retryTurn.current = { text, id: newId() };
+      setChat((current) => ({ ...current, pending: text, error: null }));
+      try {
+        const state = stateRef.current;
+        const answer = await source.ask({
+          question: text,
+          sessionId,
+          turnId: retryTurn.current.id,
+          memory: memory.current,
+          plan: state.measured ? serverPlan(state.room, state.items, judge(state)) : null,
+          screenNote: JSON.stringify(screenContext(state)),
+        });
+        if (!alive.current || stateRef.current.sessionId !== sessionId) return;
+        memory.current = answer.memory;
+        retryTurn.current = null;
+        add(answer.text, answer.sources);
+      } catch (error) {
+        if (!alive.current || stateRef.current.sessionId !== sessionId) return;
+        if (error instanceof SourceError && error.status === 401) return onExpired();
+        setChat((current) => ({
+          ...current,
+          pending: null,
+          error:
+            error instanceof SourceError
+              ? error.message
+              : "대화를 저장하지 못했습니다. 다시 보내 주세요.",
+        }));
+      } finally {
+        sending.current = false;
+      }
     },
-    [apply, onExpired, sessionId, source, stateRef],
+    [apply, onExpired, sessionId, source, stateRef, ready],
   );
-  return { chat, send };
+  return { chat, send, ready, formNotice, retry: () => setReload((value) => value + 1) };
 }
 
 export function InteriorConsult({
@@ -164,6 +213,7 @@ export function InteriorConsult({
   onExpired: () => void;
 }) {
   const [state, dispatch] = useReducer(reducer, owner, (key) => loadDraft(key) ?? initialState());
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [view, setView] = useState<RoomView>("solid");
   const [corner, setCorner] = useState(0);
   const [side, setSide] = useState<"room" | "office">("room");
@@ -293,7 +343,13 @@ export function InteriorConsult({
     }
     return [noted, ...notes].filter(Boolean).join(" ") || null;
   }, []);
-  const { chat, send } = useInteriorChat(source, owner, stateRef, apply, onExpired);
+  const { chat, send, ready, formNotice, retry } = useInteriorChat(
+    source,
+    state.sessionId,
+    stateRef,
+    apply,
+    onExpired,
+  );
 
   /* ── 방에 비춰 볼 후보 ── */
   const ghost = useMemo(() => {
@@ -331,15 +387,17 @@ export function InteriorConsult({
     () => (
       <ChatPanel
         state={chat}
-        disabled={false}
+        disabled={!ready}
         onSend={send}
         notes={notes}
         officeRunStatus={office.runStatus}
         compactWelcome={chat.messages.length < 2}
         inputPlaceholder="예: 방 300×400, 침대랑 책상 80만 원 안에서"
-      />
+      >
+        {formNotice && <p role="status">{formNotice}</p>}
+      </ChatPanel>
     ),
-    [chat, send, notes, office.runStatus],
+    [chat, send, notes, office.runStatus, ready, formNotice],
   );
   const status = !state.measured
     ? "예시 크기 방입니다. 방 크기를 적어 주세요."
@@ -360,6 +418,22 @@ export function InteriorConsult({
             <strong>{companyName}</strong>의 가구 상담실
           </span>
         </div>
+        {source.purchases && (
+          <button
+            type="button"
+            className="pc-button pc-secondary"
+            onClick={() => setHistoryOpen(true)}
+          >
+            마이페이지
+          </button>
+        )}
+        {historyOpen && source.purchases && (
+          <FurnitureHistory
+            load={source.purchases}
+            onClose={() => setHistoryOpen(false)}
+            onExpired={onExpired}
+          />
+        )}
         <span className="consultation-presence">
           <i aria-hidden="true" /> 배치와 금액은 규칙으로 계산합니다
         </span>
@@ -440,11 +514,23 @@ export function InteriorConsult({
             verdict={verdict}
             companyName={companyName}
             example={source.kind === "example"}
-            onConfirm={() => {
-              dispatch({ type: "CONFIRM", at: now() });
-              finish(
-                `합계 ${won(total)} 구성을 고객이 확인했습니다. 주문이나 저장은 하지 않습니다.`,
-              );
+            confirm={source.confirm}
+            purchase={source.purchase}
+            onExpired={onExpired}
+            onRefresh={() => {
+              setLoaded({});
+              dispatch({ type: "GO", step: "pick" });
+            }}
+            onHome={() => {
+              dispatch({ type: "RESET" });
+              setSelectedId(null);
+              setLoaded({});
+              setTab(null);
+            }}
+            onConfirm={(quoteId) => {
+              if (stateRef.current !== state) return;
+              dispatch({ type: "CONFIRM", at: now(), quoteId });
+              finish(`합계 ${won(total)} 구성을 고객이 확인했습니다.`);
             }}
           />
         )}
@@ -518,6 +604,11 @@ export function InteriorConsult({
           )}
         </section>
         {chatPanel}
+        {!ready && chat.error && (
+          <button type="button" className="pc-button pc-secondary" onClick={retry}>
+            상담 기록 다시 불러오기
+          </button>
+        )}
       </div>
     </div>
   );

@@ -34,8 +34,132 @@ def test_published_contract_matches_the_running_app():
     assert create_app().openapi() == json.loads(path.read_text(encoding="utf-8"))
 
 
-def test_messages_cite_the_reviewed_product_scope_before_general_search(monkeypatch):
-    from app.domains.hardware.pc_consultation import advisor, designer, official_references
+@pytest.fixture
+def pc_model(monkeypatch):
+    from app.domains.hardware.pc_consultation import advisor, designer
+
+    monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "fixture")
+    monkeypatch.setattr(designer, "enabled", lambda: False)
+    requests = []
+
+    def provider(_key, request):
+        data = json.loads(request["input"])
+        requests.append(data)
+        keys = [row["chunk_key"] for row in data["evidence"][:1]]
+        answer = {
+            "text": f"모델이 작성한 답변 {len(requests)}",
+            "grounding": "documents" if keys else "clarification",
+            "intent": "chat",
+            "amount": None,
+            "citations": keys,
+        }
+        return {
+            "status": "completed",
+            "model": advisor.MODEL,
+            "id": "resp_fixture",
+            "output": [
+                {
+                    "role": "assistant",
+                    "type": "message",
+                    "content": [{"type": "output_text", "text": json.dumps(answer)}],
+                }
+            ],
+        }
+
+    monkeypatch.setattr(advisor, "_request_openai", provider)
+    return requests
+
+
+def test_radeon_questions_reach_the_model_with_evidence_history_and_corrections(pc_model):
+    app = create_app()
+    client = TestClient(app)
+    session = client.post("/api/pc-consult/sessions").json()["session_id"]
+    path = f"/api/pc-consult/sessions/{session}/messages"
+    questions = [
+        "라데온 GPU를 쓰는데 인텔 CPU도 쓸 수 있어요?",
+        "MSI MAG B650 TOMAHAWK WIFI예요. 지금 메인보드는 그대로 두고 싶어요.",
+        "그럼 보드까지 교체한다고 가정하면 추천이 왜 달라져요?",
+        "아까 원래 조건에서는요?",
+        "이름을 잘못 봤어요. 실제 보드는 MSI MAG B550 TOMAHAWK예요.",
+        "그러면 기존 보드를 살리는 쪽은요?",
+    ]
+    for index, question in enumerate(questions):
+        result = client.post(path, json={"text": question})
+        assert result.status_code == 200, result.text
+        assert result.json()["text"] == f"모델이 작성한 답변 {index + 1}"
+        assert pc_model[-1]["question"] == question
+        assert [m["text"] for m in pc_model[-1]["history"] if m["role"] == "user"] == questions[
+            :index
+        ]
+        assert result.json()["messages"][-1]["sources"] == result.json()["sources"]
+    for turn, key in ((0, "RADEON_INTEL"), (1, "AM5"), (2, "AM5"), (4, "AM4"), (5, "AM4")):
+        assert "PCREF:PLATFORM:" + key in [r["chunk_key"] for r in pc_model[turn]["evidence"]]
+    assert not app.state.pc_sessions.read(session, client.cookies.get(COOKIE)).candidate_preferences
+
+
+def test_radeon_discussion_uses_survey_and_keeps_sessions_separate(pc_model):
+    app = create_app()
+    survey = {
+        **SURVEY,
+        "owned": {
+            "gpu": {"category": "gpu", "name": "Radeon RX 6600 XT", "part_id": None},
+            "motherboard": {
+                "category": "motherboard",
+                "name": "MSI MAG B550 TOMAHAWK",
+                "part_id": None,
+            },
+        },
+    }
+    for fields in ({"survey": survey}, {}):
+        client = TestClient(app)
+        session = client.post("/api/pc-consult/sessions").json()["session_id"]
+        reply = client.post(
+            f"/api/pc-consult/sessions/{session}/messages",
+            json={"text": "보드를 유지한다면 CPU를 어떻게 고르죠?", **fields},
+        )
+        assert reply.status_code == 200, reply.text
+        assert not pc_model[-1]["history"]
+    assert pc_model[0]["current"]["survey"]["owned"] == survey["owned"]
+    assert any(r["chunk_key"].endswith(":AM4") for r in pc_model[0]["evidence"])
+    assert not pc_model[1]["current"]
+
+
+def test_radeon_discussion_uses_selected_parts_and_the_cpu_shortlist(
+    catalog_snapshot, pc_model, monkeypatch
+):
+    monkeypatch.setattr(service, "_read", lambda **_: catalog_snapshot)
+    indexed = {row["id"]: row for row in catalog_snapshot.parts}
+    indexed[401]["specs"]["chipset"] = "Radeon RX 6600"
+    indexed[201]["specs"]["socket"] = "AM5"
+    survey = {**SURVEY, "mode": "new", "owned": {}}
+    client = TestClient(create_app())
+    session = client.post("/api/pc-consult/sessions").json()["session_id"]
+    path = f"/api/pc-consult/sessions/{session}"
+    assert client.post(path + "/plan", json={"survey": survey}).status_code == 200
+    candidates = client.post(
+        path + "/candidates",
+        json={"survey": survey, "selected": {}, "category": "cpu", "budget": survey["budget"]},
+    ).json()
+    first = candidates["passed"][0]
+    result = client.post(
+        path + "/messages",
+        json={
+            "text": "이 그래픽카드를 골랐는데 왜 이 CPU를 추천해요? 인텔은 못 써요?",
+            "survey": survey,
+            "selected": {"gpu": 401, "motherboard": 201},
+        },
+    )
+    assert result.status_code == 200, result.text
+    context = pc_model[-1]["current"]
+    assert context["selected"]["motherboard"]["specs"]["socket"] == "AM5"
+    assert context["selected"]["gpu"]["specs"]["chipset"] == "Radeon RX 6600"
+    assert first["reason"] == context["shortlists"]["cpu"]["reason"]
+    assert first["part"]["name"] in context["shortlists"]["cpu"]["shown"]
+
+
+def test_messages_cite_the_reviewed_product_scope_before_general_search(monkeypatch, pc_model):
+    from app.domains.hardware.pc_consultation import advisor, official_references
 
     assert (
         official_references.retrieve(
@@ -45,10 +169,9 @@ def test_messages_cite_the_reviewed_product_scope_before_general_search(monkeypa
     )
 
     def unexpected(*args, **kwargs):
-        pytest.fail("공식 문헌 상담에서 전체 검색이나 외부 모델을 호출했습니다.")
+        pytest.fail("공식 문헌 상담에서 범위 밖 전체 검색을 호출했습니다.")
 
     monkeypatch.setattr(advisor, "search_passages", unexpected)
-    monkeypatch.setattr(designer, "enabled", unexpected)
     client = TestClient(create_app())
     session = client.post("/api/pc-consult/sessions").json()["session_id"]
     path = f"/api/pc-consult/sessions/{session}/messages"
@@ -76,7 +199,8 @@ def test_messages_cite_the_reviewed_product_scope_before_general_search(monkeypa
         assert response.status_code == 200, response.text
         result = response.json()
         assert len(result["sources"]) == 1 and url_part in result["sources"][0]["url"]
-        assert expected in result["text"]
+        assert expected in pc_model[-1]["evidence"][0]["text"]
+        assert result["text"] == f"모델이 작성한 답변 {len(pc_model)}"
         assert result["messages"][-1]["sources"] == result["sources"]
 
     for question in [
@@ -98,7 +222,9 @@ def test_messages_cite_the_reviewed_product_scope_before_general_search(monkeypa
         assert response.json()["sources"] == []
 
 
-def test_customer_starts_quote_and_checks_partial_budget_by_message(catalog_snapshot, monkeypatch):
+def test_customer_starts_quote_and_checks_partial_budget_by_message(
+    catalog_snapshot, monkeypatch, pc_model
+):
     from app.domains.hardware.pc_consultation import advisor, designer
     from app.domains.hardware.pc_consultation.parts_db import CatalogSnapshot
 
@@ -121,12 +247,12 @@ def test_customer_starts_quote_and_checks_partial_budget_by_message(catalog_snap
         assert result["sources"] == [] and result["messages"][-1]["content"] == result["text"]
         return result["text"]
 
-    opened = ask("150만 원으로 PC 한 대 맞춰줘.")
-    assert "예산 150만 원" in opened and "어떤 작업" in opened
-    next_turn = ask("게임용이에요.")
-    assert "150만 원" in next_turn and "게임" in next_turn and "해상도" in next_turn
-    display = ask("QHD 144Hz로 할게요")
-    assert all(t in display for t in ("150만 원", "용도 게임", "QHD 144Hz", "조건 입력"))
+    monkeypatch.setattr(advisor, "_retrieve", lambda *_: ("keyword", []))
+    questions = ["150만 원으로 PC 한 대 맞춰줘.", "게임용이에요.", "QHD 144Hz로 할게요"]
+    for i, question in enumerate(questions):
+        assert ask(question) == f"모델이 작성한 답변 {i + 1}"
+        assert pc_model[-1]["question"] == question
+        assert [m["text"] for m in pc_model[-1]["history"] if m["role"] == "user"] == questions[:i]
     survey = {**SURVEY, "mode": "new", "owned": {}, "purposes": ["gaming"], "budget": 1_500_000}
     assert client.post(path + "/plan", json={"survey": survey}).status_code == 200
     monkeypatch.setattr(
@@ -135,14 +261,62 @@ def test_customer_starts_quote_and_checks_partial_budget_by_message(catalog_snap
     monkeypatch.setattr(
         advisor, "_retrieve", lambda *_: pytest.fail("금액 계산에서 문서 검색을 호출했습니다.")
     )
-    empty = ask("남은 예산 얼마예요?")
-    assert "소계는 0원" in empty and "1,500,000원 남았어요" in empty
-    assert "아직 선택할 부품은 CPU" in empty
+    assert ask("남은 예산 얼마예요?") == "모델이 작성한 답변 4"
+    empty = pc_model[-1]["current"]["quote_progress"]
+    assert empty["subtotal_krw"] == 0 and empty["remaining_krw"] == 1_500_000
+    assert "CPU" in empty["missing"]
     cpu = next(row for row in catalog_snapshot.parts if row["id"] == 101)
-    partial = ask("선택한 부품 합계 알려줘", selected={"cpu": 101})
-    assert f"{cpu['name']} {cpu['price']:,}원" in partial
-    assert f"{survey['budget'] - cpu['price']:,}원 남았어요" in partial
-    assert "아직 선택할 부품은 메인보드" in partial
+    assert ask("선택한 부품 합계 알려줘", selected={"cpu": 101}) == "모델이 작성한 답변 5"
+    partial = pc_model[-1]["current"]["quote_progress"]
+    assert partial["items"][0]["part_name_snapshot"] == cpu["name"]
+    assert partial["subtotal_krw"] == cpu["price"]
+    assert partial["remaining_krw"] == survey["budget"] - cpu["price"]
+    assert "CPU" not in partial["missing"] and "메인보드" in partial["missing"]
+
+
+def test_policy_turn_uses_survey_and_published_passage_without_a_script(monkeypatch, pc_model):
+    from app.companies import policy_consultation
+
+    monkeypatch.setattr(
+        policy_consultation,
+        "lookup_policy",
+        lambda *a, **kw: {
+            "status": {"shipping_fee": "published"},
+            "passages": [
+                {
+                    "topic": "shipping_fee",
+                    "title": "테스트 정책",
+                    "url": "",
+                    "text": "가상 배송비 3,000원",
+                }
+            ],
+        },
+    )
+    client = TestClient(create_app())
+    session = client.post("/api/pc-consult/sessions").json()["session_id"]
+    reply = client.post(
+        f"/api/pc-consult/sessions/{session}/messages",
+        json={"text": "배송비는요?", "survey": SURVEY},
+    )
+    assert reply.is_success and reply.json()["text"] == "모델이 작성한 답변 1"
+    turn = pc_model[-1]
+    assert turn["current"]["budget_krw"] == SURVEY["budget"]
+    assert turn["current"]["policy_status"] == {"shipping_fee": "published"}
+    assert turn["evidence"][0]["text"] == "가상 배송비 3,000원"
+
+
+def test_failed_generation_can_retry_without_repeating_customer_turn(monkeypatch, pc_model):
+    client = TestClient(create_app())
+    session = client.post("/api/pc-consult/sessions").json()["session_id"]
+    path = f"/api/pc-consult/sessions/{session}/messages"
+    message = {"text": "소리가 자꾸 끊기는데 어디부터 확인하죠?"}
+    with monkeypatch.context() as patch:
+        patch.setenv("BUILDWISE_CONSULTATION_PROVIDER", "local")
+        assert client.post(path, json=message).status_code == 503
+    assert client.get(path).json() == []
+    assert client.post(path, json=message).is_success
+    assert pc_model[-1]["history"] == []
+    assert [row["role"] for row in client.get(path).json()] == ["user", "assistant"]
 
 
 @pytest.mark.parametrize("reject_first", [0, 10])
@@ -205,8 +379,9 @@ def test_gpu_first_response_matches_full_ranking_and_extends_on_demand(
 
 
 def test_chat_filters_real_candidate_flow_and_keeps_sessions_isolated(
-    catalog_snapshot, monkeypatch
+    catalog_snapshot, monkeypatch, pc_model
 ):
+    monkeypatch.setattr(service.designer, "enabled", lambda: True)
     # Marked fixture SKUs, with both known and unverified desktop performance variants.
     indexed = {row["id"]: row for row in catalog_snapshot.parts}
     indexed[101]["brand"], indexed[102]["brand"] = "AMD", "Intel"
@@ -250,14 +425,18 @@ def test_chat_filters_real_candidate_flow_and_keeps_sessions_isolated(
     assert choices(client, url, "cpu") == {102}
     assert choices(client, url, "gpu") == {401, 402, 403, 404, 405}
     why = client.post(url + "/messages", json={"text": "이 GPU는 왜 추천해요?"}).json()
-    assert indexed[401]["name"] in why["text"] and "최저가" in why["text"]
+    scope = pc_model[-1]["current"]["shortlists"]["gpu"]
+    assert indexed[401]["name"] in scope["shown"] and "최저가" in scope["reason"]
+    assert why["text"] == f"모델이 작성한 답변 {len(pc_model)}"
     empty = client.post(
         url + "/candidates",
         json={"survey": survey, "selected": {}, "category": "gpu", "budget": 1000},
     ).json()
     assert not empty["passed"]
     why = client.post(url + "/messages", json={"text": "GPU가 왜 안 보여요?"}).json()
-    assert "1,000원" in why["text"] and "충족한 상품이 없" in why["text"]
+    scope = pc_model[-1]["current"]["shortlists"]["gpu"]
+    assert scope["budget"] == 1_000 and not scope["shown"]
+    assert why["text"] == f"모델이 작성한 답변 {len(pc_model)}"
     assert (
         client.post(url + "/messages", json={"text": "GPU는 3060 이상만 원해"}).status_code == 200
     )
@@ -270,10 +449,8 @@ def test_chat_filters_real_candidate_flow_and_keeps_sessions_isolated(
         c["code"] == "PREFERENCE_GPU" and c["status"] == "FAIL" for c in validation.json()["checks"]
     )
     other, separate = start()
-    assert (
-        "후보를 조회하면"
-        in other.post(separate + "/messages", json={"text": "왜 추천해?"}).json()["text"]
-    )
+    assert other.post(separate + "/messages", json={"text": "왜 추천해?"}).is_success
+    assert "shortlists" not in pc_model[-1]["current"]
     assert other.post(separate + "/plan", json={"survey": survey}).status_code == 200
     assert choices(other, separate, "cpu") == {101, 102}
     assert choices(other, separate, "gpu") == {401, 402, 403, 404, 405}
@@ -287,19 +464,27 @@ def test_chat_filters_real_candidate_flow_and_keeps_sessions_isolated(
     assert choices(client, url, "cpu") == {101}
     assert choices(client, url, "gpu") == {402, 403, 406}
     change = client.post(url + "/messages", json={"text": "CPU를 AMD에서 인텔로 바꾸고 싶어"})
-    assert change.status_code == 200 and "Intel" in change.json()["text"]
+    assert (
+        change.status_code == 200 and change.json()["text"] == f"모델이 작성한 답변 {len(pc_model)}"
+    )
+    assert pc_model[-1]["current"]["preference_filter"] == {"cpu": "Intel"}
     revised_survey = {**survey, "budget": 6_000_000}
     budget_reply = client.post(
         url + "/messages",
         json={"text": "나 엄마한테 용돈 받아서 예산이 600만원이 되었어 다시 견적 짜줘"},
     )
-    assert budget_reply.status_code == 200 and "새 예산" in budget_reply.json()["text"]
+    assert (
+        budget_reply.status_code == 200
+        and budget_reply.json()["text"] == f"모델이 작성한 답변 {len(pc_model)}"
+    )
+    assert pc_model[-1]["current"]["budget_krw"] == survey["budget"]
     assert client.post(url + "/plan", json={"survey": revised_survey}).status_code == 200
     survey = revised_survey
     assert choices(client, url, "cpu") == {102}
     assert client.post(url + "/messages", json={"text": "AMD CPU로 바꿔줘"}).status_code == 200
     reply = client.post(url + "/messages", json={"text": "GPU는 4060 이상으로 보여줘"})
-    assert "RTX 4060 8GB" in reply.json()["text"]
+    assert reply.json()["text"] == f"모델이 작성한 답변 {len(pc_model)}"
+    assert pc_model[-1]["current"]["preference_filter"] == {"gpu": "RTX 4060 8GB"}
     assert choices(client, url, "gpu") == {406}
     assert choices(client, url, "cpu") == {101}
     validation = client.post(
@@ -445,6 +630,76 @@ def test_failed_replan_preserves_active_survey_and_design(visit, monkeypatch):
     )
     assert session.survey.budget == SURVEY["budget"]
     assert session.design == {"existing": True}
+
+
+def test_survey_and_clarification_follow_the_customer_from_chat_to_plan(
+    catalog_snapshot, monkeypatch
+):
+    from app.domains.hardware.pc_consultation import advisor, designer
+
+    survey = {
+        **SURVEY,
+        "budget": 1_000_000,
+        "purposes": ["video"],
+        "problems": ["heat"],
+        "problemNote": "렌더링할 때 뜨거워요",
+    }
+    clarify = "가벼운 작업을 할 때도 컴퓨터가 꺼지나요?"
+    customer = "측정값은 없어요. 영상 편집할 때 한 번 꺼졌어요."
+    generate = designer.generate
+    plans = []
+
+    def model(schema, instruction, data):
+        if schema is designer.Design:
+            plans.append(data)
+            if len(plans) == 1:
+                return schema(steps=[], clarification=clarify, requires_ssd=False)
+        return generate(schema, instruction, data)
+
+    monkeypatch.setattr(designer, "generate", model)
+    monkeypatch.setattr(service, "_read", lambda **_: catalog_snapshot)
+    received = []
+
+    def reply(question, context, history):
+        received.append((question, context, history))
+        return {"text": "테스트 응답", "sources": []}
+
+    monkeypatch.setattr(advisor, "advise", reply)
+    client = TestClient(create_app())
+    session_id = client.post("/api/pc-consult/sessions").json()["session_id"]
+    path = f"/api/pc-consult/sessions/{session_id}"
+
+    def ask(text, **fields):
+        result = client.post(path + "/messages", json={"text": text, **fields})
+        assert result.status_code == 200, result.text
+        return result.json()["text"]
+
+    reminder = ask("설문지에 적었잖아요", survey=survey)
+    assert reminder == "테스트 응답" and received[-1][1]["survey"] == survey
+    assert client.post(path + "/plan", json={"survey": survey}).status_code == 422
+    events = client.get(path + "/events").json()
+    assert [e["type"] for e in events[-2:]] == ["task.needs_input", "run.needs_input"]
+    assert client.get(path + "/messages").json()[-1]["content"] == clarify
+    ask(customer)
+    question, context, history = received.pop()
+    assert question == customer and context["survey"] == survey
+    assert history[-1] == {"role": "assistant", "content": clarify}
+    assert client.post(path + "/plan", json={"survey": survey}).status_code == 200
+    assert plans[-1]["survey"] == survey
+    assert {"role": "user", "content": customer} in plans[-1]["history"]
+
+
+def test_reviewed_survey_cannot_change_an_existing_quote(visit, pc_model):
+    client, path, _ = visit
+    revised = {**SURVEY, "budget": 1_000_000}
+    message = {"text": "설문지에 적었잖아요", "survey": revised}
+    assert client.post(path + "/messages", json=message).is_success
+    assert pc_model[-1]["current"]["budget_krw"] == 1_000_000
+    assert (
+        client.post(path + "/messages", json={**message, "selected": {"cpu": 1}}).status_code == 409
+    )
+    assert client.post(path + "/messages", json={"text": message["text"]}).is_success
+    assert pc_model[-1]["current"]["budget_krw"] == 200_000
 
 
 def test_sse_resumes_from_last_event_id(visit):
