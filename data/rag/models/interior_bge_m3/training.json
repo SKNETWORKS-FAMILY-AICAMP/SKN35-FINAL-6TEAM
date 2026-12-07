@@ -1,0 +1,31 @@
+{
+  "model": "BAAI/bge-m3",
+  "revision": "25b9af8e87a38eb120cfe87125383677b9cd309e",
+  "layer": "encoder.layer.23.output.LayerNorm",
+  "trainable_parameters": 2048,
+  "train_questions": 64,
+  "validation_questions": 12,
+  "candidate_document_ids": [
+    "interior-01",
+    "interior-02",
+    "interior-03",
+    "interior-04",
+    "interior-05",
+    "interior-06",
+    "interior-07"
+  ],
+  "split_hashes": {
+    "train": "db31afedc9d95a123548e8886cc0041c8442f675475f92219f5bb3315a07a813",
+    "validation": "da8c3fb37465fa4df3c927269359c2b198c3840bcc77053e0a22e8fbeafacb4a"
+  },
+  "seed": 3107,
+  "epochs": 40,
+  "batch_size": 8,
+  "updates": 320,
+  "learning_rate": 0.008,
+  "temperature": 0.06,
+  "selected_epoch": 40,
+  "initial_validation_loss": 1.3506258418876582,
+  "selected_validation_loss": 0.4132182970085692,
+  "checkpoint_sha256": "d4ec0456a56e7b237759fe5496336d71860f0186a4bab45206641d75ea8672f8"
+}

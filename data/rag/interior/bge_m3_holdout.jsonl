@@ -1,0 +1,22 @@
+{"question": "월세 매물 사진만 보고 침대를 옮길지 결정하려는데 집 보러 갈 때 어떤 치수를 적어 올까요?", "gold": ["interior-01"], "is_test_data": true}
+{"question": "복층 아래쪽에 본가 가구를 가져가려는데 계약서의 전용면적만 알아요. 도면을 그리려면 뭐부터 재죠?", "gold": ["interior-01"], "is_test_data": true}
+{"question": "재택 중에 의자를 뒤로 밀면 종아리가 침대 끝에 닿아요. 책상을 옆으로 틀면 나을까요?", "gold": ["interior-02"], "is_test_data": true}
+{"question": "책상 앞에 앉은 사람 뒤로 룸메이트가 지나가려면 침대랑 마주 보게 놓는 게 괜찮을까요?", "gold": ["interior-02"], "is_test_data": true}
+{"question": "천장에 고리를 달아도 된대요. 밤에만 침대가 안 보이고 낮에는 한쪽으로 몰아 두고 싶어요.", "gold": ["interior-03"], "is_test_data": true}
+{"question": "봉을 벽에 달 수 있어요. 잠자는 쪽 시선을 가렸다가 아침에 햇빛이 들게 걷을 수 있을까요?", "gold": ["interior-03"], "is_test_data": true}
+{"question": "월세라 나사도 접착제도 안 된대요. 손님 오는 날만 침대 앞에 펼쳤다가 창고에 넣고 싶어요.", "gold": ["interior-04"], "is_test_data": true}
+{"question": "화상 면접 때 뒤가 안 보이면 돼요. 어디에도 매달 수 없어서 바닥에 놓을 때 넘어지지 않을지가 고민이에요.", "gold": ["interior-04"], "is_test_data": true}
+{"question": "바닥에 앉아서 책 읽는 구석을 꾸미고 싶어요. 탁 트인 느낌을 유지하면서 그 자리만 구분할 방법이 있나요?", "gold": ["interior-05"], "is_test_data": true}
+{"question": "잠자리 옆에서 시험 공부하는데 칸막이를 세우면 답답해요. 공부할 때만 분위기가 바뀌면 좋겠어요.", "gold": ["interior-05"], "is_test_data": true}
+{"question": "샘플룸에선 꼭 맞았는데 우리 집에선 맨 아래 칸을 당기면 침대 모서리에 걸릴 것 같아요. 어떻게 미리 확인하죠?", "gold": ["interior-06"], "is_test_data": true}
+{"question": "책장을 놓을 벽에 안쪽으로 열리는 창이 있어요. 닫았을 때 남는 폭만 보고 주문해도 될까요?", "gold": ["interior-06"], "is_test_data": true}
+{"question": "쓰던 상판은 그대로 두고 앞쪽에 가림판을 붙이려는데 아무 회사 부품이나 주문해도 맞나요?", "gold": ["interior-07"], "is_test_data": true}
+{"question": "도서관 열람석처럼 가림판이 붙은 책상을 사려는데 기존 책상을 개조하는 쪽도 가능할까요?", "gold": ["interior-07"], "is_test_data": true}
+{"question": "어반컨셉트 붙이는 레일을 실크벽지 위에 쓰려는데 먼지만 닦으면 괜찮을까요?", "gold": ["interior-09"], "is_test_data": true}
+{"question": "Urban Concepts 접착 레일에 암막천 두 겹을 걸고 싶어요. 어떤 등급의 하중을 봐야 하죠?", "gold": ["interior-09"], "is_test_data": true}
+{"question": "사다리차가 못 들어오는 골목이고 현관 앞 계단이 ㄱ자로 꺾여요. 긴 옷장 상자가 들어올지 뭘 대조하죠?", "gold": ["interior-25"], "is_test_data": true}
+{"question": "화물 승강기 문은 넓은데 안쪽 깊이가 짧아요. 조립 후 폭과 포장 상태 중 어떤 수치를 보고 주문할까요?", "gold": ["interior-25"], "is_test_data": true}
+{"question": "천장에서 바닥까지 204센티인데 팍스 201짜리에 미닫이까지 달면 설치 중 걸릴까요?", "gold": ["interior-26"], "is_test_data": true}
+{"question": "팍스 긴 프레임을 방 안에서 세우고 싶어요. 문 종류에 따라 필요한 위쪽 여유가 다를까요?", "gold": ["interior-26"], "is_test_data": true}
+{"question": "이케아 304.540.37 위층에 집에 있는 두꺼운 매트리스를 올려도 난간이 제 역할을 할까요?", "gold": ["interior-27"], "is_test_data": true}
+{"question": "스모스타드 벙커침대를 중고로 받는데 바닥부터 천장까지 238센티예요. 조립해도 되는지 기준이 궁금해요.", "gold": ["interior-27"], "is_test_data": true}

@@ -10,7 +10,7 @@ from hashlib import sha256
 from importlib.metadata import version
 from pathlib import Path
 
-from app.rag.embeddings import DIMENSION, MODEL_NAME, MODEL_REVISION, TOKEN_LIMIT
+from app.rag.embeddings import DIMENSION, MODEL_NAME, MODEL_REVISION, TOKEN_LIMIT, LocalEmbedder
 
 if __package__:
     from .encoder import open_encoder, worker
@@ -149,7 +149,9 @@ def evaluate(cards_path, validation_path, index_path, encoder):
     )
     if token_report["truncated_count"]:
         raise ValueError("Validation questions exceed the MiniLM input limit.")
-    count = index_cards(cards_path, index_path, encoder)
+    count = index_cards(
+        cards_path, index_path, encoder, model_schema=LocalEmbedder.profile.model_schema()
+    )
     if count != len(points):
         raise ValueError("Temporary collection size does not match the cards file.")
     with closing(QdrantClient(path=str(index_path))) as client:
@@ -200,7 +202,7 @@ def main():
     args = parser.parse_args()
     with (
         TemporaryDirectory(prefix="interior-baseline-") as scratch,
-        open_encoder(args.model_cache, args.encoder_python) as (encoder, info),
+        open_encoder(args.model_cache, args.encoder_python, model="minilm") as (encoder, info),
     ):
         result = evaluate(args.cards, args.validation, Path(scratch) / "index", encoder)
     result["runtime"] = {

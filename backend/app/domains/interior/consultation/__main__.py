@@ -4,28 +4,27 @@ import argparse
 import json
 import sys
 from collections.abc import Iterator
-from contextlib import ExitStack
-from dataclasses import replace
 from pathlib import Path
 
-from app.companies.policy_consultation import answer_policy, format_policy_source
+from fastapi import HTTPException
+
+from app.companies.policy_consultation import format_policy_source
+from app.consultation import llm
+from app.contracts.interior_consult import FurnitureMessageIn
 from app.domains.interior.admin_inventory import INTERIOR_COMPANY_ID
 
+from . import bge
 from .catalog_sources import search_catalog_references
 from .encoder import open_encoder
-from .layout import parse_plan
-from .quote_dialogue import QuoteRequest, quote_turn
-from .requirements import Requirements, update_requirements
 from .retrieval import (
     DEFAULT_CARDS,
     DEFAULT_EXPANDED,
-    DEFAULT_INDEX,
     DEFAULT_MODEL_CACHE,
     DEFAULT_SUPPLEMENT,
+    consultation_profile,
     index_cards,
     open_retriever,
 )
-from .service import consult, purchase_topics
 
 
 def _questions(arguments: list[str] | None) -> Iterator[str]:
@@ -83,9 +82,7 @@ def main(argv: list[str] | None = None) -> int:
         help="가구 가격·재고와 판매 정책을 조회할 기업 번호 (견적 기본값: 가구 시연 기업)",
     )
     for command in (index, chat):
-        command.add_argument(
-            "--index-path", type=Path, default=DEFAULT_INDEX, help="로컬 Qdrant 경로"
-        )
+        command.add_argument("--index-path", type=Path, help="로컬 Qdrant 경로")
         command.add_argument(
             "--model-cache", type=Path, default=DEFAULT_MODEL_CACHE, help="모델 캐시 경로"
         )
@@ -93,6 +90,9 @@ def main(argv: list[str] | None = None) -> int:
             "--encoder-python", type=Path, help="고정 임베딩 모델을 실행할 ONNX Runtime Python 경로"
         )
     args = parser.parse_args(argv)
+    model, checkpoint, default_index = consultation_profile()
+    if args.command in {"index", "consult"}:
+        args.index_path = args.index_path or default_index
     if (
         args.command == "consult"
         and args.company_id is not None
@@ -114,70 +114,56 @@ def main(argv: list[str] | None = None) -> int:
                     else (DEFAULT_SUPPLEMENT,)
                 )
             with open_encoder(
-                args.model_cache, args.encoder_python, fetch_model=args.fetch_model
+                args.model_cache,
+                args.encoder_python,
+                fetch_model=args.fetch_model,
+                model=model,
             ) as (embedder, _):
                 count = index_cards(
                     args.cards or DEFAULT_CARDS,
                     args.index_path,
                     embedder,
                     additional_cards=additional,
+                    model_schema=bge.model_schema(checkpoint),
                 )
             print(f"가구 상담 색인에 카드 {count}건이 있습니다. {args.index_path.resolve()}")
             return 0
 
-        plan = (
-            parse_plan(json.loads(args.layout.read_text(encoding="utf-8-sig")))
-            if args.layout
-            else None
-        )
-        state = Requirements()
-        basket = QuoteRequest()
-        with ExitStack() as resources:
-            retriever = None
-            for question in _questions(args.question):
-                question = question.strip()
-                if not question:
-                    continue
-                if len(question) > 2000:
-                    raise ValueError("상담 질문을 1~2,000자로 입력해 주세요.")
-                sizing_context = replace(state, active=True) if basket.active else state
-                room = update_requirements(sizing_context, question).room_mm
-                priced = quote_turn(
-                    question,
-                    basket,
-                    company_id=args.company_id or INTERIOR_COMPANY_ID,
-                    room_mm=room or (plan.room_mm if plan else None),
-                    room_updated=room != state.room_mm,
-                    physical_check=bool(purchase_topics(question)),
-                )
-                if priced is not None:
-                    basket, answer = priced
-                    if room is not None:
-                        state = replace(state, active=True, room_mm=room)
-                    print(f"\n상담> {answer}")
-                    continue
-                if args.company_id is not None:
-                    policy = answer_policy(question, domain="interior", company_id=args.company_id)
-                    if policy is not None:
-                        print(f"\n상담> {policy['text']}")
-                        for number, source in enumerate(policy["sources"], start=1):
-                            print(format_policy_source(number, source))
-                        continue
-                if retriever is None:
-                    retriever = resources.enter_context(
-                        open_retriever(
-                            args.index_path, args.model_cache, encoder_python=args.encoder_python
-                        )
-                    )
-                    print(f"가구 상담 검색 방식: {retriever.mode}")
-                reply = consult(question, retriever=retriever, state=state, plan=plan)
-                state = reply.state
-                print(f"\n상담> {reply.text}")
-                for number, card in enumerate(reply.sources, start=1):
-                    for source in card.sources:
-                        print(f"[{number}] {source['title']} — {source['url']}")
+        layout = json.loads(args.layout.read_text(encoding="utf-8-sig")) if args.layout else None
+        if not llm.enabled():
+            raise RuntimeError(
+                "상담 모델이 연결되어 있지 않습니다. 서버의 상담 모델 설정을 확인해 주세요."
+            )
+        from app.api.interior_consult import _answer
+
+        history, memory = [], None
+        for question in _questions(args.question):
+            if not (question := question.strip()):
+                continue
+            body = FurnitureMessageIn(question=question, plan=layout)
+            answer = _answer(
+                args.company_id or INTERIOR_COMPANY_ID,
+                body,
+                question,
+                history[-24:],
+                memory,
+                open_index=lambda: open_retriever(
+                    args.index_path, args.model_cache, encoder_python=args.encoder_python
+                ),
+            )
+            memory = answer.memory
+            history.extend(
+                [
+                    {"role": "user", "content": question},
+                    {"role": "assistant", "content": answer.text},
+                ]
+            )
+            print(f"\n상담> {answer.text}")
+            for number, source in enumerate(answer.sources, 1):
+                print(format_policy_source(number, source.model_dump()))
         return 0
-    except (ImportError, OSError, RuntimeError, ValueError) as error:
+
+    except (HTTPException, ImportError, OSError, RuntimeError, ValueError) as error:
         print(f"가구 상담 실행 실패: {error}", file=sys.stderr)
         return 1
 
