@@ -3,8 +3,9 @@
  * 음성으로는 앞부분만 짧게 읽고 나머지는 화면에 둡니다. 화면 글은 바꾸지 않습니다.
  *
  * 도메인과 상관없는 규칙만 둡니다. 상품 이름·단위 읽기는 speechText.ts(toSpoken)가 맡습니다.
- * 숫자, 모델명, 가격은 바꾸지 않습니다. 빼는 것은 [..] 표시와 "(예: ..)" 괄호뿐입니다.
+ * 숫자, 모델명, 가격은 바꾸지 않습니다. 빼는 것은 [..] 표시와 "(예: ..)" 괄호, 내부 표시 줄뿐입니다.
  */
+import { endsSentence } from "./sentenceSplitter";
 
 /**
  * 읽을 글의 대략적인 상한(다듬은 글자 수). 2026-11-30 gpt-4o-mini-tts 10문장 실측이 1초에 약 5.3자라
@@ -22,9 +23,12 @@ export interface ShapedSpeech {
   truncated: boolean;
 }
 
-const BULLET = /^\s*(?:[-*•·▪]|\d{1,2}[.)])\s+/u;
+const BULLET = /^\s*(?:[-*•·▪→▶►➜]|\d{1,2}[.)])\s+/u;
+/** 상담 모델이 본문에 섞어 보낸 내부 표시("grounding: documents"). 고객에게 읽지 않습니다. */
+const INTERNAL_MARK = /^\s*grounding\s*:\s*[a-z_]+\s*$/iu;
 const TERMINAL = /[.!?…]["'”’)]*$/u;
-const EXAMPLE_PAREN = /\s*\((?:예|예시|예를\s*들면|e\.g\.)\s*[:：.]?[^()]*\)/giu;
+// 안에 괄호가 한 겹 더 있어도("(예: NH-D15 Rev. A, NH-D15 (original) 등)") 통째로 뺍니다.
+const EXAMPLE_PAREN = /\s*\((?:예|예시|예를\s*들면|e\.g\.)\s*[:：.]?(?:[^()]|\([^()]*\))*\)/giu;
 // 한글 낱말 바로 뒤에 붙은 영문 약자만 뺍니다: 운영체제(OS). "RTX 5070 (Ti)" 같은 모델 접미어는 남깁니다.
 const ABBREVIATION_PAREN = /(?<=[가-힣])\(([A-Za-z]{2,6})\)/gu;
 /** 빼면 화면과 뜻이 달라지는 괄호 말. 품절·별도 같은 조건은 읽습니다. */
@@ -56,7 +60,10 @@ export function cleanForSpeech(text: string): string {
   return (
     text
       .normalize("NFC")
+      // 끊김 없는 하이픈("USB‑C")은 보통 하이픈으로 바꿔 사전 이름과 맞춥니다.
+      .replace(/[\u2010\u2011]/gu, "-")
       .split(/\r?\n/u)
+      .filter((line) => !INTERNAL_MARK.test(line))
       .map(cleanLine)
       .filter(Boolean)
       .join(" ")
@@ -70,15 +77,23 @@ export function cleanForSpeech(text: string): string {
         keepParen(inner) ? ` ${inner.trim()}` : "",
       )
       .replace(/[‘’“”"]/gu, "")
-      .replace(/\s+[—–]\s+/gu, ", ")
+      // 숫자 사이 줄표는 범위(5–10만 원)로, 그 밖의 줄표는 쉼표로 읽습니다.
+      .replace(/(?<=\d)\s*[—–]\s*(?=\d)/gu, "~")
+      .replace(/\s*[—–]\s*/gu, ", ")
+      // 화살표: "x4 → x2로"는 "x4에서 x2로", 메뉴 경로("Support → Compatibility")는 쉼표로 읽습니다.
+      .replace(/\s*(?:→|->|⇒|➔|➜)\s*(?=\S*?(?:으로|로)(?![가-힣]))/gu, "에서 ")
+      .replace(/\s*(?:→|->|⇒|➔|➜)\s*/gu, ", ")
       // 빗금은 날짜·분수(2026/11/30, 12/03, 1/2)와 단위(7,000MB/s)만 남기고 쉼표로 바꿉니다. 1080/1440 같은 나열도 쉼표입니다.
       .replace(/(\S*?)\s*\/\s*(?=(\S*))/gu, (_match, left: string, right: string) =>
         (/^\d{1,2}$/u.test(left) && /^\d{1,2}(?!\d)/u.test(right)) ||
+        // 한 글자씩인 줄임말(I/O, A/S)은 쉼표로 나누지 않습니다.
+        (/^[A-Za-z]$/u.test(left) && /^[A-Za-z](?![A-Za-z])/u.test(right)) ||
         (/^\d{4}$/u.test(left) && /^\d{1,2}\/\d{1,2}(?!\d)/u.test(right)) ||
         (/\d[A-Za-z]{1,3}$/u.test(left) && /^[a-z]{1,3}(?![A-Za-z])/u.test(right))
           ? `${left}/`
           : `${left}, `,
       )
+      .replace(/\.{2,}/gu, ".")
       .replace(/([!?…])\.+/gu, "$1")
       .replace(/\s+([,.!?])/gu, "$1")
       .replace(/,\s*,/gu, ",")
@@ -88,10 +103,17 @@ export function cleanForSpeech(text: string): string {
 }
 
 function sentencesOf(text: string): string[] {
-  return text
-    .split(/(?<=[.!?…]["'”’)]*)\s+/u)
-    .map((sentence) => sentence.trim())
-    .filter(Boolean);
+  const sentences: string[] = [];
+  for (const piece of text.split(/(?<=[.!?…]["'”’)]*)\s+/u)) {
+    const sentence = piece.trim();
+    if (!sentence) continue;
+    const last = sentences.at(-1);
+    // "Rev. A" 처럼 약어 뒤에서 나뉜 조각은 앞 문장에 다시 붙입니다.
+    if (last !== undefined && !endsSentence(last))
+      sentences[sentences.length - 1] = `${last} ${sentence}`;
+    else sentences.push(sentence);
+  }
+  return sentences;
 }
 
 const isQuestion = (sentence: string) => /\?["'”’)]*$/u.test(sentence);

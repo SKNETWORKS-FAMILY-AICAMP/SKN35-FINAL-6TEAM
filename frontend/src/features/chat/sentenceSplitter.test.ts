@@ -59,6 +59,17 @@ describe("splitSentences", () => {
     expect([...byChar, ...splitter.flush()]).toEqual(whole);
   });
 
+  it("does not end a sentence at an abbreviation such as Rev. or vs.", () => {
+    expect(
+      splitSentences("WD19 설명서 Rev. A02 기준으로 두 대까지 연결돼요. 다음 문장이에요."),
+    ).toEqual(["WD19 설명서 Rev. A02 기준으로 두 대까지 연결돼요.", "다음 문장이에요."]);
+    const splitter = createSentenceSplitter();
+    expect(splitter.push("RTX 5070 vs. ")).toEqual([]);
+    expect(splitter.push("RX 9070 XT 중에서는 전력이 더 낮아요. ")).toEqual([
+      "RTX 5070 vs. RX 9070 XT 중에서는 전력이 더 낮아요.",
+    ]);
+  });
+
   it("only emits a sentence once its end is confirmed", () => {
     const splitter = createSentenceSplitter();
     expect(splitter.push("지금 조합이면 게임과 실습 둘 다 무리 없어요.")).toEqual([]);
@@ -73,5 +84,9 @@ describe("speakable", () => {
       speakable("**추천** 조합은 [1] https://example.com/spec 에서 확인 · 가격 `미확인`"),
     ).toBe("추천 조합은 에서 확인, 가격 미확인");
     expect(speakable("- 파워 850W")).toBe("파워 850W");
+  });
+
+  it("reads an underscore before a number as a space and joins other underscores", () => {
+    expect(speakable("M.2_2 슬롯과 PCI_E3 슬롯")).toBe("M.2 2 슬롯과 PCIE3 슬롯");
   });
 });

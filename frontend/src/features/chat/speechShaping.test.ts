@@ -101,3 +101,54 @@ describe("검토에서 나온 경우", () => {
     expect(shaped.text).toContain(MORE_BEFORE_QUESTION);
   });
 });
+
+// 2026-12 팀 QA 시트의 상담 답 107개를 읽기 규칙에 넣어 보고 찾은 꼴입니다. 문장은 답에서 그대로 가져왔습니다.
+describe("QA 시트 답에서 나온 경우", () => {
+  it("예시 괄호 안에 괄호가 또 있어도 통째로 빼고, 약어 마침표에서 질문을 끊지 않는다", () => {
+    const shaped = shapeForSpeech(
+      "여기서 ‘구형’이 정확히 어떤 모델(예: NH-D15 Rev. A, NH-D15 (original) 등)을 의미하나요? 또한 RAM 높이는 알려주세요.",
+    );
+    expect(shaped.text).toBe(
+      `${MORE_BEFORE_QUESTION} 여기서 구형이 정확히 어떤 모델을 의미하나요?`,
+    );
+  });
+
+  it("Rev. 같은 약어 뒤에서 문장을 나누지 않는다", () => {
+    const text = "WD19 설명서 Rev. A02 기준으로 모니터 두 대까지 됩니다.";
+    expect(shapeForSpeech(text, 10)).toEqual({ text, truncated: false });
+  });
+
+  it("상담 모델이 본문에 섞은 내부 표시 줄은 읽지 않는다", () => {
+    expect(cleanForSpeech("WD19 도크는 모니터 두 대까지 됩니다.\n\ngrounding: documents")).toBe(
+      "WD19 도크는 모니터 두 대까지 됩니다.",
+    );
+  });
+
+  it("줄표는 숫자 사이면 범위로, 그 밖에는 쉼표로 읽는다", () => {
+    expect(cleanForSpeech("가격은 5–10만 원 정도예요.")).toBe("가격은 5~10만 원 정도예요.");
+    expect(cleanForSpeech("길이 110mm—즉 M.2 22110을 말하시나요?")).toBe(
+      "길이 110mm, 즉 M.2 22110을 말하시나요?",
+    );
+  });
+
+  it("화살표는 바뀌는 값이면 '에서'로, 메뉴 경로와 줄머리면 쉼표나 목록 기호로 본다", () => {
+    expect(cleanForSpeech("PCIe 대역이 x4 → x2로 제한됩니다.")).toBe(
+      "PCIe 대역이 x4에서 x2로 제한됩니다.",
+    );
+    expect(cleanForSpeech("Support → Compatibility 메뉴에서 확인하세요.")).toBe(
+      "Support, Compatibility 메뉴에서 확인하세요.",
+    );
+    expect(cleanForSpeech("→ 파워는 850W면 됩니다")).toBe("파워는 850W면 됩니다.");
+  });
+
+  it("I/O, A/S 같은 한 글자 줄임말은 쉼표로 나누지 않는다", () => {
+    expect(cleanForSpeech("후면 I/O와 A/S 기간")).toBe("후면 I/O와 A/S 기간.");
+  });
+
+  it("마침표가 겹치면 하나만 두고, 끊김 없는 하이픈은 보통 하이픈으로 바꾼다", () => {
+    expect(cleanForSpeech("모델명을 알려 주세요.. 철자를 확인해 주세요.")).toBe(
+      "모델명을 알려 주세요. 철자를 확인해 주세요.",
+    );
+    expect(cleanForSpeech("Wi‑Fi 포함 모델")).toBe("Wi-Fi 포함 모델.");
+  });
+});

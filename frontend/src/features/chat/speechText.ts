@@ -386,6 +386,12 @@ function readAcronyms(text: string): string {
   return text.replace(/(?<![A-Za-z0-9])[A-Z]{2,3}(?![A-Za-z0-9])/g, (word) => letters(word));
 }
 
+/** 한 글자씩인 줄임말(I/O, A/S)은 한 낱말로 읽습니다. 서버 음성은 원문을 그대로 넘깁니다. 나머지 빗금은 띄웁니다. */
+function readSlashes(match: string, first?: string, second?: string, keepNames = false): string {
+  if (first === undefined || second === undefined) return " ";
+  return keepNames ? match : letters(first + second);
+}
+
 function cleanSymbols(text: string, keepNames = false): string {
   return text
     .replace(/[~∼]/g, " 에서 ")
@@ -393,13 +399,25 @@ function cleanSymbols(text: string, keepNames = false): string {
       keepNames && /[A-Za-z]/.test(whole[at - 1]) && /[A-Za-z]/.test(whole[at + 1]) ? hyphen : " ",
     )
     .replace(/\s-\s/g, " ")
-    .replace(/[/|]/g, " ")
+    .replace(
+      /(?<![A-Za-z0-9])([A-Za-z])\/([A-Za-z])(?![A-Za-z0-9])|[/|]/g,
+      (match, first, second) => readSlashes(match, first, second, keepNames),
+    )
     .replace(/·/g, ", ")
     .replace(/\+/g, " 플러스 ")
     .replace(/×/g, " 곱하기 ")
     .replace(/&/g, " 앤 ")
     .replace(/%/g, " 퍼센트")
     .replace(/[#*_`]/g, "");
+}
+
+/** M.2 SSD 규격 번호(2280, 22110)는 너비와 길이를 붙여 쓴 것이라 한 자리씩 읽습니다. */
+function readFormFactors(text: string): string {
+  return text.replace(
+    /(M\.2)([\s-]?)(22\d{2,3})(?!\d)/gu,
+    (_match, name: string, gap: string, digits: string) =>
+      `${name}${gap ? " " : ""}${modelDigits(digits)}`,
+  );
 }
 
 /** 화면 글 한 문장을 소리 내어 읽을 글로 바꿉니다. 같은 입력에는 늘 같은 글을 돌려줍니다. */
@@ -413,7 +431,7 @@ export function toSpoken(
   const units = unitTable(
     dictionary.filter((entry) => entry.unit && entry.text.trim() && entry.spoken.trim()),
   );
-  let out = readNumbersBeforeNames(text.normalize("NFC"), entries);
+  let out = readNumbersBeforeNames(readFormFactors(text.normalize("NFC")), entries);
   // 사전을 먼저 봐서 "Micro-ATX", "Wi-Fi" 처럼 하이픈이 든 이름을 살립니다.
   out = applyDictionary(out, entries, keepNames);
   out = splitHyphens(out, keepNames);

@@ -253,3 +253,22 @@ describe("toSpoken keepNames (서버 음성)", () => {
     expect(keep(text)).toBe(keep(text));
   });
 });
+
+// 2026-12 팀 QA 시트의 상담 답에서 나온 꼴입니다.
+describe("toSpoken: QA 시트 답에서 나온 읽기", () => {
+  const keep = (text: string) => toSpoken(text, DICT, { keepNames: true });
+
+  it("M.2 규격 번호는 너비와 길이라 한 자리씩 읽는다", () => {
+    expect(say("M.2 2280 슬롯당 최대 4TB")).toBe("엠닷투 이이팔공 슬롯당 최대 사 테라");
+    expect(keep("M.2 22110 규격")).toBe("M.2 이이일일공 규격");
+  });
+
+  it("I/O, A/S 같은 줄임말은 한 낱말로 읽고, 서버 음성에는 원문을 넘긴다", () => {
+    expect(say("후면 I/O와 A/S 기간")).toBe("후면 아이오와 에이에스 기간");
+    expect(keep("후면 I/O와 A/S 기간")).toBe("후면 I/O와 A/S 기간");
+  });
+
+  it("두 글자가 넘는 말 사이 빗금은 지금처럼 띄어 읽는다", () => {
+    expect(keep("해상도/주사율")).toBe("해상도 주사율");
+  });
+});
