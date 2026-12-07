@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ChatMessage } from "../../api/client";
 import { ChatPanel } from "../chat/ChatPanel";
 import { useChat } from "../chat/useChat";
 import { OfficeBoard } from "../office/OfficeBoard";
 import { teamNotesForOffice } from "../office/officeNotes";
 import type { OfficeState } from "../office/officeState";
 import { PcConsult } from "./PcConsult";
-import { designRevision } from "./designRevision";
-import { quoteIntake } from "./quoteIntake";
 import { ConsultWindow } from "./components/ConsultWindow";
 import type { ConsultDataSource } from "./data/ConsultDataSource";
 import type { PcApi } from "./data/apiSource";
@@ -21,6 +20,8 @@ import {
   appendConsultMessage,
   appendConsultTransition,
   initialConsultChatState,
+  screenTurn,
+  type ScreenLine,
 } from "./consultTranscript";
 import "./consultationLayout.css";
 
@@ -66,15 +67,32 @@ export function IntegratedWorkspace({
   const bridge = useOfficeBridge({ sessionId, intervalMs });
   const office = live?.office ?? bridge.office;
   const [demoChat, setChat] = useState(() => initialConsultChatState(new Date().toISOString()));
-  const consultState = useRef<ConsultState | null>(null);
-  const rememberState = useCallback(
-    (state: ConsultState) => {
-      consultState.current = state;
-      onConsultState?.(state);
-    },
-    [onConsultState],
+  // 화면이 바로 처리한 말은 상담 서버에 없으므로 여기서 들고 있다가 대화 칸에만 끼워 보여 줍니다.
+  const [screenTurns, setScreenTurns] = useState<ChatMessage[]>([]);
+  const baseChat = live?.chat ?? demoChat;
+  const chat = useMemo(
+    () =>
+      screenTurns.length
+        ? {
+            ...baseChat,
+            messages: [...baseChat.messages, ...screenTurns].sort((a, b) => a.id - b.id),
+          }
+        : baseChat,
+    [baseChat, screenTurns],
   );
-  const chat = live?.chat ?? demoChat;
+  // 화면이 줄을 적을 때 번호를 매길 기준. 그리기 전에 연달아 적어도 순서가 맞도록 바로 늘립니다.
+  const shownMessages = useRef(chat.messages);
+  useLayoutEffect(() => {
+    shownMessages.current = chat.messages;
+  }, [chat.messages]);
+  const say = useCallback(
+    (line: ScreenLine) => {
+      const lines = screenTurn(shownMessages.current, line, sessionId, new Date().toISOString());
+      shownMessages.current = [...shownMessages.current, ...lines];
+      setScreenTurns((turns) => [...turns, ...lines]);
+    },
+    [sessionId],
+  );
   const notes = useMemo(() => teamNotesForOffice(office), [office]);
   useEffect(() => onOffice(office), [office, onOffice]);
   const displayedChat = useMemo(
@@ -121,8 +139,10 @@ export function IntegratedWorkspace({
       onPurchaseHome={onPurchaseHome}
       initialSurvey={initialSurvey}
       requestedDiscountPercent={requestedDiscountPercent}
-      onStateChange={rememberState}
-      renderLayout={(content, intake, summary, screen, revise, revisionPending, startIntake) => (
+      onStateChange={onConsultState}
+      messages={chat.messages}
+      say={say}
+      renderLayout={(content, intake, summary, screen, send, pending) => (
         <div
           className="layout integrated-workspace"
           data-layout={intake ? "intake" : "selection"}
@@ -149,27 +169,22 @@ export function IntegratedWorkspace({
             <ChatPanel
               key={sessionId}
               state={displayedChat}
-              disabled={revisionPending}
-              onSend={async (text) => {
-                const change =
-                  ["selection", "budget", "quote"].includes(screen) &&
-                  !consultState.current?.receipt
-                    ? designRevision(text)
-                    : null;
-                const record = async () => {
+              disabled={pending}
+              onSend={(text) =>
+                send(text, async () => {
                   if (live) return live.onSend(text);
                   setChat((current) =>
                     appendConsultMessage(current, text, new Date().toISOString()),
                   );
                   return true;
-                };
-                const draft = live && screen === "type" ? quoteIntake(text) : null;
-                if (draft) await startIntake(draft, record);
-                else if (change) await revise(change, record);
-                else await record();
-              }}
+                })
+              }
               inputPlaceholder={
-                live && screen === "type" ? "예: 150만 원 안에서 게임용 PC 맞춰줘" : undefined
+                screen === "type"
+                  ? "예: 150만 원 안에서 게임용 PC 맞춰줘"
+                  : screen === "selection"
+                    ? "예: 추천으로 할게, CPU를 다시 고르고 싶어"
+                    : undefined
               }
               notes={notes}
               officeRunStatus={office.runStatus}

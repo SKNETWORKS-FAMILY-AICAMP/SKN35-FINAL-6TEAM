@@ -1,62 +1,55 @@
-import type { Purpose, Survey } from "./types";
+import { plainText } from "./koreanRequest";
+import { readConditions } from "./surveySpeech";
+import type { Survey } from "./types";
 
 export type QuoteIntake = Pick<Survey, "budget" | "purposes"> &
-  Partial<Pick<Survey, "resolution" | "frameRate">>;
+  Partial<Pick<Survey, "resolution" | "frameRate" | "workScale">>;
 
-const purposes: [Purpose, RegExp][] = [
-  ["gaming", /게임|게이밍/],
-  ["video", /영상\s*편집|동영상\s*편집|렌더링|프리미어\s*프로/],
-  ["image", /사진\s*(?:편집|보정)|이미지\s*편집|그래픽\s*디자인|포토샵/],
-  ["other", /사무용?|문서\s*작업|웹\s*서핑|인터넷\s*강의/],
-];
+// 새 데스크톱 견적을 부탁하는 말만 받습니다. 부품 하나, 노트북, 쓰던 PC, 질문과 가정은 상담으로 남깁니다.
+const PART =
+  /그래픽\s*카드|메인보드|메모리|모니터|케이스|쿨러|파워|부품|(?<![a-z])(?:cpu|gpu|ram|ssd)(?![a-z])/;
+const NEW_DESKTOP =
+  /(?:새|신규|조립)\s*(?:피[씨시]|pc|컴퓨터|데스크[톱탑]|본체)(?:\s*한\s*대)?[를을]?\s*(?:견적|조립|구성|설계|맞|짜|추천)/;
+const DESKTOP = /컴퓨터|데스크[톱탑]|조립|본체|피[시씨]|(?<![a-z])pc(?![a-z])/;
+const BUILD = /견적|맞추|맞춰|맞출|조립해|구성해|짜\s*주|짜\s*줘|추천|사고\s*싶/;
+const BARE_QUOTE =
+  /^(?:새\s*)?견적(?:을|\s*상담)?\s*(?:맞추|맞춰|짜|시작|받|부탁|내\s*주|내\s*줘).{0,13}$/;
+const NOT_REQUEST = new RegExp(
+  [
+    "노트북|완제품|완본체|업그레이드|기존\\s*(?:pc|컴퓨터)",
+    "만약|라면|다면|어떨|비교|차이|보장|(?:지|고)\\s*(?:않|싶지\\s*않)",
+    "(?:하|내|짜|맞추|맞춰|받|바꾸)지\\s*(?:마|말)|말아\\s*줘|안\\s*(?:맞추|맞춰|살|사요|하려)",
+    "말고|아니|아냐|싫|필요\\s*(?:는|가|도)?\\s*없|(?:호환|연결|지원)\\s*(?:되|돼|해|하나)",
+    // 쓰던 PC 는 교체 상담이라 고객이 화면에서 고릅니다.
+    "교체|업글|쓰던|중고|(?:내|제)\\s*(?:pc|피[시씨]|컴퓨터)|견적서\\s*(?:조회|확인)",
+  ].join("|"),
+);
+
+// 묻는 말. "괜찮은 PC", "어느 정도", "가능하면", "되도록이면"처럼 부탁에도 쓰는 말은 넣지 않습니다.
+const ASKS =
+  /얼마|뭐|뭘|무엇|무슨|어느(?!\s*정도)|어때|어떨|어떻게|언제|왜|가능(?:해|할까|하나|한가|할지)|될까|되나|되죠|까요?$|나요?$|는지|인지|인가요?$|은가요?$|려면|(?<!화|측|전|평|단|가능하|도록이|웬만하|있으)면(?=\s|$)(?!\s*(?:좋겠|될|돼|되))/;
+/** 물음표로 끝나도 "맞춰 줄래?"처럼 해 달라는 말이면 부탁입니다. */
+const GIVE = /줘|주세요|줄래|줄\s*수|주실|주시|달라/;
+
+function draft(text: string): QuoteIntake {
+  const { budget, purposes, resolution, frameRate, workScale } = readConditions(text).found;
+  return {
+    budget: budget && "amount" in budget ? budget.amount : 0,
+    purposes: purposes?.add ?? [],
+    ...(resolution && { resolution }),
+    ...(frameRate && { frameRate }),
+    ...(workScale && { workScale }),
+  };
+}
 
 /** Prefill supported fields only when the customer asks to build a new desktop. */
 export function quoteIntake(message: string): QuoteIntake | null {
-  const text = message.normalize("NFKC").toLowerCase();
-  if (!/pc|피시|피씨|컴퓨터|데스크[톱탑]|조립컴|본체/.test(text)) return null;
-  if (
-    /교체|업글|업그레이드|노트북|완제품|완본체|기존|쓰던|(?:내|제)\s*(?:pc|피시|컴퓨터)|중고|만약|라면|다면|비교|하지\s*마|말아|말고|견적서\s*(?:조회|확인)/.test(
-      text,
-    )
-  )
-    return null;
-  if (
-    !/견적|조립|(?:pc|피시|피씨|컴퓨터|데스크[톱탑]|본체)(?:를|을|하나)?\s*(?:맞|짜|구성|설계)/.test(
-      text,
-    )
-  )
-    return null;
-  if (
-    !/(?:맞춰|맞추어|짜|뽑아|구성해|조립해|설계해|견적.{0,5}내)\s*(?:줘|주)|(?:맞추|조립하)고\s*싶|견적(?:을|도)?\s*(?:부탁|요청|원해|원합니다)/.test(
-      text,
-    )
-  )
-    return null;
-
-  const amounts = [...text.matchAll(/(?<![\d,.])([\d,]+(?:\.\d+)?)\s*(만|천)?\s*원/g)];
-  let budget = 0;
-  if (amounts.length === 1) {
-    const [match, digits, unit] = amounts[0];
-    const before = text.slice(0, amounts[0].index);
-    const after = text.slice(amounts[0].index + match.length);
-    if (
-      !/(?:gpu|cpu|그래픽\s*카드|메인보드|모니터|부품)\s*(?:에|는|은|예산[은는이가]?)?\s*$/.test(
-        before,
-      ) &&
-      !/^\s*(?:을|를)?\s*(?:더|추가|할인|이상)/.test(after)
-    ) {
-      const value =
-        Number(digits.replaceAll(",", "")) * (unit === "만" ? 10_000 : unit === "천" ? 1_000 : 1);
-      if (Number.isSafeInteger(value) && value > 0 && value <= 1_000_000_000) budget = value;
-    }
-  }
-  const draft: QuoteIntake = {
-    budget,
-    purposes: purposes.filter(([, pattern]) => pattern.test(text)).map(([purpose]) => purpose),
-  };
-  const resolution = text.match(/\b(fhd|qhd|4k)\b/g);
-  if (resolution?.length === 1) draft.resolution = resolution[0] as Survey["resolution"];
-  const frame = text.match(/(?<!\d)(60|144)\s*(?:프레임|fps|hz|헤르츠)/g);
-  if (frame?.length === 1) draft.frameRate = frame[0].startsWith("144") ? "144" : "60";
-  return draft;
+  const text = plainText(message);
+  if (ASKS.test(text) || (/[?？]\s*$/.test(message) && !GIVE.test(text))) return null;
+  if (NOT_REQUEST.test(text) || (PART.test(text) && !NEW_DESKTOP.test(text))) return null;
+  const found = draft(text);
+  const about =
+    DESKTOP.test(text) ||
+    (text.includes("견적") && (found.budget > 0 || found.purposes.length > 0));
+  return (BUILD.test(text) && about) || BARE_QUOTE.test(text) ? found : null;
 }

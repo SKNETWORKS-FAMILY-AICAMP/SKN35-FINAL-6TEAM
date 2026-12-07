@@ -81,7 +81,7 @@ export function CoolingPicker({
       )}
       <div className="pc-candidate-list">
         <h3>CPU 쿨러</h3>
-        {coolers.slice(0, visible).map((candidate) => {
+        {coolers.slice(0, visible).map((candidate, index) => {
           const total = (candidate.part.current_price ?? 0) + fanCost;
           const detail = fanCost
             ? ` · 팬 포함 ${won(total)}${total > budget ? " (예산 초과)" : ""}`
@@ -90,6 +90,7 @@ export function CoolingPicker({
             <CandidateCard
               key={candidate.part.source_key}
               candidate={candidate}
+              number={index + 1}
               description={method(candidate) + detail}
               disabled={total > budget}
               onChoose={() => onNext(candidate, fans)}
