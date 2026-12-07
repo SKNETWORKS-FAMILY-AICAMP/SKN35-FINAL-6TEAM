@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseNeeds } from "./parseNeeds";
-import { answerFromScreen, heard, settle } from "./reply";
-import { initialState, judge, reducer } from "./state";
+import { screenContext, heard, settle } from "./reply";
+import { initialState, reducer } from "./state";
 import type { Product } from "./types";
 
 const bed: Product = {
@@ -26,36 +26,28 @@ const desk: Product = {
   depth_mm: 600,
 };
 
-describe("화면 값으로 하는 답", () => {
-  const state = [bed, desk].reduce(
-    (current, product) => reducer(current, { type: "PICK", product }),
-    initialState(),
-  );
-  const ask = (text: string) => answerFromScreen(text, state, judge(state));
-
-  it("고른 가구의 합계와 배치는 바로 답한다", () => {
-    expect(ask("다 해서 얼마예요?")).toContain("390,000원");
-    expect(ask("배치에 막히는 곳 있어요?")).toContain("걸리는 곳이 없어요");
+describe("상담 모델에 전달하는 화면 조건", () => {
+  it("실측하지 않은 방과 선택하지 않은 가구를 구분한다", () => {
+    const context = screenContext(initialState());
+    expect(context.room_mm).toBeNull();
+    expect(context.budget_krw).toBeNull();
+    expect(context.selected).toEqual([]);
   });
 
-  it("한 가구를 물으면 그 가구의 가격과 크기를 답한다", () => {
-    expect(ask("침대는 얼마예요?")).toContain("침대 300,000원");
-    expect(ask("침대 길이가 얼마예요?")).toContain("침대 100 × 200 × 50cm");
-    expect(ask("소파는 얼마예요?")).toBeNull();
+  it("선택한 상품과 금액, 치수를 보낸다", () => {
+    const state = [bed, desk].reduce(
+      (current, product) => reducer(current, { type: "PICK", product }),
+      initialState(),
+    );
+    const context = screenContext(state);
+    expect(context.subtotal_krw).toBe(390_000);
+    expect(context.selected[0]).toMatchObject({
+      role: "bed",
+      price_krw: 300_000,
+      size_mm: [1000, 2000, 500],
+    });
+    expect(context.selected[1].role).toBe("desk");
   });
-
-  it.each(["배송비는 얼마예요?", "설치도 견적에 들어가요?"])(
-    "판매점이 정하는 일은 가구 합계로 답하지 않는다: %s",
-    (text) => expect(ask(text)).toBeNull(),
-  );
-
-  it.each([
-    "책상 앞 통로는 얼마나 필요해요?",
-    "옷장 문 여는 공간은 얼마나 비워야 하나요?",
-    "창문 앞에 침대를 놓아도 되나요?",
-    "막내 방인데 어떤 침대가 좋아요?",
-    "침대 머리를 어디로 두면 좋을까요?",
-  ])("고르는 기준은 상담 자료가 답하게 둔다: %s", (text) => expect(ask(text)).toBeNull());
 });
 
 describe("칸에 옮긴 것만 옮겼다고 한다", () => {

@@ -53,15 +53,12 @@ def format_policy_source(number: int, source: dict) -> str:
     return f"{citation} — {source['url']}" if source["url"] else citation
 
 
-def answer_policy(question: str, *, domain: str, company_id: int) -> dict | None:
+def lookup_policy(question: str, *, domain: str, company_id: int) -> dict | None:
     text = "".join(question.split())
     if _AFTER_SALE.search(text):
         return None
     if _ORDER_STATUS.search(text):
-        return {
-            "text": "개별 주문의 배송·설치 진행 상황은 주문 내역이나 판매처에서 확인해 주세요.",
-            "sources": [],
-        }
+        return {"status": {"order": "private"}, "passages": []}
     topics = []
     if _SHIPPING_FEE.search(text):
         topics.append("shipping_fee")
@@ -83,20 +80,48 @@ def answer_policy(question: str, *, domain: str, company_id: int) -> dict | None
     if not topics:
         return None
 
-    lines, sources = [], []
+    status, passages = {}, []
     for topic in topics:
         try:
             document = load_policy(domain, company_id, topic, root=policy_root())
         except OSError, ValueError, MySQLError:
+            status[topic] = "unavailable"
+            continue
+        if document is None:
+            status[topic] = "unpublished"
+            continue
+        passages.append(
+            {
+                "topic": topic,
+                "title": f"{document.title} (v{document.version})",
+                "url": document.source_url,
+                "text": document.text,
+            }
+        )
+        status[topic] = "published"
+    return {"status": status, "passages": passages}
+
+
+def answer_policy(question: str, *, domain: str, company_id: int) -> dict | None:
+    """Format a policy lookup for the document inspection CLI."""
+    result = lookup_policy(question, domain=domain, company_id=company_id)
+    if result is None:
+        return None
+    lines, sources = [], []
+    passages = iter(result["passages"])
+    for topic, status in result["status"].items():
+        if status == "private":
+            lines.append(
+                "개별 주문의 배송·설치 진행 상황은 주문 내역이나 판매처에서 확인해 주세요."
+            )
+        elif status == "unavailable":
             lines.append(
                 f"{_LABELS[topic]} 정책 문서를 현재 확인할 수 없어요. 판매처에 확인해 주세요."
             )
-            continue
-        if document is None:
+        elif status == "unpublished":
             lines.append(f"이 판매처가 등록한 {_LABELS[topic]} 정책이 없어 판매처 확인이 필요해요.")
-            continue
-        sources.append(
-            {"title": f"{document.title} (v{document.version})", "url": document.source_url}
-        )
-        lines.append(f"[{len(sources)}] {document.text}")
-    return {"text": "\n".join(lines), "sources": sources}
+        else:
+            source = next(passages)
+            sources.append({k: source[k] for k in ("title", "url")})
+            lines.append(f"[{len(sources)}] {source['text']}")
+    return {"text": "\n".join(lines), "sources": sources, "passages": result["passages"]}

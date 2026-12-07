@@ -1,0 +1,41 @@
+{"scenario": "창가에 앉아서 온라인 과외를 합니다. 뒤쪽 이불을 가리고 싶어요.", "variants": [{"detail": "벽에 천을 걸어도 되고 끝나면 걷어 둘 거예요.", "gold": ["interior-03"]}, {"detail": "벽에 아무것도 걸 수 없고 끝나면 세워 둔 걸 접어 놓을 거예요.", "gold": ["interior-04"]}]}
+{"scenario": "할머니 방 한편에 취미 책상을 두려고 해요. 자리 구분을 어떻게 하죠?", "variants": [{"detail": "지나다니는 사람이 침대를 못 보게 해야 하고 벽을 건드리면 안 돼요.", "gold": ["interior-04"]}, {"detail": "지나다니는 사람이 침대를 봐도 되고 취미 자리만 눈에 띄면 돼요.", "gold": ["interior-05"]}]}
+{"scenario": "긴 탁자를 침대 맞은편에 놓은 뒤 불편할까 걱정이에요.", "variants": [{"detail": "앉았다 일어나는 사람이 뒤로 나갈 자리가 문제예요.", "gold": ["interior-02"]}, {"detail": "걸레를 꺼낼 아래쪽 문이 열릴 자리가 문제예요.", "gold": ["interior-06"]}]}
+{"scenario": "취미방에서 등을 돌리면 자는 사람이 보여요. 재배치보다 가림을 하고 싶어요.", "variants": [{"detail": "기둥에 레일을 고정할 수 있고 가끔만 천을 펼치려고요.", "gold": ["interior-03"]}, {"detail": "기둥도 만지면 안 돼서 이동식으로 바닥에 두려고요.", "gold": ["interior-04"]}]}
+{"scenario": "책상 주변을 바꾸고 싶다는 아이가 기존 책상은 꼭 살려 달래요.", "variants": [{"detail": "정면에 클램프로 판을 물리는 부속이 필요한데 상판에 맞을까요?", "gold": ["interior-07"]}, {"detail": "정면은 트여 있어야 한대요. 발밑이나 불빛으로 표시하고 싶대요.", "gold": ["interior-05"]}]}
+{"scenario": "집 계약 전인데 이사 팀에 무엇을 확인해 달라고 하면 될까요?", "variants": [{"detail": "방 안에 쓰던 가구를 배치할 수 있는지 보고 싶어요.", "gold": ["interior-01"]}, {"detail": "방 안에는 들어가고 건물 입구에서 포장째 운반되는지만 보고 싶어요.", "gold": ["interior-25"]}]}
+{"scenario": "이불장과 침대 사이를 얼마나 띄워야 할지 고민입니다.", "variants": [{"detail": "이불장 아래 문을 앞으로 끝까지 젖혀야 해요.", "gold": ["interior-06"]}, {"detail": "문은 없고 그 사이에서 서재 의자를 빼고 앉아야 해요.", "gold": ["interior-02"]}]}
+{"scenario": "스터디모임 뒤에 칸을 치워 청소하려고요.", "variants": [{"detail": "받침을 접어서 들어 옮기는 제품을 보고 있어요.", "gold": ["interior-04"]}, {"detail": "고정 레일을 남기고 천만 한쪽으로 밀어 두는 제품을 보고 있어요.", "gold": ["interior-03"]}]}
+{"scenario": "이사 가는 방에 기존 가구를 넣을 수 있을까요?", "variants": [{"detail": "평수 외에는 아무도 안 재 봤어요.", "gold": ["interior-01"]}, {"detail": "가구 외곽은 다 표시했고 문짝이 돌아가는 자리만 안 봤어요.", "gold": ["interior-06"]}]}
+{"scenario": "검은 천을 침대 옆에 달고 싶어요. 어디에 걸지 고민돼요.", "variants": [{"detail": "Urban Concepts의 스티커 레일을 사서 벽에 붙일 생각이에요.", "gold": ["interior-09"]}, {"detail": "천장에 나사로 다는 레일을 골라 두었어요.", "gold": ["interior-03"]}]}
+{"scenario": "식탁을 작업대로도 써요. 영상에서 주방이 안 보였으면 해요.", "variants": [{"detail": "테이블 옆에 직접 조여 고정하는 가림판을 원해요.", "gold": ["interior-07"]}, {"detail": "테이블은 손대지 않고 바닥 받침 위에 서는 걸 원해요.", "gold": ["interior-04"]}]}
+{"scenario": "구조 기둥 옆에 캐비닛을 세우려는데 미리 볼 게 있나요?", "variants": [{"detail": "완성 후 공간은 충분하고 복도에서 박스 방향을 틀 때가 걱정이에요.", "gold": ["interior-25"]}, {"detail": "박스는 들어왔고 방에서 캐비닛 문을 열 때 기둥에 닿을지가 걱정이에요.", "gold": ["interior-06"]}]}
+{"scenario": "팍스를 주문하려는데 키가 크다고 해서 망설여져요.", "variants": [{"detail": "문과 천장 사이 여유는 확인했고 운반 상자가 승강기 안에 들어갈지가 궁금해요.", "gold": ["interior-25"]}, {"detail": "운반 상자는 통과하고 조립해 일으킨 뒤 천장 아래에 문까지 다는 게 궁금해요.", "gold": ["interior-26"]}]}
+{"scenario": "이케아 아이 가구 설명서를 이사 전에 확인해야겠어요.", "variants": [{"detail": "스모스타드 로프트형에 지금 매트리스를 그대로 쓰려 해요.", "gold": ["interior-27"]}, {"detail": "팍스 슬라이딩장에 지금 천장 높이가 충분한지 보려 해요.", "gold": ["interior-26"]}]}
+{"scenario": "업무가 끝나면 공간이 다시 하나처럼 보였으면 해요.", "variants": [{"detail": "근무 중에는 천으로 가려야 하고 설치할 레일 자리가 있어요.", "gold": ["interior-03"]}, {"detail": "근무 중에도 시야는 트여 있어야 하고 바닥 색으로만 나누고 싶어요.", "gold": ["interior-05"]}]}
+{"scenario": "낡은 천 레일을 교체할 때 확인할 것은 뭘까요?", "variants": [{"detail": "어반컨셉트 접착 레일에 예전 두꺼운 천이 버틸지가 문제예요.", "gold": ["interior-09"]}, {"detail": "고정형 레일을 벽이나 천장 중 어디에 달아야 가릴지가 문제예요.", "gold": ["interior-03"]}]}
+{"scenario": "강의실 책상과 달리 집 책상은 뒤가 비치네요.", "variants": [{"detail": "기존 책상용 결합판을 호환되는 걸로 고르고 싶어요.", "gold": ["interior-07"]}, {"detail": "책상은 그대로 두고 위쪽 레일을 따라 천을 당겨 쓰고 싶어요.", "gold": ["interior-03"]}]}
+{"scenario": "도면에는 탁자와 침대가 서로 붙지 않아요. 실제로 써도 되나요?", "variants": [{"detail": "탁자 뒤로 의자를 밀 때만 확인하면 돼요.", "gold": ["interior-02"]}, {"detail": "탁자 옆 미닫이가 아닌 방문을 밀어 열 때만 확인하면 돼요.", "gold": ["interior-06"]}]}
+{"scenario": "거실을 밤에는 작은 작업실로 쓰려 해요.", "variants": [{"detail": "누가 안을 봐도 돼서 조명이나 발밑 경계만 있으면 돼요.", "gold": ["interior-05"]}, {"detail": "누가 안을 보면 안 돼서 공사 없이 세워 놓는 게 필요해요.", "gold": ["interior-04"]}]}
+{"scenario": "벽에 흔적을 안 남기는 가림을 찾고 있어요.", "variants": [{"detail": "Urban Concepts 접착식의 표면 제한을 알고 싶어요.", "gold": ["interior-09"]}, {"detail": "붙이지도 않으려고요. 바닥 받침이 얼마나 튀어나오는지 알고 싶어요.", "gold": ["interior-04"]}]}
+{"scenario": "아이 방 이케아 가구를 조립할 때 천장 여유를 보고 있어요.", "variants": [{"detail": "위가 닿을까 싶은 건 팍스 몸통과 문이에요.", "gold": ["interior-26"]}, {"detail": "위가 닿을까 싶은 건 스모스타드 상부 잠자리예요.", "gold": ["interior-27"]}]}
+{"scenario": "가구가 들어간다길래 계약했는데 막상 확인은 안 했어요.", "variants": [{"detail": "방 치수와 가구 외곽을 아무도 안 적었어요.", "gold": ["interior-01"]}, {"detail": "방 치수와 가구 외곽은 적었고 엘리베이터 문턱이 아주 좁아요.", "gold": ["interior-25"]}]}
+{"scenario": "창문 바로 아래로 침대 끝과 작업대가 만나요.", "variants": [{"detail": "먼저 옆으로 젖히는 창짝을 움직여 보고 싶어요.", "gold": ["interior-06"]}, {"detail": "먼저 업무 중 일어나면서 의자를 움직여 보고 싶어요.", "gold": ["interior-02"]}]}
+{"scenario": "아들 방에서 잠자리와 그림 그리는 곳을 구분하려고요.", "variants": [{"detail": "침구가 보여도 되니까 색감으로 구분하는 정도면 돼요.", "gold": ["interior-05"]}, {"detail": "침구가 보이지 않게 작업대에 직접 가림판을 붙이는 구성이어야 해요.", "gold": ["interior-07"]}]}
+{"scenario": "목공 수업용 테이블은 위치를 자주 바꿔요.", "variants": [{"detail": "수업 끝나면 독립적으로 세운 가림막만 구석으로 옮기려 해요.", "gold": ["interior-04"]}, {"detail": "테이블을 옮길 때 상판에 달린 가림판도 따라오면 좋겠어요.", "gold": ["interior-07"]}]}
+{"scenario": "방이 마름모처럼 비뚤어져 있는데 가구를 옮겨 오기 전에 어떤 숫자를 적어야 하나요?", "variants": [{"detail": "", "gold": ["interior-01"]}]}
+{"scenario": "부모님이 아파트 공급면적을 보내주셨는데 침실 안에 기존 침대를 놓을 수 있는지 어떻게 재죠?", "variants": [{"detail": "", "gold": ["interior-01"]}]}
+{"scenario": "일어날 때마다 발뒤꿈치가 침대 틀에 걸려요. 책상은 어느 방향으로 돌려 보면 될까요?", "variants": [{"detail": "", "gold": ["interior-02"]}]}
+{"scenario": "한쪽에서 사람이 공부할 때 반대편으로 지나다닐 수 있는지 앉은 채로 확인해야 하나요?", "variants": [{"detail": "", "gold": ["interior-02"]}]}
+{"scenario": "보호자 침대를 밤에만 가리고 아침에는 천을 걷어 둘 건데 어디에 고정할 수 있을까요?", "variants": [{"detail": "", "gold": ["interior-03"]}]}
+{"scenario": "방 한가운데 놓을 접이식 가리개가 흔들리지 않게 바닥에서 재야 할 건 뭘까요?", "variants": [{"detail": "", "gold": ["interior-04"]}]}
+{"scenario": "낮은 스탠드랑 매트 정도로 작업 구역의 느낌을 만들어도 될까요?", "variants": [{"detail": "", "gold": ["interior-05"]}]}
+{"scenario": "장롱 윗문을 당기면 새로 들인 등받이가 못 지나갈 것 같아요.", "variants": [{"detail": "", "gold": ["interior-06"]}]}
+{"scenario": "두꺼운 책상 상판인데 옆면에 다는 가림막 부속이 맞을지 사기 전에 뭘 물어보죠?", "variants": [{"detail": "", "gold": ["interior-07"]}]}
+{"scenario": "Urban Concepts 레일을 울퉁불퉁한 종이벽에 붙여도 제조사가 보증하는 면인가요?", "variants": [{"detail": "", "gold": ["interior-09"]}]}
+{"scenario": "어반컨셉트 레일을 주문했는데 천 무게가 기준 안인지 확인하려면 어떤 안내를 보죠?", "variants": [{"detail": "", "gold": ["interior-09"]}]}
+{"scenario": "붙박이로 조립하기 전에 긴 포장 묶음을 공동 현관 모퉁이로 돌릴 수 있을지 확인하려고요.", "variants": [{"detail": "", "gold": ["interior-25"]}]}
+{"scenario": "팍스 몸통을 세운 채 조립하는 경우 밀어 여는 문을 달 공간까지 따져야 하나요?", "variants": [{"detail": "", "gold": ["interior-26"]}]}
+{"scenario": "팍스 236짜리를 낮은 방에 놓고 싶은데 설치할 때 남겨야 하는 높이가 궁금해요.", "variants": [{"detail": "", "gold": ["interior-26"]}]}
+{"scenario": "304.540.37 상부에 두꺼운 침구를 올리려면 허용 매트리스 규격이 어디까지예요?", "variants": [{"detail": "", "gold": ["interior-27"]}]}
+{"scenario": "아이 키에 맞춰 스모스타드 위아래 공간을 쓰려는데 제품 설명에 최소 천장 높이가 있어요?", "variants": [{"detail": "", "gold": ["interior-27"]}]}

@@ -74,13 +74,24 @@ def test_transcript_and_checkout_are_owned_idempotent_and_catalog_priced(monkeyp
                 "session_from_cookie",
                 lambda *a, **kw: SimpleNamespace(identity=customer),
             )
+            generated = []
+
+            def answer(_company, body, question, history, stored):
+                generated.append((question, history, stored))
+                memory = stored or interior_consult.c.FurnitureMemory.model_validate(
+                    {"requirements": {"room_mm": [3000, 4000]}, "basket": {"budget": 700_000}}
+                )
+                return interior_consult.c.FurnitureAnswerOut(
+                    kind="consultation", text="테스트 모델 응답", sources=[], memory=memory
+                )
+
+            monkeypatch.setattr(interior_consult, "_answer", answer)
             with TestClient(create_app()) as client:
                 path = ROOT + f"/sessions/{sid}/messages"
                 turn = {
                     "session_id": sid,
                     "turn_id": tid,
-                    "question": "방 크기를 적을게",
-                    "screen_reply": "방 크기를 반영했습니다.",
+                    "question": "방은 300×400cm이고 예산은 70만 원이에요.",
                 }
                 for _ in range(2):
                     assert client.post(ROOT + "/messages", headers=WRITE, json=turn).is_success
@@ -111,6 +122,18 @@ def test_transcript_and_checkout_are_owned_idempotent_and_catalog_priced(monkeyp
                         == 503
                     )
                 assert client.get(path).json()["messages"][-1]["content"] == "자료를 찾아줘"
+                assert len(generated) == 1
+                assert client.post(
+                    ROOT + "/messages",
+                    headers=WRITE,
+                    json={**turn, "turn_id": str(uuid4()), "question": "창가를 비우려면요?"},
+                ).is_success
+                _, history, previous = generated[-1]
+                assert [row["content"] for row in history] == [turn["question"], "테스트 모델 응답"]
+                assert (
+                    previous.requirements.room_mm == (3000, 4000)
+                    and previous.basket.budget == 700_000
+                )
                 item = {"role": "bed", "sku": "fixture", "unit_price": 20000}
                 order = {
                     "items": [item],

@@ -5,7 +5,9 @@ from collections.abc import Iterator
 
 import pytest
 
+from app.api import interior_consult as api
 from app.domains.interior.consultation import __main__ as cli
+from app.domains.interior.consultation.bge import DIMENSION, model_schema
 from app.domains.interior.consultation.layout import parse_plan
 from app.domains.interior.consultation.retrieval import (
     DEFAULT_CARDS,
@@ -14,10 +16,11 @@ from app.domains.interior.consultation.retrieval import (
     open_retriever,
 )
 from app.domains.interior.consultation.service import consult
-from app.rag.embeddings import DIMENSION
 
 
 class FixtureEmbedder:
+    checkpoint_sha256 = model_schema()["checkpoint_sha256"]
+
     def token_report(self, chunks):
         return {"truncated_count": 0}
 
@@ -146,7 +149,33 @@ def test_layout_uses_supplied_opening_and_passage_and_rejects_stale_plan(
         parse_plan(missing_openings)
 
 
-def test_cli_outputs_sources_and_checks_measured_plan(index, tmp_path, plan_data, capsys):
+@pytest.fixture
+def cli_model(monkeypatch):
+    requests = []
+    monkeypatch.setattr(cli.llm, "enabled", lambda: True)
+
+    def generate(schema, instruction, inputs, *, verbosity):
+        assert verbosity == "low"
+        requests.append(inputs)
+        return schema(
+            text=f"가상 모델 답변 {len(requests)}",
+            citations=[doc["id"] for doc in inputs["documents"]],
+        )
+
+    monkeypatch.setattr(cli.llm, "generate", generate)
+    return requests
+
+
+def test_cli_requires_model_before_answering(capsys, monkeypatch):
+    monkeypatch.setattr(cli.llm, "enabled", lambda: False)
+    assert cli.main(["consult", "-q", "소파를 분리해서 옮길 수 있을까요?"]) == 1
+    output = capsys.readouterr()
+    assert "상담 모델" in output.err and "상담>" not in output.out
+
+
+def test_cli_outputs_sources_and_checks_measured_plan(
+    index, tmp_path, plan_data, capsys, cli_model
+):
     file = tmp_path / "layout.json"
     file.write_text(json.dumps(plan_data), encoding="utf-8")
     result = cli.main(
@@ -164,21 +193,31 @@ def test_cli_outputs_sources_and_checks_measured_plan(index, tmp_path, plan_data
     )
     assert result == 0
     output = capsys.readouterr().out
-    assert "keyword" in output and "900mm" in output
+    assert "상담> 가상 모델 답변 1" in output
+    assert cli_model[0]["server"]["layout"]["status"] == "passed"
+    assert cli_model[0]["conditions"]["requirements"]["passage_mm"] == 900
     assert "www.codil.or.kr" in output
 
 
-def test_cli_policy_question_preserves_furniture_context(index, tmp_path, capsys, monkeypatch):
+def test_cli_policy_question_preserves_furniture_context(
+    index, tmp_path, capsys, monkeypatch, cli_model
+):
     def policy(question, *, domain, company_id):
         assert (domain, company_id) == ("interior", 27)
         if question != "배송비는요?":
             return None
         return {
-            "text": "시험용 배송 조건",
-            "sources": [{"title": "시험 정책", "url": "https://example.org/shipping"}],
+            "status": {"shipping_fee": "published"},
+            "passages": [
+                {
+                    "title": "시험 정책",
+                    "url": "https://example.org/shipping",
+                    "text": "시험용 배송 조건",
+                }
+            ],
         }
 
-    monkeypatch.setattr(cli, "answer_policy", policy)
+    monkeypatch.setattr(api, "lookup_policy", policy)
     result = cli.main(
         [
             "consult",
@@ -199,8 +238,10 @@ def test_cli_policy_question_preserves_furniture_context(index, tmp_path, capsys
     assert result == 0
     output = capsys.readouterr().out
     before, after = output.split("[1] 시험 정책 — https://example.org/shipping")
-    assert "시험용 배송 조건" in before
-    assert "위치·높이·폭" in after
+    assert "가상 모델 답변 2" in before and "가상 모델 답변 3" in after
+    assert cli_model[1]["server"]["policy"] == {"shipping_fee": "published"}
+    assert cli_model[2]["history"][0]["content"] == cli_model[0]["question"]
+    assert cli_model[2]["history"][-1]["content"] == "가상 모델 답변 2"
 
 
 def test_chosen_divider_and_visual_zoning_across_turns(index, tmp_path):

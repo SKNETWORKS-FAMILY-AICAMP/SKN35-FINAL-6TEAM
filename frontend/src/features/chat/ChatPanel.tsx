@@ -539,20 +539,23 @@ export function ChatPanel({
                     </div>
                     <p className="transcript-content">{entry.message.content}</p>
                     {Boolean(entry.message.sources?.length) && (
-                      <ul aria-label="답변 근거">
-                        {entry.message.sources?.map((source, index) => (
-                          <li key={index}>
-                            {source.url && /^https?:\/\//i.test(source.url) ? (
-                              <a href={source.url} target="_blank" rel="noreferrer">
-                                {source.title || source.url}
-                              </a>
-                            ) : (
-                              source.title
-                            )}
-                            {source.text && <p>{source.text}</p>}
-                          </li>
-                        ))}
-                      </ul>
+                      <div>
+                        <strong>출처</strong>
+                        <ul aria-label="답변 근거">
+                          {entry.message.sources?.map((source, index) => (
+                            <li key={index}>
+                              {source.url && /^https?:\/\//i.test(source.url) ? (
+                                <a href={source.url} target="_blank" rel="noreferrer">
+                                  {source.title || source.url}
+                                </a>
+                              ) : (
+                                source.title
+                              )}
+                              {source.text && <p>{source.text}</p>}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
                     )}
                     {conditionTags(entry.message).length > 0 && (
                       <ul className="transcript-tags" aria-label="파악한 조건">

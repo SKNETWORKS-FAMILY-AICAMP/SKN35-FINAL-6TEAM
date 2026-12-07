@@ -73,16 +73,23 @@ def test_survey_preview_skips_the_judgment(monkeypatch, wired):
     assert service.chat("파워는 몇 와트면 돼요?", survey, {}, [])["text"].startswith("답:")
 
 
-def test_change_request_keeps_the_same_reply(monkeypatch, wired):
+def test_change_request_answers_again_with_the_new_condition(monkeypatch):
+    # 바꾸기면 미리 만든 답은 버리고, 바꾼 조건을 넣어 다시 답합니다. 차례로 부를 때와 같은 결과입니다.
+    monkeypatch.setattr(designer, "enabled", lambda: True)
     monkeypatch.setattr(
         designer,
         "generate",
         lambda *_: _preference(category="gpu", requirement="RTX 5070 Ti 이상"),
     )
+
+    def advise(question, context, history):
+        condition = context.get("preference_filter")
+        return {"text": f"조건 {condition}" if condition else "미리 만든 답", "sources": []}
+
+    monkeypatch.setattr(advisor, "advise", advise)
     result = service.chat("그래픽카드를 RTX 5070 Ti 이상으로 바꿔 줘", None, {}, [])
-    wired["release"].set()
     assert result == {
-        "text": "RTX 5070 Ti 이상 조건으로 후보를 다시 확인할게요.",
+        "text": "조건 {'gpu': 'RTX 5070 Ti 이상'}",
         "sources": [],
         "_preferences": {"gpu": "RTX 5070 Ti 이상"},
     }

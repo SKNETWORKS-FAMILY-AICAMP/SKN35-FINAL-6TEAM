@@ -8,7 +8,7 @@ from uuid import uuid5
 
 import pytest
 
-from app.domains.hardware.pc_consultation import advisor, candidate_answers, complete, service
+from app.domains.hardware.pc_consultation import advisor, complete, service
 from app.domains.hardware.pc_consultation.reviewed_documents import document, manufacturer_points
 from app.domains.hardware.quote_graph.adapters import ServiceUnavailable
 from app.rag.dual_adapter_dpr import DualAdapterDPR
@@ -427,7 +427,21 @@ def test_seller_questions_bypass_shortlist_model_and_quote(
     monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", provider)
     monkeypatch.setattr(service.designer, "generate", lambda *_: pytest.fail("Unexpected model"))
     monkeypatch.setattr(service, "_read", lambda **_: pytest.fail("Unexpected quote"))
-    assert candidate_answers.answer_question(question, {}, None) is None
+    if provider == "openai":
+        monkeypatch.setenv("OPENAI_API_KEY", "fixture")
+        monkeypatch.setattr(
+            advisor,
+            "_request_openai",
+            lambda *_: response(
+                text=f"{expected}은 판매처에서 확인할 수 있어요.",
+                grounding="insufficient",
+                intent="chat",
+            ),
+        )
+    if provider == "local":
+        with pytest.raises(advisor.AdvisorError, match="상담 모델"):
+            service.chat(question, {"budget": 100_000}, {}, [])
+        return
     result = service.chat(question, {"budget": 100_000}, {}, [])
     assert expected in result["text"] and "판매처" in result["text"]
     assert result["sources"] == [] and result["retrieval_mode"] == "none"
@@ -435,18 +449,10 @@ def test_seller_questions_bypass_shortlist_model_and_quote(
 
 def test_literal_sku_lookup_includes_metadata_and_excludes_nearby_models(offline, monkeypatch):
     monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", "local")
-    known = advisor.advise("nt750qgk-k51ag 자료 보여주세요", {}, [])
-    assert known["retrieval_mode"] == "exact"
-    assert known["sources"][0]["chunk_key"] == "JINBONG:CHK-SAM-001"
-    unknown = advisor.advise("NT750QGK-K51AG-Z99 문서", {"purpose": "배틀필드 6"}, [])
-    assert unknown["retrieval_mode"] == "exact"
-    assert unknown["sources"] == [] and "전체 품번" in unknown["text"]
-
-
-def test_fit_question_with_unidentified_products_requests_models(offline, monkeypatch):
-    monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", "local")
-    result = advisor.advise("내 케이스에 이 쿨러가 장착되나요?", {}, [])
-    assert result["sources"] == [] and "모델명" in result["text"]
+    mode, known = advisor._retrieve("nt750qgk-k51ag 자료 보여주세요", {})
+    assert mode == "exact" and known[0]["chunk_key"] == "JINBONG:CHK-SAM-001"
+    unknown = advisor._retrieve("NT750QGK-K51AG-Z99 문서", {"purpose": "배틀필드 6"})
+    assert unknown == ("exact", [])
 
 
 def test_short_answer_reaches_advisor_with_original_survey_and_question(offline, monkeypatch):
@@ -482,7 +488,24 @@ def test_short_answer_reaches_advisor_with_original_survey_and_question(offline,
 @pytest.mark.parametrize("provider", ["openai", "local"])
 def test_overheating_guidance_accepts_unknown_measurement(provider, monkeypatch):
     monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", provider)
-    monkeypatch.setattr(service.designer, "generate", lambda *_: pytest.fail("Unexpected model"))
+    monkeypatch.setattr(service.designer, "enabled", lambda: False)
+    if provider == "openai":
+        monkeypatch.setenv("OPENAI_API_KEY", "fixture")
+
+        def generate(_key, request):
+            data = json.loads(request["input"])
+            assert "발열" in request["instructions"]
+            text = "작업을 멈추고 식혀 주세요. 가벼운 작업에서도 뜨거운가요?"
+            if data["history"]:
+                assert data["question"] == "측정값은 없어요"
+                text = "통풍구 주변을 비워 주세요."
+            return response(text=text, grounding="clarification", intent="chat")
+
+        monkeypatch.setattr(advisor, "_request_openai", generate)
+    if provider == "local":
+        with pytest.raises(advisor.AdvisorError, match="상담 모델"):
+            service.chat("케이스 내부 전체가 발열이 엄청 나요", None, {}, [])
+        return
     first = service.chat("케이스 내부 전체가 발열이 엄청 나요", None, {}, [])["text"]
     assert "식혀" in first and first.count("?") == 1
     history = [{"role": "assistant", "content": first}]
@@ -497,8 +520,16 @@ def test_overheating_guidance_accepts_unknown_measurement(provider, monkeypatch)
         ("가장 조용한 완본체를 추천해 주세요.", "측정"),
     ],
 )
-def test_missing_evidence_is_identified_before_design(question, needed, offline, monkeypatch):
-    monkeypatch.setattr(service.designer, "generate", lambda *_: pytest.fail("Unexpected model"))
+def test_missing_evidence_reaches_model_as_a_clarification(question, needed, offline, monkeypatch):
+    monkeypatch.setattr(service.designer, "enabled", lambda: False)
+
+    def generate(_key, request):
+        assert json.loads(request["input"])["question"] == question
+        return response(
+            text=f"{needed} 정보를 알 수 있을까요?", grounding="clarification", intent="chat"
+        )
+
+    monkeypatch.setattr(advisor, "_request_openai", generate)
     reply = service.chat(question, None, {}, [])
     assert needed in reply["text"] and reply["sources"] == []
 
@@ -512,8 +543,7 @@ def test_missing_evidence_is_identified_before_design(question, needed, offline,
     ],
 )
 def test_supported_hardware_queries_stay_on_the_consultation_path(question):
-    assert advisor.hardware_clarification(question, {}) is None
-    assert advisor.seller_answer(question) is None
+    assert advisor.seller_topic(question) is None
 
 
 @pytest.mark.parametrize(
@@ -522,9 +552,10 @@ def test_supported_hardware_queries_stay_on_the_consultation_path(question):
 )
 def test_hardware_replacement_is_not_a_store_exchange(question, offline, monkeypatch):
     monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", "local")
-    result = service.chat(question, None, {}, [])
-    assert result["retrieval_mode"] == "keyword"
-    assert "판매처" not in result["text"]
+    assert advisor.seller_topic(question) is None
+    mode, sources = advisor._retrieve(question, {})
+    assert mode == "keyword"
+    assert all("판매처" not in source["title"] for source in sources)
 
 
 def test_no_api_key_stops_before_attempting_a_call(monkeypatch):
@@ -541,7 +572,7 @@ def test_provider_error_only_exposes_status(monkeypatch):
         assert request.unredirected_hdrs["Authorization"] == "Bearer test-token"
         raise HTTPError(request.full_url, 401, "mock secret details", {}, None)
 
-    monkeypatch.setattr(advisor, "urlopen", reject)
+    monkeypatch.setattr(advisor.llm, "urlopen", reject)
     with pytest.raises(advisor.AdvisorError, match="401") as exc:
         advisor._request_openai("test-token", {})
     assert "secret" not in str(exc.value) and "test-token" not in str(exc.value)
