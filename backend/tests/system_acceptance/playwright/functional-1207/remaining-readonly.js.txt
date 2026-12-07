@@ -1,0 +1,162 @@
+// Additional remaining cases. Same Playwright helpers/browser/runtime; no service writes.
+const adminPath=(domain,p)=>'/api/'+(domain==='pc'?'pc-admin':'interior-admin')+p;
+const navAdmin=async(name)=>page.getByRole('navigation',{name:'관리자 메뉴'}).getByRole('button',{name:new RegExp('^'+name)}).click();
+async function readExisting(domain,p){
+ const r=await page.request.get(baseUrl+adminPath(domain,p));
+ currentResponses.push({path:adminPath(domain,p),status:r.status()});
+ if(r.status()!==200)throw new Blocked('선행 조회 '+p+' HTTP '+r.status());
+ const d=await r.json();currentResponses.push({path:adminPath(domain,p),body:d});return d;
+}
+const onlyPath=p=>u=>new URL(u).pathname===p;
+bind(124,async()=>{await personal();const q='예산 150만원으로 게임용 PC를 구성하고 싶어요.';await page.getByTestId('chat-input').fill(q);await page.getByTestId('chat-send').click();await expect(page.getByTestId('chat-user').last()).toContainText(q);actual=q;});
+bind(127,async()=>{await personal();const b=page.getByTestId('voice-reply');if(await b.isDisabled())throw new Blocked('음성 읽기 지원 브라우저 선행조건 미충족');if(await b.getAttribute('aria-pressed')==='true')await b.click();await b.click();await expect(b).toHaveAttribute('aria-pressed','true');actual='음성 답 켜짐';});
+bind(134,async()=>{await validSurvey();await page.getByRole('checkbox',{name:/이미지 편집/}).check();await expect(page.getByRole('checkbox',{name:/고사양 게임/})).toBeChecked();actual='이미지 편집 추가 후 고사양 게임 선택 유지';});
+bind(135,async()=>{await survey('replacement');await page.getByRole('checkbox',{name:/고사양 게임/}).check();await seen(page.getByRole('heading',{name:'원하는 성능',exact:true}));});
+
+for(let n=272;n<=284;n++)bind(n,async()=>{
+ await adminLogin('pc');currentMode='기존 상담 DB 조회·화면 대조';
+ if(n===272){await page.route(onlyPath(adminPath('pc','/consultations')),r=>r.fulfill({status:200,json:{items:[],next_before:null}}));currentMode='빈 목록 응답 조건 제어';}
+ await navAdmin('상담 기록');
+ if(n===272){await visibleText('저장된 실제 상담이 없습니다.');return;}
+ const toggle=page.locator('.adm-toggle');
+ if(n===273||n===274){if(await toggle.getAttribute('aria-pressed')!=='true')await toggle.click();if(n===274)await page.reload();await expect(page.locator('.adm-toggle')).toHaveAttribute('aria-pressed','true');actual='시험 기록 보기 켜짐'+(n===274?' · 새로고침 유지':'');return;}
+ let include=await toggle.getAttribute('aria-pressed')==='true';
+ let list=await readExisting('pc','/consultations?include_test='+include+'&limit=25');
+ if(!list.items.length&&!include){await toggle.click();include=true;list=await readExisting('pc','/consultations?include_test=true&limit=25');}
+ if(n===282||n===283){if(!list.next_before)throw new Blocked('이전 상담 페이지에 필요한 next_before 없음');const pending=page.waitForResponse(r=>r.url().includes('/consultations?')&&r.url().includes('before='));await button('이전 상담').click();const res=await pending;expect(res.status()).toBe(200);if(n===283){await button('최근 쪽').click();await expect(button('최근 쪽')).toBeDisabled();}else await expect(button('최근 쪽')).toBeEnabled();actual=n===282?'이전 상담 페이지 이동':'최신 상담 페이지 복귀';return;}
+ if(n===284){const d=await readExisting('pc','/consultations/summary?include_test='+include);if(d.recorder.enabled)throw new Blocked('recorder.enabled=false 선행조건 미충족');await visibleText('지금 서버는 새 상담을 저장하지 않습니다.');return;}
+ let chosen=(n===276||n===277||n===278?list.items.find(r=>r.messages>0):n===280?list.items.find(r=>r.missing_events>0):n===281?list.items.find(r=>!r.last_quote):null)||list.items[0];
+ if(!chosen)throw new Blocked('상담 상세를 확인할 기존 상담 없음');
+ const detail=await readExisting('pc','/consultations/'+chosen.session_id);
+ await page.getByRole('list',{name:'상담 목록'}).getByRole('button').nth(list.items.indexOf(chosen)).click();
+ const pane=page.getByRole('region',{name:'상담 내용'});
+ if(n===275){await expect(page.locator('.adm-detail')).toBeVisible();actual='선택 상담 '+chosen.session_id+' 상세 표시';return;}
+ if(n===279){await page.locator('.adm-detail').getByRole('button',{name:'닫기',exact:true}).click();await visibleText('왼쪽 목록에서 상담을 고르면');return;}
+ if(n===276||n===277){const messages=detail.messages_list.filter(m=>n===276?m.author==='customer':m.author!=='customer');if(!messages.length)throw new Blocked((n===276?'고객':'AI')+' 메시지가 저장된 기존 상담 없음');const msg=messages[0].content??messages[0].text;if(!msg)throw new Blocked('대조 가능한 메시지 본문 없음');await expect(page.locator('.adm-detail')).toContainText(msg);actual='상세 API 메시지 본문과 화면 일치: '+msg;return;}
+ if(n===278){if(!detail.runs.length)throw new Blocked('선택 상담에 저장된 실행 단계 없음');await expect(page.locator('.adm-detail')).toContainText('처리 단계');const first=detail.runs[0];const label=detail.events.find(e=>e.run_id===first.run_id&&e.type==='run.started')?.message??'실행';await expect(page.locator('.adm-runs > .adm-run')).toHaveCount(detail.runs.length);await expect(page.locator('.adm-runs .adm-run-label').first()).toContainText(label);actual='저장된 실행 '+detail.runs.length+'건 · '+label;return;}
+ if(n===280){if(!(detail.missing_events>0||detail.recorder_gap))throw new Blocked('missing_events>0인 기존 상담 미선정');await visibleText('기록 일부가 빠졌습니다.');return;}
+ if(n===281){if(detail.quotes.length)throw new Blocked('선택 상담에 견적이 있어 빈 견적 선행조건 미충족');await visibleText('아직 견적이 없습니다.');}
+});
+
+for(let n=285;n<=294;n++)bind(n,async()=>{
+ const domain=n<290?'pc':'interior',k=n-(n<290?285:290);await adminLogin(domain);currentMode='관리자 조회 오류·지연 응답 조건 제어';
+ const p=adminPath(domain,'/catalog/health');let fail=true;
+ await page.route(onlyPath(p),async r=>{
+  if(k===0){await new Promise(resolve=>setTimeout(resolve,1800));await r.continue();return;}
+  if(k===1){if(fail)await r.fulfill({status:503,json:{}});else await r.continue();return;}
+  await r.fulfill({status:k===2?401:k===3?403:404,json:{}});
+ });
+ await navAdmin('상품 데이터');
+ if(k===0){await expect(page.locator('.adm-main').getByRole('status').filter({hasText:'불러오고 있습니다.'})).toBeVisible();actual='조회 중 안내 표시';}
+ if(k===1){await expect(page.locator('.adm-main').getByRole('alert')).toBeVisible();fail=false;await button('다시 읽기').click();await expect(page.locator('.adm-main .adm-facts')).toBeVisible();actual='조회 오류 후 원 API로 복구·상품 데이터 요약 표시';}
+ if(k===2)await visibleText('다시 로그인해 주세요.');
+ if(k===3)await visibleText('이 기업의 관리자 화면을 볼 권한이 없습니다.');
+ if(k===4){await expect(page.locator('.adm-main')).toContainText(/연결|없습니다/);actual='상품 데이터 연결 전 안내';}
+});
+
+for(let n=632;n<=638;n++)bind(n,async()=>{
+ await adminLogin('pc');const rows=await readExisting('pc','/quotes?include_test=true');await page.locator('.adm-toggle').getAttribute('aria-pressed').then(async v=>{if(v!=='true')await page.locator('.adm-toggle').click();});
+ if(n===636){await page.route(onlyPath(adminPath('pc','/quotes')),r=>r.fulfill({status:200,json:[]}));currentMode='견적 빈 목록 응답 조건 제어';}
+ await navAdmin('견적');
+ if(n===636){await expect(page.locator('.adm-main')).toContainText(/저장된.*견적.*없/);actual='저장된 견적 없음 안내';return;}
+ if(n===638){await expect(page.getByRole('definition').filter({hasText:'기능 없음'})).toBeVisible();actual='결제: 기능 없음';return;}
+ if(!rows.length)throw new Blocked('대조할 저장 견적 없음');
+ const group=page.getByRole('group',{name:'상태'});
+ if(n<=634){const label=n===632?'초안':n===633?'확정':'전체',state=n===632?'DRAFT':'CONFIRMED';const expected=n===634?rows:rows.filter(r=>r.status===state);if(!expected.length)throw new Blocked(label+' 견적 선행 자료 없음');await group.getByRole('button',{name:new RegExp('^'+label)}).click();await expect(page.locator('.adm-main tbody tr')).toHaveCount(expected.length);actual=label+' 필터 '+expected.length+'건';return;}
+ if(n===635){const done=rows.filter(r=>r.status==='CONFIRMED');if(done.length<2)throw new Blocked('확정 견적 2건 이상 선행조건 미충족');const total=done.reduce((s,r)=>s+r.total_amount,0);await expect(page.locator('.adm-facts')).toContainText(total.toLocaleString('ko-KR'));actual='확정 금액 합계 '+total;return;}
+ if(n===637){await page.locator('.adm-main tbody tr').first().getByRole('button').click();await expect(page.locator('.adm-detail')).toBeVisible();actual='견적 연결 상담 상세';}
+});
+
+for(let n=639;n<=647;n++)bind(n,async()=>{
+ await adminLogin('pc');if(await page.locator('.adm-toggle').getAttribute('aria-pressed')!=='true')await page.locator('.adm-toggle').click();
+ const rows=await readExisting('pc','/runs?include_test=true&limit=100');
+ if(n===644){currentMode='실행 빈 목록 응답 조건 제어';await page.route(onlyPath(adminPath('pc','/runs')),r=>r.fulfill({status:200,json:[]}));}
+ await navAdmin('실행 기록');
+ if(n===644){await visibleText('기록된 실행이 없습니다.');return;}
+ if(n<=643){const statuses=['failed','running','needs_input','completed',null],labels=['실패','처리 중','고객 대기','완료','전체'],i=n-639;const filtered=statuses[i]?rows.filter(r=>r.status===statuses[i]):rows;if(!filtered.length)throw new Blocked(labels[i]+' 상태 기존 실행 없음');await page.getByRole('group',{name:'상태'}).getByRole('button',{name:new RegExp('^'+labels[i])}).click();await expect(page.getByRole('table',{name:'실행 목록'}).locator('tbody tr')).toHaveCount(filtered.length);actual=labels[i]+' 상태 '+filtered.length+'건';return;}
+ if(!rows.length)throw new Blocked('대조할 기존 실행 기록 없음');
+ if(n===645){await page.getByRole('table',{name:'실행 목록'}).locator('tbody tr').first().getByRole('button').click();await expect(page.locator('.adm-detail')).toBeVisible();actual='실행 연결 상담 상세';return;}
+ const item=rows.find(r=>n===646?r.duration_ms===null:r.team==='validation');if(!item)throw new Blocked(n===646?'duration_ms=null 실행 없음':'검증팀 실행 없음');
+ const row=page.getByRole('table',{name:'실행 목록'}).locator('tbody tr').filter({hasText:item.label}).first();await expect(row).toContainText(n===646?'–':'규칙');actual=n===646?'시간 미측정 기호 표시':'검증팀 규칙 처리 표시';
+});
+
+for(let n=651;n<=656;n++)bind(n,async()=>{
+ const domain=n===656?'interior':'pc';await adminLogin(domain);
+ if(n>=653&&n<=655){currentMode='상태 조회 응답 조건 제어';await page.route(onlyPath('/api/health'),r=>n===655?r.abort('failed'):r.fulfill({status:200,json:{status:n===653?'ok':'degraded',database:n===653?'ok':'unavailable'}}));await navAdmin('상품 데이터');await navAdmin('오늘');}
+ if(n===651){const panel=page.getByRole('region',{name:'상품 데이터'});await panel.getByRole('button',{name:'자세히',exact:true}).click();await expect(page.locator('.adm-main h2')).toHaveText('상품 데이터');actual='오늘 → 상품 데이터 이동';}
+ if(n===652){await page.getByText('업무팀이 하는 일',{exact:true}).click();await expect(page.locator('.adm-main')).toContainText('상담팀');await expect(page.locator('.adm-main')).toContainText('검증팀');actual='업무팀 역할 설명 펼침';}
+ if(n>=653&&n<=655){const state=page.locator('.adm-main').getByText('상품 DB',{exact:true}).locator('..');await expect(state).toContainText(n===653?'연결됨':n===654?'연결 안 됨':'서버 응답 없음');actual=await state.innerText();}
+ if(n===656){await expect(page.locator('.adm-main')).toContainText(/상담.*연결 전/);actual='인테리어 상담 기능 연결 전 안내';}
+});
+bind(650,async()=>{await adminMenu('interior','AI·사람 직원');await page.getByRole('button',{name:/AI 업무팀/}).click();await expect(page.locator('.adm-main')).toContainText(/AI 상담 팀.*없/);actual='인테리어 AI 상담 팀 없음 안내';});
+bind(649,async()=>{await adminMenu('pc','AI·사람 직원');await page.getByRole('button',{name:/사람 직원/}).click();await expect(page.locator('.adm-main')).toContainText(/연결 전|아직.*연결|기능.*없/);actual='사람 직원 연결 전 안내';});
+bind(752,async()=>{await adminMenu('interior','고객 반응');await expect(page.locator('.adm-main')).toContainText(/AI 상담.*없/);actual='인테리어 고객 반응 준비 안내';});
+
+// Unavailable shared-data prerequisites are checked through the UI and existing read API.
+for(const c of latestCases.filter(c=>c.no>=616&&c.no<=631))bind(c.no,async()=>{
+ await adminLogin('pc');await navAdmin('인계·이슈');const rows=await readExisting('pc','/issues?include_test=false&open_only=false');
+ if(!rows.length)throw new Blocked('해당 인계 상태 검증에 필요한 기존 이슈 없음');
+ if(/내게 배정|다른 관리자|처리 중으로|완료로 바꾸기/.test(c.steps))throw new Blocked('공유 이슈 변경은 제외. 별도 승인된 변경 대상·케이스별 응답 제어 미준비');
+ const done=rows.find(r=>r.status==='done');
+ if(c.no===616||c.no===617){await page.getByRole('group',{name:'범위'}).getByRole('button',{name:c.no===616?'처리할 이슈':'완료 포함',exact:true}).click();if(c.no===617&&!done)throw new Blocked('완료된 기존 이슈 없음');await expect(page.getByRole('list',{name:'이슈 목록'})).toBeVisible();actual='이슈 범위 선택 반영';return;}
+ throw new Blocked('기존 이슈 '+rows.length+'건 조회. '+c.element+'에 필요한 개별 상태·자료 미준비');
+});
+
+bind(496,async()=>{await customerStart('pc');currentMode='게스트 세션 실패 응답 조건 제어';await page.route(onlyPath('/api/pc-consult/sessions'),r=>r.fulfill({status:503,json:{detail:'상담 연결 확인'}}));await button('로그인 없이 PC 상담 시작').click();await button('시연 데이터로 계속').click();await expect(page.locator('.app-shell-personal')).toBeVisible();actual='게스트 연결 실패 후 시연 상담 진입';});
+bind(499,async()=>{await customerStart('pc');currentMode='게스트 세션 지연 응답 조건 제어';await page.route(onlyPath('/api/pc-consult/sessions'),async r=>{await new Promise(resolve=>setTimeout(resolve,1800));await r.continue();});await button('로그인 없이 PC 상담 시작').click();await expect(page.getByText(/상담 서버에 연결/)).toBeVisible();actual='상담 서버 연결 중 안내';});
+bind(519,async()=>{await personal();const b=page.getByRole('button',{name:/움직임 멈춤/});await b.click();const resume=page.getByRole('button',{name:/움직임 (재생|시작|재개)/});await resume.click();await expect(b).toBeVisible();actual='사무실 움직임 재개';});
+bind(523,async()=>{await personal();await page.getByTestId('desk-consultation').first().click();await expect(page.getByRole('dialog')).toContainText('아직 받은 작업이 없어요');actual='초기 상담팀 수신 기록 없음';});
+
+bind(353,async()=>{await business('상품 · 정책');await button('판매 정책').click();await page.getByLabel('상담 금지 표현').fill('무조건');const box=page.locator('.b2b-info-banner').filter({hasText:'금지 표현 치환 시연'}).locator('p').last();if(!await box.count())throw new Blocked('직원 응답 예시 영역 선택자 미확정');await expect(box).not.toContainText('무조건');actual='직원 응답 예시에서 금지 표현 제외';});
+bind(685,async()=>{await business('상품 · 정책');await button('상품 연결').click();const b=page.getByRole('button',{name:/손님.*미리보기|고객 화면 미리보기/}).last();await b.click();await expect(page.locator('.header-context')).toContainText('고객 화면 미리보기');actual='상품 연결 → 고객 화면 미리보기';});
+for(const n of [687,689,694])bind(n,async()=>{await business('고객 화면 미리보기');if(n===687){await button('발표용 설문 불러오기').click();await expect(page.locator('.pc-review')).toBeVisible();actual='보유 부품 입력 설문 검토 화면';}if(n===689){await page.getByLabel('손님 할인 요청').fill('10');await expect(page.getByLabel('손님 할인 요청')).toHaveValue('10');actual='할인 요청 10';}if(n===694){await page.locator('#pc-budget').fill('1500000');await page.getByRole('navigation',{name:'기업 메뉴'}).getByRole('button',{name:'기업 홈',exact:true}).click();await page.getByRole('navigation',{name:'기업 메뉴'}).getByRole('button',{name:'고객 화면 미리보기',exact:true}).click();await expect(page.locator('#pc-budget')).toHaveValue('1500000');actual='메뉴 왕복 후 예산 유지';}});
+
+// Candidate/quote cases must first satisfy their real design/candidate prerequisite.
+for(const c of latestCases.filter(c=>!handlers.has(c.id)&&c.large==='고객 PC 상담'&&/후보|견적|설계|재설계/.test(c.steps)))bind(c.no,async()=>{await candidates(true);throw new Blocked(c.element+'의 후속 상태·개별 단언 미준비. 설계 및 후보 선행 조회까지 확인.');});
+for(const c of latestCases.filter(c=>!handlers.has(c.id)&&c.large==='AI 팀 사무실'&&/이벤트|결과/.test(c.steps)))bind(c.no,async()=>{await candidates(true);throw new Blocked(c.element+'에 필요한 이벤트 상태 선행조건 미준비');});
+bind(750,async()=>{await candidates(true);throw new Blocked('이전·신규 예산 후보 요청의 지연 순서를 확인할 후보 응답 선행조건 미준비');});
+
+for(const n of [192,193,529,739])bind(n,async()=>{await personal();const d=await chatRequest('예산 150만원 PC를 추천해 주세요');
+ if(n===739){const tags=page.getByRole('list',{name:'파악한 조건'});if(!await tags.count())throw new Blocked('현재 답변에서 조건 태그가 제공되지 않음');await expect(tags).toContainText(/150|예산/);actual=await tags.innerText();return;}
+ const chips=page.getByRole('group',{name:'선택지'});if(!await chips.count())throw new Blocked('현재 상담 응답에 빠른 응답 선택지가 없음');
+ if(n===192){await expect(chips.getByRole('button').first()).toBeVisible();actual=await chips.innerText();return;}
+ const game=chips.getByRole('button',{name:'게임',exact:true});if(!await game.count())throw new Blocked('게임 빠른 응답 선택지 없음');
+ if(n===529){currentMode='선택지 전송 지연 응답 조건 제어';await page.route('**/messages',async r=>{await new Promise(resolve=>setTimeout(resolve,1500));await r.fulfill({status:503,json:{}});});await game.click();await expect(chips.getByRole('button').first()).toBeDisabled();actual='선택지 전송 중 disabled';}
+ else{await game.click();await expect(page.getByTestId('chat-user').last()).toContainText('게임');actual='게임 선택지 고객 대화 추가';}
+});
+for(const n of [489,490,491])bind(n,async()=>{await personal();const q=n===489?'150만원 안에서 게임용 PC 맞춰줘':n===490?'150만원으로 QHD 144fps 게임용 PC 맞춰줘':'150만원 PC와 200만원 PC를 비교해줘';await chatRequest(q);if(n===491){await expect(page.locator('.pc-review')).not.toBeVisible();actual='비교 질문 후 설문 자동 제출 없음';}else{await expect(page.locator('.pc-review')).toBeVisible();await expect(page.locator('.pc-review')).toContainText('1,500,000');if(n===490){await expect(page.locator('.pc-review')).toContainText('QHD');await expect(page.locator('.pc-review')).toContainText('144');}actual='입력 문장 기반 설문 검토 화면';}});
+for(const n of [413,414,415])bind(n,async()=>{await validSurvey('replacement');const section=page.locator('.pc-owned').filter({has:page.locator('#pc-search-cpu')});await section.locator('summary').click();let name='임의 CPU 모델';if(n===413){const b=section.locator('.pc-search-results button').first();await expect(b).toBeVisible();name=await b.locator('span').first().innerText();await b.click();}else{await section.locator('#pc-manual-cpu').fill(name);await section.getByRole('button',{name:'추가',exact:true}).click();}await page.locator('#pc-problem-note').fill('프로그램 전환 시 느립니다');const issue=page.getByRole('checkbox',{name:'여러 프로그램을 띄우면 느려요'});if(await issue.count())await issue.check();await page.locator('.pc-survey button[type=submit]').click();const review=page.locator('.pc-review');await expect(review).toBeVisible();await expect(review).toContainText(n===415?'프로그램 전환 시 느립니다':n===414?'미확인':name);actual='검토 요약: '+await review.innerText();});
+
+for(const n of [705,706,707,753])bind(n,async()=>{await adminLogin('pc');const d=await readExisting('pc','/feedback/summary?include_test=false');await navAdmin('고객 반응');
+ if(n===705){await page.locator('.adm-main').getByRole('button',{name:'인계·이슈 보기'}).click();await expect(page.locator('.adm-main h2')).toHaveText('인계·이슈');actual='고객 반응 → 인계·이슈';}
+ if(n===706){if(!d.budget_bands.length)throw new Blocked('집계된 예산대 없음');const panel=page.getByRole('region',{name:'예산대'});for(const r of d.budget_bands)await expect(panel).toContainText(r.count+'건');actual='예산대 집계 '+JSON.stringify(d.budget_bands);}
+ if(n===707){if(!d.uncollected.length)throw new Blocked('uncollected 항목 없음');await expect(page.locator('.adm-main')).toContainText('아직 모으지 않는 것');for(const s of d.uncollected)await expect(page.locator('.adm-main')).toContainText(s);actual='미수집 항목 표시 '+JSON.stringify(d.uncollected);}
+ if(n===753){if(d.satisfaction!==null)throw new Blocked('satisfaction=null 선행조건 미충족');await expect(page.locator('.adm-facts')).toContainText('미수집');actual='고객 만족도 미수집 표시';}
+});
+for(const n of [343,344,751])bind(n,async()=>{await business('상품 · 정책');await button('상품 연결').click();let summary;for(const res of await page.request.get(baseUrl+'/demo-data/parts.snapshot.json').then(async r=>[r])){if(res.status()!==200)throw new Blocked('상품 스냅샷 HTTP '+res.status());summary=await res.json();}
+ if(n===751)throw new Blocked('스냅샷 정상 조회됨. 최초 실패와 복구 응답 순서의 제어 미준비');
+ const totals=page.locator('.b2b-catalog-totals strong');await expect(totals.first()).toBeVisible();const parts=Array.isArray(summary)?summary:summary.parts??summary.items;
+ if(n===343){if(!Array.isArray(parts))throw new Blocked('스냅샷 상품 목록 구조 개별 대조 필요');await expect(totals.first()).toContainText(parts.length.toLocaleString());actual='스냅샷 상품 수 '+parts.length;}
+ else throw new Blocked('근거 스냅샷 파일·집계 필드 확인 필요. 상품 연결 수치까지 조회.');
+});
+bind(749,async()=>{const s=await ownedSection('cpu');currentMode='검색 응답 순서 지연 제어';await page.route('**/parts?**',async r=>{const q=new URL(r.request().url()).searchParams.get('query');if(q==='Ryzen')await new Promise(resolve=>setTimeout(resolve,2000));await r.continue();});await page.locator('#pc-search-cpu').fill('Ryzen');await page.waitForTimeout(400);await page.locator('#pc-search-cpu').fill('Intel');await expect(s.locator('.pc-search-results')).toContainText('Intel');await page.waitForTimeout(2200);await expect(s.locator('.pc-search-results')).toContainText('Intel');await expect(s.locator('.pc-search-results')).not.toContainText('Ryzen');actual='지연 응답 후 최신 Intel 검색 결과 유지';});
+
+bind(205,async()=>{await personal();currentMode='브라우저 마이크 권한 거절 조건';const cdp=await context.newCDPSession(page);const info=await cdp.send('Target.getTargetInfo');await cdp.send('Browser.setPermission',{permission:{name:'microphone'},setting:'denied',origin:baseUrl,browserContextId:info.targetInfo.browserContextId});await page.getByTestId('voice-mic').click();await expect(page.getByRole('alert').first()).toBeVisible();actual=await page.getByRole('alert').first().innerText();await cdp.detach();});
+for(const n of [497,498])bind(n,async()=>{await loginCustomer('pc');throw new Blocked('인증 고객의 상담 접근 만료·실패 응답 조건 미준비');});
+bind(528,async()=>{await personal();throw new Blocked('동일 확정 음성 인식 2회 전달을 위한 브라우저 음성 응답 조건 미준비');});
+bind(738,async()=>{await candidates(true);throw new Blocked('기존 설계 후 예산 변경 처리 선행조건 미준비');});
+bind(194,async()=>{await personal();await chatRequest('예산 150만원 게임용 PC 추천');throw new Blocked('현재 응답에서 팀 진행 이벤트·연결 작업 기록을 대조할 이벤트 자료 미준비');});
+bind(737,async()=>{await personal();throw new Blocked('상단 요약 표시 대조에 필요한 긴 상담 기록·최신 요청의 스크롤 상태 미준비');});
+bind(648,async()=>{await adminLogin('pc');const d=await readExisting('pc','/teams/stats?include_test=false');await navAdmin('AI·사람 직원');if(!d.teams?.length)throw new Blocked('집계된 업무팀 처리 기록 없음');for(const t of d.teams){if(typeof t.total!=='number')throw new Blocked('팀별 건수 응답 필드의 개별 대조 필요');await expect(page.locator('.adm-main')).toContainText(t.total.toLocaleString());}actual='업무팀 처리 건수 API·화면 대조';});
+bind(657,async()=>{await adminLogin('pc');const d=await readExisting('pc','/consultations/summary?include_test=false');if(!d.recorder.enabled||!(d.recorder.dropped||d.recorder.dead_letters))throw new Blocked('기록 저장 켜짐 및 dropped/dead_letters 발생 선행조건 미충족');await expect(page.locator('.adm-main')).toContainText(/누락|빠진/);actual='상담 기록 누락 안내';});
+for(const n of [665,666])bind(n,async()=>{await customer();const d=page.getByRole('dialog').last();
+ if(n===665){const b=d.getByRole('button',{name:/견적/}).first();if(!await b.count())throw new Blocked('열람 가능한 시연 견적 항목 없음');await b.click();await expect(page.getByRole('dialog').last()).toContainText('견적');actual='시연 고객 견적 상세 표시';}
+ if(n===666){const b=d.getByRole('button',{name:/상담 채팅 펼치기/});if(!await b.count())throw new Blocked('대화가 포함된 시연 상담 없음');await b.first().click();await expect(d).toContainText(/고객|상담/);actual='시연 상담 대화 펼침';}
+});
+bind(686,async()=>{await business('상품 · 정책');await button('같은 엔진, 다른 기업').click();const b=button('같은 설문으로 비교');await page.route('**/plan',async r=>{await new Promise(resolve=>setTimeout(resolve,1500));await r.fulfill({status:503,json:{detail:'설계 연결 확인'}});});await b.click();await expect(b).toBeDisabled();actual='같은 설문 비교 중 disabled';});
+bind(500,async()=>{await start('personal');await page.getByRole('button',{name:/개인용 시연으로 시작/}).click();const company=page.getByLabel('상담 기업');if(!await company.count())throw new Blocked('상담 기업 변경 선택자·선택 부품 선행 상태 미준비');await company.selectOption({index:1});await expect(page.locator('.pc-type-new')).toBeVisible();actual='시연 기업 변경 후 상담 유형 선택 초기화';});
+
+for(const n of [358,664,670,671,672,674,676,688,690,691,692,693])bind(n,async()=>{await reset();throw new Blocked('공유 상태 변경 가능성이 있는 저장·처리 조작은 이번 조회 범위에서 제외. 변경 동작 실행 안 함.');});
+for(const n of [361,362])bind(n,async()=>{await business('AI 직원 · 사람 직원');await expect(page.locator('main')).toContainText(n===361?/승인|대기/:/활성|비활성/);actual=n===361?'직원 승인 상태 표시':'직원 활성 상태 표시';});
+bind(673,async()=>{await business('상품 · 정책');await button('문서 · 응대 자료').click();await button('문서 올리기').click();const d=page.getByRole('dialog').last();await expect(d).toBeVisible();await d.getByRole('button',{name:/닫기/}).click();await expect(d).not.toBeVisible();actual='문서 선택 창 취소';});
+for(const n of [675,677,678])bind(n,async()=>{await issue();const d=page.getByRole('dialog').last();if(n===675){const select=d.getByRole('combobox',{name:'담당자 선택'});if(await select.inputValue())throw new Blocked('이미 담당자가 배정된 이슈');await expect(d.getByRole('button',{name:'처리 완료',exact:true})).toBeDisabled();actual='미배정 완료 제한';}else{if(await d.getByText('이 인계에는 대화와 팀 검토 기록이 첨부되지 않았습니다.').count())throw new Blocked('대화·팀 기록이 첨부된 시연 이슈 없음');await expect(d).toContainText(n===678?'시각 미제공':/고객 대화|팀 검토/);actual='인계 원문 표시';}});

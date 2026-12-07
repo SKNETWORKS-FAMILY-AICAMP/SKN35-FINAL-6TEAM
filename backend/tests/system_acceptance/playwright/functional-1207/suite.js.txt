@@ -1,0 +1,238 @@
+const norm=s=>String(s??'').normalize('NFKC').replace(/[\s.。‘’'"·]/g,'');
+const legacyHandlers=new Map(handlers);
+handlers.clear();
+const mappings=[];
+for(const c of latestCases){
+  const matches=legacy.filter(o=>c.no<=385&&norm(o.expected)===norm(c.expected));
+  if(matches.length===1&&legacyHandlers.has(matches[0].id)){
+    const o=matches[0];handlers.set(c.id,legacyHandlers.get(o.id));mappings.push({id:c.id,legacy:o.id});
+  }
+}
+let currentMode='실제 연결',currentResponses=[],currentVideo=null,signupState={};
+class NotTested extends Error{}
+const customerId='testjjb1';
+const bind=(n,fn)=>def('FT-'+String(n).padStart(3,'0'),fn);
+const viewText=async()=>await page.locator('body').innerText();
+const waitUI=async()=>page.waitForTimeout(150);
+const visibleText=async(text)=>{await expect(page.getByText(text,{exact:false}).first()).toBeVisible();actual=text;};
+const reset=async(url=baseUrl)=>{await page.goto('about:blank');await page.goto(url);await expect(page.locator('form')).toBeVisible();};
+const uid=()=>page.locator('[name=userId]');
+const pwd=()=>page.locator('[name=password]');
+const loginForm=()=>page.getByRole('form',{name:'개인용 로그인'});
+const submit=()=>page.locator('form button[type=submit]');
+async function customerStart(domain='pc',signup=false){
+ await reset(baseUrl+'/?storefront='+domain+'#login');
+ if(signup)await button('회원가입').click();
+}
+async function customerCred(password=testPassword){await uid().fill(customerId);await pwd().fill(password);}
+async function requestResult(domain,signup=false){
+ const endpoint='/api/customers/'+domain+(signup?'/signup':'/session');
+ const pending=page.waitForResponse(r=>r.url().endsWith(endpoint)&&r.request().method()==='POST');
+ await submit().click();const r=await pending;let body;try{body=await r.json();}catch{body={};}
+ currentResponses.push({path:endpoint,status:r.status(),body});return {status:r.status(),body};
+}
+async function loginCustomer(domain='pc'){
+ await customerStart(domain);await customerCred();const r=await requestResult(domain);
+ if(r.status!==200)throw new Blocked('실제 '+domain+' 고객 로그인 HTTP '+r.status+' / '+JSON.stringify(r.body));
+ if(domain==='pc')await expect(page.locator('.app-shell-personal')).toBeVisible();else await visibleText('이 판매점의 온라인 상담을 준비 중입니다.');
+ return r.body;
+}
+async function signupCustomer(domain='pc'){
+ await customerStart(domain,true);await customerCred();const r=await requestResult(domain,true);
+ if(r.status===409){signupState[domain]='existing';throw new Blocked('지정 아이디가 이미 등록되어 신규 가입 성공 시나리오는 재현 불가. 로그인 시나리오는 별도 실행.');}
+ if(r.status!==201)throw new Blocked('실제 '+domain+' 회원가입 HTTP '+r.status+' / '+JSON.stringify(r.body));
+ signupState[domain]='created';actual='지정 계정 실제 가입 HTTP 201';
+ if(domain==='pc')await expect(page.locator('.app-shell-personal')).toBeVisible();else await visibleText('이 판매점의 온라인 상담을 준비 중입니다.');
+}
+async function ensureCustomer(domain='pc'){
+ if(signupState[domain])return;
+ try{await signupCustomer(domain);}catch(e){if(!signupState[domain])throw e;}
+ await context.clearCookies();
+}
+async function demoBusiness(){currentMode='시연 데이터';await reset(baseUrl+'/?demo');await page.getByRole('button',{name:/관리자로 시연/}).click();await expect(page.getByRole('navigation',{name:'기업 메뉴'})).toBeVisible();}
+async function demoSignup(){
+ await demoBusiness();
+ await page.getByRole('button',{name:'3분 발표 모드 시작',exact:true}).click();
+ const open=page.getByRole('button',{name:/시연 제어 열기/});if(await open.count())await open.click();
+ await page.getByRole('button',{name:'기업 시연 가입 절차 보기',exact:true}).click();
+ await expect(page.getByRole('form',{name:'기업용 로그인'})).toBeVisible();
+}
+// Preserve project helpers; account selection now has a real admin login boundary.
+start=async(kind='business',signup=false)=>{
+  cachedCandidate=null;cachedQuote=null;
+  if(kind==='business')await reset(baseUrl+'/?demo');else {await reset(baseUrl+'/?demo');await button('개인용').click();}
+  if(signup)await button('회원가입').click();
+};
+business=async(menu='기업 홈',role='admin')=>{
+ currentMode='시연 데이터';await reset(baseUrl+'/?demo');
+ await page.getByRole('button',{name:role==='admin'?/관리자로 시연/:/상담원으로 시연/}).click();
+ if(menu!=='기업 홈')await page.getByRole('navigation',{name:'기업 메뉴'}).getByRole('button',{name:menu,exact:role==='admin'}).click();
+};
+personal=async()=>{
+ currentMode='실제 API·RDS 조회';await customerStart('pc');
+ const res=page.waitForResponse(r=>r.url().endsWith('/api/pc-consult/sessions')&&r.request().method()==='POST');
+ await button('로그인 없이 PC 상담 시작').click();const r=await res;
+ if(r.status()!==201)throw new Blocked('실제 상담 세션 생성 HTTP '+r.status());
+ await expect(page.locator('.app-shell-personal')).toBeVisible();
+};
+// Demo entry and corporate signup dialog, matching the current sheet's preparation.
+for(let n=1;n<=34;n++)bind(n,async()=>{
+ currentMode='시연 데이터';
+ const formCases=[2,3,4,5,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27];
+ if(formCases.includes(n))await demoSignup();else await start('personal');
+ if([1,6,9,11,12].includes(n))await button('기업용').click();
+ switch(n){
+ case 1:await seen(button('기업용'));break;
+ case 2:await submit().click();await visibleText('아이디와 비밀번호를 모두 입력해 주세요.');break;
+ case 3:await pwd().fill('qa-demo');await button('비밀번호 보기').click();await expect(pwd()).toHaveAttribute('type','text');actual='type=text';break;
+ case 4:await button('회원가입').click();await seen(page.getByRole('form',{name:'기업용 회원가입'}));break;
+ case 5:await button('회원가입').click();await button('로그인으로 돌아가기').click();await seen(page.getByRole('form',{name:'기업용 로그인'}));break;
+ case 6:await visibleText('BUILDWISE');break;
+ case 7:await visibleText('시연 공간');break;
+ case 8:await expect(button('개인용')).toHaveAttribute('aria-pressed','true');actual='aria-pressed=true';break;
+ case 9:await expect(button('기업용')).toHaveAttribute('aria-pressed','true');actual='aria-pressed=true';break;
+ case 10:await seen(page.getByRole('button',{name:/개인용 시연으로 시작/}));break;
+ case 11:await seen(page.getByRole('button',{name:/관리자로 시연/}));break;
+ case 12:await seen(page.getByRole('button',{name:/상담원으로 시연/}));break;
+ case 13:await uid().fill('ui-demo');await expect(uid()).toHaveValue('ui-demo');actual='ui-demo';break;
+ case 14:await uid().fill('a'.repeat(51));expect((await uid().inputValue()).length).toBeLessThanOrEqual(50);actual='입력 길이 '+(await uid().inputValue()).length;break;
+ case 15:await pwd().fill('qa-demo');await submit().click();await visibleText('아이디와 비밀번호를 모두 입력해 주세요.');break;
+ case 16:await uid().fill('ui-demo');await submit().click();await visibleText('아이디와 비밀번호를 모두 입력해 주세요.');break;
+ case 17:await submit().click();await expect(uid()).toBeFocused();actual='아이디 포커스';break;
+ case 18:await uid().fill('   ');await pwd().fill('qa-demo');await submit().click();await visibleText('아이디와 비밀번호를 모두 입력해 주세요.');break;
+ case 19:await pwd().fill('qa-demo');await expect(pwd()).toHaveAttribute('type','password');actual='type=password';break;
+ case 20:await button('비밀번호 보기').click();await button('비밀번호 숨기기').click();await expect(pwd()).toHaveAttribute('type','password');actual='type=password';break;
+ case 21:expect(await page.getByLabel('시연 기업').locator('option').count()).toBeGreaterThan(1);actual=await page.getByLabel('시연 기업').innerText();break;
+ case 22:await page.getByLabel('시연 기업').selectOption({label:'테스트컴퓨터'});await page.getByRole('button',{name:/관리자로 시연/}).last().click();await expect(page.getByRole('form',{name:'기업용 로그인'})).toHaveCount(0);actual='가입 시연 창 닫힘';break;
+ case 23:await uid().fill('ui-demo');await pwd().fill('qa-demo');await submit().click();await visibleText('가입 절차를 확인했습니다.');break;
+ case 24:await button('회원가입').click();await seen(page.getByLabel('기업 인증번호'));break;
+ case 25:await button('회원가입').click();await visibleText('BW-1001');break;
+ case 26:await button('회원가입').click();await customerCred();await page.getByLabel('기업 인증번호').fill('BW-INVALID');await submit().click();await visibleText('등록되지 않은 기업 인증번호');break;
+ case 27:await button('회원가입').click();await customerCred();await page.getByLabel('기업 인증번호').fill('BW-1001');await submit().click();await visibleText('시연 회원가입이 완료');break;
+ case 28:await button('회원가입').click();await expect(page.getByLabel('기업 인증번호')).toHaveCount(0);actual='인증번호 입력란 없음';break;
+ case 29:case 30:await button('회원가입').click();await customerCred();await submit().click();await visibleText('시연 회원가입이 완료');break;
+ case 31:await uid().fill('ui-demo');await pwd().fill('qa-demo');await submit().click();await seen(page.locator('.app-shell-personal'));break;
+ case 32:await page.getByRole('button',{name:/개인용 시연으로 시작/}).click();await button('로그아웃').click();await seen(page.locator('.entry-shell'));break;
+ case 33:case 34:await page.setViewportSize({width:600,height:900});await reset(baseUrl+'/?demo');if(n===33)await page.locator('.bw-entry-art > summary').click();await page.locator('.bw-entry-art > summary').click();if(n===33)await expect(page.locator('.bw-entry-art')).not.toHaveAttribute('open','');else await expect(page.locator('.bw-entry-art')).toHaveAttribute('open','');actual=n===33?'팀 소개 접힘':'팀 소개 펼침';break;
+ }
+});
+// Real customer auth plus explicitly controlled error/latency cases.
+for(let n=35;n<=82;n++)bind(n,async()=>{
+ const signup=n>=69,domain=signup?(n>=76?'interior':'pc'):(n>=52?'interior':'pc');
+ const k=signup?(n-(domain==='pc'?69:76)):(n-(domain==='pc'?35:52));
+ currentMode='실제 고객 UI';await customerStart(domain,signup);
+ if(signup){
+   if(k===0){await seen(page.getByRole('form',{name:'개인용 회원가입'}));return;}
+   if(k===1){await visibleText('비밀번호는 12~256자입니다.');return;}
+   if(k===2){await customerCred('a'.repeat(11));await submit().click();await visibleText('비밀번호를 12자 이상 입력해 주세요.');return;}
+   if(k===3){currentMode='가입 요청 지연 제어·실제 성공 응답 대체 없음';await page.route('**/api/customers/'+domain+'/signup',async route=>{await page.waitForTimeout(1200).catch(()=>{});await route.fulfill({status:503,json:{}}).catch(()=>{});});await customerCred();await submit().click();await seen(button('회원가입 중'));return;}
+   if(k===4){await signupCustomer(domain);return;}
+   if(k===5){await ensureCustomer(domain);await customerStart(domain,true);await customerCred();const r=await requestResult(domain,true);if(r.status===503)throw new Blocked('회원가입 DB 연결 HTTP 503');expect(r.status).toBe(409);await visibleText('이 판매점에 이미 등록된 아이디');return;}
+   if(k===6){await button('로그인으로 돌아가기').click();await seen(loginForm());return;}
+ }
+ if(k===0){await expect(page.getByLabel('판매점 선택')).toHaveValue(domain);actual=domain;return;}
+ if(k===1){await uid().fill('qa-user');await expect(uid()).toHaveValue('qa-user');actual='qa-user';return;}
+ if(k===2){await uid().fill('a'.repeat(192));expect((await uid().inputValue()).length).toBeLessThanOrEqual(191);actual='입력 길이 '+(await uid().inputValue()).length;return;}
+ if(k===3){await pwd().fill('a'.repeat(257));expect((await pwd().inputValue()).length).toBeLessThanOrEqual(256);actual='입력 길이 '+(await pwd().inputValue()).length;return;}
+ if(k===4){await pwd().fill(testPassword);await submit().click();await visibleText('아이디와 비밀번호를 모두 입력해 주세요.');return;}
+ if(k===5){await uid().fill(customerId);await submit().click();await expect(pwd()).toBeFocused();actual='비밀번호 포커스';return;}
+ if(k>=6&&k<=9){currentMode='요청 지연 제어·성공 응답 대체 없음';await page.route('**/api/customers/'+domain+'/session',async route=>{if(route.request().method()==='POST'){await new Promise(r=>setTimeout(r,1200));await route.fulfill({status:503,json:{}}).catch(()=>{});}else await route.continue();});await customerCred();await submit().click();if(k===6)await seen(button('로그인 중'));if(k===7){await expect(submit()).toBeDisabled();actual='로그인 버튼 disabled';}if(k===8){await expect(page.getByLabel('판매점 선택')).toBeDisabled();actual='판매점 disabled';}if(k===9){await expect(pwd()).toHaveValue('');actual='비밀번호 초기화';}return;}
+ if(k===10||k===11){await ensureCustomer(domain);if(k===11){await customerStart(domain);await customerCred('wrong-test-password');await requestResult(domain);await visibleText('아이디 또는 비밀번호를 확인해 주세요.');}await loginCustomer(domain);actual='실제 고객 로그인·화면 진입 성공';return;}
+ if(k>=12){currentMode='오류 응답 제어';const status=[401,404,422,429,503][k-12];await page.route('**/api/customers/'+domain+'/session',route=>route.request().method()==='POST'?route.fulfill({status,json:{}}):route.continue());await customerCred();await requestResult(domain);const messages={401:'아이디 또는 비밀번호를 확인해 주세요.',404:'선택한 판매점을 찾을 수 없습니다.',422:'아이디와 비밀번호 형식을 확인해 주세요.',429:'요청이 많습니다. 잠시 후 다시 시도해 주세요.',503:'고객 계정 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.'};await visibleText(messages[status]);}
+});
+for(let n=83;n<=94;n++)bind(n,async()=>{
+ const domain=n<=86?'pc':'interior';
+ if(n===94){await customerStart('interior');await expect(button('로그인 없이 PC 상담 시작')).toHaveCount(0);actual='게스트 버튼 없음';return;}
+ await ensureCustomer(domain);const data=await loginCustomer(domain);const k=n<=86?n-83:n-87;
+ if(n>=91){if(n===91)await seen(page.getByRole('heading',{name:data.company_name,exact:true}));if(n===92)await visibleText(data.login_id);if(n===93)await visibleText('이 판매점의 온라인 상담을 준비 중입니다.');return;}
+ if(k===0){await page.reload();await visibleText(customerId);return;}
+ if(k===1){await button('로그아웃').click();await seen(loginForm());return;}
+ if(k===2){currentMode='실제 로그인 후 로그아웃 오류 응답 제어';await page.route('**/api/customers/'+domain+'/session',route=>route.request().method()==='DELETE'?route.fulfill({status:503,json:{}}):route.continue());await button('로그아웃').click();await seen(page.getByRole('alert'));return;}
+ if(k===3){throw new Blocked('세션 만료의 재현 트리거/쿠키 만료 시점 필요. 정상 로그인까지만 확인.');}
+});
+for(let n=95;n<=102;n++)bind(n,async()=>{
+ const admin=[97,98,101,102].includes(n),back=n>=99;
+ await reset(baseUrl+'/?storefront=pc#login');if(admin)await button('기업용').click();
+ const combo=page.getByLabel(admin?'기업 선택':'판매점 선택');
+ if(back)await combo.selectOption('interior');await pwd().fill(testPassword);await combo.selectOption(back?'pc':'interior');
+ if(n%2===1){await expect(pwd()).toHaveValue('');actual='도메인 변경 후 비밀번호 초기화';}
+ else {await expect(combo).toHaveValue(back?'pc':'interior');await seen(page.getByRole('form',{name:admin?'기업용 로그인':'개인용 로그인'}));actual='대상 도메인 로그인 화면';}
+});
+bind(103,async()=>{await personal();actual='실제 게스트 세션 HTTP 201·상담 작업공간 표시';});
+for(let n=206;n<=223;n++){
+ if([208,217].includes(n))continue;
+ bind(n,async()=>{
+  const domain=n<215?'pc':'interior',k=n-(n<215?206:215);await reset();await page.getByLabel('기업 선택').selectOption(domain);
+  if(k===0){await expect(page.getByLabel('기업 선택')).toHaveValue(domain);actual=domain;return;}
+  if(k===1){await expect(button('회원가입')).toHaveCount(0);actual='회원가입 버튼 없음';return;}
+  currentMode='관리자 로그인 오류/지연 응답 제어';
+  const status=[401,403,429,503,404][k-4]||503;
+  await page.route('**/api/'+(domain==='pc'?'pc-admin':'interior-admin')+'/session',async route=>{
+   if(route.request().method()==='POST'){if(k===3)await new Promise(r=>setTimeout(r,1200));await route.fulfill({status,json:{}}).catch(()=>{});}else await route.continue();
+  });await uid().fill('testjjb1');await pwd().fill(testPassword);await submit().click();
+  if(k===3){await expect(submit()).toBeDisabled();actual='로그인 진행 중 disabled';return;}
+  const msg={401:'아이디 또는 비밀번호를 확인해 주세요.',403:'이 기업의 관리자 권한이 없습니다.',429:'로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요.',503:'관리자 DB에 연결하지 못했습니다. 상담 서버와 DB 연결을 확인해 주세요.',404:'관리자 로그인 API를 찾을 수 없습니다. 최신 백엔드가 실행 중인지 확인해 주세요.'};await visibleText(msg[status]);
+ });
+}
+for(let n=295;n<=308;n++)bind(n,async()=>{
+ if(n===295||n===296){await business('기업 홈',n===295?'admin':'agent');await seen(page.getByRole('navigation',{name:'기업 메뉴'}));return;}
+ if(n===297){await business('기업 홈','agent');await visibleText('관리자');return;}
+ if(n>=298&&n<=305){const menus=['기업 홈','상담 · 이슈','고객 정보','고객 화면 미리보기','고객 피드백','판매 통계','상품 · 정책','AI 직원 · 사람 직원'];await business(menus[n-298]);await expect(page.locator('.header-context')).toContainText(menus[n-298]);actual=await page.locator('.header-context').innerText();return;}
+ if(n===306){await business('상품 · 정책');await button('문서 · 응대 자료').click();await visibleText('전송하지');return;}
+ await business('기업 홈','agent');await page.getByRole('navigation',{name:'기업 메뉴'}).getByRole('button',{name:n===307?/상품 · 정책/:/AI 직원 · 사람 직원/}).click();await visibleText('관리자만 사용할 수 있습니다.');
+});
+bind(367,async()=>{await reset();await page.reload();await seen(page.getByRole('group',{name:'로그인 계정 유형'}));});
+bind(368,async()=>{await reset();await uid().focus();await page.keyboard.press('Tab');await expect(pwd()).toBeFocused();actual='Tab으로 비밀번호 포커스 이동';});
+bind(369,async()=>{await reset();await submit().click();await expect(uid()).toHaveAttribute('aria-describedby','pc-login-error');await seen(page.locator('#pc-login-error'));});
+bind(181,async()=>{await ensureCustomer('pc');await loginCustomer('pc');await visibleText(customerId);});
+for(let n=182;n<=184;n++)bind(n,async()=>{await personal();const input=page.getByTestId('chat-input'),send=page.getByTestId('chat-send');await input.fill(n===183?'   ':n===184?'노트북 추천':'');if(n===184){await expect(input).toHaveValue('노트북 추천');actual='노트북 추천';}else{await expect(send).toBeDisabled();actual='보내기 disabled';}});
+for(let n=740;n<=748;n++)bind(n,async()=>{
+ await reset();const stage=page.getByRole('region',{name:'AI 팀 업무 소개'});
+ if(n<=743){const teams=['상담팀','설계·분석팀','검증팀','견적·주문팀'];const t=teams[n-740];await stage.getByRole('button',{name:t+' 업무 소개'}).click();await expect(stage.getByRole('button',{name:t+' 업무 소개'})).toHaveAttribute('aria-pressed','true');await expect(stage.locator('.bw-stage-description')).toContainText(t);actual=await stage.locator('.bw-stage-description').innerText();}
+ else if(n===744){await button('움직임 멈춤').click();await expect(stage).toHaveAttribute('data-motion','paused');actual='data-motion=paused';}
+ else if(n===745){await button('움직임 멈춤').click();await button('움직임 재생').click();await expect(stage).toHaveAttribute('data-motion','playing');actual='data-motion=playing';}
+ else if(n===746){await button('개인용').click();await button('회원가입').click();await button('기업용').click();await seen(page.getByRole('form',{name:'기업용 로그인'}));}
+ else if(n===747){await customerStart('pc');await submit().click();await seen(page.getByRole('alert'));await page.getByLabel('판매점 선택').selectOption('interior');await expect(page.getByRole('alert')).toHaveCount(0);actual='판매점 변경 후 오류 안내 해제';}
+ else {await submit().click();await seen(page.getByRole('alert'));await page.getByLabel('기업 선택').selectOption('interior');await expect(page.getByRole('alert')).toHaveCount(0);actual='기업 변경 후 오류 안내 해제';}
+});
+const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const clean=s=>String(s??'').replaceAll(testPassword||'__NO_PASSWORD__','[테스트 비밀번호]');
+function saveAll(){
+ const summary={};for(const r of results)summary[r.result]=(summary[r.result]||0)+1;
+ fs.writeFileSync(path.join(output,'results.json'),JSON.stringify({source:'https://docs.google.com/spreadsheets/d/1yl4Zi2jg8ZfWSeJHdiw05eIfz125l_W0LoyU1aGcI48/edit',baseUrl,summary,cases:results,actions:actions.map(a=>({...a,value:clean(a.value)})),network},null,2));
+ fs.writeFileSync(path.join(output,'functional-results.xml'),'<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="BUILDWISE 기능 테스트" tests="'+results.length+'" failures="'+(summary.Fail||0)+'" skipped="'+((summary.Blocked||0)+(summary['N/T']||0))+'">'+results.map(r=>'<testcase name="'+r.id+'" classname="'+esc(r.large)+'" time="'+r.seconds+'"><properties><property name="result" value="'+r.result+'"/><property name="video" value="'+esc(r.video)+'"/><property name="sheet_row" value="'+r.row+'"/></properties>'+(r.result==='Fail'?'<failure message="'+esc(r.detail)+'"/>':['Blocked','N/T'].includes(r.result)?'<skipped message="'+esc(r.detail)+'"/>':'')+'<system-out>'+esc(JSON.stringify(r))+'</system-out></testcase>').join('')+'</testsuite></testsuites>');
+ const csv=[['No','분류','중분류','확인 요소','재현 스탭','기대 결과','결과','실제 결과/차단 원인','검증 방식','영상','화면','시트 행'],...results.map(r=>[r.no,r.large,r.medium,r.element,r.steps,r.expected,r.result,r.detail,r.mode,r.video,r.screenshot,r.row])].map(row=>row.map(x=>'"'+String(x??'').replaceAll('"','""')+'"').join(',')).join('\r\n');
+ fs.writeFileSync(path.join(output,'기능테스트_결과.csv'),'\uFEFF'+csv);
+ fs.writeFileSync(path.join(output,'index.html'),'<!doctype html><meta charset="utf-8"><title>261203 BUILDWISE 기능 테스트</title><style>body{font:14px system-ui;margin:24px}td,th{border:1px solid #bbb;padding:8px;white-space:pre-wrap}table{border-collapse:collapse}video{width:720px;max-width:95vw}.Fail{background:#ffe8e8}.Blocked,.NT{background:#fff4cf}.Pass{background:#eaffec}</style><h1>BUILDWISE 기능 테스트 · 2026-12-03</h1><p>'+esc(JSON.stringify(summary))+'</p><p>화면별 사전조건·실행 범위는 각 행 참조. N/T는 조작·단언 미구현, Blocked는 선행조건 차단. 녹화는 케이스별 브라우저 문맥으로 분리.</p><table><tr><th>No</th><th>구분</th><th>검증항목</th><th>기대 결과</th><th>판정</th><th>관측/사유</th><th>영상</th></tr>'+results.map(r=>'<tr class="'+r.result.replace('/','')+'"><td>'+r.no+'</td><td>'+esc(r.large)+'<br>'+esc(r.mode)+'</td><td>'+esc(r.element)+'</td><td>'+esc(r.expected)+'</td><td>'+r.result+'</td><td>'+esc(r.detail)+'</td><td>'+(r.video?'<a href="'+esc(r.video)+'">'+r.id+' 영상</a><br>':'')+'<a href="'+esc(r.screenshot)+'">화면</a></td></tr>').join('')+'</table>');
+}
+process.on('unhandledRejection',e=>{console.error('Background wait:',clean(e.message));});
+console.log('CATALOG',latestCases.length,'HANDLERS',handlers.size,'LEGACY_MATCHES',mappings.length);
+browser=await chromium.launch({channel:'chrome',headless:headed!=='true',slowMo:Number(delay),args:process.env.FUNCTIONAL_AUDIO_FILE?['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--use-file-for-fake-audio-capture='+process.env.FUNCTIONAL_AUDIO_FILE]:[]});
+for(const c of latestCases){
+ const begin=Date.now();currentCase=c.id;actual='';currentResponses=[];currentMode='실제 UI';cachedCandidate=null;cachedQuote=null;
+ const caseDir=path.join(output,c.id);fs.mkdirSync(caseDir,{recursive:true});
+ let result='Pass',detail='',screenshot='',video='',trace='';let actuallyRan=false;
+ try{
+  context=await browser.newContext({viewport:{width:1440,height:1000},recordVideo:{dir:caseDir,size:{width:1280,height:888}},extraHTTPHeaders:{'X-Buildwise-Traffic':'test'}});
+  await context.tracing.start({screenshots:true,snapshots:true,sources:true});page=await context.newPage();page.setDefaultTimeout(3500);page.setDefaultNavigationTimeout(12000);expect.configure({timeout:3500});
+  context.on('response',r=>{try{const u=new URL(r.url());if(u.pathname.startsWith('/api/'))network.push({id:c.id,path:u.pathname,status:r.status(),method:r.request().method()});}catch{}});
+  await context.route('**/api/**',async route=>{const q=route.request(),p=new URL(q.url()).pathname;if(!['GET','HEAD','OPTIONS'].includes(q.method())&&/\/api\/(pc-admin|interior-admin|admin)\//.test(p)&&!p.endsWith('/session')){await route.fulfill({status:403,json:{detail:'QA: 공유 운영 데이터 쓰기 제외'}});return;}await route.continue();});
+  await page.goto(baseUrl);
+  // An on-screen marker identifies the case; it is not an application result.
+  await page.evaluate(({id,element})=>{const el=document.createElement('div');el.textContent='QA '+id+' · '+element;el.style.cssText='position:fixed;bottom:0;right:0;background:#12263a;color:white;padding:8px;z-index:2147483647;font:13px sans-serif';document.body.append(el);},{id:c.id,element:c.element});
+  const fn=handlers.get(c.id);
+  if(fn){actuallyRan=true;await fn();detail=actual||'등록된 Playwright 단언 충족';}
+  else if((c.large.startsWith('관리자')||/실제 관리자 로그인|관리자 계정|관리자로 로그인/.test(c.steps))&&!c.steps.includes('?demo')){
+   if(typeof adminLogin==='function'){await adminLogin(c.steps.includes('인테리어')?'interior':'pc');result='N/T';detail='실제 관리자 인증·진입 완료. 이 케이스의 세부 조작·단언은 미등록으로 기능 기대 결과는 미검증.';}
+   else{await button('기업용').click();result='Blocked';detail='실제 관리자 자격증명·연결 선행조건 확인 필요.';}
+  }else {result='N/T';detail='현재 시트의 이 재현 스탭에 대응하는 Playwright 조작·단언 미등록. 초기 화면만 녹화했으며 기능 검증 결과 아님.';}
+ }catch(e){result=e instanceof NotTested?'N/T':e instanceof Blocked?'Blocked':'Fail';detail=clean(e.message);}
+ finally{
+  if(page){try{await page.screenshot({path:path.join(caseDir,'screen.png'),fullPage:true,timeout:5000});screenshot=c.id+'/screen.png';fs.writeFileSync(path.join(caseDir,'screen.txt'),clean(await page.locator('body').innerText({timeout:2000})));}catch{}}
+  if(context){try{await context.tracing.stop({path:path.join(caseDir,'trace.zip')});trace=c.id+'/trace.zip';}catch{}try{await context.close();}catch{}}
+  const vs=fs.readdirSync(caseDir).filter(f=>f.endsWith('.webm'));if(vs[0]){fs.renameSync(path.join(caseDir,vs[0]),path.join(caseDir,'video.webm'));video=c.id+'/video.webm';}
+ }
+ results.push({...c,result,detail,mode:currentMode,actuallyRan,video,screenshot,trace,responses:currentResponses,seconds:+((Date.now()-begin)/1000).toFixed(3)});saveAll();
+ console.log(result+' | '+c.id+' | '+clean(detail).replaceAll('\n',' ').slice(0,160));
+}
+await browser.close();saveAll();console.log('DONE',JSON.stringify(results.reduce((a,r)=>(a[r.result]=(a[r.result]||0)+1,a),{})));

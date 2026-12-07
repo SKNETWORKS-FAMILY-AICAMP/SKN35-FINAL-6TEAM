@@ -1,0 +1,60 @@
+// Credentials are provided only through the child process environment.
+const qaAccounts=JSON.parse(process.env.FUNCTIONAL_QA_ACCOUNTS||'{}');
+const qaWorking=new Map();
+async function qaCredentials(scope){
+ const accounts=qaAccounts[scope]||[];
+ if(!accounts.length)throw new Blocked('계정관리 문서에 해당 분류의 기존 계정 정보가 없음');
+ return qaWorking.has(scope)?[qaWorking.get(scope)]:accounts;
+}
+async function qaCustomerLogin(domain='pc'){
+ currentMode='배포 서비스 · 계정관리 문서의 기존 고객 계정';
+ let lastStatus='';
+ for(const account of await qaCredentials(domain)){
+  await customerStart(domain);let response,data;
+  await context.tracing.stop();
+  try{
+   await uid().fill(account.id);await pwd().fill(account.password);
+   const wait=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/customers/'+domain+'/session'&&r.request().method()==='POST');
+   await submit().click();response=await wait;data=await response.json().catch(()=>({}));
+  }finally{await context.tracing.start({screenshots:true,snapshots:true,sources:true});}
+  lastStatus=response.status();currentResponses.push({path:'/api/customers/'+domain+'/session',status:lastStatus});
+  if(lastStatus===200){qaWorking.set(domain,account);return data;}
+  if(![401,404].includes(lastStatus))break;
+ }
+ throw new Blocked('제공된 기존 '+domain+' 고객 계정 인증 HTTP '+lastStatus+'. 신규 계정은 생성하지 않음.');
+}
+loginCustomer=qaCustomerLogin;
+personal=async()=>{await qaCustomerLogin('pc');await expect(page.locator('.app-shell-personal')).toBeVisible();await expect(page.getByTestId('chat-input')).toBeVisible();};
+ensureCustomer=async()=>{};
+signupCustomer=async()=>{throw new Blocked('기존 계정 사용 범위. 신규 가입 실행 안 함.');};
+async function qaAdminLogin(domain){
+ currentMode='배포 서비스 · 계정관리 문서의 기존 관리자 계정';
+ const account=(await qaCredentials('admin_'+domain))[0];await reset();await page.getByLabel('기업 선택').selectOption(domain);let r;
+ await context.tracing.stop();
+ try{await uid().fill(account.id);await pwd().fill(account.password);const waiting=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/'+(domain==='pc'?'pc-admin':'interior-admin')+'/session'&&r.request().method()==='POST');await submit().click();r=await waiting;}
+ finally{await context.tracing.start({screenshots:true,snapshots:true,sources:true});}
+ currentResponses.push({path:'/api/'+domain+'-admin/session',status:r.status()});
+ if(r.status()!==200)throw new Blocked('제공된 기존 관리자 계정 인증 HTTP '+r.status());
+ await expect(page.getByRole('heading',{name:'관리자 화면',exact:true})).toBeVisible();actual=domain+' 관리자 로그인 HTTP 200 · 관리자 화면 표시';
+}
+for(const n of [208,217])bind(n,()=>qaAdminLogin(n===208?'pc':'interior'));
+for(const n of [45,62,83,84,85,86,87,88,89,90,91,92,93])bind(n,async()=>{
+ const domain=[62,87,88,89,90,91,92,93].includes(n)?'interior':'pc';const data=await qaCustomerLogin(domain);
+ const interior=domain==='interior';
+ if(n===45){await expect(page.locator('.app-shell-personal')).toBeVisible();await expect(page.getByTestId('chat-input')).toBeVisible();actual='기존 PC 고객 로그인 HTTP 200 · 상담 작업공간 표시';return;}
+ if(n===62){await expect(page.getByText(data.login_id,{exact:true}).first()).toBeVisible();await expect(page.getByText(data.company_name,{exact:true}).first()).toBeVisible();actual='기존 가구 고객 로그인 HTTP 200 · 계정·기업명 표시';return;}
+ if(n===93){await visibleText('이 판매점의 온라인 상담을 준비 중입니다.');actual='기존 인테리어 고객 로그인 HTTP 200 · 상담 준비 화면 표시';return;}
+ if(n===83||n===87){await page.reload();await expect(page.getByText(data.login_id,{exact:false}).first()).toBeVisible();actual='기존 '+domain+' 계정의 동일 로그인 상태 새로고침 복원';return;}
+ if(n===84||n===88){await button('로그아웃').click();await expect(loginForm()).toBeVisible();await expect(page.getByLabel('판매점 선택')).toHaveValue(domain);actual='기존 '+domain+' 계정 로그아웃 · 동일 판매점 로그인 화면';return;}
+ if(n===85||n===89){currentMode+=' · 로그아웃 오류 응답 조건 제어';await page.route('**/api/customers/'+domain+'/session',route=>route.request().method()==='DELETE'?route.fulfill({status:503,json:{}}):route.continue());await button('로그아웃').click();await expect(page.getByRole('alert').filter({hasText:'로그아웃에 실패했습니다.'}).first()).toBeVisible();actual='기존 계정 로그인 후 로그아웃 503 오류 안내';return;}
+ if(n===86||n===90){currentMode+=' · 세션 만료 응답 조건 제어';await page.route('**/api/customers/'+domain+'/session',route=>route.request().method()==='GET'?route.fulfill({status:401,json:{}}):route.continue());await page.reload();await expect(loginForm()).toBeVisible();await expect(page.getByText('로그인이 만료되었습니다. 다시 로그인해 주세요.',{exact:false}).first()).toBeVisible();actual='기존 계정 세션 만료 401 → 재로그인 안내';return;}
+ if(n===91){await expect(page.getByText(data.company_name,{exact:true}).first()).toBeVisible();actual='기업명과 고객 세션 응답 company_name 일치';return;}
+ if(n===92){await expect(page.getByText(data.login_id,{exact:false}).first()).toBeVisible();actual='기존 계정 세션 응답 login_id 표시';}
+});
+for(const n of [497,498])bind(n,async()=>{
+ currentMode='배포 서비스 · 기존 고객 인증 후 상담 세션 오류 응답 제어';
+ await page.route('**/api/pc-consult/sessions',route=>route.request().method()==='POST'?route.fulfill({status:n===497?503:401,json:{detail:'상담 접근 조건 확인'}}):route.continue());
+ await qaCustomerLogin('pc');
+ if(n===497){await expect(page.getByRole('heading',{name:'상담 서버에 연결하지 못했습니다.'})).toBeVisible();await expect(button('시연 데이터로 계속')).toHaveCount(0);actual='인증 고객 상담 연결 실패 시 시연 대안 버튼 없음';}
+ else{await expect(button('다시 로그인')).toBeVisible();await button('다시 로그인').click();await expect(loginForm()).toBeVisible();await expect(page.getByLabel('판매점 선택')).toHaveValue('pc');actual='인증 고객 상담 접근 만료 → 같은 판매점 고객 로그인 화면';}
+});
