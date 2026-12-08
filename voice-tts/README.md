@@ -8,12 +8,33 @@
 
 | 경로 | 하는 일 |
 |---|---|
+| `data/fetch_kss_meta.py`, `data/make_splits.py` | KSS 글과 길이를 받아 학습, 평가, 기준 음성 후보로 나눈 행 번호(`data/kss_splits.json`)를 만듭니다 |
+| `data/prep_kss.py` | 파드에서 KSS parquet 를 받아 고른 행의 WAV 와 글을 씁니다. 행 순서 해시가 분리 목록과 다르면 멈춥니다 |
+| `eval/SCORING.md` | 측정 전에 정한 채점 규칙 |
+| `eval/spoken.ts`, `eval/qa_sets.py`, `eval/sets/` | 평가 문장을 실서비스와 같은 읽기 변환으로 만듭니다. QA 시트 문장은 저장소 밖에 두고 해시만 둡니다 |
+| `engines/` | 합성 엔진(VoxCPM2, Qwen3-TTS, 시험용 가짜 엔진)과 WAV 처리 |
+| `bakeoff/run.py` | 엔진 하나로 평가 문장을 합성하고 문장마다 시간을 잽니다(파드) |
+| `bakeoff/pick_reference.py` | 복제 기준 음성을 화자 임베딩으로 고릅니다(파드) |
+| `bakeoff/pod_bakeoff.sh` | 겨루기 전체 순서(파드): 설치, 데이터, 합성, 받아쓰기, 묶기 |
+| `bakeoff/inputs.py` | 파드로 올릴 잘림 시험 문장(봉인 제외)을 만듭니다(노트북) |
+| `eval/marin.py` | 운영 설정 그대로 marin 으로 같은 문장을 합성합니다(노트북) |
+| `eval/transcribe.py` | Whisper large-v3 받아쓰기, 끝 에너지, 화자 유사도(파드) |
+| `eval/score.py` | CER, 잘림과 오독 후보, 쌍 부트스트랩 구간(노트북) |
 | `pod/filewindow.py` | 파드와 노트북 사이에 파일을 주고받는 창구. 모든 요청에 토큰이 필요하고, 끊긴 전송은 이어서 합니다 |
 | `tools/transfer.py` | 노트북 쪽 받기, 올리기. 끝나면 sha256 을 맞춰 봅니다 |
-| `tools/podspec.py` | 파드를 만들 때 넣을 요청 본문을 찍습니다. 파드는 켜지자마자 정한 시각에 스스로 지우는 감시부터 띄웁니다 |
+| `tools/podspec.py` | 파드를 만들 때 넣을 요청 본문을 찍습니다. 파드는 켜지자마자 정한 시각에 스스로 지우는 감시부터 띄웁니다. `job` 은 이 폴더만 받아 스크립트를 돌립니다 |
 | `tests/` | 위 도구의 시험 |
 
-데이터 준비, 비교 실행, 모델 서버, 평가 스크립트는 만드는 대로 여기에 더합니다.
+모델 서버는 겨루기 뒤에 더합니다.
+
+## 겨루기 순서
+
+1. 노트북: `bakeoff/inputs.py` 로 잘림 시험 문장을 만든다.
+2. 노트북: `tools/podspec.py job ... --script voice-tts/bakeoff/pod_bakeoff.sh` 로 본문을 찍어 GPU 파드를 만든다. CUDA 12.8 이상인 호스트만 고른다(`--min-cuda 12.8`).
+3. 노트북: `tools/transfer.py put` 으로 `in/qa_trunc.jsonl` 을 올리고, 마지막에 `in/qa_trunc.jsonl.sha256` 을 올린다. 파드는 해시가 맞을 때만 읽는다.
+4. 노트북: `eval/marin.py` 로 같은 문장을 marin 으로 합성하고 `in/marin.tar` 와 `.sha256` 을 올린다.
+5. 파드가 `DONE` 을 쓰면 `pack/` 의 묶음을 받고 `SHA256SUMS` 로 맞춰 본 뒤 파드를 지운다.
+6. 노트북: `eval/score.py` 로 채점한다. 문장별 값과 음성은 저장소 밖에 두고, 모은 수치만 결과서에 적는다.
 
 ## 파드 규칙
 
