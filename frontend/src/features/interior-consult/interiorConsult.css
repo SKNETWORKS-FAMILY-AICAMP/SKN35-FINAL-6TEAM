@@ -870,7 +870,7 @@
   justify-content: space-between;
 }
 .ic-routes strong {
-  color: var(--st-run);
+  color: #1f63c6; /* 방 그림의 길 색과 같다 */
   font-variant-numeric: tabular-nums;
 }
 .ic-routes [data-narrow] strong {

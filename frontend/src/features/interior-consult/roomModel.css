@@ -5,10 +5,12 @@
   height: 100%;
   min-height: 280px;
   overflow: hidden;
+  /* 걸어갈 길은 파랑. 포인트 남색·진행 보라와 따로 둔다 */
+  --route: #1f63c6;
   border-radius: 16px;
   background:
     radial-gradient(90% 70% at 30% 8%, #fffdf6 0%, transparent 62%),
-    linear-gradient(180deg, #edf2e8 0%, #dfe8dc 100%);
+    linear-gradient(180deg, #e8eaf2 0%, #dcdee8 100%);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -65,7 +67,7 @@
   left: 0;
   transform: translate3d(-18px, -8px, -19px);
   border-radius: 24px;
-  background: rgb(43 66 52 / 0.26);
+  background: rgb(43 48 66 / 0.26);
   filter: blur(26px);
 }
 /* 바닥 마감은 판자 색 여섯과 이음매 색만 바꾼다. 판자 폭 30px = 15cm */
@@ -218,7 +220,7 @@
   stroke: #3f86ea;
 }
 .rm-route-flow polyline {
-  stroke: var(--st-run);
+  stroke: var(--route);
   stroke-width: 34;
   stroke-dasharray: 10 150;
   animation: rm-flow 1.6s linear infinite;
@@ -244,13 +246,13 @@
 }
 .rm-inner[data-light="west"],
 .rm-inner[data-light="east"] {
-  background: linear-gradient(180deg, #e6ebdf, #d9e1d3);
+  background: linear-gradient(180deg, #dfe1eb, #d3d6e1);
 }
 .rm-wall-face {
   position: absolute;
   inset: 0;
   border-bottom: 14px solid #fbfaf4;
-  box-shadow: inset 0 -16px 0 -1px rgb(80 88 74 / 0.16);
+  box-shadow: inset 0 -16px 0 -1px rgb(77 79 85 / 0.16);
 }
 .rm-opening {
   position: absolute;
@@ -378,7 +380,7 @@
 }
 .rm-screen {
   inset: 6%;
-  background: linear-gradient(135deg, #7eb29b, #2f6350);
+  background: linear-gradient(135deg, #7e88b2, #2f3963);
 }
 .rm-fold {
   background: linear-gradient(180deg, rgb(255 255 255 / 0.72) 0 9%, transparent 10%);
@@ -423,8 +425,8 @@
   border-radius: 999px;
   font-size: var(--fs-12);
   font-weight: 700;
-  color: var(--st-run-ink);
-  background: var(--st-run);
+  color: #ffffff;
+  background: var(--route);
   pointer-events: none;
 }
 .rm-route-label[data-narrow] {
@@ -440,7 +442,7 @@
   font-weight: 700;
   color: var(--text);
   background: rgb(255 255 255 / 0.93);
-  box-shadow: 0 3px 10px rgb(32 59 49 / 0.14);
+  box-shadow: 0 3px 10px rgb(32 37 59 / 0.14);
   cursor: grab;
   touch-action: none;
 }
@@ -497,7 +499,7 @@
   font-variant-numeric: tabular-nums;
   color: var(--accent);
   background: rgb(255 255 255 / 0.96);
-  box-shadow: 0 4px 14px rgb(32 59 49 / 0.2);
+  box-shadow: 0 4px 14px rgb(32 37 59 / 0.2);
   cursor: grab;
   touch-action: none;
 }

@@ -64,8 +64,8 @@ const ROOMS = [
 // 말풍선·책상 램프 색. 방 칩의 상태 토큰(--st-*)과 같은 값입니다.
 const SIGNAL: Record<SignalKind, string> = {
   none: "#8d978a",
-  working: "#1f63c6",
-  retrying: "#1f63c6",
+  working: "#6941c6",
+  retrying: "#6941c6",
   done: "#1d6b3f",
   attention: "#a35c00",
   revision: "#7a4a00",

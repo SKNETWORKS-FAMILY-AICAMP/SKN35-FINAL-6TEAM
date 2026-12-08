@@ -7,7 +7,7 @@
   isolation: isolate;
   min-width: 0;
   width: 100%;
-  color: #294b3e;
+  color: #29304b;
   container-type: inline-size;
 }
 .bw-stage-heading {
@@ -22,13 +22,13 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  color: #66806b;
+  color: #6b6f7b;
 }
 .bw-stage-heading i {
   width: 6px;
   height: 6px;
   border-radius: 2px;
-  background: #7e9f80;
+  background: #858a98;
 }
 .bw-welcome-stage .bw-stage-pause {
   display: inline-flex;
@@ -36,9 +36,9 @@
   gap: 6px;
   min-height: 30px;
   padding: 5px 9px;
-  color: #718573;
+  color: #757881;
   background: #ffffff70;
-  border: 1px solid #dbe4d8;
+  border: 1px solid #d8dae4;
   border-radius: 8px;
   font: inherit;
   font-size: 10px;
@@ -48,7 +48,7 @@
   font-size: 12px;
 }
 .bw-welcome-stage button:focus-visible {
-  outline: 3px solid #507d61;
+  outline: 3px solid #50597d;
   outline-offset: 4px;
 }
 .bw-stage-canvas {
@@ -69,19 +69,19 @@
   stroke-width: 1.1;
 }
 .bw-stage-connection-base {
-  stroke: #b4c7b6;
+  stroke: #b8bbc3;
   opacity: 0.42;
   transition: opacity 0.3s;
 }
 .bw-stage-connection-travel {
-  stroke: #6f9b7b;
+  stroke: #6f789b;
   stroke-width: 1.4;
   opacity: 0;
   stroke-dasharray: 10 140;
   animation: bw-stage-connection-flow 5s linear infinite;
 }
 .bw-stage-connection.is-selected .bw-stage-connection-base {
-  stroke: #789c80;
+  stroke: #7f8595;
   opacity: 0.9;
 }
 .bw-stage-connection.is-selected .bw-stage-connection-travel {
@@ -108,12 +108,12 @@
   width: 162px;
   min-height: 70px;
   padding: 13px 10px;
-  color: #365742;
+  color: #363d57;
   background: #fffffff2;
-  border: 1px solid #dce5d6;
+  border: 1px solid #d6d9e5;
   border-radius: 13px;
   box-shadow:
-    0 12px 25px #344d3910,
+    0 12px 25px #34394d10,
     inset 0 1px 0 #fff;
   backdrop-filter: blur(8px);
   text-align: left;
@@ -126,11 +126,11 @@
 }
 .bw-welcome-stage .bw-stage-team:hover,
 .bw-welcome-stage .bw-stage-team[aria-pressed="true"] {
-  border-color: #94af91;
+  border-color: #979ba9;
   background: #ffffff;
   box-shadow:
-    0 14px 30px #345d3919,
-    0 0 0 3px #dce9d84d;
+    0 14px 30px #343c5d19,
+    0 0 0 3px #d8dbe94d;
 }
 .bw-stage-team-consultation {
   left: 0;
@@ -157,7 +157,7 @@
   color: var(--team-consultation);
   background: var(--team-consultation-bg);
   border-radius: 8px;
-  box-shadow: inset 0 -2px 0 #263d2410;
+  box-shadow: inset 0 -2px 0 #24293d10;
 }
 .bw-stage-team-design .bw-stage-face {
   color: var(--team-design);
@@ -174,14 +174,14 @@
 .bw-stage-avatar {
   width: 28px;
   height: 28px;
-  filter: drop-shadow(0 2px 0 #283f3010);
+  filter: drop-shadow(0 2px 0 #282d3f10);
 }
 .bw-stage-team-copy {
   min-width: 0;
 }
 .bw-stage-team-copy strong {
   display: block;
-  color: #354d3d;
+  color: #353a4d;
   font-size: 12px;
   font-weight: 700;
   line-height: 1.4;
@@ -190,7 +190,7 @@
 .bw-stage-team-copy small {
   display: block;
   margin-top: 5px;
-  color: #5f7067;
+  color: #62656d;
   font-size: 10px;
   line-height: 1.4;
   word-break: keep-all;
@@ -199,7 +199,7 @@
   position: absolute;
   top: 5px;
   right: 7px;
-  color: #a0b49a;
+  color: #9fa3af;
   font-size: 10px;
 }
 .bw-stage-description {
@@ -210,14 +210,14 @@
   min-height: 72px;
   padding: 14px 18px;
   background: #ffffffaa;
-  border: 1px solid #dbe5d4;
+  border: 1px solid #d4d7e5;
   border-radius: 14px;
-  box-shadow: 0 6px 18px #34513804;
+  box-shadow: 0 6px 18px #343a5104;
 }
 .bw-stage-description-number {
   align-self: flex-start;
   padding-top: 2px;
-  color: #92a98b;
+  color: #9195a3;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
@@ -229,12 +229,12 @@
 .bw-stage-description strong {
   display: block;
   margin-bottom: 4px;
-  color: #647d5d;
+  color: #636877;
   font-size: 11px;
 }
 .bw-stage-description p > span {
   display: block;
-  color: #354e3b;
+  color: #353a4e;
   font-size: 14px;
   line-height: 1.6;
   word-break: keep-all;
@@ -248,15 +248,15 @@
 .bw-stage-description-dots i {
   width: 4px;
   height: 4px;
-  background: #d1dec9;
+  background: #c9cdde;
   border-radius: 50%;
 }
 .bw-stage-description-dots i.is-selected {
-  background: #729168;
+  background: #707689;
 }
 .bw-stage-caption {
   margin: 10px 5px 0;
-  color: #7f9077;
+  color: #7c808b;
   font-size: 10px;
   line-height: 1.5;
   text-align: center;

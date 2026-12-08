@@ -28,7 +28,7 @@ const TEAMS = [
     name: "검증팀",
     short: "꼼꼼하게, 한 번 더",
     detail: "부품 간 호환성을 확인하고, 추가 확인이 필요한 점을 알려 드려요.",
-    hair: "#394a48",
+    hair: "#3c3f47",
     skin: "#e4c4ad",
     path: "M146 270H196Q224 270 245 248L278 214",
   },
@@ -64,14 +64,14 @@ function PixelFace({ team }: { team: (typeof TEAMS)[number] }) {
       <path d="M6 4h12v2h2v11h-2v2H6v-2H4V6h2Z" fill={team.hair} />
       <path d="M6 9h12v8h-2v3H8v-3H6Z" fill={team.skin} />
       <path d="M5 8V5h14v5h-5V8Z" fill={team.hair} />
-      <path d="M8 11h2v2H8Zm6 0h2v2h-2Z" fill="#293b35" />
+      <path d="M8 11h2v2H8Zm6 0h2v2h-2Z" fill="#2d2f37" />
       <path d="M10 16h4v1h-4Z" fill="#b7866c" />
       <path d="M7 19h10v2h3v3H4v-3h3Z" fill="currentColor" />
       <path d="m9 19 3 2 3-2v3H9Z" fill="#f9f8f1" />
       {team.key === "consultation" && (
         <path
           d="M3 8h2v7H3Zm16 0h2v7h-2ZM4 5h2v3H4Zm2-2h12v2H6Zm12 2h2v3h-2Zm-1 10h3v2h-7v-2Z"
-          fill="#50685c"
+          fill="#555863"
         />
       )}
       {team.key === "design" && (
@@ -146,7 +146,7 @@ export function WelcomeStage({ domain = "pc" }: { domain?: "pc" | "interior" }) 
             rx="210"
             ry="31"
             fill="none"
-            stroke="#b9cbb9"
+            stroke="#bdbfc7"
             strokeWidth=".7"
             strokeDasharray="3 7"
             opacity=".6"

@@ -655,7 +655,7 @@ function BrandMark() {
     <span className="brand-mark" aria-hidden="true">
       <svg viewBox="0 0 28 28" width="28" height="28" shapeRendering="crispEdges">
         <path d="M4 4h8v8H4Zm12 0h8v8h-8ZM4 16h8v8H4Z" fill="currentColor" />
-        <path d="M16 16h4v4h4v4h-8Z" fill="var(--brand-mark-corner, #c5dcae)" />
+        <path d="M16 16h4v4h4v4h-8Z" fill="var(--brand-mark-corner, #c4cbe4)" />
       </svg>
     </span>
   );
