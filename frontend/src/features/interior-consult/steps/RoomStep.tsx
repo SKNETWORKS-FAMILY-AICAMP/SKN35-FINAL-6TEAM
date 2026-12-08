@@ -6,6 +6,7 @@ import { RoleIcon } from "../RoleIcon";
 import { canOpen, type ConsultAction, type ConsultState } from "../state";
 import {
   cm,
+  FLOOR_FINISHES,
   ROLE_LABELS,
   ROLES,
   WALL_LABELS,
@@ -141,6 +142,39 @@ function OpeningFields({
   );
 }
 
+/** 바닥 마감. 방 그림의 바닥 색만 바꾼다 */
+function FloorField({
+  state,
+  dispatch,
+}: {
+  state: ConsultState;
+  dispatch: Dispatch<ConsultAction>;
+}) {
+  const name = useId();
+  const floor = state.room.floor ?? "oak";
+  return (
+    <fieldset className="ic-segments ic-floors">
+      <legend>바닥</legend>
+      <div>
+        {FLOOR_FINISHES.map((option) => (
+          <label key={option.value}>
+            <input
+              type="radio"
+              name={name}
+              checked={option.value === floor}
+              onChange={() => dispatch({ type: "FLOOR", floor: option.value })}
+            />
+            <span>
+              <i className="ic-swatch" data-floor={option.value} aria-hidden="true" />
+              {option.label}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 function BudgetField({
   state,
   dispatch,
@@ -265,6 +299,7 @@ export function RoomStep({
         <p className="pc-fineprint">
           네모난 방만 그릴 수 있습니다. 기둥이나 튀어나온 벽이 있으면 안쪽 네모 크기로 적어 주세요.
         </p>
+        <FloorField state={state} dispatch={dispatch} />
       </section>
 
       <section className="pc-section" aria-labelledby="ic-openings">

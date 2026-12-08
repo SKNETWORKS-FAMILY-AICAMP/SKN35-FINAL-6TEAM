@@ -15,6 +15,7 @@ import type { Needs } from "./parseNeeds";
 import {
   ROLE_LABELS,
   ROLES,
+  type FloorFinish,
   type Opening,
   type Placement,
   type Product,
@@ -110,6 +111,7 @@ export type ConsultAction =
   | { type: "GO"; step: Step }
   | { type: "ROOM"; size: Partial<Size>; measured?: boolean }
   | { type: "OPENING"; id: string; change: Partial<Opening> | null }
+  | { type: "FLOOR"; floor: FloorFinish }
   | { type: "BUY"; role: Role; on: boolean }
   | { type: "OWN"; role: Role; size: Size | null }
   | { type: "BUDGET"; budget: number | null }
@@ -259,6 +261,9 @@ export function reducer(state: ConsultState, action: ConsultAction): ConsultStat
           : undefined;
       return reopened(withRoom(state, { ...state.room, openings: next }, tidy));
     }
+    case "FLOOR":
+      // 바닥색은 배치와 견적을 바꾸지 않으니 확정을 풀지 않는다.
+      return { ...state, room: { ...state.room, floor: action.floor } };
     case "BUY": {
       const { role, on } = action;
       if (on === state.buy.includes(role)) return state;

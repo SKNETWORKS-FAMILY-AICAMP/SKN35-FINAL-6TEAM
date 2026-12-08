@@ -211,7 +211,7 @@ test("배치에서 가구를 쪽으로 고르거나, 단추·각도 칸·손잡�
   await expect(handle).toHaveAttribute("aria-valuenow", String((turnedTo + 16) % 360));
 });
 
-test("창 크기를 정하고, 방 그림에서 창을 벽을 따라 끌어 옮긴다", async ({ page }) => {
+test("창 크기와 바닥을 정하고, 방 그림에서 창을 벽을 따라 끌어 옮긴다", async ({ page }) => {
   await page.goto(EXAMPLE);
   await fillRoom(page, "300", "400");
   await page.getByTestId("window-height").fill("150");
@@ -223,6 +223,11 @@ test("창 크기를 정하고, 방 그림에서 창을 벽을 따라 끌어 옮�
   await page.getByTestId("window-height").fill("250");
   await expect(page.getByText("30~230cm로 적어 주세요.")).toBeVisible();
   await page.getByTestId("window-height").fill("150");
+
+  // 바닥 마감을 고르면 방 그림의 바닥이 바뀐다.
+  await expect(page.locator(".rm-floor")).toHaveAttribute("data-floor", "oak");
+  await page.getByRole("group", { name: "바닥" }).getByText("짙은 나무").click();
+  await expect(page.locator(".rm-floor")).toHaveAttribute("data-floor", "walnut");
 
   await page.getByRole("group", { name: "창이 있는 벽" }).getByText("아래쪽 벽").click();
   await page.getByRole("button", { name: "위에서 보기" }).click();

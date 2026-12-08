@@ -68,32 +68,82 @@
   background: rgb(43 66 52 / 0.26);
   filter: blur(26px);
 }
+/* 바닥 마감은 판자 색 여섯과 이음매 색만 바꾼다. 판자 폭 30px = 15cm */
 .rm-floor {
+  --plank-1: #dcbd92;
+  --plank-1-edge: #c9a677;
+  --plank-2: #d6b588;
+  --plank-2-edge: #c7a373;
+  --plank-3: #e0c39a;
+  --plank-3-edge: #cba97b;
+  --seam: rgb(116 82 46 / 0.16);
+  --seam-soft: rgb(116 82 46 / 0.12);
+  --floor-light: rgb(255 246 222 / 0.5);
+  --floor-shade: rgb(94 66 34 / 0.16);
   position: absolute;
   top: 0;
   left: 0;
   overflow: hidden;
   background:
-    linear-gradient(118deg, rgb(255 246 222 / 0.5), transparent 46%, rgb(94 66 34 / 0.16)),
+    linear-gradient(118deg, var(--floor-light), transparent 46%, var(--floor-shade)),
     repeating-linear-gradient(
       90deg,
       transparent 0 198px,
-      rgb(116 82 46 / 0.16) 198px 199px,
+      var(--seam) 198px 199px,
       transparent 199px 340px,
-      rgb(116 82 46 / 0.12) 340px 341px
+      var(--seam-soft) 340px 341px
     ),
     repeating-linear-gradient(
       0deg,
-      #dcbd92 0 29px,
-      #c9a677 29px 30px,
-      #d6b588 30px 59px,
-      #c7a373 59px 60px,
-      #e0c39a 60px 89px,
-      #cba97b 89px 90px
+      var(--plank-1) 0 29px,
+      var(--plank-1-edge) 29px 30px,
+      var(--plank-2) 30px 59px,
+      var(--plank-2-edge) 59px 60px,
+      var(--plank-3) 60px 89px,
+      var(--plank-3-edge) 89px 90px
     );
   transition:
     width 0.45s cubic-bezier(0.3, 0.75, 0.25, 1),
     height 0.45s cubic-bezier(0.3, 0.75, 0.25, 1);
+}
+.rm-floor[data-floor="light"] {
+  --plank-1: #ece3d3;
+  --plank-1-edge: #ddd1bd;
+  --plank-2: #e7dcc9;
+  --plank-2-edge: #d9ccb6;
+  --plank-3: #f1e9db;
+  --plank-3-edge: #e0d4c1;
+  --seam: rgb(120 100 72 / 0.13);
+  --seam-soft: rgb(120 100 72 / 0.09);
+  --floor-shade: rgb(110 92 66 / 0.12);
+}
+.rm-floor[data-floor="walnut"] {
+  --plank-1: #7b563a;
+  --plank-1-edge: #684831;
+  --plank-2: #74513a;
+  --plank-2-edge: #61432e;
+  --plank-3: #835d3f;
+  --plank-3-edge: #6c4b33;
+  --seam: rgb(36 22 12 / 0.3);
+  --seam-soft: rgb(36 22 12 / 0.22);
+  --floor-light: rgb(255 236 206 / 0.22);
+  --floor-shade: rgb(28 16 8 / 0.24);
+}
+/* 회색 타일: 60cm 칸 */
+.rm-floor[data-floor="gray"] {
+  background:
+    linear-gradient(118deg, rgb(255 255 255 / 0.42), transparent 46%, rgb(40 44 46 / 0.12)),
+    repeating-linear-gradient(90deg, transparent 0 118px, rgb(84 88 88 / 0.26) 118px 120px),
+    repeating-linear-gradient(0deg, #cfd0cc 0 118px, rgb(84 88 88 / 0.26) 118px 120px);
+}
+/* 짙은 바닥에서는 자리 선을 밝게 */
+.rm-floor[data-floor="walnut"] .rm-zone:not([data-bad]) {
+  border-color: rgb(255 246 232 / 0.6);
+  background: rgb(255 255 255 / 0.1);
+}
+.rm-floor[data-floor="walnut"] .rm-swing:not([data-bad]) {
+  fill: rgb(255 255 255 / 0.18);
+  stroke: rgb(255 246 232 / 0.6);
 }
 .rm-ground,
 .rm-gaps,

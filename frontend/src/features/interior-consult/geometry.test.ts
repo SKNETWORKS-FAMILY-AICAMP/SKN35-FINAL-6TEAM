@@ -205,6 +205,13 @@ describe("창 높이와 예전 초안", () => {
     expect(windowOf(state)).toMatchObject({ height: 1300, sill: 1000 });
   });
 
+  it("바닥색은 그림만 바꾸고 확정한 견적을 풀지 않는다", () => {
+    const confirmed = { ...initialState(), confirmedAt: "2026-12-08T10:00:00Z", quoteId: "q" };
+    const next = reducer(confirmed, { type: "FLOOR", floor: "walnut" });
+    expect(next.room.floor).toBe("walnut");
+    expect(next.confirmedAt).toBe(confirmed.confirmedAt);
+  });
+
   it("예전 초안의 turn 은 각도로, 높이 없는 창은 기본 높이로 읽는다", () => {
     const old = initialState();
     const legacy = {

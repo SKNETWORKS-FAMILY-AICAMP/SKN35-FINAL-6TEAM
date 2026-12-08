@@ -72,8 +72,20 @@ export function windowSpan(opening: Opening, ceiling: number) {
   return { sill, height };
 }
 
+/** 바닥 마감. 그림에만 쓰고 배치 판정과 견적에는 쓰지 않는다 */
+export type FloorFinish = "oak" | "light" | "walnut" | "gray";
+
+export const FLOOR_FINISHES: readonly { value: FloorFinish; label: string }[] = [
+  { value: "oak", label: "밝은 나무" },
+  { value: "light", label: "흰 나무" },
+  { value: "walnut", label: "짙은 나무" },
+  { value: "gray", label: "회색 타일" },
+];
+
 export interface Room extends Size {
   openings: Opening[];
+  /** 없으면 밝은 나무 */
+  floor?: FloorFinish;
 }
 
 /** 90도 단위로 돌린 횟수. 0 이면 등이 위쪽 벽을 보고 앞이 아래를 향한다. */

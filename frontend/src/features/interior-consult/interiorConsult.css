@@ -308,6 +308,31 @@
   outline: 3px solid color-mix(in srgb, var(--accent) 60%, transparent);
   outline-offset: 2px;
 }
+/* 바닥 고르기: 칸마다 판자 색 조각 */
+.ic-floors span {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  align-items: center;
+}
+.ic-swatch {
+  width: 16px;
+  height: 16px;
+  border: 1px solid rgb(0 0 0 / 0.12);
+  border-radius: 4px;
+  background: repeating-linear-gradient(0deg, #dcbd92 0 4px, #c9a677 4px 5px);
+}
+.ic-swatch[data-floor="light"] {
+  background: repeating-linear-gradient(0deg, #ece3d3 0 4px, #ddd1bd 4px 5px);
+}
+.ic-swatch[data-floor="walnut"] {
+  background: repeating-linear-gradient(0deg, #7b563a 0 4px, #684831 4px 5px);
+}
+.ic-swatch[data-floor="gray"] {
+  background:
+    linear-gradient(90deg, transparent 7px, rgb(84 88 88 / 0.35) 7px 8px, transparent 8px),
+    linear-gradient(0deg, transparent 7px, rgb(84 88 88 / 0.35) 7px 8px, transparent 8px), #cfd0cc;
+}
 .ic-segments + .ic-hint {
   margin-top: 8px;
 }

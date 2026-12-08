@@ -378,9 +378,9 @@ export function RoomModel({
   const routes = ghost ? [] : (verdict?.routes ?? []).filter((found) => found.points.length > 1);
   const route = verdict?.routes.find((found) => found.id === routeId) ?? verdict?.narrowest ?? null;
   const narrow = Boolean(route?.narrowest);
-  const routeAt = route && labelPoint(route);
   const editable = !still && Boolean(onMove);
   const movable = !still && Boolean(onOpening);
+  const routeAt = route && labelPoint(route);
   const chosen = items.find((item) => item.id === selectedId && item !== chair) ?? null;
   const gaps = chosen && !ghost ? gapLines(room, items, chosen) : [];
   const spin =
@@ -397,17 +397,28 @@ export function RoomModel({
   });
 
   /** 가구 이름표에 가리지 않게 가장 먼 자리를 고른다 */
+  /** 문·창 이름표 자리. 벽이 낮게 접힌 쪽이면 낮은 벽 위에 둔다 */
+  function openingTagSpot(opening: Opening) {
+    const at = openingCenter(opening, room);
+    const { sill, height } = openingSpan(opening, room);
+    const lift = !camera.tilt ? 0 : tall.includes(opening.wall) ? sill + height / 2 : WALL_LOW;
+    return screen(at.x, at.y, lift);
+  }
+
   function clearestSpot(spots: Point[]): Point | null {
-    const tags = items
-      .filter((item) => item !== chair)
-      .map((item) => {
-        const rect = footprint(item);
-        return screen(
-          rect.x + rect.width / 2,
-          rect.y + rect.depth / 2,
-          camera.tilt ? item.height + 120 : 0,
-        );
-      });
+    const tags = [
+      ...items
+        .filter((item) => item !== chair)
+        .map((item) => {
+          const rect = footprint(item);
+          return screen(
+            rect.x + rect.width / 2,
+            rect.y + rect.depth / 2,
+            camera.tilt ? item.height + 120 : 0,
+          );
+        }),
+      ...(movable && !ghost ? room.openings.map(openingTagSpot) : []),
+    ];
     const space = (spot: Point) => {
       const at = screen(spot.x, spot.y);
       return Math.min(
@@ -632,7 +643,11 @@ export function RoomModel({
                   className="rm-shadow"
                   style={{ width: px(room.width + 400), height: px(room.depth + 400) }}
                 />
-                <div className="rm-floor" style={{ width: px(room.width), height: px(room.depth) }}>
+                <div
+                  className="rm-floor"
+                  data-floor={room.floor ?? "oak"}
+                  style={{ width: px(room.width), height: px(room.depth) }}
+                >
                   <svg
                     className="rm-ground"
                     viewBox={`0 0 ${room.width} ${room.depth}`}
@@ -890,13 +905,6 @@ export function RoomModel({
           {movable &&
             !ghost &&
             room.openings.map((opening) => {
-              const at = openingCenter(opening, room);
-              const { sill, height } = openingSpan(opening, room);
-              const lift = !camera.tilt
-                ? 0
-                : tall.includes(opening.wall)
-                  ? sill + height / 2
-                  : WALL_LOW;
               const from = opening.wall === "north" || opening.wall === "south" ? "왼쪽" : "위쪽";
               return (
                 <button
@@ -907,7 +915,7 @@ export function RoomModel({
                   data-bad={clashed.split(" ").includes(opening.id) || undefined}
                   aria-label={`${OPENING_NAMES[opening.kind]}, ${WALL_LABELS[opening.wall]} ${from} 끝에서 ${cm(opening.offset)}cm. 끌거나 화살표로 벽을 따라 옮깁니다`}
                   title="끌어서 벽을 따라 옮기기"
-                  style={screen(at.x, at.y, lift)}
+                  style={openingTagSpot(opening)}
                   onPointerDown={(event) => startOpening(event, opening)}
                   onKeyDown={(event) => nudgeOpening(event, opening)}
                 >
