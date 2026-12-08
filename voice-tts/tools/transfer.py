@@ -23,10 +23,13 @@ from urllib.parse import quote
 CHUNK = 8 * 1024 * 1024
 RETRIES = 8
 TIMEOUT = 90
+# RunPod 프록시는 파이썬 기본 User-Agent(Python-urllib)를 403 으로 막습니다(2026-12-08 확인).
+USER_AGENT = "buildwise-voice-transfer/1"
 
 
 def _request(url: str, token: str, *, method: str = "GET", data: bytes | None = None, headers=None):
     request = urllib.request.Request(url, method=method, data=data)
+    request.add_header("User-Agent", USER_AGENT)
     request.add_unredirected_header("Authorization", f"Bearer {token}")
     for key, value in (headers or {}).items():
         request.add_header(key, value)
