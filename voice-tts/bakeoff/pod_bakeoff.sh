@@ -38,6 +38,10 @@ await_input() {  # 이름 기다릴_초. <이름>.sha256 이 오고 그 값이 �
   return 1
 }
 
+if [ "${RESUME:-0}" = 1 ]; then
+  # 다시 돌릴 때: 설치와 기준 음성은 그대로 두고 합성부터. 이미 만든 WAV 는 run.py 가 건너뛴다.
+  note resume start
+else
 extend 2700
 note setup start
 nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader > "$L/gpu.txt" 2>&1
@@ -60,6 +64,7 @@ note reference start
 py asr voice-tts/bakeoff/pick_reference.py --kss "$D/kss" --out "$D/reference.json" > "$L/reference.log" 2>&1 \
   && note reference ok || { note reference fail; exit 1; }
 cp "$D/reference.json" "$O/reference.json"
+fi
 
 if await_input qa_trunc.jsonl 600; then
   note qa-input ok
