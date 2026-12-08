@@ -158,7 +158,7 @@ test("문과 창이 같은 벽에서 겹치지 않게 하고, 겹치면 고칠 �
   await expect(page.getByRole("button", { name: "가구 고르기" })).toBeEnabled();
 });
 
-test("배치에서 가구를 쪽으로 고르거나, 단추·각도 칸·손잡이로 아무 각도로나 돌린다", async ({
+test("배치에서 가구를 쪽으로 고르거나, 각도 칸·손잡이로 아무 각도로나 돌린다", async ({
   page,
 }) => {
   await page.goto(EXAMPLE);
@@ -175,11 +175,13 @@ test("배치에서 가구를 쪽으로 고르거나, 단추·각도 칸·손잡�
   await facing.getByText("왼쪽", { exact: true }).click();
   await expect(facing.getByRole("radio", { name: "왼쪽" })).toBeChecked();
   await expect(angle).toHaveValue("270");
-  // 단추는 15도씩 돌린다. 네 쪽 가운데 어디도 아니면 쪽 칸은 아무것도 고르지 않는다.
-  await page.getByTestId("turn-right").click();
+  // 돌리기 단추는 없고 손잡이만 있다. R 은 15도씩 돌린다.
+  // 네 쪽 가운데 어디도 아니면 쪽 칸은 아무것도 고르지 않는다.
+  await expect(page.getByTestId("turn-right")).toHaveCount(0);
+  await page.getByTestId("room-tag-bed").press("r");
   await expect(angle).toHaveValue("285");
   await expect(facing.getByRole("radio", { checked: true })).toHaveCount(0);
-  await page.getByTestId("turn-left").click();
+  await page.getByTestId("room-tag-bed").press("Shift+R");
   await expect(facing.getByRole("radio", { name: "왼쪽" })).toBeChecked();
   await expect(page.getByTestId("room-status")).toHaveText("걸리는 곳이 없습니다.");
 

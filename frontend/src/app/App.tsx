@@ -403,19 +403,14 @@ function Shell() {
 
   return (
     <div
-      className={`app-shell${business ? " app-shell-business" : account === "personal" ? " app-shell-personal" : ""}`}
+      className={`app-shell${business ? " app-shell-business" : " app-shell-customer"}${!business && account === "personal" ? " app-shell-personal" : ""}`}
     >
-      <aside className={`app-rail${mobileMenu ? " rail-expanded" : ""}`} aria-label="화면 이동">
-        <a className="brand" href="#workspace" aria-label="BUILDWISE 사무실로 가기">
-          <span className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 28 28" width="28" height="28" shapeRendering="crispEdges">
-              <path d="M4 4h8v8H4Zm12 0h8v8h-8ZM4 16h8v8H4Z" fill="currentColor" />
-              <path d="M16 16h4v4h4v4h-8Z" fill="#c5dcae" />
-            </svg>
-          </span>
-          {business && <span className="rail-wordmark">BUILDWISE</span>}
-        </a>
-        {business ? (
+      {business && (
+        <aside className={`app-rail${mobileMenu ? " rail-expanded" : ""}`} aria-label="화면 이동">
+          <a className="brand" href="#workspace" aria-label="BUILDWISE 사무실로 가기">
+            <BrandMark />
+            <span className="rail-wordmark">BUILDWISE</span>
+          </a>
           <>
             <button
               className="shell-menu-toggle"
@@ -464,32 +459,12 @@ function Shell() {
               </div>
             </nav>
           </>
-        ) : (
-          <nav className="workspace-nav" aria-label="화면 바로가기">
-            <a
-              href="#workspace"
-              aria-current={activeSection === "#workspace" ? "location" : undefined}
-            >
-              <NavigationIcon kind="office" />
-              <span>{interior ? "방" : "사무실"}</span>
-            </a>
-            <a
-              href="#conversation"
-              aria-current={activeSection === "#conversation" ? "location" : undefined}
-            >
-              <NavigationIcon kind="voice" />
-              <span>상담</span>
-            </a>
-            <a href="#results" aria-current={activeSection === "#results" ? "location" : undefined}>
-              <NavigationIcon kind="results" />
-              <span>{interior ? "가구 상담" : "PC 상담"}</span>
-            </a>
-          </nav>
-        )}
-      </aside>
+        </aside>
+      )}
       <main>
         <header className="top">
           <div className="brand-wordmark">
+            {!business && <BrandMark />}
             <h1>BUILDWISE</h1>
             <span className="header-divider" aria-hidden="true" />
             <span className="header-context">
@@ -675,21 +650,13 @@ function Shell() {
   );
 }
 
-function NavigationIcon({ kind }: { kind: "office" | "voice" | "results" }) {
+function BrandMark() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      {kind === "office" && <path d="M4 4h6v6H4Zm10 0h6v6h-6ZM4 14h6v6H4Zm10 0h6v6h-6Z" />}
-      {kind === "voice" && (
-        <>
-          <rect x="9" y="3" width="6" height="12" rx="3" />
-          <path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6" />
-        </>
-      )}
-      {kind === "results" && (
-        <>
-          <path d="M6 3h8l4 4v14H6V3ZM14 3v5h4M9 12h6M9 16h6" />
-        </>
-      )}
-    </svg>
+    <span className="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 28 28" width="28" height="28" shapeRendering="crispEdges">
+        <path d="M4 4h8v8H4Zm12 0h8v8h-8ZM4 16h8v8H4Z" fill="currentColor" />
+        <path d="M16 16h4v4h4v4h-8Z" fill="var(--brand-mark-corner, #c5dcae)" />
+      </svg>
+    </span>
   );
 }

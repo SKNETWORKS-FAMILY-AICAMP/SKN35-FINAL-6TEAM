@@ -1153,6 +1153,34 @@ tfoot th {
   gap: 12px;
   border-bottom: 1px solid var(--line);
 }
+/* 고객 화면은 왼쪽 막대 없이 상단 띠만 둔다. 로고는 제품명 앞에 */
+.app-shell-customer {
+  padding-left: 0;
+}
+.app-shell-customer .brand-wordmark {
+  gap: 10px;
+}
+.app-shell-customer .brand-wordmark .brand-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+.app-shell-customer .brand-wordmark .brand-mark svg {
+  width: 22px;
+  height: 22px;
+}
+@media (max-width: 759px) {
+  .app-shell-customer > main {
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+  /* 로고는 줄지 않는다. 자리가 모자라면 배지가 둘째 줄로 내려간다 */
+  .app-shell-customer .top .brand-wordmark {
+    flex: 1 0 auto;
+  }
+  .app-shell-customer .top .badge {
+    order: 3;
+  }
+}
 .app-shell-personal .top .header-context,
 .app-shell-personal .top .header-divider,
 .app-shell-personal .shell-account > span {

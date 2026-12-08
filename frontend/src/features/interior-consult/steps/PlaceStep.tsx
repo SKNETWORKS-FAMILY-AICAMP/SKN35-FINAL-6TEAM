@@ -132,7 +132,7 @@ export function PlaceStep({
   return (
     <div className="ic-step">
       <StepHeading title="배치 확인">
-        방 그림에서 가구를 끌어 옮기세요. 고른 가구 앞의 둥근 손잡이를 끌면 아무 각도로나
+        방 그림에서 가구를 끌어 옮기세요. 가구 앞의 각도 손잡이를 잡고 끌면 아무 각도로나
         돌아갑니다.
         <span className="ic-hover-only">
           {" "}

@@ -861,45 +861,22 @@ export function RoomModel({
               style={screen(spin.at.x, spin.at.y)}
               onPointerDown={(event) => event.stopPropagation()}
             >
-              {([-1, 0, 1] as const).map((by) =>
-                by === 0 ? (
-                  <button
-                    key={by}
-                    type="button"
-                    role="slider"
-                    className="rm-spin"
-                    data-testid="turn-handle"
-                    aria-label={`${chosen.label} 돌리기`}
-                    aria-valuemin={0}
-                    aria-valuemax={359}
-                    aria-valuenow={chosen.angle}
-                    aria-valuetext={`${chosen.angle}도`}
-                    title="끌어서 돌리기. Shift를 누르면 1도씩 돕니다"
-                    onPointerDown={(event) => startSpin(event, chosen)}
-                    onKeyDown={(event) => spinKey(event, chosen)}
-                  >
-                    {chosen.angle}°
-                  </button>
-                ) : (
-                  <button
-                    key={by}
-                    type="button"
-                    data-testid={by === 1 ? "turn-right" : "turn-left"}
-                    aria-label={`${chosen.label} ${by === 1 ? "시계 방향으로" : "반대 방향으로"} ${TURN_STEP}도 돌리기`}
-                    title={
-                      by === 1
-                        ? `시계 방향으로 ${TURN_STEP}도 (R)`
-                        : `반대 방향으로 ${TURN_STEP}도 (Shift+R)`
-                    }
-                    onClick={() => onMove?.(turned(room, chosen, by * TURN_STEP))}
-                  >
-                    <svg viewBox="0 0 20 20" aria-hidden="true" data-flip={by === -1 || undefined}>
-                      <path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9" />
-                      <path d="M14.4 2.8v3.6h-3.6" />
-                    </svg>
-                  </button>
-                ),
-              )}
+              <button
+                type="button"
+                role="slider"
+                className="rm-spin"
+                data-testid="turn-handle"
+                aria-label={`${chosen.label} 돌리기`}
+                aria-valuemin={0}
+                aria-valuemax={359}
+                aria-valuenow={chosen.angle}
+                aria-valuetext={`${chosen.angle}도`}
+                title="잡고 끌어서 돌리기. Shift를 누르면 1도씩 돕니다"
+                onPointerDown={(event) => startSpin(event, chosen)}
+                onKeyDown={(event) => spinKey(event, chosen)}
+              >
+                {chosen.angle}°
+              </button>
             </span>
           )}
           {movable &&
