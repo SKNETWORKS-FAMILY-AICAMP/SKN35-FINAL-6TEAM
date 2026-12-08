@@ -122,7 +122,7 @@ PYTHONPATH=. uv run --frozen python ../scripts/voice/eval_transcripts.py \
    처리: `eval_transcripts.py --set ../data/voice_eval/hardware_test.jsonl --configs A1,A2,A3 --extra <내보낸 파일>`
 2. 실서버 대화 20턴 `?voice-debug`: QA.md 의 시연 순서대로 말하고, 남는 턴은 자유롭게 말합니다. 끝나면 턴 시간 표의 'JSON 내보내기'. 말하는 도중 끊긴 턴(말 끝 오판)은 그 자리에서 셉니다.
    처리: `scripts/voice/summarize.py`
-3. 끼어들기 `?barge-in&voice-debug`: 스피커로 들으면서 읽는 중에 말하기 5번, 가만히 듣기 5번. 읽기가 멈췄는지와, 말하지 않았는데 멈췄는지(오검출)를 셉니다.
+3. 끼어들기 `?barge-in&voice-debug`(끼어들기 스위치를 켠 채로 열림): 스피커로 들으면서 읽는 중에 말하기 5번, 가만히 듣기 5번. 읽기가 멈췄는지와, 말하지 않았는데 멈췄는지(오검출)를 셉니다.
 4. 음성과 글 비교: 같은 과업 세 개를 음성으로 한 번, 글로 한 번 합니다. 예: 150만 원 게임용 견적 받기, Ryzen 5 7600 발열 묻기, 지금 고른 부품에 맞는 파워 용량 묻기. 첫 요청부터 원하는 답을 받을 때까지 시간과 고쳐 말한 횟수를 적습니다.
 
 결과에는 날짜, 브라우저 버전, 마이크 종류, 켠 환경변수를 적습니다.
