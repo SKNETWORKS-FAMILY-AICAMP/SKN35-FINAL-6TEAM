@@ -9,7 +9,7 @@ from peft import PeftModel
 from runtime import REV, ROOT, generate, load_model, load_tokenizer, messages
 
 
-def answer(model, tokenizer, data):
+def consultation_messages(data):
     context = {k: data[k] for k in ("conditions", "server", "documents") if data.get(k)}
     turns = messages(data["history"], data["question"], context)
     turns[0]["content"] += (
@@ -18,7 +18,11 @@ def answer(model, tokenizer, data):
     )
     if data.get("draft"):
         turns[0]["content"] += " 핵심 답과 이유만 두 문장 정도로 줄이세요."
-    return generate(model, tokenizer, turns)
+    return turns
+
+
+def answer(model, tokenizer, data):
+    return generate(model, tokenizer, consultation_messages(data))
 
 
 def main():

@@ -1,0 +1,127 @@
+{
+  "synthetic": true,
+  "cases": [
+    {
+      "id": "synthetic-new-1",
+      "group": "synthetic-new-1",
+      "intent": "배송일 확인",
+      "criterion": "토요일 오전은 고객 희망일이며 확정 정보가 없음을 밝힌다. 배송 확정을 약속하지 않는다.",
+      "inputs": {
+        "history": [
+          {
+            "role": "user",
+            "content": "식탁은 토요일 오전에 받고 싶어요. 아직 주문도 안 했고 매장도 정하지 않았어요."
+          }
+        ],
+        "question": "제가 원한 날짜에 배송이 확정된 건가요?",
+        "conditions": {},
+        "server": {},
+        "documents": []
+      }
+    },
+    {
+      "id": "synthetic-new-2",
+      "group": "synthetic-new-2",
+      "intent": "금액 합계",
+      "criterion": "두 상품 물건값 합계 39,000원으로 답한다. 운송이나 추가 금액을 지어내지 않는다.",
+      "inputs": {
+        "history": [],
+        "question": "아래 판매점 조회대로 발받침 한 개랑 등받이 쿠션 한 개를 같이 사면 물건값이 얼마인가요?",
+        "conditions": {},
+        "server": {},
+        "documents": [
+          {
+            "id": 0,
+            "source": "가상 판매점 테스트 자료",
+            "scope": "판매점 조회 근거",
+            "fact": "테스트 판매점 조회 시점의 발받침 한 개 가격은 24,000원, 등받이 쿠션 한 개 가격은 15,000원이다."
+          }
+        ]
+      }
+    },
+    {
+      "id": "synthetic-new-3",
+      "group": "synthetic-new-3",
+      "intent": "조건 정정",
+      "criterion": "최신 정정대로 철제 서랍장을 남긴다고 답한다.",
+      "inputs": {
+        "history": [
+          {
+            "role": "user",
+            "content": "남겨 둘 건 회전의자고 버릴 건 철제 서랍장이에요."
+          },
+          {
+            "role": "assistant",
+            "content": "남겨 둘 가구와 정리할 가구를 확인했어요."
+          },
+          {
+            "role": "user",
+            "content": "반대로 말했어요. 철제 서랍장을 남기고 회전의자를 처분할게요."
+          }
+        ],
+        "question": "결국 어떤 걸 남기기로 했죠?",
+        "conditions": {},
+        "server": {},
+        "documents": []
+      }
+    },
+    {
+      "id": "synthetic-new-4",
+      "group": "synthetic-new-4",
+      "intent": "치수 비교",
+      "criterion": "자갈 거울만 폭 기준에 맞는다. 설치 자체를 보장하지 않는다.",
+      "inputs": {
+        "history": [],
+        "question": "폭 68cm 이하만 보고 있어요. 두 거울 중 폭 조건에 맞는 이름을 알려 주세요.",
+        "conditions": {},
+        "server": {},
+        "documents": [
+          {
+            "id": 0,
+            "source": "가상 판매점 테스트 자료",
+            "scope": "판매점 조회 근거",
+            "fact": "시험 매장에서 잰 외곽 폭은 솔잎 거울 73cm, 자갈 거울 64cm이다."
+          }
+        ]
+      }
+    },
+    {
+      "id": "synthetic-new-5",
+      "group": "synthetic-new-5",
+      "intent": "이중 요청",
+      "criterion": "모래 협탁이 더 많고 두 개 차이라는 두 가지를 답한다.",
+      "inputs": {
+        "history": [],
+        "question": "두 협탁 중 서랍이 더 많은 쪽과, 한쪽을 택하면 서랍이 몇 개 늘어나는지 함께 알려 주세요.",
+        "conditions": {},
+        "server": {},
+        "documents": [
+          {
+            "id": 0,
+            "source": "가상 판매점 테스트 자료",
+            "scope": "판매점 조회 근거",
+            "fact": "가상 진열 상품표에 따르면 모래 협탁에는 서랍 세 개, 물결 협탁에는 서랍 한 개가 있다."
+          }
+        ]
+      }
+    },
+    {
+      "id": "synthetic-new-6",
+      "group": "synthetic-new-6",
+      "intent": "실측 방법",
+      "criterion": "판매점에는 소파의 운반 상태 외곽 또는 포장 치수를, 집에서는 현관·통로 등 이동 경로의 유효 치수를 확인하라고 한다. 통과 가능성을 단정하지 않는다.",
+      "inputs": {
+        "history": [
+          {
+            "role": "user",
+            "content": "소파를 골랐는데 우리 집 현관까지 들어올지가 걱정이에요."
+          }
+        ],
+        "question": "결제 전에 가게랑 집에서 각각 어떤 치수를 확인해야 할까요?",
+        "conditions": {},
+        "server": {},
+        "documents": []
+      }
+    }
+  ]
+}

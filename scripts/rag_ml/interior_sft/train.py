@@ -33,12 +33,17 @@ def write_json(path, data):
     tmp.replace(path)
 
 
-def dataset(tok):
+def dataset(tok, data_dir=ROOT, *, consultation=False):
     samples, sizes, omit, used, rare = [], [], [], [], []
     targets = 0
-    for line in (ROOT / "train.jsonl").open(encoding="utf8"):
+    for line in (data_dir / "train.jsonl").open(encoding="utf8"):
         r = json.loads(line)
-        context = messages(r["history"], r["question"])
+        if consultation:
+            from serve import consultation_messages
+
+            context = consultation_messages(r)
+        else:
+            context = messages(r["history"], r["question"])
         prefix = encode_prompt(tok, context)
         ids = tok.apply_chat_template(
             [*context, dict(role="assistant", content=r["answer"])], tokenize=True
@@ -59,7 +64,7 @@ def dataset(tok):
         samples.append((ids, len(prefix)))
     sizes.sort()
     write_json(
-        ROOT / "token_audit.json",
+        data_dir / "token_audit.json",
         dict(
             max_length=LIMIT,
             quantiles={
@@ -86,21 +91,34 @@ def main():
         help="A fresh run directory or a checkpoint to resume",
     )
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument(
+        "--intent-data", help="Prepared request-resolution data under the local SFT directory"
+    )
+    parser.add_argument("--lr", type=float, default=LR)
     args = parser.parse_args()
     out = ROOT / args.output
     out.mkdir(parents=True, exist_ok=args.resume)
     torch.manual_seed(SEED)
     torch.cuda.manual_seed_all(SEED)
     tok = load_tokenizer()
-    samples = dataset(tok)
-    fingerprint = [
-        dict(file=p, sha256=hashlib.sha256((ROOT / p).read_bytes()).hexdigest())
-        for p in [
+    data_dir = ROOT / args.intent_data if args.intent_data else ROOT
+    if args.intent_data:
+        files = [
             "train.jsonl",
-            "validation.jsonl",
-            "heldout.jsonl",
             "token_audit.json",
+            "heldout.jsonl",
+            "criteria.jsonl",
+            "external_holdout.json",
+            "selection.json",
+            "screening.json",
         ]
+    else:
+        files = ["train.jsonl", "validation.jsonl", "heldout.jsonl", "token_audit.json"]
+    samples = dataset(tok, data_dir, consultation=bool(args.intent_data))
+    if not samples:
+        raise ValueError("No complete training examples")
+    fingerprint = [
+        dict(file=p, sha256=hashlib.sha256((data_dir / p).read_bytes()).hexdigest()) for p in files
     ]
     cfg = dict(
         base_model="meta-llama/Llama-3.1-8B-Instruct",
@@ -115,7 +133,7 @@ def main():
         checkpointing=True,
         seed=SEED,
         warmup=WARMUP,
-        lr=LR,
+        lr=args.lr,
         optimizer="AdamW",
         lr_schedule="warmup_cosine",
         r=8,
@@ -130,6 +148,9 @@ def main():
         cuda=torch.version.cuda,
         device=torch.cuda.get_device_name(),
     )
+    if args.intent_data:
+        cfg["intent_data"] = args.intent_data
+        cfg["prompt_format"] = "serve.consultation_messages; no intent or rubric in model input"
     if args.resume:
         assert cfg == json.loads((out / "run.json").read_text("utf8"))
     else:
@@ -151,7 +172,7 @@ def main():
     model.train()
     trainable = {n: p for n, p in model.named_parameters() if p.requires_grad}
     assert trainable and all("lora_" in n and p.device.type == "cuda" for n, p in trainable.items())
-    opt = torch.optim.AdamW(trainable.values(), lr=LR, weight_decay=0.01)
+    opt = torch.optim.AdamW(trainable.values(), lr=args.lr, weight_decay=0.01)
     checkpoint = out / "resume.pt"
     start, total_tokens, total_targets, carried_time, previous_peak = 0, 0, 0, 0.0, 0
     if args.resume:
@@ -177,7 +198,7 @@ def main():
             if step <= WARMUP
             else (1 + math.cos(math.pi * (step - WARMUP) / (len(samples) - WARMUP))) / 2
         )
-        opt.param_groups[0]["lr"] = LR * scale
+        opt.param_groups[0]["lr"] = args.lr * scale
         # The frozen LM head only needs the hidden states predicting target tokens.
         logits = model(input_ids=tokens[:, :-1], use_cache=False, logits_to_keep=n).logits[0]
         loss = torch.nn.functional.cross_entropy(logits.float(), tokens[0, prefix:])
