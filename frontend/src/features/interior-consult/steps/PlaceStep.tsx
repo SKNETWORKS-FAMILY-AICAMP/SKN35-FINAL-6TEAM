@@ -4,7 +4,7 @@ import {
   clampTo,
   footprint,
   gapsAround,
-  pairedChair,
+  seatedSet,
   passText,
   turnedTo,
   turnOf,
@@ -113,8 +113,8 @@ export function PlaceStep({
 }) {
   const [notice, setNotice] = useState("");
   const { room, items, rules } = state;
-  const chair = pairedChair(items);
-  const selected = items.find((item) => item.id === selectedId && item !== chair) ?? null;
+  const sitting = seatedSet(items);
+  const selected = items.find((item) => item.id === selectedId && !sitting.has(item)) ?? null;
   const rect = selected && footprint(selected);
   const move = (change: { x?: number; y?: number }) =>
     selected && dispatch({ type: "MOVE", item: clampTo(room, { ...selected, ...change }) });
@@ -202,12 +202,12 @@ export function PlaceStep({
               <button
                 type="button"
                 aria-pressed={item.id === selectedId}
-                disabled={item === chair}
+                disabled={sitting.has(item)}
                 onClick={() => onSelect(item.id)}
               >
                 <RoleIcon role={item.role} />
                 <strong>{item.label}</strong>
-                <span>{item === chair ? "책상 앞에 함께 움직입니다" : sizeText(item)}</span>
+                <span>{sitting.has(item) ? "책상 앞에 함께 움직입니다" : sizeText(item)}</span>
               </button>
               {item === selected && rect && (
                 <div className="ic-position">

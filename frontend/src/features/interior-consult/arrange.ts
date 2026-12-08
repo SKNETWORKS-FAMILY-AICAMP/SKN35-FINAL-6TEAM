@@ -147,11 +147,36 @@ const openShelf = (item: Placement) =>
 export const swingsOpen = (item: Placement) =>
   item.role === "wardrobe" && !sliding(item) && !openShelf(item);
 
-/** 책상과 같이 쓰는 의자는 따로 놓지 않고 책상 앞 의자 자리에 그린다 */
-export function pairedChair(items: Placement[]) {
-  return items.some((item) => item.role === "desk")
-    ? (items.find((item) => item.role === "chair") ?? null)
-    : null;
+/** 같은 종류의 몇 번째 사본인가. 첫 개는 id 가 종류 이름 그대로라 1, 그다음은 "chair-2" 처럼 붙는다 */
+export const copyNumber = (id: string) => Number(/-(\d+)$/.exec(id)?.[1] ?? 1);
+
+/**
+ * 책상과 같이 쓰는 의자는 따로 놓지 않고 책상 앞 의자 자리에 그린다.
+ * 같은 번호끼리 짝짓는다(책상 2 와 의자 2). 책상보다 많은 의자는 따로 놓는 가구다.
+ * 돌려주는 것은 책상 id 에서 의자로 가는 표.
+ */
+export function seatedChairs(items: Placement[]): Map<string, Placement> {
+  const desks = new Map(
+    items.filter((item) => item.role === "desk").map((desk) => [copyNumber(desk.id), desk]),
+  );
+  const seated = new Map<string, Placement>();
+  for (const chair of items) {
+    const desk = chair.role === "chair" ? desks.get(copyNumber(chair.id)) : undefined;
+    if (desk) seated.set(desk.id, chair);
+  }
+  return seated;
+}
+
+/** 책상 앞에 앉는 의자들. 따로 놓는 가구에서 뺄 때 쓴다 */
+export const seatedSet = (items: Placement[]) => new Set(seatedChairs(items).values());
+
+/** 이 의자가 앉을 책상. 짝이 없으면 null */
+export function deskOf(items: Placement[], chair: Placement): Placement | null {
+  if (chair.role !== "chair") return null;
+  return (
+    items.find((item) => item.role === "desk" && copyNumber(item.id) === copyNumber(chair.id)) ??
+    null
+  );
 }
 
 export const chairZoneId = (deskId: string) => `${deskId}:seat`;
@@ -166,11 +191,13 @@ export function floorOf(room: Room, items: Placement[], rules: ArrangeRules): Fl
   const furniture: Area[] = [];
   const clear: Area[] = [];
   const chairs: [string, string][] = [];
-  const chair = pairedChair(items);
+  const seated = seatedChairs(items);
+  const sitting = new Set(seated.values());
   for (const item of items) {
-    if (item === chair) continue;
+    if (sitting.has(item)) continue;
     furniture.push({ id: item.id, name: item.label, ...spaceOf(item) });
     if (item.role === "desk") {
+      const chair = seated.get(item.id);
       const width = Math.max(chair?.width ?? 0, CHAIR_WIDTH);
       const id = chairZoneId(item.id);
       furniture.push({
@@ -261,9 +288,9 @@ function slantedFronts(item: Placement, shape: Poly): Front[] {
 
 /** 가구를 쓰려면 사람이 앞에 서야 하는 변 */
 function destinations(floor: Floor, items: Placement[]): Destination[] {
-  const chair = pairedChair(items);
+  const sitting = seatedSet(items);
   return items
-    .filter((item) => item !== chair)
+    .filter((item) => !sitting.has(item))
     .map((item) => {
       const zone =
         item.role === "desk"
@@ -458,7 +485,7 @@ function fits(room: Room, items: Placement[], rules: ArrangeRules) {
 /** 벽을 따라 설 자리가 있는지만 본다. 걸어가는 길은 놓은 뒤에 잰다 */
 export function hasSpot(room: Room, items: Placement[], item: Placement, rules: ArrangeRules) {
   const others = items.filter((other) => other.id !== item.id);
-  if (item.role === "chair" && others.some((other) => other.role === "desk")) return true;
+  if (deskOf(others, item)) return true;
   return wallSpots(room, item).some((spot) => fits(room, [...others, { ...item, ...spot }], rules));
 }
 
@@ -470,8 +497,7 @@ export function findSpot(
   rules: ArrangeRules,
 ): Placement | null {
   const others = items.filter((other) => other.id !== item.id);
-  const desk = others.some((other) => other.role === "desk");
-  if (item.role === "chair" && desk) return item;
+  if (deskOf(others, item)) return item;
   let first: Placement | null = null;
   let tried = 0;
   for (const spot of wallSpots(room, item)) {
@@ -492,9 +518,9 @@ export function autoArrange(
   rules: ArrangeRules,
   { nodes = 6000, checks = 60 } = {},
 ): Placement[] | null {
-  const chair = pairedChair(items);
+  const sitting = seatedSet(items);
   const queue = items
-    .filter((item) => item !== chair)
+    .filter((item) => !sitting.has(item))
     .sort(
       (a, b) =>
         ORDER.indexOf(a.role) - ORDER.indexOf(b.role) || b.width * b.depth - a.width * a.depth,
@@ -644,9 +670,9 @@ export function gapsAround(room: Room, items: Placement[], item: Placement): Gap
     west: { side: "west", distance: rect.x, to: "벽" },
     east: { side: "east", distance: room.width - rect.x - rect.width, to: "벽" },
   };
-  const chair = pairedChair(items);
+  const sitting = seatedSet(items);
   for (const other of items) {
-    if (other.id === item.id || other === chair) continue;
+    if (other.id === item.id || sitting.has(other)) continue;
     const area = footprint(other);
     const sameColumn =
       Math.max(rect.x, area.x) < Math.min(rect.x + rect.width, area.x + area.width);
@@ -680,6 +706,9 @@ export function serverPlan(room: Room, items: Placement[], verdict: Verdict) {
   const seat = desk && verdict.floor.furniture.find((area) => area.id === chairZoneId(desk.id));
   const route = verdict.narrowest;
   if (!bed || !desk || !seat || !route?.width) return null;
+  // 서버 규칙은 침대·책상 하나씩만 받는다. 여러 개면 화면에서만 잰다.
+  const one = (role: Placement["role"]) => items.filter((item) => item.role === role).length === 1;
+  if (!one("bed") || !one("desk")) return null;
   // 서버 규칙은 네모만 받는다. 비스듬한 침대·책상은 화면에서만 잰다.
   if (!isQuarter(bed.angle) || !isQuarter(desk.angle) || seat.shape) return null;
   if (verdict.floor.clear.some((area) => area.shape)) return null;

@@ -50,7 +50,7 @@ export function FurnitureHistory({
       {rows?.slice(0, 10).map((r) => (
         <section key={r.quote_id} className="pc-panel">
           <h3>
-            가구 {r.items.length}개 · {won(r.total_amount)}
+            가구 {r.items.reduce((sum, i) => sum + i.quantity, 0)}개 · {won(r.total_amount)}
           </h3>
           <p>
             <time dateTime={r.agreed_at}>{new Date(r.agreed_at).toLocaleString("ko-KR")}</time> · 방{" "}
@@ -60,7 +60,8 @@ export function FurnitureHistory({
           <ul>
             {r.items.map((i) => (
               <li key={i.sku}>
-                {i.name} · {won(i.unit_price)}
+                {i.name} ·{" "}
+                {i.quantity > 1 ? `${won(i.unit_price)} × ${i.quantity}` : won(i.unit_price)}
               </li>
             ))}
           </ul>

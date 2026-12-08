@@ -127,6 +127,8 @@ class FurnitureSelection(Input):
     sku: str = Field(min_length=1, max_length=191)
     role: FurnitureRole
     unit_price: int = Field(strict=True, gt=0, le=9_999_999_999_999)
+    # 같은 상품을 여러 개 살 때는 한 줄에 개수로 담는다. 예전 요청처럼 없으면 1개.
+    quantity: int = Field(default=1, strict=True, ge=1, le=4)
 
 
 class FurniturePurchaseIn(Input):

@@ -1,9 +1,9 @@
 /** 견적에 붙는 배치 그림. 인쇄해도 치수를 읽을 수 있게 선과 글자로만 그린다. */
-import { footprint, openingRect, outline, pairedChair } from "./arrange";
+import { footprint, openingRect, outline, seatedSet } from "./arrange";
 import { cm, type Placement, type Room } from "./types";
 
 export function PlanSketch({ room, items }: { room: Room; items: Placement[] }) {
-  const chair = pairedChair(items);
+  const sitting = seatedSet(items);
   const pad = 420;
   return (
     <svg
@@ -27,7 +27,7 @@ export function PlanSketch({ room, items }: { room: Room; items: Placement[] }) 
         );
       })}
       {items
-        .filter((item) => item !== chair)
+        .filter((item) => !sitting.has(item))
         .map((item) => {
           const rect = footprint(item);
           const shape = outline(item);

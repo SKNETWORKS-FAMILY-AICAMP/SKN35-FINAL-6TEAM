@@ -108,6 +108,45 @@ test("예시 상품으로 방, 가구, 막힌 배치 고치기, 견적까지 간
   await expect(page.getByTestId("room-width")).toHaveValue("");
 });
 
+test("같은 의자를 두 개 고르면 방에 두 개 놓이고 견적은 단가 × 2다", async ({ page }) => {
+  await page.goto(EXAMPLE);
+  await fillRoom(page, "330", "420");
+  await buy(page, "책상", "의자");
+  const chairs = page.getByRole("group", { name: "의자 개수" });
+  await expect(chairs.getByRole("button", { name: "의자 개수 줄이기" })).toBeDisabled();
+  await chairs.getByRole("button", { name: "의자 개수 늘리기" }).click();
+  await expect(page.getByTestId("count-chair")).toHaveText("2");
+  await page.getByRole("button", { name: "가구 고르기" }).click();
+
+  await page.getByTestId("candidate").first().getByRole("button").click();
+  await page.getByRole("button", { name: "의자 고르기" }).click();
+  await expect(page.getByRole("heading", { name: "의자 고르기 · 2개" })).toBeVisible();
+  await expect(page.getByTestId("candidate").first()).toContainText("× 2 =");
+  await page.getByTestId("candidate").first().getByRole("button").click();
+
+  // 첫 의자는 책상 앞에 앉고, 둘째는 따로 놓여 이름표가 붙는다.
+  await page.getByRole("button", { name: "배치 확인하기" }).click();
+  await expect(page.getByTestId("room-item-chair")).toBeAttached();
+  await expect(page.getByTestId("room-item-chair-2")).toBeAttached();
+  await expect(page.getByTestId("room-tag-chair-2")).toContainText("의자 2");
+  await expect(page.getByTestId("room-tag-chair")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "이대로 견적 보기" }).click();
+  const line = page.getByTestId("quote-line-chair");
+  await expect(line).toContainText("× 2");
+  const amount = (text: string | null) => Number(text?.replace(/[^0-9]/g, ""));
+  const unit = amount((await line.locator(".ic-unit").textContent())!.split("×")[0]);
+  const chairTotal = amount(await line.locator("strong").last().textContent());
+  expect(chairTotal).toBe(unit * 2);
+  const deskTotal = amount(
+    await page.getByTestId("quote-line-desk").locator("strong").last().textContent(),
+  );
+  await expect(page.getByTestId("quote-total")).toHaveText(
+    `${(deskTotal + chairTotal).toLocaleString("ko-KR")}원`,
+  );
+  await expect(page.locator(".ic-total")).toContainText("가구 3개 합계");
+});
+
 test("글쇠만으로 가구를 고르고 화면에서 누른 쪽으로 옮긴다", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(EXAMPLE);
@@ -283,7 +322,7 @@ test("로그인한 고객은 판매점 상품을 고르고, 상담 자료가 없
   const questions: string[] = [];
   const history: { id: number; role: string; content: string; created_at: string }[] = [];
   let receipt: {
-    items: { name: string; sku: string; unit_price: number }[];
+    items: { name: string; sku: string; unit_price: number; quantity: number }[];
     quote_id: string;
     agreed_at: string;
     room_mm: number[];
@@ -296,7 +335,7 @@ test("로그인한 고객은 판매점 상품을 고르고, 상담 자료가 없
     if (route.request().method() === "GET")
       return route.fulfill({ json: receipt ? [receipt] : [] });
     const body = route.request().postDataJSON();
-    expect(body.items).toEqual([{ sku: "bed-1", role: "bed", unit_price: 120000 }]);
+    expect(body.items).toEqual([{ sku: "bed-1", role: "bed", unit_price: 120000, quantity: 1 }]);
     receipt = {
       ...body,
       items: [{ ...body.items[0], name: "가상 침대" }],

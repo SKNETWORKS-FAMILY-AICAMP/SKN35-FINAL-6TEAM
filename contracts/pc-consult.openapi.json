@@ -1893,6 +1893,13 @@
             "title": "Name",
             "type": "string"
           },
+          "quantity": {
+            "default": 1,
+            "maximum": 4.0,
+            "minimum": 1.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
           "role": {
             "$ref": "#/components/schemas/FurnitureRole"
           },
@@ -2177,6 +2184,13 @@
       "FurnitureSelection": {
         "additionalProperties": false,
         "properties": {
+          "quantity": {
+            "default": 1,
+            "maximum": 4.0,
+            "minimum": 1.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
           "role": {
             "$ref": "#/components/schemas/FurnitureRole"
           },

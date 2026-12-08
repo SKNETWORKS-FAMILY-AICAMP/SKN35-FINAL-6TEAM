@@ -2,6 +2,7 @@
 import {
   autoArrange,
   clampTo,
+  copyNumber,
   DEFAULT_RULES,
   evaluate,
   inspect,
@@ -47,6 +48,8 @@ export interface ConsultState {
   buy: Role[];
   /** 이미 있는 가구의 크기 */
   own: Partial<Record<Role, Size>>;
+  /** 같은 상품을 몇 개 놓는가. 없으면 1 */
+  count: Partial<Record<Role, number>>;
   budget: number | null;
   rules: ArrangeRules;
   picks: Partial<Record<Role, Product>>;
@@ -99,6 +102,7 @@ export const initialState = (): ConsultState => ({
   measured: false,
   buy: [],
   own: {},
+  count: {},
   budget: null,
   rules: DEFAULT_RULES,
   picks: {},
@@ -114,6 +118,7 @@ export type ConsultAction =
   | { type: "FLOOR"; floor: FloorFinish }
   | { type: "BUY"; role: Role; on: boolean }
   | { type: "OWN"; role: Role; size: Size | null }
+  | { type: "COUNT"; role: Role; count: number }
   | { type: "BUDGET"; budget: number | null }
   | { type: "RULES"; change: Partial<ArrangeRules> }
   | { type: "PICK"; product: Product }
@@ -162,10 +167,39 @@ function ownPlacement(role: Role, size: Size): Placement {
   };
 }
 
-/** 같은 종류가 있으면 그 자리에, 없으면 빈 자리를 찾아 놓는다. 빈 자리가 없으면 방 가운데. */
+/** 한 종류에 놓을 수 있는 개수 */
+export const MAX_COUNT = 4;
+
+export const countOf = (state: Pick<ConsultState, "count">, role: Role) => state.count[role] ?? 1;
+
+/** k번째 사본. 첫 개는 id 가 종류 이름 그대로이고, 그다음은 "chair-2" · "의자 2" */
+function copyOf(base: Placement, k: number): Placement {
+  return k === 1 ? base : { ...base, id: `${base.role}-${k}`, label: `${base.label} ${k}` };
+}
+
+/**
+ * 한 종류를 n개 놓는다. 넘치는 번호는 뺀다.
+ * keep 이면 이미 있는 사본은 그대로 두고 새 번호만 빈 자리에 놓는다(개수만 바꿀 때).
+ */
+function placeCopies(
+  state: ConsultState,
+  base: Placement,
+  n: number,
+  { keep = false } = {},
+): Placement[] {
+  let items = state.items.filter((other) => other.role !== base.role || copyNumber(other.id) <= n);
+  for (let k = 1; k <= n; k++) {
+    const copy = copyOf(base, k);
+    if (keep && items.some((other) => other.id === copy.id)) continue;
+    items = place({ ...state, items }, copy);
+  }
+  return items;
+}
+
+/** 같은 가구(id)가 있으면 그 자리에, 없으면 빈 자리를 찾아 놓는다. 빈 자리가 없으면 방 가운데. */
 export function place(state: ConsultState, item: Placement): Placement[] {
-  const before = state.items.find((other) => other.role === item.role);
-  const others = state.items.filter((other) => other.role !== item.role);
+  const before = state.items.find((other) => other.id === item.id);
+  const others = state.items.filter((other) => other.id !== item.id);
   if (before) {
     const kept = clampTo(state.room, { ...item, x: before.x, y: before.y, angle: before.angle });
     if (!evaluate(state.room, [...others, kept], state.rules).blocked)
@@ -178,7 +212,10 @@ export function place(state: ConsultState, item: Placement): Placement[] {
       x: (state.room.width - item.width) / 2,
       y: (state.room.depth - item.depth) / 2,
     });
-  const next = [...others, found];
+  // 순서는 지킨다. 사본 번호와 목록 순서가 어긋나지 않게.
+  const next = before
+    ? state.items.map((other) => (other === before ? found : other))
+    : [...others, found];
   // 다른 가구를 옮기면 걸리지 않게 놓을 수 있으면 그렇게 한다. 고객이 자리를 잡은 뒤에는 하지 않는다.
   if (!before && evaluate(state.room, next, state.rules).blocked)
     return autoArrange(state.room, next, state.rules, { nodes: 3000, checks: 30 }) ?? next;
@@ -269,12 +306,15 @@ export function reducer(state: ConsultState, action: ConsultAction): ConsultStat
       if (on === state.buy.includes(role)) return state;
       const own = { ...state.own };
       const picks = { ...state.picks };
+      const count = { ...state.count };
       delete own[role];
       delete picks[role];
+      if (!on) delete count[role];
       return reopened({
         ...state,
         own,
         picks,
+        count,
         buy: on
           ? ROLES.filter((item) => item === role || state.buy.includes(item))
           : state.buy.filter((item) => item !== role),
@@ -295,9 +335,33 @@ export function reducer(state: ConsultState, action: ConsultAction): ConsultStat
         buy: state.buy.filter((item) => item !== role),
         beforeAuto: null,
       };
-      if (!size)
-        return reopened({ ...base, items: state.items.filter((item) => item.role !== role) });
-      return reopened({ ...base, items: place(state, ownPlacement(role, size)) });
+      if (!size) {
+        const count = { ...state.count };
+        delete count[role];
+        return reopened({
+          ...base,
+          count,
+          items: state.items.filter((item) => item.role !== role),
+        });
+      }
+      return reopened({
+        ...base,
+        items: placeCopies(state, ownPlacement(role, size), countOf(state, role)),
+      });
+    }
+    case "COUNT": {
+      const { role } = action;
+      const count = Math.min(MAX_COUNT, Math.max(1, Math.round(action.count)));
+      if (count === countOf(state, role)) return state;
+      const next = { ...state, count: { ...state.count, [role]: count } };
+      const product = state.picks[role];
+      const own = state.own[role];
+      const base = product ? productPlacement(product) : own ? ownPlacement(role, own) : null;
+      return reopened({
+        ...next,
+        items: base ? placeCopies(next, base, count, { keep: true }) : state.items,
+        beforeAuto: null,
+      });
     }
     case "BUDGET":
       return reopened({ ...state, budget: action.budget });
@@ -310,7 +374,9 @@ export function reducer(state: ConsultState, action: ConsultAction): ConsultStat
         ...state,
         buy: ROLES.filter((other) => other === role || state.buy.includes(other)),
         picks: { ...state.picks, [role]: action.product },
-        items: item ? place(state, item) : state.items.filter((other) => other.role !== role),
+        items: item
+          ? placeCopies(state, item, countOf(state, role))
+          : state.items.filter((other) => other.role !== role),
         beforeAuto: null,
       });
     }
@@ -377,14 +443,15 @@ export function canOpen(state: ConsultState, step: Step): boolean {
 export interface QuoteLine {
   role: Role;
   product: Product;
+  quantity: number;
 }
 
 export function quoteOf(state: ConsultState) {
   const lines: QuoteLine[] = state.buy.flatMap((role) => {
     const product = state.picks[role];
-    return product ? [{ role, product }] : [];
+    return product ? [{ role, product, quantity: countOf(state, role) }] : [];
   });
-  const total = lines.reduce((sum, line) => sum + line.product.price, 0);
+  const total = lines.reduce((sum, line) => sum + line.product.price * line.quantity, 0);
   return {
     lines,
     total,
@@ -428,7 +495,7 @@ export function loadDraft(owner: string): ConsultState | null {
   }
 }
 
-/** 예전 초안: 가구는 90도 횟수(turn)로, 창은 높이 없이 저장했다 */
+/** 예전 초안: 가구는 90도 횟수(turn)로, 창은 높이 없이, 개수 없이 저장했다 */
 export function migrate(state: ConsultState): ConsultState {
   const upgrade = (item: Placement) => {
     const old = item as Placement & { turn?: number };
@@ -438,6 +505,7 @@ export function migrate(state: ConsultState): ConsultState {
   };
   return {
     ...state,
+    count: state.count ?? {},
     room: {
       ...state.room,
       openings: state.room.openings.map((opening) =>

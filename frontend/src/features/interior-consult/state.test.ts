@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import { measureFit } from "./candidates";
 import { parseNeeds } from "./parseNeeds";
 import snapshot from "./data/interiorSnapshot.json";
+import { footprint, seatedChairs } from "./arrange";
+import { overlaps } from "./layout";
 import {
   canOpen,
   initialState,
   judge,
+  migrate,
   quoteOf,
   reducer,
   type ConsultAction,
@@ -136,6 +139,83 @@ describe("가구 상담 상태", () => {
     });
     expect(state).toMatchObject({ measured: true, budget: 900_000, buy: ["bed", "desk"] });
     expect(state.room).toMatchObject({ width: 2700, depth: 3300 });
+  });
+
+  it("같은 상품을 여러 개 고르면 사본마다 따로 놓고 견적은 단가 × 개수다", () => {
+    const chair = product("00592752");
+    const state = run([
+      ...ready,
+      { type: "BUY", role: "chair", on: true },
+      { type: "PICK", product: product("00228705") },
+      { type: "PICK", product: chair },
+      { type: "COUNT", role: "chair", count: 3 },
+    ]);
+    const chairs = state.items.filter((item) => item.role === "chair");
+    expect(chairs.map((item) => [item.id, item.label])).toEqual([
+      ["chair", "의자"],
+      ["chair-2", "의자 2"],
+      ["chair-3", "의자 3"],
+    ]);
+    expect(chairs.every((item) => item.sku === chair.sku)).toBe(true);
+    // 책상이 없으니 셋 다 따로 놓는 가구이고 서로 겹치지 않는다.
+    const rects = state.items.map(footprint);
+    rects.forEach((a, i) => rects.slice(i + 1).forEach((b) => expect(overlaps(a, b)).toBe(false)));
+    const quote = quoteOf(state);
+    expect(quote.lines.find((line) => line.role === "chair")).toMatchObject({ quantity: 3 });
+    expect(quote.total).toBe(397_677 + chair.price * 3);
+    expect(quote.left).toBe(800_000 - 397_677 - chair.price * 3);
+  });
+
+  it("개수를 줄이면 뒤 번호부터 빠지고, 상품을 바꿔도 사본 자리는 지킨다", () => {
+    const three = run([
+      ...ready,
+      { type: "BUY", role: "chair", on: true },
+      { type: "PICK", product: product("00592752") },
+      { type: "COUNT", role: "chair", count: 3 },
+    ]);
+    const second = three.items.find((item) => item.id === "chair-2")!;
+    const moved = run([{ type: "MOVE", item: { ...second, x: 200, y: 200 } }], three);
+    const swapped = run([{ type: "PICK", product: product("30569104") }], moved);
+    expect(swapped.items.find((item) => item.id === "chair-2")).toMatchObject({
+      x: 200,
+      y: 200,
+      sku: "30569104",
+    });
+    const two = run([{ type: "COUNT", role: "chair", count: 2 }], swapped);
+    expect(two.items.filter((item) => item.role === "chair").map((item) => item.id)).toEqual([
+      "chair",
+      "chair-2",
+    ]);
+    expect(run([{ type: "COUNT", role: "chair", count: 9 }], two).count.chair).toBe(4);
+    const off = run([{ type: "BUY", role: "chair", on: false }], two);
+    expect(off.items.some((item) => item.role === "chair")).toBe(false);
+    expect(off.count.chair).toBeUndefined();
+  });
+
+  it("책상과 의자는 같은 번호끼리 짝짓고, 남는 의자는 따로 놓는다", () => {
+    const state = run([
+      ...ready,
+      { type: "BUY", role: "chair", on: true },
+      { type: "PICK", product: product("20244747") },
+      { type: "PICK", product: product("00592752") },
+      { type: "COUNT", role: "desk", count: 2 },
+      { type: "COUNT", role: "chair", count: 3 },
+    ]);
+    const pairs = [...seatedChairs(state.items)].map(([desk, chair]) => [desk, chair.id]);
+    expect(pairs).toEqual([
+      ["desk", "chair"],
+      ["desk-2", "chair-2"],
+    ]);
+    expect(quoteOf(state).lines.map((line) => [line.role, line.quantity])).toEqual([
+      ["desk", 2],
+      ["chair", 3],
+    ]);
+  });
+
+  it("개수 없이 저장한 예전 초안도 하나씩으로 읽는다", () => {
+    const old = run(ready) as Partial<ConsultState>;
+    delete old.count;
+    expect(migrate(old as ConsultState).count).toEqual({});
   });
 
   it("이미 있는 가구는 놓지만 견적에는 넣지 않는다", () => {

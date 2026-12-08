@@ -22,7 +22,8 @@ import {
   frontOf,
   gapsAround,
   GRID,
-  pairedChair,
+  deskOf,
+  seatedSet,
   seatBy,
   snap,
   spun,
@@ -373,7 +374,7 @@ export function RoomModel({
     () => new Set(verdict?.issues.flatMap((issue) => issue.ids) ?? []),
     [verdict],
   );
-  const chair = pairedChair(items);
+  const sitting = seatedSet(items);
   const shown = ghost ? [...items.filter((item) => item.role !== ghost.role), ghost] : items;
   const routes = ghost ? [] : (verdict?.routes ?? []).filter((found) => found.points.length > 1);
   const route = verdict?.routes.find((found) => found.id === routeId) ?? verdict?.narrowest ?? null;
@@ -381,7 +382,7 @@ export function RoomModel({
   const editable = !still && Boolean(onMove);
   const movable = !still && Boolean(onOpening);
   const routeAt = route && labelPoint(route);
-  const chosen = items.find((item) => item.id === selectedId && item !== chair) ?? null;
+  const chosen = items.find((item) => item.id === selectedId && !sitting.has(item)) ?? null;
   const gaps = chosen && !ghost ? gapLines(room, items, chosen) : [];
   const spin =
     editable && chosen && !ghost ? { center: centerOf(chosen), at: spinSpot(chosen) } : null;
@@ -408,7 +409,7 @@ export function RoomModel({
   function clearestSpot(spots: Point[]): Point | null {
     const tags = [
       ...items
-        .filter((item) => item !== chair)
+        .filter((item) => !sitting.has(item))
         .map((item) => {
           const rect = footprint(item);
           return screen(
@@ -447,11 +448,8 @@ export function RoomModel({
 
   function seatOf(item: Placement): Placement {
     // 책상과 짝인 의자는 책상 앞에 놓고 책상을 보게 돌린다.
-    if (item !== chair) return item;
-    return seatBy(
-      items.find((other) => other.role === "desk")!,
-      item,
-    );
+    const desk = sitting.has(item) ? deskOf(items, item) : null;
+    return desk ? seatBy(desk, item) : item;
   }
 
   /** 돌림 손잡이를 둘 바닥 자리. 앞쪽이 방 밖이면 뒤쪽에 둔다 */
@@ -501,7 +499,7 @@ export function RoomModel({
 
   function startDrag(event: PointerEvent, item: Placement) {
     if (!editable || event.button !== 0) return;
-    const target = item === chair ? items.find((other) => other.role === "desk")! : item;
+    const target = (sitting.has(item) && deskOf(items, item)) || item;
     capture(event, {
       kind: "item",
       id: target.id,
@@ -762,13 +760,13 @@ export function RoomModel({
                   const isGhost = raw === ghost;
                   const moving =
                     dragging?.id === raw.id ||
-                    (raw === chair && dragging !== null && dragging.kind !== "opening");
+                    (sitting.has(raw) && dragging !== null && dragging.kind !== "opening");
                   const lifted = dragging?.kind === "item" && dragging.id === raw.id;
                   return (
                     <div
                       key={raw.id}
                       className="rm-item"
-                      data-testid={`room-item-${raw.role}`}
+                      data-testid={`room-item-${raw.id}`}
                       data-moving={moving || undefined}
                       data-editable={editable || undefined}
                       style={{
@@ -829,7 +827,7 @@ export function RoomModel({
             </span>
           )}
           {items
-            .filter((item) => item !== chair && item.role !== ghost?.role)
+            .filter((item) => !sitting.has(item) && item.role !== ghost?.role)
             .map((item) => {
               const rect = footprint(item);
               return (
@@ -837,7 +835,7 @@ export function RoomModel({
                   key={item.id}
                   type="button"
                   className="rm-tag"
-                  data-testid={`room-tag-${item.role}`}
+                  data-testid={`room-tag-${item.id}`}
                   data-bad={badIds.has(item.id) || undefined}
                   aria-pressed={selectedId === item.id}
                   aria-label={`${item.label} ${sizeText(item)}, 왼쪽에서 ${cm(rect.x)}cm 위에서 ${cm(rect.y)}cm`}

@@ -3,7 +3,7 @@ import { wallLength } from "../arrange";
 import { freeStarts, nearestFree, OPENING_SPACING, openingClashes } from "../openings";
 import { ROOM_MAX, ROOM_MIN } from "../parseNeeds";
 import { RoleIcon } from "../RoleIcon";
-import { canOpen, type ConsultAction, type ConsultState } from "../state";
+import { canOpen, countOf, MAX_COUNT, type ConsultAction, type ConsultState } from "../state";
 import {
   cm,
   FLOOR_FINISHES,
@@ -377,6 +377,15 @@ export function RoomStep({
                     집에 있어요
                   </button>
                 </div>
+                {(buying || own) && (
+                  <Stepper
+                    label={`${ROLE_LABELS[role]} 개수`}
+                    testId={`count-${role}`}
+                    value={countOf(state, role)}
+                    max={MAX_COUNT}
+                    onChange={(count) => dispatch({ type: "COUNT", role, count })}
+                  />
+                )}
                 {own && (
                   <div className="ic-own">
                     {(
@@ -437,6 +446,46 @@ export function RoomStep({
           {next === "pick" ? "가구 고르기" : "배치 보기"}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** 같은 가구를 몇 개 놓는가. 1부터 max 까지 */
+function Stepper({
+  label,
+  value,
+  max,
+  testId,
+  onChange,
+}: {
+  label: string;
+  testId: string;
+  value: number;
+  max: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <div className="ic-count" role="group" aria-label={label}>
+      <span>개수</span>
+      <button
+        type="button"
+        aria-label={`${label} 줄이기`}
+        disabled={value <= 1}
+        onClick={() => onChange(value - 1)}
+      >
+        −
+      </button>
+      <output aria-live="polite" data-testid={testId}>
+        {value}
+      </output>
+      <button
+        type="button"
+        aria-label={`${label} 늘리기`}
+        disabled={value >= max}
+        onClick={() => onChange(value + 1)}
+      >
+        +
+      </button>
     </div>
   );
 }

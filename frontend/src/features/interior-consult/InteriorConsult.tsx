@@ -17,7 +17,7 @@ import type { ChatState } from "../chat/chatState";
 import { OfficeBoard } from "../office/OfficeBoard";
 import { teamNotesForOffice } from "../office/officeNotes";
 import type { OfficeState } from "../office/officeState";
-import { inspect, serverPlan, type Verdict } from "./arrange";
+import { deskOf, inspect, seatedSet, serverPlan, type Verdict } from "./arrange";
 import { clearestCorner } from "./camera";
 import { measureFit } from "./candidates";
 import { SourceError, type InteriorSource, type SourceNote } from "./data/source";
@@ -221,11 +221,11 @@ export function InteriorConsult({
   // 돌림 손잡이는 어느 단계에서나 늘 한 가구 앞에 있다. 고른 가구가 없으면 첫 가구에 둔다.
   // 책상 짝 의자는 책상을 따라 움직이니 책상을 고른 것으로 본다.
   const activeId = useMemo(() => {
+    const sitting = seatedSet(state.items);
     const picked = state.items.find((item) => item.id === selectedId);
-    const desk = state.items.find((item) => item.role === "desk");
-    if (picked?.role === "chair" && desk) return desk.id;
+    if (picked && sitting.has(picked)) return deskOf(state.items, picked)?.id ?? picked.id;
     if (picked) return picked.id;
-    return (state.items.find((item) => item.role !== "chair") ?? state.items[0])?.id ?? null;
+    return (state.items.find((item) => !sitting.has(item)) ?? state.items[0])?.id ?? null;
   }, [state.items, selectedId]);
   const [routeId, setRouteId] = useState<string | null>(null);
   const [peek, setPeek] = useState<Product | null>(null);
@@ -365,7 +365,7 @@ export function InteriorConsult({
     if (!peek || state.step !== "pick" || state.picks[peek.role]?.sku === peek.sku) return null;
     const item = productPlacement(peek);
     if (!item) return null;
-    const found = place(state, item).find((other) => other.role === item.role);
+    const found = place(state, item).find((other) => other.id === item.id);
     return found ? { ...found, id: "ghost" } : null;
   }, [peek, state]);
 

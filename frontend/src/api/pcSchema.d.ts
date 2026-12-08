@@ -1324,6 +1324,11 @@ export interface components {
         FurniturePurchaseItem: {
             /** Name */
             name: string;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number;
             role: components["schemas"]["FurnitureRole"];
             /** Sku */
             sku: string;
@@ -1398,6 +1403,11 @@ export interface components {
         FurnitureRole: "bed" | "desk" | "chair" | "wardrobe" | "sofa" | "table";
         /** FurnitureSelection */
         FurnitureSelection: {
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number;
             role: components["schemas"]["FurnitureRole"];
             /** Sku */
             sku: string;

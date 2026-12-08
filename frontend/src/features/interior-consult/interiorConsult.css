@@ -438,6 +438,42 @@
   color: #fff;
   background: var(--accent);
 }
+.ic-count {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 40px 36px 40px;
+  align-items: center;
+  gap: 4px;
+  color: var(--text);
+  font-size: var(--fs-13);
+}
+.ic-count span {
+  color: var(--muted);
+}
+.ic-count button {
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--text);
+  background: var(--panel);
+}
+.ic-count button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.ic-count button:disabled {
+  opacity: 0.4;
+}
+.ic-count output {
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.ic-times,
+.ic-unit {
+  font-variant-numeric: tabular-nums;
+}
 .ic-own {
   grid-column: 1 / -1;
   display: grid;

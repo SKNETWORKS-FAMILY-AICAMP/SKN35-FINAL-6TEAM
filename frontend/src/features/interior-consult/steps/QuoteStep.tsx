@@ -49,10 +49,11 @@ export function QuoteStep({
       session_id: state.sessionId,
       quote_id: quoteId,
       room_mm: [state.room.width, state.room.depth],
-      items: quote.lines.map(({ role, product }) => ({
+      items: quote.lines.map(({ role, product, quantity }) => ({
         role,
         sku: product.sku,
         unit_price: product.price,
+        quantity,
       })),
     };
   }
@@ -96,6 +97,7 @@ export function QuoteStep({
   const folding = quote.lines.some((line) => unfolds(line.product));
   const { room } = state;
   const priceNotes = new Set(quote.lines.flatMap(({ product }) => product.price_note ?? []));
+  const pieces = quote.lines.reduce((sum, line) => sum + line.quantity, 0);
   return (
     <div className="ic-step ic-quote print-area">
       <StepHeading title="견적">
@@ -103,7 +105,7 @@ export function QuoteStep({
       </StepHeading>
 
       <div className="ic-total">
-        <span>가구 {quote.lines.length}개 합계</span>
+        <span>가구 {pieces}개 합계</span>
         <strong data-testid="quote-total">{won(quote.total)}</strong>
         {quote.left === null ? (
           <p>예산을 정하지 않았습니다.</p>
@@ -119,8 +121,8 @@ export function QuoteStep({
       </div>
 
       <ul className="ic-lines">
-        {quote.lines.map(({ role, product }) => (
-          <li key={role}>
+        {quote.lines.map(({ role, product, quantity }) => (
+          <li key={role} data-testid={`quote-line-${role}`}>
             <ProductPhoto product={product} />
             <div>
               <small>{ROLE_LABELS[role]}</small>
@@ -138,7 +140,12 @@ export function QuoteStep({
               <span className="ic-sku">상품 번호 {product.sku}</span>
             </div>
             <div>
-              <strong>{won(product.price)}</strong>
+              {quantity > 1 && (
+                <span className="ic-unit">
+                  {won(product.price)} × {quantity}
+                </span>
+              )}
+              <strong>{won(product.price * quantity)}</strong>
               <button
                 type="button"
                 className="pc-inline-button no-print"
@@ -246,7 +253,7 @@ export function QuoteStep({
         {dialog === "pay" && (
           <Modal title="모의 결제" onClose={pending ? undefined : () => setDialog(null)}>
             <p>
-              가구 {quote.lines.length}개 · 합계 <strong>{won(quote.total)}</strong>
+              가구 {pieces}개 · 합계 <strong>{won(quote.total)}</strong>
             </p>
             <p>
               실제 금액은 청구되지 않습니다.{" "}
