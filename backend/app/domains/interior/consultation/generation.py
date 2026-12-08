@@ -1,7 +1,9 @@
 """Generate a furniture consultation from the current room, seller facts and selected evidence."""
 
+import json
 import re
 from difflib import SequenceMatcher
+from http.client import HTTPConnection, HTTPException
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -13,6 +15,30 @@ class FurnitureReply(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     text: str = Field(description="고객에게 바로 건넬 짧은 한국어 답변. 보통 한 단락, 두세 문장.")
     citations: list[int]
+
+
+def local_enabled():
+    return llm.settings().get("BUILDWISE_INTERIOR_GENERATOR") == "local-qlora"
+
+
+def _local_reply(inputs):
+    # A fixed loopback connection ignores proxies and never follows redirects.
+    connection = HTTPConnection("127.0.0.1", 18761, timeout=120)
+    try:
+        connection.request(
+            "POST",
+            "/generate",
+            json.dumps(inputs, ensure_ascii=False).encode(),
+            {"Content-Type": "application/json"},
+        )
+        response = connection.getresponse()
+        if response.status != 200:
+            raise llm.ModelError("로컬 가구 상담 모델이 답변을 생성하지 못했습니다.")
+        return FurnitureReply.model_validate_json(response.read(65537))
+    except OSError, HTTPException, ValueError:
+        raise llm.ModelError("로컬 가구 상담 모델 연결을 확인해 주세요.") from None
+    finally:
+        connection.close()
 
 
 _INSTRUCTIONS = """한국어 가구 상담원으로서 고객의 최신 질문에 직접 답한다. 이전 대화와 현재 방 치수·예산·보유 가구를
@@ -55,9 +81,14 @@ def compose(question, history, conditions, cards, *, facts, seller_sources):
     )
     instructions = _INSTRUCTIONS
     valid_draft = None
+    use_local = local_enabled()
     for attempt in range(2):
         try:
-            result = llm.generate(FurnitureReply, instructions, inputs, verbosity="low")
+            result = (
+                _local_reply(inputs)
+                if use_local
+                else llm.generate(FurnitureReply, instructions, inputs, verbosity="low")
+            )
         except llm.ModelError:
             if valid_draft is None:
                 raise
@@ -98,7 +129,10 @@ def compose(question, history, conditions, cards, *, facts, seller_sources):
         if any(SequenceMatcher(None, sentences[-1], old).ratio() >= 0.85 for old in earlier):
             text = text[: text.rfind(sentences[-1])].rstrip()
     used = {}
-    for key in result.citations:
+    # In local mode the footer identifies documents supplied by retrieval.
+    for key in range(len(references)) if use_local else result.citations:
         source = references[key]
+        if use_local:
+            source = {**source, "title": f"검색 참고자료 · {source['title']}"}
         used[source["url"] or source["title"]] = source
     return text, list(used.values())

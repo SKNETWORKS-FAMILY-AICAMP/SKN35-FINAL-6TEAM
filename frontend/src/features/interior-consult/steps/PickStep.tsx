@@ -1,3 +1,4 @@
+import { chooseShown, useScreenCommand, nextStep } from "../../chat/screenCommands";
 import { useMemo, useState, type Dispatch } from "react";
 import { roomInBudget, SORTS, sortCandidates, type Candidate, type Sort } from "../candidates";
 import { colorText, seriesName, typeText, unfolds } from "../productText";
@@ -169,6 +170,48 @@ export function PickStep({
   const label = ROLE_LABELS[role];
   const nextRole = quote.missing.find((other) => other !== role) ?? null;
 
+  function advance() {
+    if (nextRole) onRole(nextRole);
+    else dispatch({ type: "GO", step: "place" });
+  }
+  function pickAndAdvance(product: Product) {
+    onPick(product);
+    advance();
+  }
+  useScreenCommand(
+    (text) => {
+      if ((nextStep.test(text) || text === "배치 확인하기") && state.picks[role]) {
+        advance();
+        return "선택한 가구를 반영했습니다.";
+      }
+      if (shelf.status === "failed" && text === "다시 불러오기") {
+        onRetry();
+        return "상품을 다시 요청했습니다.";
+      }
+      if (!candidates) return;
+      if (/^(?:상품|후보)?\s*더\s*(?:보기|보여\s*줘)$/.test(text)) {
+        setPage({ role, count: count + PAGE });
+        return "상품 목록을 확인해 주세요.";
+      }
+      const visible = shown.slice(0, count);
+      const best = visible.find((item) => item.fit === "fits" && item.product.stock !== 0);
+      return chooseShown(
+        text,
+        visible,
+        (c) => [c.product.name, seriesName(c.product) + " " + typeText(c.product)].join(" "),
+        (c) => {
+          if (c.product.stock === 0 || c.fit === "unknown")
+            return "재고와 크기를 확인할 수 있는 가구를 골라 주세요.";
+          pickAndAdvance(c.product);
+          return c.product.name + " 선택";
+        },
+        label,
+        (c) => c === best,
+      );
+    },
+    true,
+    [role, ...shown.slice(0, count).map((c) => c.product.sku)].join("|"),
+  );
   return (
     <div className="ic-step">
       <StepHeading title={`${label} 고르기`}>
@@ -253,7 +296,7 @@ export function PickStep({
                   key={candidate.product.sku}
                   candidate={candidate}
                   state={state}
-                  onPick={onPick}
+                  onPick={pickAndAdvance}
                   onDrop={(dropped) => dispatch({ type: "DROP", role: dropped })}
                   onPeek={onPeek}
                 />
