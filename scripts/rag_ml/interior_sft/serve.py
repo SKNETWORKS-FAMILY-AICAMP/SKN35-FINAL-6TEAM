@@ -1,0 +1,85 @@
+"""Loopback-only worker for the furniture API. Logs contain counters and weight hashes."""
+
+import argparse
+import hashlib
+import json
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+from peft import PeftModel
+from runtime import REV, ROOT, generate, load_model, load_tokenizer, messages
+
+
+def answer(model, tokenizer, data):
+    context = {k: data[k] for k in ("conditions", "server", "documents") if data.get(k)}
+    turns = messages(data["history"], data["question"], context)
+    turns[0]["content"] += (
+        " 금액·재고는 해당 판매점 조회, 배치 확정은 해당 방의 실측 검사로만 판단하세요."
+        " 본문에는 출처나 자료 제목을 적지 마세요."
+    )
+    if data.get("draft"):
+        turns[0]["content"] += " 핵심 답과 이유만 두 문장 정도로 줄이세요."
+    return generate(model, tokenizer, turns)
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--run", default="epoch1")
+    args = p.parse_args()
+    run = ROOT / args.run
+    config = json.loads((run / "run.json").read_text("utf8"))
+    with (run / "adapter/adapter_model.safetensors").open("rb") as weights:
+        digest = hashlib.file_digest(weights, "sha256").hexdigest()
+    expected = json.loads((run / "complete.json").read_text("utf8"))["adapter_sha256"]
+    if config["revision"] != REV or digest != expected:
+        raise RuntimeError("기본 모델 리비전 또는 어댑터 체크섬이 학습 기록과 다릅니다.")
+    tokenizer = load_tokenizer()
+    model = PeftModel.from_pretrained(load_model(), run / "adapter", is_trainable=False).eval()
+    if not model.active_adapters or model.get_model_status().merged_adapters:
+        raise RuntimeError("저장한 LoRA 어댑터를 활성화할 수 없습니다.")
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            if (
+                self.path != "/generate"
+                or self.headers.get("Content-Type") != "application/json"
+                or self.headers.get("Origin")
+            ):
+                self.send_error(403)
+                return
+            try:
+                size = int(self.headers["Content-Length"])
+                if not 0 < size <= 512_000:
+                    raise ValueError("request size")
+                data = json.loads(self.rfile.read(size))
+                text = answer(model, tokenizer, data)
+                body = json.dumps(dict(text=text, citations=[]), ensure_ascii=False).encode()
+                with (run / "inference.jsonl").open("a", encoding="utf8") as stream:
+                    print(
+                        json.dumps(
+                            dict(
+                                adapter_sha256=digest,
+                                active=model.active_adapters,
+                                response_bytes=len(body),
+                            )
+                        ),
+                        file=stream,
+                    )
+            except (ValueError, KeyError, TypeError, RuntimeError):
+                self.send_error(422)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    with HTTPServer(("127.0.0.1", 18761), Handler) as server:
+        print("Ready on 127.0.0.1:18761", flush=True)
+        server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
