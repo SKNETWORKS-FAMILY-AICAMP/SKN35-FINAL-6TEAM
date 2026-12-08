@@ -1,4 +1,4 @@
-import type { Purpose, Survey } from "./types";
+import { CATEGORY_LABELS, CATEGORIES, type Purpose, type Survey } from "./types";
 
 export type QuoteIntake = Pick<Survey, "budget" | "purposes"> &
   Partial<Pick<Survey, "resolution" | "frameRate">>;
@@ -33,6 +33,11 @@ export function quoteIntake(message: string): QuoteIntake | null {
   )
     return null;
 
+  return surveyFields(text);
+}
+
+export function surveyFields(message: string): QuoteIntake {
+  const text = message.normalize("NFKC").toLowerCase();
   const amounts = [...text.matchAll(/(?<![\d,.])([\d,]+(?:\.\d+)?)\s*(만|천)?\s*원/g)];
   let budget = 0;
   if (amounts.length === 1) {
@@ -59,4 +64,41 @@ export function quoteIntake(message: string): QuoteIntake | null {
   const frame = text.match(/(?<!\d)(60|144)\s*(?:프레임|fps|hz|헤르츠)/g);
   if (frame?.length === 1) draft.frameRate = frame[0].startsWith("144") ? "144" : "60";
   return draft;
+}
+
+/** 직접 입력한 보유 부품은 선택창에서 직접 입력할 때와 같은 미확인 상태로 둔다. */
+export function surveyAnswer(text: string, current: Survey): Survey | null {
+  if (/[?？]|얼마|어때|가능|만약|라면|아니|말고|않|비교|인가요|나요$|까요$/.test(text)) return null;
+  const fields = surveyFields(text);
+  const patch: Partial<Survey> = {};
+  if (fields.budget) patch.budget = fields.budget;
+  if (fields.purposes.length) patch.purposes = fields.purposes;
+  if (fields.frameRate) patch.frameRate = fields.frameRate;
+  if (fields.resolution) patch.resolution = fields.resolution;
+  if (/큰 작업|대규모 작업/.test(text)) patch.workScale = "large";
+  if (/기본 작업/.test(text)) patch.workScale = "basic";
+  if (current.mode === "replacement") {
+    const owned =
+      /^(?:보유(?:한)?|사용 중인|쓰는)\s*(\S+?)(?:은|는|이|가)?\s+(.{1,150}?)\s*(?:입니다|예요|이에요|이야)?$/.exec(
+        text,
+      );
+    if (owned) {
+      const category = CATEGORIES.find((c) =>
+        [c, CATEGORY_LABELS[c].toLowerCase()].includes(owned[1]),
+      );
+      if (category)
+        patch.owned = { ...current.owned, [category]: { category, name: owned[2], part: null } };
+    }
+    const problems: [string, RegExp][] = [
+      ["gaming", /게임.*끊/],
+      ["storage", /(?:저장|용량).*부족/],
+      ["rendering", /렌더링.*(?:오래|느)/],
+      ["heat", /발열|과열/],
+      ["power", /전원.*(?:꺼|불안정)/],
+      ["multitasking", /(?:여러|멀티).*느/],
+    ];
+    const found = problems.filter(([, pattern]) => pattern.test(text)).map(([id]) => id);
+    if (found.length) patch.problems = [...new Set([...current.problems, ...found])];
+  }
+  return Object.keys(patch).length ? { ...current, ...patch } : null;
 }

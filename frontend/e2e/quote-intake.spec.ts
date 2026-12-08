@@ -55,7 +55,7 @@ test("채팅에서 확인된 조건을 설문에 채우고 고객이 확인한 �
   page,
 }) => {
   const plans = await enterConsultation(page);
-  await page.getByTestId("chat-input").fill("150만 원 안에서 게임용 PC 맞춰줘");
+  await page.getByTestId("chat-input").fill("150만 원 안에서 게임용 PC 맞춰줘. 설문 먼저 확인할게");
   await page.getByTestId("chat-send").click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.locator("#pc-budget")).toHaveValue("1,500,000");
@@ -76,7 +76,7 @@ test("대화 응답을 기다리는 동안 고객이 작성한 설문을 보존�
   });
   await enterConsultation(page, waitForReply);
   const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/messages"));
-  await page.getByTestId("chat-input").fill("150만원으로 게임용 새 PC 견적 맞춰줘");
+  await page.getByTestId("chat-input").fill("새 PC와 기존 부품 교체는 어떻게 달라요?");
   await page.getByTestId("chat-send").click();
   await sent;
   await page.getByRole("button", { name: /기존 PC 부품 교체/ }).click();

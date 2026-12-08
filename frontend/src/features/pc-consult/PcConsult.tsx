@@ -11,7 +11,7 @@ import type { ConsultDataSource } from "./data/ConsultDataSource";
 import { ReviewScreen, SurveyScreen, TypeScreen } from "./components/SurveyScreen";
 import { CandidateScreen } from "./components/CandidateScreen";
 import { BudgetScreen } from "./components/BudgetScreen";
-import { PaymentScreen, QuoteScreen, SavedScreen } from "./components/QuoteScreen";
+import { PaymentScreen, QuoteScreen } from "./components/QuoteScreen";
 import { SummaryPanel } from "./components/SummaryPanel";
 import type { ProductVisualMap } from "./components/PartVisual";
 import {
@@ -28,7 +28,8 @@ import {
 import { CATEGORY_LABELS, selectionLines, type CandidateRequest, type Survey } from "./types";
 import { PurchaseHistory } from "./components/PurchaseHistory";
 import type { DesignRevision } from "./designRevision";
-import type { QuoteIntake } from "./quoteIntake";
+import { commandText, nextStep, useScreenCommand } from "../chat/screenCommands";
+import { quoteIntake, surveyAnswer } from "./quoteIntake";
 import "./pcConsult.css";
 
 export function PcConsult({
@@ -63,7 +64,6 @@ export function PcConsult({
     screen: ConsultState["screen"],
     revise: (change: DesignRevision, record: () => Promise<boolean>) => Promise<void>,
     revisionPending: boolean,
-    startIntake: (intake: QuoteIntake, record: () => Promise<boolean>) => Promise<void>,
   ) => ReactNode;
   initialSurvey?: Survey;
   requestedDiscountPercent?: number;
@@ -113,11 +113,12 @@ export function PcConsult({
   const dispatch = useCallback((event: ConsultEvent) => {
     const previous = stateRef.current;
     const next = consultReducer(previous, event);
-    if (previous === next) return;
+    if (previous === next) return false;
     stateRef.current = next;
     rawDispatch(event);
     acceptedTransition.current?.(event, previous, next);
     void transition.current?.(event, previous, next);
+    return true;
   }, []);
   // Results enter the consultation after the same completed work has reached the office.
   const deliver = useCallback(async (event: ConsultEvent) => {
@@ -348,17 +349,22 @@ export function PcConsult({
     lastFocus.current = position;
   }, [state.screen, category, embedded]);
 
-  async function start() {
-    if (!state.survey || starting) return;
+  const planning = useRef(false);
+  async function start(survey = state.survey) {
+    if (!survey || planning.current) return;
+    const previous = stateRef.current;
+    planning.current = true;
     setStarting(true);
     setStartError("");
     try {
-      const plan = await source.planConsultation(state.survey);
+      const plan = await source.planConsultation(survey);
+      if (stateRef.current !== previous) return;
       const consultationId = newConsultationId();
-      dispatch({ type: "START", survey: state.survey, plan, consultationId });
+      dispatch({ type: "START", survey, plan, consultationId });
     } catch (failure) {
       setStartError(failure instanceof Error ? failure.message : "상담을 준비하지 못했습니다.");
     } finally {
+      planning.current = false;
       setStarting(false);
     }
   }
@@ -370,11 +376,55 @@ export function PcConsult({
         : `demo-${Date.now()}-${Math.random().toString(36).slice(2)}`)
     );
   }
-  async function startIntake(intake: QuoteIntake, record: () => Promise<boolean>) {
-    const current = stateRef.current;
-    if (current.screen !== "type" || !(await record()) || stateRef.current !== current) return;
-    setDraft(null);
-    dispatch({ type: "CHOOSE_MODE", mode: "new", intake });
+  useScreenCommand(
+    (text) => {
+      if (historyOpen || starting) return;
+      if (state.screen === "type") {
+        const intake = quoteIntake(text);
+        if (intake) {
+          setDraft(null);
+          dispatch({ type: "CHOOSE_MODE", mode: "new", intake });
+          const survey = stateRef.current.survey!;
+          const missing = Object.values(surveyErrors(survey));
+          if (missing.length) return missing.join(" ");
+          if (/설문.{0,8}(?:먼저|확인)|먼저.{0,8}확인/.test(text))
+            return "설문에서 입력한 조건을 확인해 주세요.";
+          dispatch({ type: "SURVEY_REVIEW", survey });
+          return start(survey).then(designReply);
+        }
+        if (
+          /^(?:기존\s*)?(?:pc|컴퓨터)?\s*부품\s*교체(?:\s*상담)?(?:할게요?|하고\s*싶어(?:요)?|하기|해\s*줘)?$/i.test(
+            text,
+          )
+        ) {
+          setDraft(null);
+          dispatch({ type: "CHOOSE_MODE", mode: "replacement" });
+          return "보유 부품과 교체하려는 이유를 말씀해 주세요.";
+        }
+        return;
+      }
+      if (!state.survey) return;
+      const proceed =
+        nextStep.test(text) ||
+        /^(?:이대로|이 조건으로)\s*(?:시작|진행)(?:해\s*줘|할게요?)?$/.test(commandText(text));
+      const current = state.screen === "survey" ? (draft ?? state.survey) : state.survey;
+      const survey = surveyAnswer(text, current) ?? (proceed ? current : null);
+      if (!survey) return;
+      const missing = Object.values(surveyErrors(survey));
+      if (missing.length) {
+        setDraft(survey);
+        return missing.join(" ");
+      }
+      dispatch({ type: "SURVEY_REVIEW", survey });
+      return start(survey).then(designReply);
+    },
+    ["type", "survey", "review"].includes(state.screen),
+    state.screen,
+  );
+  function designReply() {
+    return stateRef.current.screen === "selection"
+      ? "조건을 반영했습니다. 부품 후보를 확인해 주세요."
+      : "설문과 설계 결과를 확인해 주세요.";
   }
   async function revise(change: DesignRevision, record: () => Promise<boolean>) {
     const current = stateRef.current;
@@ -421,10 +471,10 @@ export function PcConsult({
     }
   }
   async function confirm(acceptConditions = false) {
-    if (!quote || saving.current) return;
-    saving.current = true;
+    if (!quote || saving.current) return "현재 승인할 견적을 확인해 주세요.";
     const requestId = ++requestSequence.current;
-    dispatch({ type: "CONFIRM_REQUEST", requestId });
+    if (!dispatch({ type: "CONFIRM_REQUEST", requestId })) return "현재 견적을 다시 확인해 주세요.";
+    saving.current = true;
     try {
       const receipt = await source.confirmQuote({
         quote_id: quote.quote_id,
@@ -432,15 +482,16 @@ export function PcConsult({
         acceptConditions,
       });
       await deliver({ type: "CONFIRMED", requestId, receipt });
+      return stateRef.current.receipt?.quote.quote_id === quote.quote_id
+        ? "견적을 승인했습니다."
+        : "현재 견적을 다시 확인해 주세요.";
     } catch (failure) {
-      dispatch({
-        type: "ERROR",
-        requestId,
-        message:
-          failure instanceof Error
-            ? failure.message
-            : "견적을 저장하지 못했습니다. 다시 시도해 주세요.",
-      });
+      const message =
+        failure instanceof Error
+          ? failure.message
+          : "견적을 저장하지 못했습니다. 다시 시도해 주세요.";
+      dispatch({ type: "ERROR", requestId, message });
+      return message;
     } finally {
       saving.current = false;
     }
@@ -708,22 +759,16 @@ export function PcConsult({
                 onEdit={(editCategory, color, note) =>
                   dispatch({ type: "EDIT_QUOTE", category: editCategory, color, note })
                 }
-                onConfirm={(acceptConditions) => void confirm(acceptConditions)}
+                onConfirm={confirm}
                 onSaved={() => {
                   if (state.receipt) dispatch({ type: "SHOW_SAVED" });
                 }}
               />
             )}
-            {state.screen === "saved" && state.receipt && state.survey && (
-              <SavedScreen
-                receipt={state.receipt}
-                products={productVisuals}
-                onQuote={() => dispatch({ type: "VIEW_QUOTE" })}
-                onPayment={() => dispatch({ type: "PAYMENT" })}
-              />
-            )}
-            {state.screen === "payment" && state.receipt && (
+            {(state.screen === "saved" || state.screen === "payment") && state.receipt && (
               <PaymentScreen
+                saved={state.screen === "saved"}
+                onPayment={() => dispatch({ type: "PAYMENT" })}
                 receipt={state.receipt}
                 products={productVisuals}
                 onQuote={() => dispatch({ type: "VIEW_QUOTE" })}
@@ -747,8 +792,7 @@ export function PcConsult({
         selectionSummary,
         state.screen,
         revise,
-        replanning || state.savePending,
-        startIntake,
+        replanning,
       )
     : screen;
 }
