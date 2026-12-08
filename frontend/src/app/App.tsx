@@ -229,6 +229,12 @@ function Shell() {
     window.history.replaceState(window.history.state, "", url);
     setActiveSection(section);
   }
+  function openInteriorExample() {
+    setInteriorExample(true);
+    setCustomerMessage("");
+    setAccount("personal");
+    navigateCustomer("interior", "#workspace", true);
+  }
   function showCustomerLogin(store: CustomerStorefront, message = "") {
     resetAccount();
     setCustomerMessage(message);
@@ -372,13 +378,21 @@ function Shell() {
                         setAccount("personal");
                         navigateCustomer(next, "#workspace");
                       },
-                      onInteriorExample: () => {
-                        setInteriorExample(true);
-                        setCustomerMessage("");
-                        setAccount("personal");
-                        navigateCustomer("interior", "#workspace", true);
-                      },
+                      onInteriorExample: openInteriorExample,
                     }
+              }
+              demoCustomer={
+                FORCE_DEMO
+                  ? {
+                      storefront,
+                      preferPersonal:
+                        parseCustomerStorefront(
+                          new URLSearchParams(window.location.search).get("storefront"),
+                        ) !== null,
+                      onStorefrontChange: setStorefront,
+                      onInteriorExample: openInteriorExample,
+                    }
+                  : undefined
               }
             />
           )}
