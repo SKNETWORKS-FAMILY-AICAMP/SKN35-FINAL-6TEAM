@@ -56,6 +56,12 @@
   font-weight: 700;
   line-height: 1.5;
 }
+.transcript-switches {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px;
+}
 .voice-reply-button {
   display: inline-flex;
   align-items: center;

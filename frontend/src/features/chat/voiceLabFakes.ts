@@ -67,6 +67,10 @@ const FAKE_START_MS = 20;
 export interface FakeSpeech extends SpeechAdapter {
   /** 사용자가 이 말을 하고 멈춘 것처럼 확정 결과와 말 끝 신호를 보냅니다. */
   say(text: string): boolean;
+  /** 말을 막 시작했지만 아직 받아쓴 글이 없는 것처럼 말소리 신호만 보냅니다. */
+  talk(): boolean;
+  /** 말하는 중이고 받아쓰는 중인 글(확정 전)만 있는 것처럼 보냅니다. 말 끝은 say 로 냅니다. */
+  interim(text: string): boolean;
   /** 지금 소리가 나는 문장이 있는지. */
   speaking(): boolean;
   spoken: SpokenEntry[];
@@ -95,6 +99,19 @@ export function createFakeSpeech(onChange: () => void): FakeSpeech {
       current.activity(true);
       current.result(text, "");
       current.activity(false);
+      return true;
+    },
+    talk() {
+      const current = listener;
+      if (!current) return false;
+      current.activity(true);
+      return true;
+    },
+    interim(text) {
+      const current = listener;
+      if (!current) return false;
+      current.activity(true);
+      current.result("", text);
       return true;
     },
     speak(text: string, callbacks: SpeakCallbacks) {

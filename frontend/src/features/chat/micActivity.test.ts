@@ -62,6 +62,49 @@ describe("createEnergyGate", () => {
     expect(events[0].at).toBeGreaterThanOrEqual(3600);
   });
 
+  it("keeps hearing a user who was already talking when the next sentence starts", () => {
+    const gate = createEnergyGate();
+    run(gate, 0, 1000, () => -60);
+    const sentences = (at: number) => ({
+      speaking: true,
+      utteranceStartedAt: at < 2150 ? 1000 : 2150,
+    });
+    // 첫 문장의 메아리(-50dB)는 배웁니다. 사용자가 2000ms 부터 말하는 중에 2150ms 에 다음 문장이 시작됩니다.
+    // 그 문장의 보호 시간에 사용자 목소리를 메아리 기준으로 배우면 끝까지 못 알아챕니다.
+    const events = run(gate, 1000, 3500, (at) => (at >= 2000 ? -25 : -50), sentences);
+    expect(events[0]?.event).toBe("start");
+    expect(events[0].at).toBeGreaterThanOrEqual(2150);
+    expect(events[0].at).toBeLessThan(2500);
+  });
+
+  it("still learns the echo at a sentence start that follows quiet", () => {
+    const gate = createEnergyGate();
+    run(gate, 0, 1000, () => -60);
+    const sentences = (at: number) => ({
+      speaking: true,
+      utteranceStartedAt: at < 2000 ? 1000 : 2000,
+    });
+    // 첫 문장의 메아리는 작고(-50dB), 다음 문장의 메아리는 커집니다(-30dB). 문장 사이가 조용했으니 새로 배웁니다.
+    const db = (at: number) => (at < 1900 ? -50 : at < 2000 ? -60 : -30);
+    expect(run(gate, 1000, 3500, db, sentences)).toEqual([]);
+  });
+
+  it("does not treat the fading tail of the previous sentence as a user who keeps talking", () => {
+    const gate = createEnergyGate();
+    run(gate, 0, 1000, () => -60);
+    // 첫 문장(1000~1500ms) 메아리 -50dB, 문장 사이(1500~1600ms)에 남은 꼬리 -42dB, 다음 문장 메아리 -30dB.
+    // 꼬리는 평소 문턱(-45dB)은 넘지만 말하는 중 문턱(메아리 -50dB 위 10dB)은 못 넘습니다.
+    // 그래서 다음 문장은 보호 시간을 두고 새 메아리 크기를 배웁니다.
+    const context = (at: number) =>
+      at < 1500
+        ? { speaking: true, utteranceStartedAt: 1000 }
+        : at < 1600
+          ? { speaking: false, utteranceStartedAt: null }
+          : { speaking: true, utteranceStartedAt: 1600 };
+    const db = (at: number) => (at < 1500 ? -50 : at < 1600 ? -42 : -30);
+    expect(run(gate, 1000, 3000, db, context)).toEqual([]);
+  });
+
   it("ignores the first moment of each sentence", () => {
     const gate = createEnergyGate();
     run(gate, 0, 1000, () => -60);

@@ -230,3 +230,7 @@ def test_waiting_phrases_are_fixed_texts_for_sessions_without_answers():
     assert "조금만 기다려 주세요." in ACK_TEXTS
     assert "답이 많이 늦어지고 있어요. 답이 오면 화면에 글로 보여 드릴게요." in ACK_TEXTS
     assert "그럼 모델 이름을 한 번 더 말씀해 주시거나, 아래 입력칸에 적어 주세요." in ACK_TEXTS
+    # 답을 기다리는 동안 취소, 새 질문, 인사에 화면이 바로 하는 말(프론트 voiceState.ts 와 같은 글).
+    assert "네, 앞 답은 읽지 않을게요." in ACK_TEXTS
+    assert "네, 이어서 볼게요." in ACK_TEXTS
+    assert "천만에요. 더 궁금한 게 있으면 말씀해 주세요." in ACK_TEXTS
