@@ -164,3 +164,47 @@ def test_backend_http_provider_accepts_the_server(server):
     provider = HttpProvider(SpeechSettings(provider="http", url=server, token=TOKEN))
     data = provider.synthesize("안녕하세요, 무엇을 도와드릴까요?")
     assert check_wav(data) == data
+
+
+def load_latency():
+    spec = importlib.util.spec_from_file_location("latency", ROOT / "eval" / "latency.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_percentile_nearest_rank():
+    latency = load_latency()
+    assert latency.percentile([], 0.5) is None
+    assert latency.percentile([5, 1, 3, 2, 4], 0.5) == 3
+    assert latency.percentile(list(range(1, 11)), 0.9) == 9
+    assert latency.percentile([7], 0.9) == 7
+
+
+def test_latency_tool_against_local_server(tmp_path: Path, server):
+    latency = load_latency()
+    texts = tmp_path / "texts.jsonl"
+    texts.write_text(
+        "".join(
+            json.dumps(
+                {"id": f"q{i}", "server": "안녕하세요, 무엇을 도와드릴까요?"}, ensure_ascii=False
+            )
+            + "\n"
+            for i in range(6)
+        ),
+        encoding="utf-8",
+    )
+    token_file = tmp_path / "token"
+    token_file.write_text(TOKEN, encoding="utf-8")
+    out = tmp_path / "out"
+    args = ["--url", server, "--token-file", str(token_file), "--texts", str(texts)]
+    args += ["--limit", "6", "--concurrency", "2", "--out", str(out), "--backend-check"]
+    code = latency.main(args)
+    assert code == 0
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    assert (summary["ok"], summary["failed"], summary["within_4s"]) == (6, 0, 1.0)
+    assert summary["backend_http_provider"] == "ok"
+    rows = [json.loads(line) for line in (out / "latency.jsonl").read_text("utf-8").splitlines()]
+    assert len(rows) == 6
+    assert all(r["synth_ms"] is not None and r["queue_ms"] is not None for r in rows)
+    assert not any("server" in r or "text" in r for r in rows)  # 글은 적지 않는다
