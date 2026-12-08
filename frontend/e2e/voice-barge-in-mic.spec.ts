@@ -1,0 +1,243 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { expect, test, type Browser, type BrowserType, type Page } from "@playwright/test";
+
+/**
+ * 끼어들기 감지기(마이크 소리 크기)를 Chrome 가짜 마이크로 되풀이해 시험합니다(?voice-lab&fake-speech&real-detector).
+ * 받아쓰기와 읽기는 가짜이고 감지기만 진짜입니다. 소리 파일은 시험이 만들고 Chrome 이 끝없이 되풀이해 넣습니다.
+ * 말소리 파일: 조용함 2초, 말소리, 조용함 2.5초. 말소리는 기본으로 모음 소리를 합성한 흉내(1.5초)이고,
+ * FAKE_MIC_SPEECH 에 16kHz 모노 16비트 WAV 경로를 주면 그 소리(예: 음성 합성기로 만든 한국어 문장)를 넣습니다.
+ * 사람 목소리와, 스피커 소리가 마이크로 되돌아와 끼어들기로 잘못 보는 경우는 이 시험으로 잴 수 없습니다(실제 기기에서 잽니다).
+ */
+
+const RATE = 16_000;
+const QUIET_BEFORE_S = 2;
+const QUIET_AFTER_S = 2.5;
+/** 긴 실험 답(4문장)은 앞 두 문장과 화면 안내 한 문장만 읽습니다. */
+const LONG_SENTENCES = 3;
+
+/** 모음 다섯 개의 첫 세 포먼트(Hz). */
+const VOWELS = [
+  [730, 1090, 2440],
+  [270, 2290, 3010],
+  [570, 840, 2410],
+  [530, 1840, 2480],
+  [300, 870, 2240],
+];
+
+/** 성대 펄스(120Hz 안팎)를 포먼트 공명기 세 개로 거른 음절을 0.2초씩 잇습니다. */
+function speechLike(seconds: number): Float32Array {
+  const out = new Float32Array(Math.round(RATE * seconds));
+  const syllable = 0.2;
+  const gap = 0.04;
+  let time = 0;
+  let vowel = 0;
+  while (time + syllable <= seconds) {
+    const formants = VOWELS[vowel++ % VOWELS.length];
+    const start = Math.round(time * RATE);
+    const length = Math.round(syllable * RATE);
+    let signal = new Float32Array(length);
+    let phase = 0;
+    for (let index = 0; index < length; index++) {
+      phase += (120 + 15 * Math.sin((2 * Math.PI * 3 * index) / RATE)) / RATE;
+      if (phase >= 1) {
+        phase -= 1;
+        signal[index] = 1;
+      }
+    }
+    for (const [frequency, bandwidth] of formants.map((f, i) => [f, 80 + 20 * i])) {
+      const c = -Math.exp((-2 * Math.PI * bandwidth) / RATE);
+      const b =
+        2 * Math.exp((-Math.PI * bandwidth) / RATE) * Math.cos((2 * Math.PI * frequency) / RATE);
+      const a = 1 - b - c;
+      const filtered = new Float32Array(length);
+      for (let index = 0; index < length; index++)
+        filtered[index] =
+          a * signal[index] +
+          b * (index > 0 ? filtered[index - 1] : 0) +
+          c * (index > 1 ? filtered[index - 2] : 0);
+      signal = filtered;
+    }
+    for (let index = 0; index < length; index++) {
+      const envelope = Math.min(1, index / (0.02 * RATE), (length - index) / (0.03 * RATE));
+      out[start + index] += signal[index] * envelope;
+    }
+    time += syllable + gap;
+  }
+  let peak = 0;
+  for (const value of out) peak = Math.max(peak, Math.abs(value));
+  for (let index = 0; index < out.length; index++) out[index] = (out[index] / (peak || 1)) * 0.5;
+  return out;
+}
+
+/** 아주 작은 잡음(약 -70dBFS). 매번 같은 값이 나오게 고정한 난수를 씁니다. */
+function quiet(seconds: number): Float32Array {
+  const out = new Float32Array(Math.round(RATE * seconds));
+  let seed = 12345;
+  for (let index = 0; index < out.length; index++) {
+    seed = (seed * 1103515245 + 12345) % 2 ** 31;
+    out[index] = (seed / 2 ** 31 - 0.5) * 0.001;
+  }
+  return out;
+}
+
+function wav(parts: Float32Array[]): Buffer {
+  const total = parts.reduce((sum, part) => sum + part.length, 0);
+  const data = Buffer.alloc(total * 2);
+  let offset = 0;
+  for (const part of parts)
+    for (const value of part) {
+      data.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(value * 32767))), offset);
+      offset += 2;
+    }
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + data.length, 4);
+  header.write("WAVEfmt ", 8);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(RATE, 24);
+  header.writeUInt32LE(RATE * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(data.length, 40);
+  return Buffer.concat([header, data]);
+}
+
+/** 16kHz 모노 16비트 WAV 의 소리만 읽습니다. 다른 형식이면 멈춥니다. */
+function readPcm16(file: string): Float32Array {
+  const bytes = readFileSync(file);
+  if (bytes.toString("ascii", 0, 4) !== "RIFF" || bytes.toString("ascii", 8, 12) !== "WAVE")
+    throw new Error(`WAV 파일이 아닙니다: ${file}`);
+  let offset = 12;
+  let format: { channels: number; rate: number; bits: number } | null = null;
+  while (offset + 8 <= bytes.length) {
+    const id = bytes.toString("ascii", offset, offset + 4);
+    const size = bytes.readUInt32LE(offset + 4);
+    const body = offset + 8;
+    if (id === "fmt ")
+      format = {
+        channels: bytes.readUInt16LE(body + 2),
+        rate: bytes.readUInt32LE(body + 4),
+        bits: bytes.readUInt16LE(body + 14),
+      };
+    if (id === "data") {
+      if (!format || format.channels !== 1 || format.rate !== RATE || format.bits !== 16)
+        throw new Error(`16kHz 모노 16비트 WAV 만 받습니다: ${file}`);
+      const count = Math.floor(Math.min(size, bytes.length - body) / 2);
+      const out = new Float32Array(count);
+      for (let index = 0; index < count; index++)
+        out[index] = bytes.readInt16LE(body + index * 2) / 32768;
+      return out;
+    }
+    offset = body + size + (size % 2);
+  }
+  throw new Error(`소리 자료가 없습니다: ${file}`);
+}
+
+const SPEECH = process.env.FAKE_MIC_SPEECH
+  ? readPcm16(process.env.FAKE_MIC_SPEECH)
+  : speechLike(1.5);
+const SPEECH_S = SPEECH.length / RATE;
+const SPEECH_FILE = path.join(tmpdir(), "buildwise-fake-mic-speech.wav");
+const QUIET_FILE = path.join(tmpdir(), "buildwise-fake-mic-quiet.wav");
+writeFileSync(SPEECH_FILE, wav([quiet(QUIET_BEFORE_S), SPEECH, quiet(QUIET_AFTER_S)]));
+writeFileSync(QUIET_FILE, wav([quiet(QUIET_BEFORE_S + SPEECH_S + QUIET_AFTER_S)]));
+
+/** 소리 파일마다 Chrome 을 따로 띄웁니다(가짜 마이크 파일은 실행 인자라 시험마다 다릅니다). 창 없이, 소리는 끕니다. */
+async function chromeWithMic(
+  chromium: BrowserType,
+  channel: string | undefined,
+  file: string,
+): Promise<Browser> {
+  return chromium.launch({
+    channel,
+    args: [
+      "--mute-audio",
+      "--use-fake-ui-for-media-stream",
+      "--use-fake-device-for-media-stream",
+      `--use-file-for-fake-audio-capture=${file}`,
+    ],
+  });
+}
+
+const spoken = (page: Page) => page.getByTestId("voice-lab-spoken").locator("li");
+const activity = (page: Page) =>
+  page.evaluate(() => window.__voiceLab?.activity() ?? { startedAt: null, events: [] });
+
+/** 마이크를 켜면 감지기가 가짜 마이크를 열고, 그때부터 소리 파일이 처음부터 들어옵니다. */
+async function openAndAsk(page: Page) {
+  await page.goto("/?voice-lab&fake-speech&real-detector");
+  await expect(page.getByRole("heading", { name: "음성 엔진 실험실" })).toBeVisible();
+  await page.waitForFunction(() => window.__voiceLab !== undefined);
+  // 답을 0.6초 뒤에 줘서, 답 읽기가 소리 파일의 말소리 구간(켠 뒤 2초부터)과 겹치게 합니다.
+  await page.evaluate(() => window.__voiceLab?.setLatency(600));
+  await expect(page.getByTestId("voice-barge-in")).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("voice-reply").click();
+  await page.getByTestId("voice-mic").click();
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+  expect(await page.evaluate(() => window.__voiceLab?.say("그래픽카드 추천해 주세요"))).toBe(true);
+}
+
+test("말소리를 가짜 마이크로 넣으면 말소리 구간에서만 감지하고, 그때 읽던 말을 멈춘다", async ({
+  playwright,
+  channel,
+  baseURL,
+}) => {
+  const browser = await chromeWithMic(playwright.chromium, channel, SPEECH_FILE);
+  try {
+    const page = await browser.newPage({ baseURL });
+    await openAndAsk(page);
+    await expect
+      .poll(async () => (await activity(page)).events.length, { timeout: 10_000 })
+      .toBeGreaterThan(0);
+    const { startedAt, events } = await activity(page);
+    expect(startedAt).not.toBeNull();
+    expect(events[0].speaking).toBe(true);
+    const offset = events[0].at - (startedAt ?? 0);
+    // 앞 2초는 조용한 구간입니다. 감지는 말소리가 0.3초 이어진 뒤에 나고, 장치를 여는 시간만큼 늦습니다.
+    expect(offset).toBeGreaterThan(QUIET_BEFORE_S * 1000);
+    expect(offset).toBeLessThan((QUIET_BEFORE_S + SPEECH_S) * 1000);
+    await expect(page.getByTestId("voice-status")).toHaveText("끼어들기 감지");
+    // 끼어든 뒤에는 남은 문장을 읽지 않습니다. 끝까지 읽었다면 끝났을 시각(켠 뒤 5초)까지 기다려 봅니다.
+    // 문장 사이 틈에 끼어들면 끊긴 문장 없이 멈추므로, 끊김 표시 대신 읽은 문장 수로 확인합니다.
+    const now = await page.evaluate(() => Date.now());
+    await page.waitForTimeout(Math.max(0, (startedAt ?? now) + 5000 - now));
+    expect(await spoken(page).count()).toBeLessThan(1 + LONG_SENTENCES);
+    await expect(page.getByTestId("voice-mic")).toHaveAttribute("aria-pressed", "true");
+    test.info().annotations.push({ type: "감지까지(켠 뒤 ms)", description: String(offset) });
+  } finally {
+    await browser.close();
+  }
+});
+
+test("조용한 소리만 넣으면 말소리로 보지 않고 답을 끝까지 읽는다", async ({
+  playwright,
+  channel,
+  baseURL,
+}) => {
+  const browser = await chromeWithMic(playwright.chromium, channel, QUIET_FILE);
+  try {
+    const page = await browser.newPage({ baseURL });
+    await openAndAsk(page);
+    await expect(spoken(page)).toHaveCount(1 + LONG_SENTENCES, { timeout: 10_000 });
+    await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 10_000 });
+    // 소리 파일 한 바퀴(6초)가 다 지날 때까지 기다린 뒤에도 신호가 없어야 합니다.
+    const { startedAt } = await activity(page);
+    expect(startedAt).not.toBeNull();
+    const loopMs = (QUIET_BEFORE_S + SPEECH_S + QUIET_AFTER_S) * 1000;
+    const now = await page.evaluate(() => Date.now());
+    await page.waitForTimeout(Math.max(0, (startedAt ?? now) + loopMs + 500 - now));
+    expect((await activity(page)).events).toEqual([]);
+    await expect(page.locator('[data-testid="voice-lab-spoken"] li[data-cancelled]')).toHaveCount(
+      0,
+    );
+    // 마이크를 열지 못해 감지기가 꺼진 것이 아니어야 합니다.
+    await expect(page.getByText("마이크를 열지 못해")).toHaveCount(0);
+  } finally {
+    await browser.close();
+  }
+});
