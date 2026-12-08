@@ -1,0 +1,738 @@
+{
+ "hardware": [
+  {
+   "text": "GeForce",
+   "spoken": "지포스",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "RTX",
+   "spoken": "알티엑스",
+   "prefix": true,
+   "unit": false
+  },
+  {
+   "text": "GTX",
+   "spoken": "지티엑스",
+   "prefix": true,
+   "unit": false
+  },
+  {
+   "text": "Radeon",
+   "spoken": "라데온",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "RX",
+   "spoken": "알엑스",
+   "prefix": true,
+   "unit": false
+  },
+  {
+   "text": "Arc",
+   "spoken": "아크",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "Ti",
+   "spoken": "티아이",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "SUPER",
+   "spoken": "슈퍼",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "XTX",
+   "spoken": "엑스티엑스",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "XT",
+   "spoken": "엑스티",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "NVIDIA",
+   "spoken": "엔비디아",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "DLSS",
+   "spoken": "디엘에스에스",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "Ryzen 3",
+   "spoken": "라이젠 쓰리",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "Ryzen 5",
+   "spoken": "라이젠 파이브",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "Ryzen 7",
+   "spoken": "라이젠 세븐",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "Ryzen 9",
+   "spoken": "라이젠 나인",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "Ryzen",
+   "spoken": "라이젠",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "Threadripper",
+   "spoken": "스레드리퍼",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "Core Ultra 5",
+   "spoken": "코어 울트라 파이브",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "Core Ultra 7",
+   "spoken": "코어 울트라 세븐",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "Core Ultra 9",
+   "spoken": "코어 울트라 나인",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "Core Ultra",
+   "spoken": "코어 울트라",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "Core",
+   "spoken": "코어",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "i3",
+   "spoken": "아이쓰리",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "i5",
+   "spoken": "아이파이브",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "i7",
+   "spoken": "아이세븐",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "i9",
+   "spoken": "아이나인",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "X3D",
+   "spoken": "엑스쓰리디",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "Intel",
+   "spoken": "인텔",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "AMD",
+   "spoken": "에이엠디",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "GDDR6X",
+   "spoken": "지디디알 식스엑스",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "GDDR6",
+   "spoken": "지디디알 식스",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "GDDR7",
+   "spoken": "지디디알 세븐",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "DDR4",
+   "spoken": "디디알 포",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "DDR5",
+   "spoken": "디디알 파이브",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "NVMe",
+   "spoken": "엔브이엠이",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "M.2",
+   "spoken": "엠닷투",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "SSD",
+   "spoken": "에스에스디",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "HDD",
+   "spoken": "에이치디디",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "SATA",
+   "spoken": "사타",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "PCIe",
+   "spoken": "피씨아이이",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "Gen4",
+   "spoken": "젠 포",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "Gen5",
+   "spoken": "젠 파이브",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "Micro-ATX",
+   "spoken": "마이크로 에이티엑스",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "mATX",
+   "spoken": "마이크로 에이티엑스",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "Mini-ITX",
+   "spoken": "미니 아이티엑스",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "ATX",
+   "spoken": "에이티엑스",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "ITX",
+   "spoken": "아이티엑스",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "80 PLUS",
+   "spoken": "팔십 플러스",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "Bronze",
+   "spoken": "브론즈",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "Gold",
+   "spoken": "골드",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "Platinum",
+   "spoken": "플래티넘",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "Titanium",
+   "spoken": "티타늄",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "CPU",
+   "spoken": "씨피유",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "GPU",
+   "spoken": "지피유",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "VRAM",
+   "spoken": "브이램",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "RAM",
+   "spoken": "램",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "PSU",
+   "spoken": "파워",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "TDP",
+   "spoken": "티디피",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "AIO",
+   "spoken": "일체형 수랭",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "FHD",
+   "spoken": "에프에이치디",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "QHD",
+   "spoken": "큐에이치디",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "UHD",
+   "spoken": "유에이치디",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "4K",
+   "spoken": "포케이",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "OLED",
+   "spoken": "올레드",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "RGB",
+   "spoken": "알지비",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "HDMI",
+   "spoken": "에이치디엠아이",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "DisplayPort",
+   "spoken": "디스플레이포트",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "Wi-Fi",
+   "spoken": "와이파이",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "Bluetooth",
+   "spoken": "블루투스",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "GB/s",
+   "spoken": "기가바이트 퍼 세컨드",
+   "prefix": false,
+   "unit": true
+  },
+  {
+   "text": "MB/s",
+   "spoken": "메가바이트 퍼 세컨드",
+   "prefix": false,
+   "unit": true
+  },
+  {
+   "text": "Gbps",
+   "spoken": "기가비피에스",
+   "prefix": false,
+   "unit": true
+  },
+  {
+   "text": "Mbps",
+   "spoken": "메가비피에스",
+   "prefix": false,
+   "unit": true
+  },
+  {
+   "text": "GbE",
+   "spoken": "기가비트 이더넷",
+   "prefix": false,
+   "unit": true
+  },
+  {
+   "text": "fps",
+   "spoken": "프레임",
+   "prefix": false,
+   "unit": true
+  },
+  {
+   "text": "RPM",
+   "spoken": "알피엠",
+   "prefix": false,
+   "unit": true
+  },
+  {
+   "text": "nm",
+   "spoken": "나노",
+   "prefix": false,
+   "unit": true
+  }
+ ],
+ "interior": [
+  {
+   "text": "PAX",
+   "spoken": "팍스",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "METOD",
+   "spoken": "메토드",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "BESTÅ",
+   "spoken": "베스토",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "TROFAST",
+   "spoken": "트로파스트",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "KALLAX",
+   "spoken": "칼락스",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "BILLY",
+   "spoken": "빌리",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "EKET",
+   "spoken": "에케트",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "KOMPLEMENT",
+   "spoken": "콤플리멘트",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "ENHET",
+   "spoken": "엔헤트",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "TONSTAD",
+   "spoken": "톤스타드",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "IVAR",
+   "spoken": "이바르",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "SMÅSTAD",
+   "spoken": "스모스타드",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "HAVSTA",
+   "spoken": "하브스타",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "PLATSA",
+   "spoken": "플랏사",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "VIHALS",
+   "spoken": "비할스",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "BOAXEL",
+   "spoken": "보악셀",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "BRIMNES",
+   "spoken": "브림네스",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "NORDLI",
+   "spoken": "노르들리",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "HEMNES",
+   "spoken": "헴네스",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "SKYTTA",
+   "spoken": "쉬타",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "ELVARLI",
+   "spoken": "엘바를리",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "IDANÄS",
+   "spoken": "이다네스",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "ALEX",
+   "spoken": "알렉스",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "TROTTEN",
+   "spoken": "트로텐",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "JONAXEL",
+   "spoken": "요낙셀",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "LISABO",
+   "spoken": "리사보",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "LACK",
+   "spoken": "라크",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "MICKE",
+   "spoken": "미케",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "HYLLIS",
+   "spoken": "휠리스",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "IDÅSEN",
+   "spoken": "이도센",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "MALM",
+   "spoken": "말름",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "OMAR",
+   "spoken": "오마르",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "STUK",
+   "spoken": "스투크",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "VIMLE",
+   "spoken": "빔레",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "KIVIK",
+   "spoken": "키비크",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "BEKANT",
+   "spoken": "베칸트",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "NORDEN",
+   "spoken": "노르덴",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "POÄNG",
+   "spoken": "포엥",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "SÖDERHAMN",
+   "spoken": "쇠데르함",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "STRANDMON",
+   "spoken": "스트란드몬",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "SANDSBERG",
+   "spoken": "산드스베리",
+   "prefix": false,
+   "unit": false
+  },
+  {
+   "text": "㎡",
+   "spoken": "제곱미터",
+   "prefix": false,
+   "unit": true
+  },
+  {
+   "text": "m",
+   "spoken": "미터",
+   "prefix": false,
+   "unit": true
+  },
+  {
+   "text": "평",
+   "spoken": "평",
+   "prefix": false,
+   "unit": true
+  }
+ ]
+}

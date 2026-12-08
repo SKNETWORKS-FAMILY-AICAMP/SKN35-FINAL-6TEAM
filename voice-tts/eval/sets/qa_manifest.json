@@ -1,0 +1,62 @@
+{
+ "source": "팀 QA 시트 '모델 분류' 탭의 BUILDWISE 답(CSV 내보내기). 글은 저장소 밖에 둔다",
+ "csv_sha256": "037818ce17faebc7746dec131413183ff1eea97cab7e9b86bf2e3662fe99587d",
+ "dictionary_sha256": "6b99fe4190acfc04c4fc65ec5f7b43597c3f52a9372fef6460855dc52c3129b6",
+ "answers": 107,
+ "answers_by_domain": {
+  "hardware": 99,
+  "interior": 8
+ },
+ "sentences": 256,
+ "files": {
+  "qa_answers.jsonl": "4178deb1aad436960dac3f344be4630596aed57566238dd9d991438647dba791",
+  "qa_sentences.jsonl": "3d296b84857e2203123b28939b87def0a25174894dd76e55c090ec0000b99736",
+  "sealed_40.jsonl": "007a3fc61ea20a9e5c5ac6bb24cfaa4f86fd86573b548e602a7abd5ec74cb347"
+ },
+ "sealed": {
+  "seed": 20261208,
+  "rule": "PC 상담 문장, 글자 8개 이상, 같은 서버용 글은 한 번만, 한 답에서 하나만. 영문이나 숫자가 든 문장 28개, 나머지 12개",
+  "ids": [
+   "qa002-2",
+   "qa003-4",
+   "qa004-2",
+   "qa005-2",
+   "qa007-3",
+   "qa009-1",
+   "qa010-2",
+   "qa014-1",
+   "qa017-1",
+   "qa027-1",
+   "qa031-2",
+   "qa035-1",
+   "qa036-1",
+   "qa039-1",
+   "qa040-1",
+   "qa044-1",
+   "qa047-2",
+   "qa048-1",
+   "qa051-1",
+   "qa052-1",
+   "qa053-1",
+   "qa054-1",
+   "qa057-2",
+   "qa059-2",
+   "qa063-2",
+   "qa070-2",
+   "qa072-2",
+   "qa073-3",
+   "qa074-2",
+   "qa077-1",
+   "qa078-1",
+   "qa081-1",
+   "qa082-1",
+   "qa084-2",
+   "qa089-1",
+   "qa090-1",
+   "qa091-1",
+   "qa095-2",
+   "qa096-2",
+   "qa100-2"
+  ]
+ }
+}
