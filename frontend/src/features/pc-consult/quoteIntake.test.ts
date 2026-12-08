@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { quoteIntake } from "./quoteIntake";
+import { consultReducer, initialConsultState, surveyErrors } from "./state";
+import { quoteIntake, surveyAnswer } from "./quoteIntake";
 
 it.each(["150만 원 안에서 게임용 PC 맞춰줘", "150만원으로 게임용 새 PC 견적 맞춰줘"])(
   "신규 조립 견적 발화에서 예산과 용도를 채운다: %s",
@@ -27,4 +28,22 @@ it.each([
   "가구 배송비 견적 부탁해요",
 ])("조립을 요청하지 않으면 기존 상담에 남긴다: %s", (text) => {
   expect(quoteIntake(text)).toBeNull();
+});
+
+it("교체 상담에서 음성과 선택창으로 모은 조건은 같은 설문에 남는다", () => {
+  const initial = consultReducer(initialConsultState(), {
+    type: "CHOOSE_MODE",
+    mode: "replacement",
+  }).survey!;
+  const owned = surveyAnswer("보유 cpu는 i5-12400입니다", initial)!;
+  expect(owned.owned.cpu).toMatchObject({ name: "i5-12400", part: null });
+  const result = surveyAnswer("게임이 끊겨요. 예산은 80만 원", owned)!;
+  expect(surveyErrors(result)).toEqual({});
+  expect(result).toMatchObject({
+    budget: 800000,
+    purposes: ["gaming"],
+    problems: ["gaming"],
+    owned: owned.owned,
+  });
+  expect(surveyAnswer("게임용이면 얼마인가요?", result)).toBeNull();
 });

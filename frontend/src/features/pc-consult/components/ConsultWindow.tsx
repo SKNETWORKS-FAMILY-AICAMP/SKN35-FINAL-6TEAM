@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { ConsultControls } from "../../chat/screenCommands";
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import "./consultWindow.css";
 
 /** Keeps the survey mounted when folded, so unsent input and product searches stay intact. */
@@ -31,6 +32,7 @@ function ActiveConsultWindow({
   title: string;
   children: ReactNode;
 }) {
+  const controls = useContext(ConsultControls);
   const id = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -164,6 +166,7 @@ function ActiveConsultWindow({
           </div>
         </header>
         <div className="pc-window-content">{children}</div>
+        {!folded && <div className="screen-command-slot" ref={controls?.setInputHost} />}
       </dialog>
     </>
   );
