@@ -12,6 +12,7 @@ import {
 } from "../arrange";
 import { isQuarter, normalAngle } from "../geometry";
 import { RoleIcon } from "../RoleIcon";
+import { ProductPhoto } from "./PickStep";
 import { canOpen, type ConsultAction, type ConsultState } from "../state";
 import { cm, sizeText, type Role, type Turn } from "../types";
 import { CmField, Segments, StepHeading } from "./fields";
@@ -205,7 +206,16 @@ export function PlaceStep({
                 disabled={sitting.has(item)}
                 onClick={() => onSelect(item.id)}
               >
-                <RoleIcon role={item.role} />
+                {(() => {
+                  const product = state.picks[item.role];
+                  return product && product.sku === item.sku ? (
+                    <span className="ic-thumb">
+                      <ProductPhoto product={product} compact />
+                    </span>
+                  ) : (
+                    <RoleIcon role={item.role} />
+                  );
+                })()}
                 <strong>{item.label}</strong>
                 <span>{sitting.has(item) ? "책상 앞에 함께 움직입니다" : sizeText(item)}</span>
               </button>

@@ -39,7 +39,8 @@ import {
   STEPS,
   type ConsultState,
 } from "./state";
-import { PickStep, type Shelf } from "./steps/PickStep";
+import { seriesName, typeText } from "./productText";
+import { PickStep, ProductPhoto, type Shelf } from "./steps/PickStep";
 import { PlaceStep } from "./steps/PlaceStep";
 import { QuoteStep } from "./steps/QuoteStep";
 import { FurnitureHistory } from "./steps/FurnitureHistory";
@@ -360,6 +361,14 @@ export function InteriorConsult({
     onExpired,
   );
 
+  /* ── 방 그림 구석에 띄울 고른 가구의 상품 사진. 모형과 실물을 바로 견줘 본다 ── */
+  const shown = useMemo(() => {
+    if (state.step === "pick") return null;
+    const item = state.items.find((other) => other.id === activeId);
+    const product = item && state.picks[item.role];
+    return item && product && product.sku === item.sku ? { item, product } : null;
+  }, [state.step, state.items, state.picks, activeId]);
+
   /* ── 방에 비춰 볼 후보 ── */
   const ghost = useMemo(() => {
     if (!peek || state.step !== "pick" || state.picks[peek.role]?.sku === peek.sku) return null;
@@ -600,6 +609,18 @@ export function InteriorConsult({
                   onOpening={(id, change) => dispatch({ type: "OPENING", id, change })}
                   label={`가로 ${cm(state.room.width)}cm 세로 ${cm(state.room.depth)}cm 방, 가구 ${items.length}개`}
                 />
+                {shown && !ghost && (
+                  <figure className="ic-photo-card" data-testid="photo-card">
+                    <ProductPhoto product={shown.product} compact />
+                    <figcaption>
+                      <strong>{shown.item.label}</strong>
+                      <span>
+                        {seriesName(shown.product)} {typeText(shown.product)}
+                      </span>
+                      <small>상품 사진</small>
+                    </figcaption>
+                  </figure>
+                )}
               </div>
               <p
                 className="ic-status"

@@ -130,6 +130,9 @@ test("같은 의자를 두 개 고르면 방에 두 개 놓이고 견적은 단�
   await expect(page.getByTestId("room-item-chair-2")).toBeAttached();
   await expect(page.getByTestId("room-tag-chair-2")).toContainText("의자 2");
   await expect(page.getByTestId("room-tag-chair")).toHaveCount(0);
+  // 고른 가구의 상품 사진 카드가 방 그림 구석에 붙고, 고른 가구를 따라 바뀐다.
+  await page.getByTestId("room-tag-chair-2").click();
+  await expect(page.getByTestId("photo-card")).toContainText("의자 2");
 
   await page.getByRole("button", { name: "이대로 견적 보기" }).click();
   const line = page.getByTestId("quote-line-chair");

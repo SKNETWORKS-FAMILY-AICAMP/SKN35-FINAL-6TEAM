@@ -104,6 +104,60 @@
   color: var(--muted);
   background: rgb(255 255 255 / 0.8);
 }
+/* 고른 가구의 실제 상품 사진. 모형 옆에 두고 견줘 본다 */
+.ic-photo-card {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 160px);
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 8px 12px 8px 8px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.94);
+  box-shadow: 0 6px 18px rgb(20 26 50 / 0.08);
+  pointer-events: none;
+}
+.ic-photo-card figcaption {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.ic-photo-card strong {
+  font-size: var(--fs-13);
+}
+.ic-photo-card figcaption span {
+  overflow: hidden;
+  font-size: var(--fs-12);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+.ic-photo-card figcaption small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.ic-items > li > button > .ic-thumb {
+  margin-left: 0;
+}
+.ic-thumb {
+  flex: 0 0 auto;
+  width: 36px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.ic-thumb .ic-photo {
+  border-radius: 0;
+}
+.ic-thumb .ic-role-icon {
+  width: 22px;
+  height: 22px;
+}
 .ic-status {
   min-height: 24px;
   margin: 10px 6px 2px;
@@ -1085,6 +1139,18 @@
   .ic-stage {
     flex: 1 1 0;
     min-height: 0;
+  }
+  .ic-photo-card {
+    top: 8px;
+    left: 8px;
+    grid-template-columns: 40px minmax(0, 96px);
+    gap: 8px;
+    padding: 5px 8px 5px 5px;
+    border-radius: 10px;
+  }
+  .ic-photo-card figcaption span,
+  .ic-photo-card figcaption small {
+    display: none;
   }
   .ic-status {
     margin: 6px 4px 0;

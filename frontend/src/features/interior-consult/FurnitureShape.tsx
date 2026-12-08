@@ -1,38 +1,18 @@
 /**
  * 가구 모양. 실제 너비·깊이·높이에 맞춘 네모 상자를 겹쳐 만든다.
- * 생김새는 종류를 알아보기 위한 그림이고 제품 사진을 흉내 내지 않는다.
+ * 색은 상품 색 이름에서 두 가지(틀과 상판·문·천)까지 읽고, 형태 이름(접이식, 수납 머리판,
+ * 문·서랍 수, 게이트레그)으로 갈래를 나눈다. 사진과 똑같지는 않고 같은 상품으로 알아볼 정도다.
  */
 import { memo, type CSSProperties, type ReactNode } from "react";
 import { PX } from "./camera";
+import { tonesOf, type Finish, type Rgb, type Shade } from "./shades";
 import type { Placement } from "./types";
-
-type Rgb = [number, number, number];
 
 export interface Tone {
   /** 걸리는 곳이 있는 가구 */
   bad?: boolean;
   /** 아직 고르지 않은 후보를 비춰 보일 때 */
   ghost?: boolean;
-}
-
-const COLORS: [RegExp, Rgb][] = [
-  [/black|dark/i, [58, 62, 64]],
-  [/brown stained|black brown|brown/i, [112, 82, 62]],
-  [/oak|ash|pine|birch|wood|natural/i, [214, 178, 132]],
-  [/beige|light brown/i, [219, 203, 180]],
-  [/blue/i, [96, 124, 158]],
-  [/green/i, [122, 148, 122]],
-  [/red|pink/i, [196, 128, 118]],
-  [/yellow/i, [222, 186, 98]],
-  [/grey|gray/i, [158, 163, 163]],
-  [/white/i, [243, 241, 235]],
-];
-
-function frameColor(name: string): Rgb {
-  // "black brown", "white stained oak" 처럼 두 색이 섞인 이름은 나무색을 먼저 본다.
-  if (/stained (oak|ash|pine)|oak|ash|pine/i.test(name)) return [214, 178, 132];
-  if (/brown/i.test(name) && !/light brown/i.test(name)) return [112, 82, 62];
-  return COLORS.find(([word]) => word.test(name))?.[1] ?? [228, 222, 210];
 }
 
 const mix = (a: Rgb, b: Rgb, amount: number): Rgb =>
@@ -123,11 +103,23 @@ interface ShapeProps {
   w: number;
   d: number;
   h: number;
+  /** 틀(몸통) 색 */
   color: Rgb;
+  /** 상판·문·천·자리 색. 이름에 한 색뿐이면 틀과 같다 */
+  accent: Shade;
+  finish?: Finish;
   type: string;
   turn: number;
   tone: Tone;
 }
+
+/** 겉면에 얹는 광택·거울 */
+const sheen = (finish?: Finish) =>
+  finish ? <span className={`rm-finish rm-${finish}`} /> : undefined;
+
+/** 앞면(남쪽 면) 밝기로 칠한 색. 문처럼 앞면 위에 얹는 조각에 쓴다 */
+const frontPaint = (color: Rgb, turn: number, tone: Tone) =>
+  paint(color, SIDE_LIGHT[turn % 4], tone);
 
 function Legs({ w, d, top, size = 45, ...rest }: ShapeProps & { top: number; size?: number }) {
   const inset = 25;
@@ -152,13 +144,17 @@ function Legs({ w, d, top, size = 45, ...rest }: ShapeProps & { top: number; siz
 }
 
 function Bed(props: ShapeProps) {
-  const { w, d, h, color, type, turn, tone } = props;
+  const { w, d, h, color, accent, type, turn, tone } = props;
   const shared = { turn, tone };
   const daybed = /day-?bed/i.test(type);
+  // 수납 머리판: 머리 쪽에 낮은 선반이 붙는다. 높이는 상품 높이를 넘기지 않는다.
+  const headboard = /headboard/i.test(type);
   const base = h <= 420 ? h : 300;
-  const mattress = 170;
+  const twin = /2 mattresses/i.test(type);
+  const mattress = twin ? 220 : 170;
   const rest = h > base + 120;
   const edge = 45;
+  const head = headboard ? Math.min(300, d * 0.15) : edge;
   const lie = base + mattress;
   const pillows = w >= 1300 ? 2 : 1;
   const pillow = Math.min(620, (w - 160) / pillows - 40);
@@ -174,16 +170,30 @@ function Bed(props: ShapeProps) {
         {...shared}
         front={/drawer|storage/i.test(type) ? <span className="rm-drawers" /> : undefined}
       />
+      {headboard && (
+        <Box
+          x={0}
+          y={0}
+          z={base}
+          w={w}
+          d={head}
+          h={Math.max(120, h - base)}
+          color={accent.rgb}
+          {...shared}
+          front={<span className="rm-shelves" />}
+        />
+      )}
       <Box
         x={edge}
-        y={edge + 20}
+        y={head + 20}
         z={base}
         w={w - edge * 2}
-        d={d - edge * 2 - 20}
+        d={d - edge - head - 20}
         h={mattress}
         color={LINEN}
         radius={50}
         {...shared}
+        front={twin ? <span className="rm-twin" /> : undefined}
       />
       <Box
         x={edge - 12}
@@ -201,7 +211,7 @@ function Bed(props: ShapeProps) {
         <Box
           key={index}
           x={80 + index * ((w - 160) / pillows) + ((w - 160) / pillows - pillow) / 2}
-          y={110}
+          y={head + 65}
           z={lie}
           w={pillow}
           d={360}
@@ -211,7 +221,9 @@ function Bed(props: ShapeProps) {
           {...shared}
         />
       ))}
-      {rest && <Box x={0} y={0} z={base} w={w} d={edge} h={h - base} color={color} {...shared} />}
+      {rest && !headboard && (
+        <Box x={0} y={0} z={base} w={w} d={edge} h={h - base} color={accent.rgb} {...shared} />
+      )}
       {rest && daybed && (
         <>
           <Box
@@ -232,7 +244,7 @@ function Bed(props: ShapeProps) {
 }
 
 function Desk(props: ShapeProps) {
-  const { w, d, h, color, type, turn, tone } = props;
+  const { w, d, h, color, accent, type, turn, tone } = props;
   const shared = { turn, tone };
   const work = Math.min(h, 750);
   const slab = 32;
@@ -240,7 +252,7 @@ function Desk(props: ShapeProps) {
   const block = Math.min(360, w * 0.32);
   return (
     <>
-      <Legs {...props} top={work - slab} />
+      <Legs {...props} color={accent.rgb} top={work - slab} />
       {cabinet && (
         <Box
           x={w - block - 20}
@@ -249,12 +261,22 @@ function Desk(props: ShapeProps) {
           w={block}
           d={d - 60}
           h={work - slab - 60}
-          color={mix(color, DARK, 0.05)}
+          color={mix(accent.rgb, DARK, 0.05)}
           {...shared}
           front={<span className="rm-drawers rm-drawers-stack" />}
         />
       )}
-      <Box x={0} y={0} z={work - slab} w={w} d={d} h={slab} color={color} {...shared} />
+      <Box
+        x={0}
+        y={0}
+        z={work - slab}
+        w={w}
+        d={d}
+        h={slab}
+        color={color}
+        {...shared}
+        top={sheen(props.finish)}
+      />
       {h > 900 && (
         <Box
           x={0}
@@ -299,13 +321,56 @@ function Desk(props: ShapeProps) {
 }
 
 function Chair(props: ShapeProps) {
-  const { w, d, h, color, turn, tone } = props;
+  const { w, d, h, color, accent, type, turn, tone } = props;
   const shared = { turn, tone };
   const seat = Math.min(450, h * 0.58);
+  // 접이식 의자: 가는 다리와 얇은 자리, 등받이는 위쪽 띠 하나만이라 뒤가 비친다.
+  if (/folding/i.test(type)) {
+    const band = Math.min(140, (h - seat) * 0.4);
+    return (
+      <>
+        <Legs {...props} top={seat - 22} size={22} />
+        <Box
+          x={0}
+          y={0}
+          z={seat - 22}
+          w={w}
+          d={d}
+          h={22}
+          color={accent.rgb}
+          radius={20}
+          {...shared}
+        />
+        {[22, w - 44].map((x) => (
+          <Box key={x} x={x} y={0} z={seat} w={22} d={22} h={h - seat} color={color} {...shared} />
+        ))}
+        <Box
+          x={22}
+          y={0}
+          z={h - band}
+          w={w - 44}
+          d={22}
+          h={band}
+          color={mix(color, DARK, 0.06)}
+          {...shared}
+        />
+      </>
+    );
+  }
   return (
     <>
       <Legs {...props} top={seat - 35} size={32} />
-      <Box x={0} y={0} z={seat - 35} w={w} d={d} h={35} color={color} radius={30} {...shared} />
+      <Box
+        x={0}
+        y={0}
+        z={seat - 35}
+        w={w}
+        d={d}
+        h={35}
+        color={accent.rgb}
+        radius={30}
+        {...shared}
+      />
       <Box
         x={10}
         y={0}
@@ -361,8 +426,16 @@ function Wardrobe(props: ShapeProps) {
           ))}
       </>
     );
-  const doors = Math.max(1, Math.round(w / 500));
+  // "5 doors+3 drawers" 처럼 이름에 수가 있으면 그대로 따른다.
+  const named = (word: string) => Number(new RegExp(`(\\d+) ${word}`, "i").exec(type)?.[1] ?? 0);
   const slide = /sliding/i.test(type);
+  const doors = slide ? 2 : named("doors") || Math.max(1, Math.round(w / 500));
+  const drawers = named("drawers");
+  // 문 색은 둘째 색. 거울과 다른 문이 섞인 이름(FARDAL/ÅHEIM)은 한 짝씩 번갈아 둔다.
+  const { accent } = props;
+  const mixed = accent.finish === "mirror" && props.finish !== "mirror";
+  const door = (index: number): Shade =>
+    mixed && index % 2 === 0 ? { rgb: color, finish: props.finish } : accent;
   return (
     <Box
       x={0}
@@ -373,14 +446,33 @@ function Wardrobe(props: ShapeProps) {
       color={color}
       {...shared}
       front={
-        <span
-          className={`rm-doors${slide ? " rm-doors-slide" : ""}`}
-          style={{ "--doors": slide ? 2 : doors } as CSSProperties}
-        >
-          {Array.from({ length: slide ? 2 : doors }, (_, index) => (
-            <b key={index} data-side={index % 2} />
-          ))}
-        </span>
+        <>
+          <span
+            className={`rm-doors${slide ? " rm-doors-slide" : ""}`}
+            data-drawers={drawers ? "" : undefined}
+            style={{ "--doors": doors } as CSSProperties}
+          >
+            {Array.from({ length: doors }, (_, index) => (
+              <b
+                key={index}
+                data-side={index % 2}
+                data-finish={door(index).finish}
+                style={{ backgroundColor: frontPaint(door(index).rgb, turn, tone) }}
+              />
+            ))}
+          </span>
+          {drawers > 0 && (
+            <span
+              className="rm-drawer-row"
+              style={
+                {
+                  "--drawers": drawers,
+                  backgroundColor: frontPaint(accent.rgb, turn, tone),
+                } as CSSProperties
+              }
+            />
+          )}
+        </>
       }
     />
   );
@@ -394,7 +486,9 @@ function Sofa(props: ShapeProps) {
   const corner = /u-shaped|corner/i.test(type);
   const deep = corner ? Math.min(950, d * 0.4) : d;
   const arm = 190;
-  const seats = Math.max(2, Math.round((w - arm * 2) / 640));
+  const named = Number(/(\d+)-seat/i.exec(type)?.[1] ?? 0);
+  const seats =
+    !corner && named >= 2 && named <= 4 ? named : Math.max(2, Math.round((w - arm * 2) / 640));
   const cushion = (w - arm * 2) / seats;
   return (
     <>
@@ -424,6 +518,7 @@ function Sofa(props: ShapeProps) {
           h={130}
           color={soft}
           radius={40}
+          top={sheen(props.accent.finish)}
           {...shared}
         />
       ))}
@@ -432,11 +527,56 @@ function Sofa(props: ShapeProps) {
 }
 
 function Table(props: ShapeProps) {
-  const { w, d, h, color, turn, tone } = props;
+  const { w, d, h, color, accent, type, turn, tone } = props;
+  const shared = { turn, tone };
+  const slab = 34;
+  // 게이트레그: 접은 채로 놓인다. 가운데 좁은 판 양옆으로 날개가 늘어져 있다.
+  if (/gateleg/i.test(type)) {
+    const leaf = Math.min(520, h - slab - 120);
+    return (
+      <>
+        <Box
+          x={w * 0.25}
+          y={d * 0.3}
+          w={w * 0.5}
+          d={d * 0.4}
+          h={h - slab}
+          color={accent.rgb}
+          {...shared}
+          front={<span className="rm-shelves" />}
+        />
+        <Box x={0} y={0} z={h - slab} w={w} d={d} h={slab} color={color} {...shared} />
+        {[0, w - 20].map((x) => (
+          <Box
+            key={x}
+            x={x}
+            y={20}
+            z={h - slab - leaf}
+            w={20}
+            d={d - 40}
+            h={leaf}
+            color={color}
+            {...shared}
+          />
+        ))}
+      </>
+    );
+  }
+  const folding = /folding/i.test(type);
   return (
     <>
-      <Legs {...props} top={h - 34} size={55} />
-      <Box x={0} y={0} z={h - 34} w={w} d={d} h={34} color={color} turn={turn} tone={tone} />
+      <Legs {...props} color={accent.rgb} top={h - slab} size={folding ? 30 : 55} />
+      <Box
+        x={0}
+        y={0}
+        z={h - slab}
+        w={w}
+        d={d}
+        h={slab}
+        color={color}
+        {...shared}
+        top={/extendable/i.test(type) ? <span className="rm-seam" /> : sheen(props.finish)}
+      />
     </>
   );
 }
@@ -465,12 +605,15 @@ export const FurnitureShape = memo(function FurnitureShape({
   const Shape = SHAPES[role];
   // 면 밝기는 가장 가까운 90도 방향으로 정한다. 비스듬해도 빛이 오는 쪽은 크게 다르지 않다.
   const turn = Math.round((((angle % 360) + 360) % 360) / 90) % 4;
+  const [main, accent] = tonesOf(color);
   return (
     <Shape
       w={width}
       d={depth}
       h={height}
-      color={frameColor(color)}
+      color={main.rgb}
+      finish={main.finish}
+      accent={accent}
       type={productType ?? ""}
       turn={turn}
       tone={{ bad, ghost }}

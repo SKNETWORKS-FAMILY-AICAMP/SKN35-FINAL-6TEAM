@@ -34,7 +34,14 @@ const searchText = (product: Product) =>
     .toLowerCase();
 
 /** 상품 사진. 판매처 주소라 끊기면 종류 그림을 대신 둔다 */
-export function ProductPhoto({ product }: { product: Product }) {
+/** 상품 사진. 없거나 못 불러오면 종류 그림. compact 면 "사진 없음" 글자를 빼고 그림만 */
+export function ProductPhoto({
+  product,
+  compact = false,
+}: {
+  product: Product;
+  compact?: boolean;
+}) {
   const [failed, setFailed] = useState<string | null>(null);
   const src = product.image_url;
   return (
@@ -53,7 +60,7 @@ export function ProductPhoto({ product }: { product: Product }) {
       ) : (
         <>
           <RoleIcon role={product.role} />
-          <small>사진 없음</small>
+          {!compact && <small>사진 없음</small>}
         </>
       )}
     </span>
