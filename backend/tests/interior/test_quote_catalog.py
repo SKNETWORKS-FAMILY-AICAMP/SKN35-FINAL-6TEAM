@@ -3,7 +3,6 @@
 from unittest.mock import MagicMock
 
 import pytest
-
 from app.domains.interior.consultation import quote_catalog
 
 
@@ -62,3 +61,25 @@ def test_two_individually_affordable_items_may_need_a_different_footprint(catalo
     ]
     found = quote_catalog.find_quote_items(17, ("bed", "desk"), room_mm=(2000, 2000))
     assert found["bed"].sku == "narrow" and found["desk"].sku == "desk1"
+
+
+def test_desk_surface_compares_stock_within_budget_and_room_and_keeps_a_reference(catalog):
+    catalog.fetchall.return_value = [
+        row("desk", "saving", 86000, (900, 500), "Desk"),
+        row("desk", "outside", 90000, (4100, 3400), "Desk"),
+        row("desk", "worktop", 135000, (1350, 650), "Desk"),
+        row("desk", "costly", 250000, (1550, 800), "Desk"),
+    ]
+
+    def select(surface, budget, **kwargs):
+        return quote_catalog.select_desk(5, (3200, 2900), budget, surface, **kwargs)
+
+    small, choice = select(None, 155000)
+    assert small["desk"].sku == "saving" and choice["basis"] == "lowest_price"
+    wide, choice = select("wide", 155000)
+    assert wide["desk"].sku == "worktop" and choice["comparison"]["price"] == 86000
+    held, choice = select("wide", 120000, sku="worktop")
+    assert held["desk"].sku == "worktop" and not choice["within_budget"]
+    assert select("wide", 120000)[0]["desk"].sku == "saving"
+    assert select("compact", 260000)[0]["desk"].sku == "saving"
+    assert select("wide", 150000, sku="gone") == ({}, {})

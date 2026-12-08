@@ -20,6 +20,9 @@ _QUALIFIER = (
 )
 _SIZES = re.compile(_LABEL + _QUALIFIER + _PAIR)
 _SIZE = re.compile(_PAIR)
+_ROOM_AFTER_SIZE = re.compile(
+    _PAIR + r"\s*(?:짜리\s*)?(?:작은\s*방|침실|방)(?=[은는이에을를에서\s,.!?]|$)"
+)
 _BARE_SIZE_END = re.compile(r"\s*(?:이(?:에요|예요|고요|고|라고요)|입니다|예요|에요)?\s*[.!]?\s*$")
 _ROOM_CORRECTION_END = re.compile(
     r"\s*(?:으로|로)\s*(?:다시\s*(?:쟀|재|측정)|수정|정정)[가-힣\s]*[.!]?\s*$"
@@ -190,7 +193,12 @@ def named_manufacturer(message: str, names: Iterable[tuple[str, ...]]) -> str | 
 
 def is_bedroom_request(message: str, state: Requirements, manufacturer: str | None = None) -> bool:
     text = _normalize(message)
-    if _BEDROOM_TERMS.search(text) or _SIZES.search(text) or _ROOM_AREA.search(text):
+    if (
+        _BEDROOM_TERMS.search(text)
+        or _SIZES.search(text)
+        or _ROOM_AREA.search(text)
+        or _ROOM_AFTER_SIZE.search(text)
+    ):
         return True
     if (_STUDY_ZONE.search(text) and _ZONE.search(text)) or (
         _ADHESIVE_RAIL.search(text) and ("커튼" in text or manufacturer)
@@ -257,6 +265,9 @@ def update_requirements(
 
     text = _normalize(message)
     updates: dict[str, object] = {"active": True}
+    for match in _ROOM_AFTER_SIZE.finditer(text):
+        if dims := _dimensions(match):
+            updates["room_mm"] = dims
     for match in _PYEONG.finditer(text):
         if _HOME_AREA_PREFIX.search(text[: match.start()]):
             continue

@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from uuid import uuid4
 
@@ -44,19 +44,8 @@ def wait_port(number, process, timeout=65):
     raise RuntimeError(f"Local service failed to start on port {number}")
 
 
-def main():
-    p = argparse.ArgumentParser()
-    p.add_argument(
-        "--check-api",
-        action="store_true",
-        help="Exercise database, login and retrieval without loading a model",
-    )
-    p.add_argument("--run", default="epoch1")
-    p.add_argument(
-        "--sources", action="store_true", help="Run the separate synthetic source-display check"
-    )
-    args = p.parse_args()
-    run = WORK / args.run
+@contextmanager
+def storefront():
     with (
         tempfile.TemporaryDirectory(prefix="api-test-", dir=WORK) as tmp,
         ExitStack() as stack,
@@ -153,56 +142,74 @@ def main():
                 },
             )
             r.raise_for_status()
-            questions = json.loads(
-                Path(__file__).with_name("synthetic_questions.json").read_text("utf8")
-            )["source_questions" if args.sources else "questions"]
-            results = []
-            for question in questions:
-                trace = run / "inference.jsonl"
-                before = trace.stat().st_size if trace.exists() else 0
-                r = client.post(
-                    "/api/interior-consult/messages",
-                    json=dict(question=question, session_id=session, turn_id=str(uuid4())),
-                )
-                if args.check_api:
-                    assert r.status_code == 503 and "로컬 가구 상담 모델" in r.json()["detail"], (
-                        r.status_code
-                    )
-                    print(
-                        "PASS signup, MySQL session, BGE retrieval and local-provider fail-closed response"
-                    )
-                    return
-                r.raise_for_status()
-                with trace.open("rb") as f:
-                    f.seek(before)
-                    calls = [json.loads(line) for line in f]
-                assert calls and all(c["active"] for c in calls)
-                results.append(
-                    dict(
-                        question=question,
-                        http_status=r.status_code,
-                        **r.json(),
-                        calls=calls,
-                    )
-                )
-                print("synthetic API turn", len(results), r.status_code, flush=True)
-            history = client.get("/api/interior-consult/sessions/" + session + "/messages")
-            history.raise_for_status()
-            assert len(history.json()["messages"]) == 2 * len(questions)
-            target = "synthetic_sources.json" if args.sources else "synthetic_api.json"
-            (run / target).write_text(
-                json.dumps(
-                    dict(
-                        is_synthetic=True,
-                        store="disposable MySQL",
-                        catalog="empty",
-                        turns=results,
-                    ),
-                    ensure_ascii=False,
-                    indent=2,
-                ),
-                "utf8",
+            yield client, conn
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument(
+        "--check-api",
+        action="store_true",
+        help="Exercise database, login and retrieval without loading a model",
+    )
+    p.add_argument("--run", default="epoch1")
+    p.add_argument(
+        "--sources", action="store_true", help="Run the separate synthetic source-display check"
+    )
+    args = p.parse_args()
+    run = WORK / args.run
+    with storefront() as (client, _):
+        session = str(uuid4())
+        questions = json.loads(
+            Path(__file__).with_name("synthetic_questions.json").read_text("utf8")
+        )["source_questions" if args.sources else "questions"]
+        results = []
+        for question in questions:
+            trace = run / "inference.jsonl"
+            before = trace.stat().st_size if trace.exists() else 0
+            r = client.post(
+                "/api/interior-consult/messages",
+                json=dict(question=question, session_id=session, turn_id=str(uuid4())),
             )
+            if args.check_api:
+                assert r.status_code == 503 and "로컬 가구 상담 모델" in r.json()["detail"], (
+                    r.status_code
+                )
+                print(
+                    "PASS signup, MySQL session, BGE retrieval and local-provider fail-closed response"
+                )
+                return
+            r.raise_for_status()
+            with trace.open("rb") as f:
+                f.seek(before)
+                calls = [json.loads(line) for line in f]
+            assert calls and all(c["active"] for c in calls)
+            results.append(
+                dict(
+                    question=question,
+                    http_status=r.status_code,
+                    **r.json(),
+                    calls=calls,
+                )
+            )
+            print("synthetic API turn", len(results), r.status_code, flush=True)
+        history = client.get("/api/interior-consult/sessions/" + session + "/messages")
+        history.raise_for_status()
+        assert len(history.json()["messages"]) == 2 * len(questions)
+        target = "synthetic_sources.json" if args.sources else "synthetic_api.json"
+        (run / target).write_text(
+            json.dumps(
+                dict(
+                    is_synthetic=True,
+                    store="disposable MySQL",
+                    catalog="empty",
+                    turns=results,
+                ),
+                ensure_ascii=False,
+                indent=2,
+            ),
+            "utf8",
+        )
 
 
 if __name__ == "__main__":
