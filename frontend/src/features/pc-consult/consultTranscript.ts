@@ -37,7 +37,7 @@ export function initialConsultChatState(now?: string): ChatState {
     initialChatState(),
     [
       assistant(
-        "개인용 PC 상담 시연입니다. 아래에서 상담 유형과 조건을 선택해 주세요. 음성이나 글로 보내신 요청은 메모로 남습니다.",
+        "개인용 PC 상담 시연입니다. 아래에서 상담 유형과 조건을 선택해 주세요. 말이나 글로 조건을 입력하고 화면의 후보를 선택할 수 있습니다.",
       ),
     ],
     LOCAL_SESSION,
