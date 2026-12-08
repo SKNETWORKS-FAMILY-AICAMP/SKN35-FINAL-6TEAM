@@ -6,6 +6,10 @@
     python voice-tts/tools/transfer.py list --url https://<pod>-8000.proxy.runpod.net --token-file <파일>
     python voice-tts/tools/transfer.py get  --url ... --token-file ... --remote runs/a.tar --local D:/x/a.tar
     python voice-tts/tools/transfer.py put  --url ... --token-file ... --local wav.tar --remote in/wav.tar
+    python voice-tts/tools/transfer.py close --url ... --token-file ...
+
+close 는 결과를 다 받은 뒤에 씁니다. in/SHUTDOWN 을 올리면 파드 감시가 20초 안에 파드를 지웁니다(podspec.py).
+지워졌는지는 팀 키로 파드 목록을 다시 봐서 확인합니다.
 """
 
 from __future__ import annotations
@@ -137,9 +141,32 @@ def put(base: str, token: str, local: Path, remote: str) -> None:
     print(json.dumps({"local": str(local), "remote": remote, "size": size, "sha256": expected}))
 
 
+def close(base: str, token: str) -> None:
+    """파드 감시에 지금 지우라고 알립니다. 이미 알렸으면(409) 그대로 둡니다."""
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+    def action():
+        with _request(
+            f"{base}/files/in/SHUTDOWN?offset=0",
+            token,
+            method="PUT",
+            data=stamp.encode(),
+            headers={"Content-Type": "application/octet-stream"},
+        ):
+            return "requested"
+
+    try:
+        state = _retry(action, "종료 요청")
+    except urllib.error.HTTPError as exc:
+        if exc.code != 409:
+            raise
+        state = "already requested"
+    print(json.dumps({"shutdown": state, "at": stamp}))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("action", choices=["list", "get", "put"])
+    parser.add_argument("action", choices=["list", "get", "put", "close"])
     parser.add_argument("--url", required=True, help="https://<pod>-<port>.proxy.runpod.net")
     parser.add_argument("--token-file", type=Path, required=True)
     parser.add_argument("--remote")
@@ -147,7 +174,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     token = args.token_file.read_text(encoding="utf-8").strip()
     base = args.url.rstrip("/")
-    if args.action == "list":
+    if args.action == "close":
+        close(base, token)
+    elif args.action == "list":
         print(json.dumps(list(listing(base, token).values()), ensure_ascii=False, indent=1))
     elif args.action == "get":
         if not (args.remote and args.local):

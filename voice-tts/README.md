@@ -56,6 +56,9 @@ SPEECH_TOKEN=<16자 이상> python voice-tts/server/app.py --engine voxcpm2 \
 
 - 파드 이름은 `voice-` 로 시작합니다.
 - 켜자마자 스스로 지우는 시각을 겁니다. 시각을 늘려도 켤 때 정한 상한은 넘지 못합니다.
+- 지우는 길은 셋입니다. 감시가 시각을 넘기면 지우고, 따로 도는 두 번째 타이머가 상한 1분 뒤에 한 번 더 지우고, 노트북이 `tools/transfer.py close` 로 `in/SHUTDOWN` 을 올리면 20초 안에 지웁니다.
+- 파드는 켜자마자 파드 전용 키로 자기 파드를 읽어 보고 `logs/guard.txt` 에 남깁니다. `fail` 이면 스스로 못 지울 수 있으니 바로 손으로 지웁니다.
+- 결과를 받으면 상한을 기다리지 않고 바로 지웁니다. 지운 뒤 파드 목록에 `voice-` 파드가 없는지 다시 봅니다.
 - 네트워크 볼륨과 서버리스 엔드포인트는 쓰지 않습니다.
 - SSH 는 켜지 않습니다. 파일은 `pod/filewindow.py` 로 주고받습니다.
 - RunPod 프록시는 파이썬 기본 User-Agent(`Python-urllib/…`)를 403 으로 막습니다. 프록시 주소로 보내는 요청에는 User-Agent 를 따로 넣습니다.

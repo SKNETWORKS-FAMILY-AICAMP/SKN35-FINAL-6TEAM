@@ -100,3 +100,10 @@ def test_listing_hash_matches_file(window, tmp_path):
     rows = transfer.listing(base, TOKEN)
     assert rows["x.txt"]["size"] == 5
     assert rows["x.txt"]["sha256"] == transfer.sha256_of(root / "x.txt")
+
+
+def test_close_asks_the_pod_to_shut_down_once(window):
+    base, root = window
+    transfer.close(base, TOKEN)
+    assert (root / "in" / "SHUTDOWN").exists()
+    transfer.close(base, TOKEN)  # 두 번째는 409 를 받아도 멈추지 않는다

@@ -2,9 +2,15 @@
 
 모든 파드는 켜지자마자 스스로 지우는 감시부터 띄우고, 그다음에 BOOT 명령을 돌립니다.
 
-- 감시는 /workspace/.deadline(유닉스 초)을 20초마다 읽고, 그 시각이 지나면 `runpodctl remove pod` 를 부릅니다.
+- 감시는 /workspace/.deadline(유닉스 초)을 20초마다 읽고, 그 시각이 지나면 파드를 지웁니다.
 - 시각을 늘리려면 파드 안에서 그 파일을 새 값으로 바꿉니다. 그래도 HARD_MIN(켠 때부터 분)을 넘지는 못합니다.
 - 파일이 비었거나 숫자가 아니면 바로 지웁니다. 감시가 멈추는 쪽보다 파드가 지워지는 쪽이 낫습니다.
+- 노트북이 파일 창구로 in/SHUTDOWN 을 올리면(transfer.py close) 20초 안에 지웁니다. 결과를 다 받은 뒤에 씁니다.
+- 감시와 따로 도는 두 번째 타이머가 HARD_MIN 1분 뒤에 한 번 더 지웁니다. 감시 루프가 죽어도 상한은 지킵니다.
+- 지울 때는 `runpodctl remove pod` 에 이어 파드 전용 키로 GraphQL podTerminate 를 한 번 더 보냅니다.
+  파드 전용 키는 그 파드만 읽고 지울 수 있습니다. 계정 전체를 묻는 `runpodctl get pod` 는 이 키로 Unauthorized 가 납니다.
+- 켜자마자 그 키로 자기 파드를 읽어 보고 결과를 out/logs/guard.txt 와 status.jsonl(step guard)에 남깁니다.
+  fail 이면 파드가 스스로 지우지 못할 수 있으니 MCP 로 바로 지웁니다.
 - BOOT 가 실패해도 컨테이너는 `sleep infinity` 로 살아 있어서 감시가 계속 돕니다.
 
     python voice-tts/tools/podspec.py filewindow --name voice-xfer --sha <커밋> --token-file <파일> --cpu cpu3c
@@ -25,22 +31,58 @@ REPO_RAW = "https://raw.githubusercontent.com/SKNETWORKS-FAMILY-AICAMP/SKN35-FIN
 REPO_GIT = "https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN35-FINAL-6TEAM.git"
 
 START = r"""W=${WORKSPACE_DIR:-/workspace}
-mkdir -p "$W/out"
+mkdir -p "$W/out/in" "$W/out/logs"
 D="$W/.deadline"
 NOW=$(date +%s)
 H=$((NOW + ${HARD_MIN:-40} * 60))
 [ -s "$D" ] || echo $((NOW + ${LIFE_MIN:-20} * 60)) > "$D"
+cat > "$W/podkey.py" <<'EOF'
+import json, os, sys, urllib.request
+pod = os.environ.get("RUNPOD_POD_ID", "")
+check = sys.argv[1:] == ["check"]
+if check:
+    query = 'query { pod(input: {podId: "%s"}) { id desiredStatus } }' % pod
+else:
+    query = 'mutation { podTerminate(input: {podId: "%s"}) }' % pod
+url = os.environ.get("RUNPOD_GRAPHQL_URL", "https://api.runpod.io/graphql")
+headers = {"Content-Type": "application/json", "User-Agent": "buildwise-voice-guard/1",
+           "Authorization": "Bearer " + os.environ.get("RUNPOD_API_KEY", "")}
+request = urllib.request.Request(url, data=json.dumps({"query": query}).encode(), headers=headers)
+try:
+    body = urllib.request.urlopen(request, timeout=30).read().decode()
+except Exception as exc:
+    print("fail", getattr(exc, "code", type(exc).__name__))
+    sys.exit(1)
+ok = bool(pod) and '"errors"' not in body and (not check or pod in body)
+print("ok" if ok else "fail", body[:200])
+sys.exit(0 if ok else 1)
+EOF
+kill_pod() {
+  echo "$(date -u +%FT%TZ) $1" >> "$W/watchdog.log"
+  runpodctl remove pod "${RUNPOD_POD_ID:-}" >> "$W/watchdog.log" 2>&1
+  python3 "$W/podkey.py" >> "$W/watchdog.log" 2>&1
+}
 (
   while :; do
     n=$(date +%s); d=$(cat "$D" 2>/dev/null)
     case "$d" in ''|*[!0-9]*) d=0;; esac
     [ "$d" -gt "$H" ] && d=$H
-    if [ "$n" -ge "$d" ]; then
-      echo "$(date -u +%FT%TZ) deadline $d reached" >> "$W/watchdog.log"
-      runpodctl remove pod "${RUNPOD_POD_ID:-}" >> "$W/watchdog.log" 2>&1
-    fi
+    [ -e "$W/out/in/SHUTDOWN" ] && d=0
+    [ "$n" -ge "$d" ] && kill_pod "deadline $d reached"
     sleep 20
   done
+) &
+(
+  sleep $((H - NOW + 60))
+  while :; do kill_pod "hard limit, second timer"; sleep 60; done
+) &
+(
+  G=fail
+  for i in 1 2 3; do
+    python3 "$W/podkey.py" check > "$W/out/logs/guard.txt" 2>&1 && { G=ok; break; }
+    sleep 5
+  done
+  printf '{"t":"%s","step":"guard","state":"%s"}\n' "$(date -u +%FT%TZ)" "$G" >> "$W/out/status.jsonl"
 ) &
 bash -c "$BOOT" > "$W/boot.log" 2>&1
 echo "boot exited $?" >> "$W/boot.log"

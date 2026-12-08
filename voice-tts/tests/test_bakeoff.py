@@ -4,9 +4,17 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import secrets
+import shutil
+import subprocess
 import sys
+import threading
 from argparse import Namespace
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -126,3 +134,77 @@ def test_job_spec_refuses_script_outside_voice_tts():
     except SystemExit:
         return
     raise AssertionError("voice-tts 밖 경로를 받았다")
+
+
+def test_pod_start_has_shutdown_file_second_timer_and_key_check():
+    start = podspec.START
+    assert '[ -e "$W/out/in/SHUTDOWN" ] && d=0' in start
+    assert "sleep $((H - NOW + 60))" in start
+    assert 'python3 "$W/podkey.py" check > "$W/out/logs/guard.txt"' in start
+    assert '"step":"guard"' in start
+    bash = shutil.which("bash")
+    probe = (
+        subprocess.run([bash, "-c", "echo ok"], capture_output=True, text=True) if bash else None
+    )
+    if not probe or probe.stdout.strip() != "ok":
+        pytest.skip("bash 가 없다")
+    result = subprocess.run([bash, "-n", "-c", start], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
+def podkey_source() -> str:
+    head = "cat > \"$W/podkey.py\" <<'EOF'\n"
+    start = podspec.START.index(head) + len(head)
+    return podspec.START[start : podspec.START.index("\nEOF\n", start) + 1]
+
+
+def test_podkey_reads_and_terminates_only_its_own_pod(tmp_path):
+    seen = []
+
+    class Graphql(BaseHTTPRequestHandler):
+        def do_POST(self):
+            query = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["query"]
+            seen.append((self.headers["Authorization"], query))
+            pod = {"pod": {"id": "pod123", "desiredStatus": "RUNNING"}}
+            data = json.dumps(
+                {"data": pod if query.startswith("query") else {"podTerminate": None}}
+            )
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data.encode())
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Graphql)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    script = tmp_path / "podkey.py"
+    script.write_bytes(podkey_source().encode("utf-8"))
+    key = secrets.token_hex(8)
+    env = {**os.environ, "RUNPOD_POD_ID": "pod123", "RUNPOD_API_KEY": key}
+    env["RUNPOD_GRAPHQL_URL"] = f"http://127.0.0.1:{server.server_address[1]}/graphql"
+
+    def call(*args):
+        return subprocess.run(
+            [sys.executable, str(script), *args],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+
+    try:
+        check, kill = call("check"), call()
+        env["RUNPOD_POD_ID"] = "other"
+        wrong = call("check")
+    finally:
+        server.shutdown()
+    assert check.returncode == 0 and check.stdout.startswith("ok")
+    assert kill.returncode == 0
+    assert wrong.returncode == 1  # 답에 자기 파드가 없으면 실패로 본다
+    assert seen[0] == (
+        f"Bearer {key}",
+        'query { pod(input: {podId: "pod123"}) { id desiredStatus } }',
+    )
+    assert seen[1][1] == 'mutation { podTerminate(input: {podId: "pod123"}) }'
