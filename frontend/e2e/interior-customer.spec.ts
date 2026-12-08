@@ -158,15 +158,19 @@ test("문과 창이 같은 벽에서 겹치지 않게 하고, 겹치면 고칠 �
   await expect(page.getByRole("button", { name: "가구 고르기" })).toBeEnabled();
 });
 
-test("배치에서 가구를 쪽으로 고르거나, 각도 칸·손잡이로 아무 각도로나 돌린다", async ({
-  page,
-}) => {
+test("배치에서 가구를 쪽으로 고르거나, 각도 칸·손잡이로 아무 각도로나 돌린다", async ({ page }) => {
   await page.goto(EXAMPLE);
   await fillRoom(page, "330", "420");
   await buy(page, "침대");
   await page.getByRole("button", { name: "가구 고르기" }).click();
   await page.getByTestId("candidate").first().getByRole("button").click();
+  // 고르자마자 그 가구 앞에 손잡이가 있다. 가구를 따로 누르지 않아도 된다.
+  await expect(page.getByTestId("turn-handle")).toHaveAccessibleName("침대 돌리기");
   await page.getByRole("button", { name: "배치 확인하기" }).click();
+  await expect(page.getByTestId("turn-handle")).toBeVisible();
+  // 빈 바닥을 눌러 고른 것을 풀어도 첫 가구에 손잡이가 남는다.
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("turn-handle")).toBeVisible();
 
   await page.getByTestId("room-tag-bed").click();
   const facing = page.getByRole("group", { name: "방향: 머리를 두는 쪽" });

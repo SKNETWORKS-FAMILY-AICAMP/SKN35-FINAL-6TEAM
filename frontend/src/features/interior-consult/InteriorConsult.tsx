@@ -218,6 +218,15 @@ export function InteriorConsult({
   const [corner, setCorner] = useState(0);
   const [side, setSide] = useState<"room" | "office">("room");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // 돌림 손잡이는 어느 단계에서나 늘 한 가구 앞에 있다. 고른 가구가 없으면 첫 가구에 둔다.
+  // 책상 짝 의자는 책상을 따라 움직이니 책상을 고른 것으로 본다.
+  const activeId = useMemo(() => {
+    const picked = state.items.find((item) => item.id === selectedId);
+    const desk = state.items.find((item) => item.role === "desk");
+    if (picked?.role === "chair" && desk) return desk.id;
+    if (picked) return picked.id;
+    return (state.items.find((item) => item.role !== "chair") ?? state.items[0])?.id ?? null;
+  }, [state.items, selectedId]);
   const [routeId, setRouteId] = useState<string | null>(null);
   const [peek, setPeek] = useState<Product | null>(null);
   const [tab, setTab] = useState<Role | null>(null);
@@ -477,6 +486,7 @@ export function InteriorConsult({
               setTab(product.role);
               setPeek(null);
               dispatch({ type: "PICK", product });
+              setSelectedId(product.role);
             }}
             onPeek={setPeek}
             onRetry={() => {
@@ -502,7 +512,7 @@ export function InteriorConsult({
             state={state}
             dispatch={dispatch}
             verdict={verdict}
-            selectedId={selectedId}
+            selectedId={activeId}
             onSelect={setSelectedId}
             onRoute={setRouteId}
           />
@@ -582,7 +592,7 @@ export function InteriorConsult({
                   verdict={verdict}
                   view={view}
                   corner={corner}
-                  selectedId={state.step === "place" ? selectedId : null}
+                  selectedId={activeId}
                   routeId={routeId}
                   ghost={ghost}
                   onSelect={setSelectedId}

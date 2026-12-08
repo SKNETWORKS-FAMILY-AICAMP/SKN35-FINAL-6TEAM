@@ -203,7 +203,7 @@ export function PlaceStep({
                 type="button"
                 aria-pressed={item.id === selectedId}
                 disabled={item === chair}
-                onClick={() => onSelect(item.id === selectedId ? null : item.id)}
+                onClick={() => onSelect(item.id)}
               >
                 <RoleIcon role={item.role} />
                 <strong>{item.label}</strong>
