@@ -99,6 +99,7 @@ def main(argv: list[str] | None = None) -> int:
         "--dev-seeds", type=lambda s: [int(x) for x in s.split(",")], default=[1, 2, 3]
     )
     parser.add_argument("--style")
+    parser.add_argument("--lora", type=Path, help="VoxCPM2 LoRA 체크포인트 폴더(step_*)")
     parser.add_argument("--max-minutes", type=float, default=40)
     args = parser.parse_args(argv)
 
@@ -120,6 +121,7 @@ def main(argv: list[str] | None = None) -> int:
         reference_wav=Path(reference["wav"]),
         reference_text=reference["text"],
         style=args.style,
+        lora=args.lora,
     )
     load_seconds = time.perf_counter() - started
     for text in WARMUP:

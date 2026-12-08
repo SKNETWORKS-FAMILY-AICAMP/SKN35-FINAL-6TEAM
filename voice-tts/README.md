@@ -23,6 +23,8 @@
 | `pod/filewindow.py` | 파드와 노트북 사이에 파일을 주고받는 창구. 모든 요청에 토큰이 필요하고, 끊긴 전송은 이어서 합니다 |
 | `tools/transfer.py` | 노트북 쪽 받기, 올리기. 끝나면 sha256 을 맞춰 봅니다 |
 | `tools/podspec.py` | 파드를 만들 때 넣을 요청 본문을 찍습니다. 파드는 켜지자마자 정한 시각에 스스로 지우는 감시부터 띄웁니다. `job` 은 이 폴더만 받아 스크립트를 돌립니다 |
+| `train/build_manifest.py` | KSS 학습 묶음으로 VoxCPM2 LoRA 학습 목록을 만듭니다. 클립 앞뒤 무음을 맞추고 짧은 클립을 잇습니다(파드) |
+| `train/pod_train.sh` | LoRA 학습 한 회차(파드): 설치, 데이터, 학습, 에폭마다 개발용 평가, 묶기. 학습 스크립트는 voxcpm 2.0.3 태그 판을 받아 해시를 맞춥니다 |
 | `server/app.py` | 모델 음성 서버. 백엔드 `HttpProvider` 가 부르는 `POST /speech` 를 받아 24kHz WAV 전체를 돌려줍니다 |
 | `tests/` | 위 도구의 시험 |
 

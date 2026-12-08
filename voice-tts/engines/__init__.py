@@ -18,6 +18,8 @@ def load_engine(
     style: str | None = None,
     lora: Path | None = None,
 ):
+    if lora is not None and not name.startswith("voxcpm2"):
+        raise ValueError(f"LoRA 는 VoxCPM2 엔진만 받습니다: {name}")
     if name == "voxcpm2":  # 기준 음성만 주는 복제(말투 지시를 붙일 수 있음)
         from .voxcpm2 import VoxCPM2Engine
 
