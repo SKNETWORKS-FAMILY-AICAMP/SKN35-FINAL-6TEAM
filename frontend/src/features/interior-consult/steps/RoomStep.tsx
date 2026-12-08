@@ -10,6 +10,7 @@ import {
   ROLES,
   WALL_LABELS,
   WALLS,
+  windowSpan,
   won,
   type Opening,
   type Role,
@@ -58,6 +59,7 @@ function OpeningFields({
     a === b ? `${cm(a)}cm` : `${cm(a)}~${cm(b)}cm`,
   );
   const spot = nearestFree(room, opening, OPENING_SPACING) ?? nearestFree(room, opening);
+  const span = windowSpan(opening, room.height);
   return (
     <div className="ic-opening">
       <Segments
@@ -69,6 +71,7 @@ function OpeningFields({
       <div className="ic-fields">
         <CmField
           label={fromLabel}
+          testId={`${opening.id}-offset`}
           value={opening.offset}
           min={0}
           max={Math.max(0, long - opening.width)}
@@ -83,6 +86,26 @@ function OpeningFields({
             change({ width, clear: door && opening.clear ? width : opening.clear })
           }
         />
+        {!door && (
+          <>
+            <CmField
+              label="창 높이"
+              testId="window-height"
+              value={span.height}
+              min={300}
+              max={room.height}
+              onChange={(height) => change({ height })}
+            />
+            <CmField
+              label="바닥에서 창까지"
+              testId="window-sill"
+              value={span.sill}
+              min={0}
+              max={room.height - 300}
+              onChange={(sill) => change({ sill })}
+            />
+          </>
+        )}
       </div>
       {others.length > 0 && (
         <div className="ic-clash">
@@ -188,8 +211,10 @@ export function RoomStep({
       measured: Boolean(next.width && next.depth),
     });
   };
+  const [windowOpen, setWindowOpen] = useState(true);
   const door = room.openings.find((opening) => opening.id === "door");
   const window = room.openings.find((opening) => opening.id === "window");
+  const windowSize = window && windowSpan(window, room.height);
   const clash = openingClashes(room)[0];
   // 집에 있는 가구만 넣었으면 고를 것이 없어 바로 배치로 간다.
   const next = state.buy.length || !state.items.length ? "pick" : "place";
@@ -253,10 +278,16 @@ export function RoomStep({
           </summary>
           {door && <OpeningFields opening={door} state={state} dispatch={dispatch} />}
         </details>
-        <details className="ic-details">
+        <details
+          className="ic-details"
+          open={windowOpen}
+          onToggle={(event) => setWindowOpen(event.currentTarget.open)}
+        >
           <summary>
             <strong>창</strong>
-            {window ? `${WALL_LABELS[window.wall]}, 폭 ${cm(window.width)}cm` : "없음"}
+            {window && windowSize
+              ? `${WALL_LABELS[window.wall]}, 폭 ${cm(window.width)}cm, 높이 ${cm(windowSize.height)}cm`
+              : "없음"}
           </summary>
           {window && <OpeningFields opening={window} state={state} dispatch={dispatch} />}
           <label className="ic-check">
@@ -274,6 +305,7 @@ export function RoomStep({
             창이 있어요
           </label>
         </details>
+        <p className="pc-fineprint">방 그림에서 문이나 창 이름표를 끌면 벽을 따라 옮겨집니다.</p>
         {clash && (
           <p className="pc-error" role="alert">
             {OPENING_NAMES[clash[0].kind]}과 {OPENING_NAMES[clash[1].kind]}이{" "}

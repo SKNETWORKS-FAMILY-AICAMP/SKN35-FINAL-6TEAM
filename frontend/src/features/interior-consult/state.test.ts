@@ -69,7 +69,7 @@ describe("가구 상담 상태", () => {
           ...run([...ready, { type: "PICK", product: product("00228705") }]).items[0],
           x: 2130,
           y: 1950,
-          turn: 0,
+          angle: 0,
         },
       },
       { type: "OPENING", id: "door", change: { offset: 2200 } },

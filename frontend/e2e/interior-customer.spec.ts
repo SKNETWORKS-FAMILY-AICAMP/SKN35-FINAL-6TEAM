@@ -158,7 +158,9 @@ test("문과 창이 같은 벽에서 겹치지 않게 하고, 겹치면 고칠 �
   await expect(page.getByRole("button", { name: "가구 고르기" })).toBeEnabled();
 });
 
-test("배치에서 가구 방향을 쪽으로 고르거나 방 그림의 단추로 돌린다", async ({ page }) => {
+test("배치에서 가구를 쪽으로 고르거나, 단추·각도 칸·손잡이로 아무 각도로나 돌린다", async ({
+  page,
+}) => {
   await page.goto(EXAMPLE);
   await fillRoom(page, "330", "420");
   await buy(page, "침대");
@@ -168,14 +170,83 @@ test("배치에서 가구 방향을 쪽으로 고르거나 방 그림의 단추�
 
   await page.getByTestId("room-tag-bed").click();
   const facing = page.getByRole("group", { name: "방향: 머리를 두는 쪽" });
+  const angle = page.getByTestId("angle-input");
+  const handle = page.getByTestId("turn-handle");
   await facing.getByText("왼쪽", { exact: true }).click();
   await expect(facing.getByRole("radio", { name: "왼쪽" })).toBeChecked();
-  // 위에서 볼 때 시계 방향으로 돌면 머리가 왼쪽에서 위로 간다.
+  await expect(angle).toHaveValue("270");
+  // 단추는 15도씩 돌린다. 네 쪽 가운데 어디도 아니면 쪽 칸은 아무것도 고르지 않는다.
   await page.getByTestId("turn-right").click();
-  await expect(facing.getByRole("radio", { name: "위" })).toBeChecked();
+  await expect(angle).toHaveValue("285");
+  await expect(facing.getByRole("radio", { checked: true })).toHaveCount(0);
   await page.getByTestId("turn-left").click();
   await expect(facing.getByRole("radio", { name: "왼쪽" })).toBeChecked();
   await expect(page.getByTestId("room-status")).toHaveText("걸리는 곳이 없습니다.");
+
+  // 각도 칸에 적으면 방 그림의 가구가 그 각도로 선다.
+  await angle.fill("30");
+  await expect(handle).toHaveAttribute("aria-valuenow", "30");
+  await expect(page.getByTestId("room-item-bed")).toHaveAttribute(
+    "style",
+    /rotateZ\((30|390)deg\)/,
+  );
+
+  // 손잡이를 끌면 15도에 붙어 돈다.
+  await handle.scrollIntoViewIfNeeded();
+  const knob = (await handle.boundingBox())!;
+  await page.mouse.move(knob.x + knob.width / 2, knob.y + knob.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(knob.x + 140, knob.y - 90, { steps: 8 });
+  await page.mouse.up();
+  const turnedTo = Number(await handle.getAttribute("aria-valuenow"));
+  expect(turnedTo).not.toBe(30);
+  expect(turnedTo % 15).toBe(0);
+  await expect(angle).toHaveValue(String(turnedTo));
+
+  // 손잡이에서 화살표는 15도, Shift 와 함께 1도.
+  await handle.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(handle).toHaveAttribute("aria-valuenow", String((turnedTo + 15) % 360));
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect(handle).toHaveAttribute("aria-valuenow", String((turnedTo + 16) % 360));
+});
+
+test("창 크기를 정하고, 방 그림에서 창을 벽을 따라 끌어 옮긴다", async ({ page }) => {
+  await page.goto(EXAMPLE);
+  await fillRoom(page, "300", "400");
+  await page.getByTestId("window-height").fill("150");
+  await page.getByTestId("window-sill").fill("60");
+  await expect(page.getByText("위쪽 벽, 폭 130cm, 높이 150cm")).toBeVisible();
+  // 창과 바닥에서 창까지를 더해 천장(230cm)을 넘으면 바닥에서 창까지를 줄인다.
+  await page.getByTestId("window-height").fill("200");
+  await expect(page.getByTestId("window-sill")).toHaveValue("30");
+  await page.getByTestId("window-height").fill("250");
+  await expect(page.getByText("30~230cm로 적어 주세요.")).toBeVisible();
+  await page.getByTestId("window-height").fill("150");
+
+  await page.getByRole("group", { name: "창이 있는 벽" }).getByText("아래쪽 벽").click();
+  await page.getByRole("button", { name: "위에서 보기" }).click();
+  const tag = page.getByTestId("opening-tag-window");
+  const offset = page.getByTestId("window-offset");
+  const before = Number(await offset.inputValue());
+
+  // 글쇠로는 5cm, Shift 와 함께 1cm.
+  await tag.focus();
+  await page.keyboard.press("Shift+ArrowLeft");
+  await expect(offset).toHaveValue(String(before - 1));
+
+  // 문 쪽으로 끌면 겹친다고 알리고, 빈 자리로 옮기면 풀린다.
+  await tag.scrollIntoViewIfNeeded();
+  const box = (await tag.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x - 700, box.y + box.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await expect(offset).toHaveValue("0");
+  await expect(tag).toHaveAttribute("data-bad", "true");
+  await expect(page.getByRole("alert")).toContainText("겹칩니다");
+  await page.getByRole("button", { name: "가까운 빈 자리로 옮기기" }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
 test("휴대폰 폭에서 방이 위에 붙고 옆으로 밀리지 않는다", async ({ page }) => {

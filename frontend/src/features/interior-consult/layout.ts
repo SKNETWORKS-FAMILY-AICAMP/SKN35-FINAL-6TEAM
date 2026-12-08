@@ -2,7 +2,9 @@
  * 방 안 배치 검사. 서버의 `app.domains.interior.consultation.layout.check_layout` 과 같은 규칙이다.
  * 끌어 옮기는 동안 바로 답해야 해서 화면에서도 계산한다. 두 쪽이 같은 답을 내는지는
  * `data/fixtures/interior_layout_cases.json` 을 함께 읽는 시험으로 확인한다.
+ * 비스듬히 돌린 가구는 꼭짓점(shape)으로 판정한다. 서버 규칙은 네모만 받으므로 그 경우는 화면에만 있다.
  */
+import { polyInside, polysOverlap, rectPoly, type Poly } from "./geometry";
 
 export interface Rect {
   x: number;
@@ -14,7 +16,10 @@ export interface Rect {
 export interface Area {
   id: string;
   name: string;
+  /** 비스듬한 도형이면 감싸는 네모 */
   rect: Rect;
+  /** 비스듬히 돌린 도형의 꼭짓점. 없으면 rect 그대로다 */
+  shape?: Poly;
 }
 
 const right = (rect: Rect) => rect.x + rect.width;
@@ -37,6 +42,20 @@ export function sharesEdge(a: Rect, b: Rect) {
 
 export function inside(rect: Rect, room: { width: number; depth: number }) {
   return rect.x >= 0 && rect.y >= 0 && right(rect) <= room.width && bottom(rect) <= room.depth;
+}
+
+const shapeOf = (area: Pick<Area, "rect" | "shape">) => area.shape ?? rectPoly(area.rect);
+
+/** 두 자리가 겹치는가. 둘 다 네모면 서버와 같은 네모 계산이다 */
+export function areasOverlap(a: Pick<Area, "rect" | "shape">, b: Pick<Area, "rect" | "shape">) {
+  return a.shape || b.shape ? polysOverlap(shapeOf(a), shapeOf(b)) : overlaps(a.rect, b.rect);
+}
+
+export function areaInside(
+  area: Pick<Area, "rect" | "shape">,
+  room: { width: number; depth: number },
+) {
+  return area.shape ? polyInside(area.shape, room) : inside(area.rect, room);
 }
 
 export type Issue =
@@ -62,26 +81,31 @@ export function findIssues(input: LayoutInput): Issue[] {
   const { room, furniture, clear, chairs, passage, wanted } = input;
   const issues: Issue[] = [];
   for (const area of [...furniture, ...clear, ...(passage ? [passage] : [])]) {
-    if (!inside(area.rect, room)) issues.push({ kind: "outside", ids: [area.id] });
+    if (!areaInside(area, room)) issues.push({ kind: "outside", ids: [area.id] });
   }
   furniture.forEach((first, index) => {
     for (const second of furniture.slice(index + 1)) {
-      if (overlaps(first.rect, second.rect))
-        issues.push({ kind: "overlap", ids: [first.id, second.id] });
+      if (areasOverlap(first, second)) issues.push({ kind: "overlap", ids: [first.id, second.id] });
     }
   });
-  const byId = new Map(furniture.map((area) => [area.id, area.rect]));
+  const byId = new Map(furniture.map((area) => [area.id, area]));
   for (const [desk, chair] of chairs) {
-    const deskRect = byId.get(desk);
-    const chairRect = byId.get(chair);
-    if (deskRect && chairRect && !sharesEdge(chairRect, deskRect))
+    const deskArea = byId.get(desk);
+    const chairArea = byId.get(chair);
+    // 비스듬한 책상의 의자 자리는 책상 앞면에 붙여 만들므로 따로 재지 않는다.
+    if (
+      deskArea &&
+      chairArea &&
+      !deskArea.shape &&
+      !chairArea.shape &&
+      !sharesEdge(chairArea.rect, deskArea.rect)
+    )
       issues.push({ kind: "chair", ids: [desk, chair] });
   }
   for (const area of furniture) {
-    if (passage && overlaps(area.rect, passage.rect))
-      issues.push({ kind: "route", ids: [area.id] });
+    if (passage && areasOverlap(area, passage)) issues.push({ kind: "route", ids: [area.id] });
     for (const zone of clear) {
-      if (overlaps(area.rect, zone.rect)) issues.push({ kind: "clear", ids: [area.id, zone.id] });
+      if (areasOverlap(area, zone)) issues.push({ kind: "clear", ids: [area.id, zone.id] });
     }
   }
   if (passage && wanted !== null) {

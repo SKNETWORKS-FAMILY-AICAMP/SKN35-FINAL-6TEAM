@@ -1,5 +1,5 @@
 /** 견적에 붙는 배치 그림. 인쇄해도 치수를 읽을 수 있게 선과 글자로만 그린다. */
-import { footprint, openingRect, pairedChair } from "./arrange";
+import { footprint, openingRect, outline, pairedChair } from "./arrange";
 import { cm, type Placement, type Room } from "./types";
 
 export function PlanSketch({ room, items }: { room: Room; items: Placement[] }) {
@@ -30,16 +30,23 @@ export function PlanSketch({ room, items }: { room: Room; items: Placement[] }) 
         .filter((item) => item !== chair)
         .map((item) => {
           const rect = footprint(item);
+          const shape = outline(item);
           const x = rect.x + rect.width / 2;
           const y = rect.y + rect.depth / 2;
           return (
             <g key={item.id} className="ic-plan-item">
-              <rect x={rect.x} y={rect.y} width={rect.width} height={rect.depth} />
+              {shape ? (
+                <polygon points={shape.map((at) => `${at.x},${at.y}`).join(" ")} />
+              ) : (
+                <rect x={rect.x} y={rect.y} width={rect.width} height={rect.depth} />
+              )}
               <text x={x} y={y - 70}>
                 {item.label}
               </text>
               <text x={x} y={y + 90} className="ic-plan-size">
-                {cm(rect.width)}×{cm(rect.depth)}
+                {shape
+                  ? `${cm(item.width)}×${cm(item.depth)} · ${item.angle}도`
+                  : `${cm(rect.width)}×${cm(rect.depth)}`}
               </text>
             </g>
           );

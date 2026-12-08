@@ -805,6 +805,21 @@
   flex: 1 1 0;
   min-width: 0;
 }
+/* 각도: 막대와 숫자 칸을 한 줄에 */
+.ic-position > .ic-angle {
+  grid-column: 1 / -1;
+}
+.ic-angle-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px;
+  align-items: center;
+  gap: 12px;
+}
+.ic-angle-row input[type="range"] {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+}
 .ic-position dl {
   grid-column: 1 / -1;
   display: grid;
@@ -1062,7 +1077,8 @@
   width: 100%;
   max-height: 110mm;
 }
-.ic-plan rect {
+.ic-plan rect,
+.ic-plan polygon {
   fill: none;
   stroke: #222;
   stroke-width: 14;
@@ -1070,7 +1086,8 @@
 .ic-plan .ic-plan-room {
   stroke-width: 50;
 }
-.ic-plan-item rect {
+.ic-plan-item rect,
+.ic-plan-item polygon {
   fill: #f2f2f2;
 }
 .ic-plan-door rect,

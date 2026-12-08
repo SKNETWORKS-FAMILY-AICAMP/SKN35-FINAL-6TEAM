@@ -1,4 +1,4 @@
-import { useState, type Dispatch } from "react";
+import { useId, useState, type Dispatch } from "react";
 import {
   autoArrange,
   clampTo,
@@ -7,8 +7,10 @@ import {
   pairedChair,
   passText,
   turnedTo,
+  turnOf,
   type Verdict,
 } from "../arrange";
+import { isQuarter, normalAngle } from "../geometry";
 import { RoleIcon } from "../RoleIcon";
 import { canOpen, type ConsultAction, type ConsultState } from "../state";
 import { cm, sizeText, type Role, type Turn } from "../types";
@@ -33,10 +35,65 @@ function facingOptions(role: Role) {
   const turns: Turn[] = [0, 1, 2, 3];
   return turns
     .map((turn) => ({
-      value: turn,
+      value: turn as number,
       label: FRONT[(FACING[role].back ? (turn + 2) % 4 : turn) as Turn],
     }))
     .sort((a, b) => ORDER.indexOf(a.label) - ORDER.indexOf(b.label));
+}
+
+/** 0~359도. 막대로 끌거나 숫자로 적는다 */
+function AngleField({ value, onChange }: { value: number; onChange: (angle: number) => void }) {
+  const id = useId();
+  const [typed, setTyped] = useState<string | null>(null);
+  const [seen, setSeen] = useState(value);
+  // 손잡이나 단추로 돌리면 적던 값을 버리고 실제 각도를 보인다.
+  if (seen !== value) {
+    setSeen(value);
+    if (typed !== null && normalAngle(Number(typed)) !== value) setTyped(null);
+  }
+  const shown = typed ?? String(value);
+  const number = Number(shown);
+  const problem = shown.trim() && !Number.isInteger(number) ? "정수로 적어 주세요." : null;
+  return (
+    <div className="pc-field ic-field ic-angle">
+      <label htmlFor={id}>각도</label>
+      <div className="ic-angle-row">
+        <input
+          type="range"
+          min={0}
+          max={359}
+          step={1}
+          value={value}
+          aria-label="각도 막대"
+          data-testid="angle-range"
+          onChange={(event) => onChange(Number(event.target.value))}
+        />
+        <span className="ic-unit">
+          <input
+            id={id}
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            data-testid="angle-input"
+            value={shown}
+            aria-invalid={problem !== null}
+            aria-describedby={`${id}-note`}
+            onChange={(event) => {
+              const next = event.target.value;
+              setTyped(next);
+              const angle = Number(next);
+              if (next.trim() && Number.isInteger(angle)) onChange(normalAngle(angle));
+            }}
+            onBlur={() => setTyped(null)}
+          />
+          <i aria-hidden="true">도</i>
+        </span>
+      </div>
+      <small id={`${id}-note`} className={problem ? "pc-error" : "ic-hint"}>
+        {problem ?? "위에서 볼 때 시계 방향입니다. 0도면 앞이 아래쪽을 봅니다."}
+      </small>
+    </div>
+  );
 }
 
 export function PlaceStep({
@@ -75,11 +132,12 @@ export function PlaceStep({
   return (
     <div className="ic-step">
       <StepHeading title="배치 확인">
-        방 그림에서 가구를 끌어 옮기세요.
+        방 그림에서 가구를 끌어 옮기세요. 고른 가구 앞의 둥근 손잡이를 끌면 아무 각도로나
+        돌아갑니다.
         <span className="ic-hover-only">
           {" "}
-          키보드로는 화살표 5cm, Shift와 함께 누르면 1cm 옮깁니다. R은 시계 방향, Shift+R은 반대로
-          돌립니다.
+          키보드로는 화살표 5cm, Shift와 함께 누르면 1cm 옮깁니다. R은 시계 방향으로 15도, Shift+R은
+          반대로 15도 돌립니다.
         </span>
       </StepHeading>
 
@@ -157,22 +215,28 @@ export function PlaceStep({
                     label="왼쪽 벽에서"
                     value={rect.x}
                     min={0}
-                    max={Math.max(0, room.width - rect.width)}
+                    max={Math.max(0, Math.floor(room.width - rect.width))}
                     onChange={(x) => move({ x })}
                   />
                   <CmField
                     label="위쪽 벽에서"
                     value={rect.y}
                     min={0}
-                    max={Math.max(0, room.depth - rect.depth)}
+                    max={Math.max(0, Math.floor(room.depth - rect.depth))}
                     onChange={(y) => move({ y })}
                   />
                   <Segments
                     label={`방향: ${FACING[item.role].label}`}
-                    value={item.turn}
+                    value={isQuarter(item.angle) ? turnOf(item.angle) : -1}
                     options={facingOptions(item.role)}
                     onChange={(turn) =>
-                      dispatch({ type: "MOVE", item: turnedTo(room, item, turn) })
+                      dispatch({ type: "MOVE", item: turnedTo(room, item, turn * 90) })
+                    }
+                  />
+                  <AngleField
+                    value={item.angle}
+                    onChange={(angle) =>
+                      dispatch({ type: "MOVE", item: turnedTo(room, item, angle) })
                     }
                   />
                   <dl>

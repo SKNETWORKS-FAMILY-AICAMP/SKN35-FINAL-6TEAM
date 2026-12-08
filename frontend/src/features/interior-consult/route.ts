@@ -3,18 +3,32 @@
  * 몸을 한 변이 w 인 네모로 보고, 벽과 가구에 닿지 않고 갈 수 있는 가장 큰 w 를 구한다.
  * 격자에 가구 사이 한가운데 선을 넣어 좁은 틈의 폭이 반올림으로 줄지 않게 한다.
  */
+import {
+  band,
+  boundsOf,
+  polysOverlap,
+  rectPoly,
+  squareClearance,
+  type Point,
+  type Poly,
+} from "./geometry";
 import { overlaps, type Rect } from "./layout";
 
-export interface Point {
-  x: number;
-  y: number;
+export type { Point } from "./geometry";
+
+/** 걸어가는 길을 막는 것. 비스듬한 가구는 꼭짓점이 있다 */
+export interface Block {
+  rect: Rect;
+  shape?: Poly;
 }
 
 export interface Front {
-  /** 가구 변. 두께 0 인 네모로 적는다 */
+  /** 가구 변. 두께 0 인 네모로 적는다. 비스듬한 변이면 변을 감싸는 네모 */
   edge: Rect;
   /** 사람이 서는 쪽 */
   side: "north" | "east" | "south" | "west";
+  /** 비스듬한 변의 양 끝과 바깥쪽 단위 방향. 있으면 edge·side 대신 이것으로 잰다 */
+  line?: { a: Point; b: Point; out: Point };
 }
 
 export interface Destination {
@@ -40,15 +54,45 @@ interface Floor {
   depth: number;
 }
 
-function clearance(point: Point, room: Floor, blocks: Rect[]) {
+const toBlock = (block: Rect | Block): Block => ("rect" in block ? block : { rect: block });
+
+/** 막힘이 이 네모나 띠와 겹치는가. 감싸는 네모가 떨어져 있으면 꼭짓점까지 보지 않는다 */
+function hits(block: Block, area: Rect | Poly) {
+  const box = Array.isArray(area) ? boundsOf(area) : area;
+  if (!overlaps(block.rect, box)) return false;
+  if (!block.shape && !Array.isArray(area)) return true;
+  return polysOverlap(
+    block.shape ?? rectPoly(block.rect),
+    Array.isArray(area) ? area : rectPoly(area),
+  );
+}
+
+function clearance(point: Point, room: Floor, blocks: Block[]) {
   let best = Math.min(point.x, point.y, room.width - point.x, room.depth - point.y);
-  for (const block of blocks) {
+  for (const { rect: block, shape } of blocks) {
     const dx = Math.max(block.x - point.x, point.x - (block.x + block.width));
     const dy = Math.max(block.y - point.y, point.y - (block.y + block.depth));
-    best = Math.min(best, Math.max(dx, dy));
+    const boxGap = Math.max(dx, dy);
+    // 꼭짓점까지 거리는 감싸는 네모까지보다 짧을 수 없다. 이미 더 가까운 것이 있으면 넘어간다.
+    if (boxGap >= best) continue;
+    best = shape ? Math.min(best, squareClearance(point, shape)) : boxGap;
     if (best <= 0) return 0;
   }
   return best;
+}
+
+/** 비스듬한 변 앞, 몸이 막 닿지 않는 거리의 점들 */
+function standingSpots(line: NonNullable<Front["line"]>, half: number): Point[] {
+  const length = Math.hypot(line.b.x - line.a.x, line.b.y - line.a.y);
+  const away = half * (Math.abs(line.out.x) + Math.abs(line.out.y)) + REACH / 2;
+  const count = Math.max(1, Math.ceil(length / (STEP * 2)));
+  return Array.from({ length: count + 1 }, (_, index) => {
+    const t = index / count;
+    return {
+      x: line.a.x + (line.b.x - line.a.x) * t + line.out.x * away,
+      y: line.a.y + (line.b.y - line.a.y) * t + line.out.y * away,
+    };
+  });
 }
 
 function gridLines(size: number, edges: number[], extra: number[]) {
@@ -66,7 +110,21 @@ function gridLines(size: number, edges: number[], extra: number[]) {
 }
 
 /** 변의 바깥쪽, 변 너비 안에 서 있고 변까지 사이에 다른 것이 없는가 */
-function standsAt(point: Point, { edge, side }: Front, within: number, blocks: Rect[]) {
+function standsAt(point: Point, { edge, side, line }: Front, within: number, blocks: Block[]) {
+  if (line) {
+    const length = Math.hypot(line.b.x - line.a.x, line.b.y - line.a.y);
+    if (!length) return false;
+    const dir = { x: (line.b.x - line.a.x) / length, y: (line.b.y - line.a.y) / length };
+    const rel = { x: point.x - line.a.x, y: point.y - line.a.y };
+    const along = rel.x * dir.x + rel.y * dir.y;
+    const away = rel.x * line.out.x + rel.y * line.out.y;
+    // 네모 몸은 비스듬한 변에 모서리가 먼저 닿는다. 몸 반폭 대신 그 방향으로 튀어나온 만큼을 쓴다.
+    const reach = (within - REACH) * (Math.abs(line.out.x) + Math.abs(line.out.y)) + REACH;
+    if (along < 0 || along > length || away <= 0 || away > reach) return false;
+    const foot = { x: line.a.x + dir.x * along, y: line.a.y + dir.y * along };
+    const between = band(foot, point, 1);
+    return !blocks.some((block) => hits(block, between));
+  }
   const upright = side === "east" || side === "west";
   const [at, from, to] = upright
     ? [point.y, edge.y, edge.y + edge.depth]
@@ -81,7 +139,7 @@ function standsAt(point: Point, { edge, side }: Front, within: number, blocks: R
   const between = upright
     ? { x: Math.min(point.x, edge.x), y: at - 1, width: away, depth: 2 }
     : { x: at - 1, y: Math.min(point.y, edge.y), width: 2, depth: away };
-  return !blocks.some((block) => overlaps(block, between));
+  return !blocks.some((block) => hits(block, between));
 }
 
 /** 길이가 짧은 것부터 꺼내는 힙 */
@@ -123,7 +181,7 @@ class Queue {
 }
 
 /** 꺾임이 잦은 격자 길을 폭을 지키는 선에서 곧게 편다. */
-function straighten(points: Point[], width: number, blocks: Rect[], room: Floor) {
+function straighten(points: Point[], width: number, blocks: Block[], room: Floor) {
   const free = (a: Point, b: Point) => {
     const half = (width - 1) / 2;
     const area = {
@@ -137,7 +195,7 @@ function straighten(points: Point[], width: number, blocks: Rect[], room: Floor)
       area.y >= -1 &&
       area.x + area.width <= room.width + 1 &&
       area.y + area.depth <= room.depth + 1 &&
-      !blocks.some((block) => overlaps(block, area))
+      !blocks.some((block) => hits(block, area))
     );
   };
   const result = [points[0]];
@@ -173,30 +231,47 @@ function straighten(points: Point[], width: number, blocks: Rect[], room: Floor)
 
 export function findRoutes({
   room,
-  blocks,
+  blocks: given,
   start,
   destinations,
   wanted,
 }: {
   room: Floor;
-  blocks: Rect[];
+  /** 네모만 넘겨도 된다 */
+  blocks: (Rect | Block)[];
   start: Point;
   destinations: Destination[];
   wanted: number;
 }): Route[] {
   if (!destinations.length) return [];
+  const blocks = given.map(toBlock);
   const half = wanted / 2;
-  const goals = destinations.flatMap((item) => item.fronts.map((front) => front.edge));
+  const fronts = destinations.flatMap((item) => item.fronts);
+  const goals = fronts.filter((front) => !front.line).map((front) => front.edge);
+  // 비스듬한 변 앞에 설 자리를 격자에 넣는다. 격자 칸만으로는 비스듬한 띠를 비켜 갈 수 있다.
+  const spots = fronts.flatMap(({ line }) => (line ? standingSpots(line, half) : []));
   const startAt = { x: Math.round(start.x), y: Math.round(start.y) };
   const xs = gridLines(
     room.width,
-    blocks.flatMap((block) => [block.x, block.x + block.width]),
-    [startAt.x, ...goals.flatMap((goal) => [goal.x - half, goal.x + goal.width + half])],
+    blocks.flatMap(({ rect, shape }) =>
+      shape ? shape.map((corner) => corner.x) : [rect.x, rect.x + rect.width],
+    ),
+    [
+      startAt.x,
+      ...goals.flatMap((goal) => [goal.x - half, goal.x + goal.width + half]),
+      ...spots.map((spot) => spot.x),
+    ],
   );
   const ys = gridLines(
     room.depth,
-    blocks.flatMap((block) => [block.y, block.y + block.depth]),
-    [startAt.y, ...goals.flatMap((goal) => [goal.y - half, goal.y + goal.depth + half])],
+    blocks.flatMap(({ rect, shape }) =>
+      shape ? shape.map((corner) => corner.y) : [rect.y, rect.y + rect.depth],
+    ),
+    [
+      startAt.y,
+      ...goals.flatMap((goal) => [goal.y - half, goal.y + goal.depth + half]),
+      ...spots.map((spot) => spot.y),
+    ],
   );
   const columns = xs.length;
   const total = columns * ys.length;

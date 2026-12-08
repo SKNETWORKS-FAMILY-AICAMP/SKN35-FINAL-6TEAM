@@ -56,6 +56,20 @@ export interface Opening {
   width: number;
   /** 열 때 비워 둘 깊이. 미닫이문과 창은 0 일 수 있다 */
   clear: number;
+  /** 창 높이. 문은 쓰지 않는다. 없으면 WINDOW_HEIGHT */
+  height?: number;
+  /** 바닥에서 창 아래까지. 문은 쓰지 않는다. 없으면 WINDOW_SILL */
+  sill?: number;
+}
+
+export const WINDOW_HEIGHT = 1200;
+export const WINDOW_SILL = 900;
+
+/** 창의 위아래. 방 높이를 넘지 않게 줄인다 */
+export function windowSpan(opening: Opening, ceiling: number) {
+  const sill = Math.min(Math.max(0, opening.sill ?? WINDOW_SILL), Math.max(0, ceiling - 100));
+  const height = Math.min(Math.max(100, opening.height ?? WINDOW_HEIGHT), ceiling - sill);
+  return { sill, height };
 }
 
 export interface Room extends Size {
@@ -69,9 +83,11 @@ export interface Placement extends Size {
   id: string;
   role: Role;
   label: string;
+  /** 가구를 감싸는 네모의 왼쪽 위 */
   x: number;
   y: number;
-  turn: Turn;
+  /** 위에서 볼 때 시계 방향 각도(0~359). 0 이면 등이 위쪽 벽을 보고 앞이 아래를 향한다 */
+  angle: number;
   /** 고른 상품이면 SKU, 이미 있는 가구면 null */
   sku: string | null;
   color: string;

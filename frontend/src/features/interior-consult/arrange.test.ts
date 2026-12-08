@@ -39,7 +39,7 @@ const item = (
   height: 750,
   x: 0,
   y: 0,
-  turn: 0,
+  angle: 0,
   sku: null,
   color: "white",
   productType: null,
@@ -60,7 +60,7 @@ describe("배치 판정", () => {
   it("두 가구 사이 틈의 폭을 1cm 안에서 잰다", () => {
     // 왼쪽 옷장과 오른쪽 소파 사이 430mm 가 책상으로 가는 유일한 길이다.
     const left = item("wardrobe", 1300, 600, { y: 2000, productType: "Wardrobe sliding" });
-    const right = item("sofa", 1270, 600, { x: 1730, y: 2000, turn: 2 });
+    const right = item("sofa", 1270, 600, { x: 1730, y: 2000, angle: 180 });
     const verdict = evaluate(room(), [desk, left, right], DEFAULT_RULES);
     const route = verdict.routes.find((found) => found.id === "desk")!;
     expect(route.width).toBeGreaterThanOrEqual(420);
@@ -69,7 +69,7 @@ describe("배치 판정", () => {
   });
 
   it("길이 막히면 폭이 0 이고 이유를 말한다", () => {
-    const wall = item("sofa", 3000, 600, { y: 2000, turn: 2 });
+    const wall = item("sofa", 3000, 600, { y: 2000, angle: 180 });
     const verdict = evaluate(room(), [desk, wall], DEFAULT_RULES);
     expect(verdict.issues.find((issue) => issue.key === "narrow:desk")?.text).toContain("막혔어요");
   });
@@ -91,8 +91,8 @@ describe("배치 판정", () => {
     });
 
     it("앞면을 벽에 붙이면 길이 없다", () => {
-      expect(widths([{ ...sofa, turn: 2 }], "sofa")).toBe(0);
-      const closet = item("wardrobe", 1500, 600, { turn: 2, productType: "Wardrobe sliding" });
+      expect(widths([{ ...sofa, angle: 180 }], "sofa")).toBe(0);
+      const closet = item("wardrobe", 1500, 600, { angle: 180, productType: "Wardrobe sliding" });
       expect(widths([closet], "wardrobe")).toBe(0);
     });
 
@@ -166,15 +166,17 @@ describe("옮기기", () => {
   });
 
   it("돌리면 가로세로가 바뀌고 방 안에 남는다", () => {
-    const next = turned(room(), { ...bed, x: 2100, y: 0 });
+    const next = turned(room(), { ...bed, x: 2100, y: 0 }, 90);
     expect(footprint(next)).toMatchObject({ width: 2000, depth: 900, x: 1000 });
   });
 
   it("양쪽으로 돌리고, 정한 방향으로 바로 돌린다", () => {
-    expect(turned(room(), bed, -1).turn).toBe(3);
-    expect(turned(room(), { ...bed, turn: 3 }).turn).toBe(0);
-    const facing = turnedTo(room(), { ...bed, x: 1000, y: 1000 }, 2);
-    expect(facing.turn).toBe(2);
+    expect(turned(room(), bed, -90).angle).toBe(270);
+    expect(turned(room(), { ...bed, angle: 270 }, 90).angle).toBe(0);
+    expect(turned(room(), { ...bed, x: 1000, y: 1000 }).angle).toBe(15);
+    expect(turned(room(), { ...bed, x: 1000, y: 1000 }, -15).angle).toBe(345);
+    const facing = turnedTo(room(), { ...bed, x: 1000, y: 1000 }, 180);
+    expect(facing.angle).toBe(180);
     // 가운데를 지키므로 반 바퀴 돌려도 자리는 그대로다.
     expect(footprint(facing)).toMatchObject({ x: 1000, y: 1000, width: 900, depth: 2000 });
   });

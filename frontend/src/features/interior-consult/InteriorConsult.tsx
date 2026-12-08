@@ -587,6 +587,7 @@ export function InteriorConsult({
                   ghost={ghost}
                   onSelect={setSelectedId}
                   onMove={(item) => dispatch({ type: "MOVE", item })}
+                  onOpening={(id, change) => dispatch({ type: "OPENING", id, change })}
                   label={`가로 ${cm(state.room.width)}cm 세로 ${cm(state.room.depth)}cm 방, 가구 ${items.length}개`}
                 />
               </div>

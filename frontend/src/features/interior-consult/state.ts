@@ -21,6 +21,9 @@ import {
   type Role,
   type Room,
   type Size,
+  WINDOW_HEIGHT,
+  WINDOW_SILL,
+  windowSpan,
 } from "./types";
 
 export const STEPS = ["room", "pick", "place", "quote"] as const;
@@ -58,7 +61,16 @@ export const EXAMPLE_ROOM: Room = {
   height: 2300,
   openings: [
     { id: "door", kind: "door", wall: "south", offset: 150, width: 800, clear: 800 },
-    { id: "window", kind: "window", wall: "north", offset: 850, width: 1300, clear: 0 },
+    {
+      id: "window",
+      kind: "window",
+      wall: "north",
+      offset: 850,
+      width: 1300,
+      clear: 0,
+      height: WINDOW_HEIGHT,
+      sill: WINDOW_SILL,
+    },
   ],
 };
 
@@ -126,7 +138,7 @@ export function productPlacement(product: Product): Placement | null {
     height: height!,
     x: 0,
     y: 0,
-    turn: 0,
+    angle: 0,
     sku: product.sku,
     color: product.color,
     productType: product.product_type,
@@ -141,7 +153,7 @@ function ownPlacement(role: Role, size: Size): Placement {
     label: `${ROLE_LABELS[role]}(있는 것)`,
     x: 0,
     y: 0,
-    turn: 0,
+    angle: 0,
     sku: null,
     color: "oak",
     productType: null,
@@ -153,7 +165,7 @@ export function place(state: ConsultState, item: Placement): Placement[] {
   const before = state.items.find((other) => other.role === item.role);
   const others = state.items.filter((other) => other.role !== item.role);
   if (before) {
-    const kept = clampTo(state.room, { ...item, x: before.x, y: before.y, turn: before.turn });
+    const kept = clampTo(state.room, { ...item, x: before.x, y: before.y, angle: before.angle });
     if (!evaluate(state.room, [...others, kept], state.rules).blocked)
       return state.items.map((other) => (other === before ? kept : other));
   }
@@ -171,6 +183,15 @@ export function place(state: ConsultState, item: Placement): Placement[] {
   return next;
 }
 
+/** 창 높이를 바꾸면 바닥에서 창까지를, 그 반대면 창 높이를 줄여 천장 안에 맞춘다 */
+function fitWindow(opening: Opening, change: Partial<Opening>, ceiling: number): Opening {
+  if (opening.kind !== "window") return opening;
+  let { height = WINDOW_HEIGHT, sill = WINDOW_SILL } = opening;
+  if (change.height !== undefined) sill = Math.max(0, Math.min(sill, ceiling - height));
+  else if (change.sill !== undefined) height = Math.min(height, ceiling - sill);
+  return { ...opening, height, sill };
+}
+
 /** tidy 는 문·창을 비켜 놓는 방법. 고객이 위치를 적는 중에는 옮기지 않는다 */
 function withRoom(
   state: ConsultState,
@@ -180,7 +201,12 @@ function withRoom(
   const openings = room.openings.map((opening) => {
     const long = wallLength(opening.wall, room);
     const width = Math.min(opening.width, long);
-    return { ...opening, width, offset: Math.min(Math.max(0, opening.offset), long - width) };
+    const fitted = {
+      ...opening,
+      width,
+      offset: Math.min(Math.max(0, opening.offset), long - width),
+    };
+    return opening.kind === "window" ? { ...fitted, ...windowSpan(opening, room.height) } : fitted;
   });
   const next = tidy({ ...room, openings });
   return {
@@ -208,12 +234,15 @@ export function reducer(state: ConsultState, action: ConsultAction): ConsultStat
       const { openings } = state.room;
       const before = openings.find((opening) => opening.id === action.id);
       const exists = Boolean(before);
+      const change = action.change;
       const next =
-        action.change === null
+        change === null
           ? openings.filter((opening) => opening.id !== action.id)
           : exists
             ? openings.map((opening) =>
-                opening.id === action.id ? { ...opening, ...action.change } : opening,
+                opening.id === action.id
+                  ? fitWindow({ ...opening, ...change }, change, state.room.height)
+                  : opening,
               )
             : [
                 ...openings,
@@ -384,14 +413,41 @@ export function loadDraft(owner: string): ConsultState | null {
       state: ConsultState;
     } | null;
     if (saved?.owner !== owner || !STEPS.includes(saved.state.step)) return null;
-    return {
+    return migrate({
       ...initialState(),
       ...saved.state,
       confirmedAt: saved.state.quoteId ? saved.state.confirmedAt : null,
-    };
+    });
   } catch {
     return null;
   }
+}
+
+/** 예전 초안: 가구는 90도 횟수(turn)로, 창은 높이 없이 저장했다 */
+export function migrate(state: ConsultState): ConsultState {
+  const upgrade = (item: Placement) => {
+    const old = item as Placement & { turn?: number };
+    if (typeof old.angle === "number") return item;
+    const { turn, ...rest } = old;
+    return { ...rest, angle: ((turn ?? 0) % 4) * 90 };
+  };
+  return {
+    ...state,
+    room: {
+      ...state.room,
+      openings: state.room.openings.map((opening) =>
+        opening.kind === "window"
+          ? {
+              ...opening,
+              height: opening.height ?? WINDOW_HEIGHT,
+              sill: opening.sill ?? WINDOW_SILL,
+            }
+          : opening,
+      ),
+    },
+    items: state.items.map(upgrade),
+    beforeAuto: state.beforeAuto?.map(upgrade) ?? null,
+  };
 }
 
 export function clearDraft() {

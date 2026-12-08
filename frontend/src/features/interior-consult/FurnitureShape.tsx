@@ -55,6 +55,7 @@ export interface BoxProps {
   d: number;
   h: number;
   color: Rgb;
+  /** 면 밝기를 정하는 90도 단위 방향 */
   turn?: number;
   tone?: Tone;
   radius?: number;
@@ -456,12 +457,14 @@ export const FurnitureShape = memo(function FurnitureShape({
   height,
   color,
   productType,
-  turn,
+  angle,
   bad = false,
   ghost = false,
-}: Pick<Placement, "role" | "width" | "depth" | "height" | "color" | "productType" | "turn"> &
+}: Pick<Placement, "role" | "width" | "depth" | "height" | "color" | "productType" | "angle"> &
   Tone) {
   const Shape = SHAPES[role];
+  // 면 밝기는 가장 가까운 90도 방향으로 정한다. 비스듬해도 빛이 오는 쪽은 크게 다르지 않다.
+  const turn = Math.round((((angle % 360) + 360) % 360) / 90) % 4;
   return (
     <Shape
       w={width}
