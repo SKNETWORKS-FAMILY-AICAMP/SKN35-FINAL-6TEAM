@@ -23,9 +23,23 @@
 | `pod/filewindow.py` | 파드와 노트북 사이에 파일을 주고받는 창구. 모든 요청에 토큰이 필요하고, 끊긴 전송은 이어서 합니다 |
 | `tools/transfer.py` | 노트북 쪽 받기, 올리기. 끝나면 sha256 을 맞춰 봅니다 |
 | `tools/podspec.py` | 파드를 만들 때 넣을 요청 본문을 찍습니다. 파드는 켜지자마자 정한 시각에 스스로 지우는 감시부터 띄웁니다. `job` 은 이 폴더만 받아 스크립트를 돌립니다 |
+| `server/app.py` | 모델 음성 서버. 백엔드 `HttpProvider` 가 부르는 `POST /speech` 를 받아 24kHz WAV 전체를 돌려줍니다 |
 | `tests/` | 위 도구의 시험 |
 
-모델 서버는 겨루기 뒤에 더합니다.
+## 모델 서버
+
+```bash
+SPEECH_TOKEN=<16자 이상> python voice-tts/server/app.py --engine voxcpm2 \
+    --reference /workspace/data/reference.json --port 8000
+```
+
+- `POST /speech` 는 `{"text", "voice"}` 와 `Authorization: Bearer <토큰>` 을 받습니다. 목소리가 하나라 `voice` 는 받기만 합니다.
+- `GET /health` 는 토큰 없이 `{"ok": true, "ready": ...}` 를 돌려줍니다. 모델을 올리고 데우는 동안 `/speech` 는 503 입니다.
+- GPU 하나로 한 번에 하나씩 합성합니다. 대기열이 차거나 오래 기다리면 503 을 돌려줘서 백엔드가 다른 길로 읽게 합니다.
+- 긴 글은 문장 끝, 쉼표, 띄어쓰기 순서로 나눠 합성한 뒤 짧은 쉼을 넣어 잇습니다.
+- 요청 글과 음성은 저장하지 않습니다. 기록에는 상태, 글자 수, 걸린 시간만 남깁니다.
+- 응답 머리에 `X-Synth-Ms`, `X-Queue-Ms`, `X-Audio-Seconds` 를 넣습니다. 지연을 잴 때 서버 시간과 오가는 시간을 가르는 데 씁니다.
+- 백엔드 쪽 설정은 `BUILDWISE_TTS_PROVIDER=http`, `BUILDWISE_TTS_URL=https://<파드>-<포트>.proxy.runpod.net`, `BUILDWISE_TTS_TOKEN` 입니다.
 
 ## 겨루기 순서
 
