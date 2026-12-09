@@ -24,11 +24,14 @@ from app.db.connection import get_pooled_connection
 from app.domains.interior.admin_inventory import INTERIOR_COMPANY_ID
 from app.domains.interior.consultation import generation
 from app.domains.interior.consultation import quote_catalog as catalog
+from app.domains.interior.consultation.followup import QuoteFacts, QuoteHistory, memory_only
 from app.domains.interior.consultation.layout import check_layout, parse_plan
 from app.domains.interior.consultation.quote_dialogue import (
     QuoteRequest,
     build_quote_reply,
     includes_fees,
+    update_desk_preferences,
+    update_owned,
 )
 from app.domains.interior.consultation.requirements import Requirements, update_requirements
 from app.domains.interior.consultation.retrieval import open_retriever
@@ -182,6 +185,19 @@ def _answer(
     memory = stored or body.memory or c.FurnitureMemory()
     previous = _requirements(memory)
     basket = QuoteRequest(**memory.basket.model_dump())
+    snapshot = (
+        history.snapshot if isinstance(history, QuoteHistory) else {"owned": [], "offered": {}}
+    )
+    if not isinstance(history, QuoteHistory):
+        for message in history:
+            if message["role"] == "user":
+                snapshot["owned"] = update_owned(snapshot["owned"], message["content"])
+                snapshot["desk_preferences"] = update_desk_preferences(
+                    snapshot.get("desk_preferences", {}), message["content"]
+                )
+    owned = update_owned(snapshot["owned"], question)
+    prior_preferences = snapshot.get("desk_preferences", {})
+    preferences = update_desk_preferences(prior_preferences, question)
     state = update_requirements(
         replace(previous, active=True) if basket.active else previous, question
     )
@@ -202,7 +218,7 @@ def _answer(
         sources.extend(policy["passages"])
     topics = purchase_topics(question)
     quote = None
-    if not policy or includes_fees(question):
+    if (not policy or includes_fees(question)) and not memory_only(question):
         quote = build_quote_reply(
             question,
             basket,
@@ -210,6 +226,9 @@ def _answer(
             room_mm=state.room_mm or (plan.room_mm if plan else None),
             room_updated=state.room_mm != previous.room_mm,
             physical_check=bool(topics),
+            offered=snapshot["offered"] if isinstance(history, QuoteHistory) else None,
+            desk_preferences=preferences if generation.local_enabled() or preferences else None,
+            preference_changed=preferences != prior_preferences,
         )
     if quote:
         kind, basket = "quote", quote.state
@@ -235,6 +254,46 @@ def _answer(
         }
     if body.screen_note:
         conditions["customer_screen"] = body.screen_note
+    if owned:
+        conditions["owned_furniture"] = owned
+    if preferences:
+        conditions["desk_preferences"] = preferences
+    checked = None
+    if generation.local_enabled() and not plan and not topics:
+        checked = QuoteFacts.for_question(
+            question,
+            basket,
+            facts.get("catalog", {}),
+            owned,
+            budget_changed=stored is not None and basket.budget != stored.basket.budget,
+            policy=facts.get("policy"),
+            room_mm=state.room_mm,
+            preferences=preferences,
+            preference_changed=preferences != prior_preferences,
+        )
+        if checked:
+            facts["quote_check"] = {
+                "requested": {
+                    "balance": checked.balance,
+                    "owned": checked.owned is not None,
+                    "budget": checked.state_budget,
+                    "total": checked.total,
+                    "reason": checked.reason,
+                },
+                "budget_krw": basket.budget,
+                "remaining_krw": checked.remaining,
+                "balance_status": None
+                if checked.remaining is None
+                else (
+                    "exceeds_budget"
+                    if checked.remaining < 0
+                    else "exact_budget"
+                    if checked.remaining == 0
+                    else "within_budget"
+                ),
+            }
+            if checked.recall_room:
+                facts["quote_check"]["requested"]["room"] = True
     query = llm.context_query(question, history)
     cards = []
     try:
@@ -257,8 +316,51 @@ def _answer(
         text, used = generation.compose(
             question, history, conditions, cards, facts=facts, seller_sources=sources
         )
+        basis = "model"
+        if checked and not checked.accepts(text):
+            try:
+                text, used = generation.compose(
+                    question,
+                    history,
+                    conditions,
+                    [],
+                    facts={**facts, "verify_quote": True},
+                    seller_sources=sources,
+                )
+            except llm.ModelError:
+                text = ""
+            basis = "model_retry"
+            if not checked.accepts(text):
+                text = " ".join(checked.sentences())
+                used = [{"title": s["title"], "url": s.get("url")} for s in sources]
+                basis = "verified_fields"
     except llm.ModelError as error:
         raise HTTPException(503, str(error)) from error
+    if isinstance(history, QuoteHistory):
+        offered = dict(snapshot["offered"])
+        if quote:
+            offered = {role: item for role, item in offered.items() if role in basket.categories}
+            named = {
+                role: {"sku": item["sku"], "name": item["name"]}
+                for role, item in quote.facts.get("items", {}).items()
+                if item["name"] in text
+            }
+            if named:
+                if "desk" in named and (selected := quote.facts.get("desk_selection")):
+                    old = offered.get("desk", {})
+                    if (
+                        quote.facts.get("referenced_items")
+                        and old.get("sku") == named["desk"]["sku"]
+                    ):
+                        selected = old.get("selection", selected)
+                    named["desk"]["selection"] = selected
+                offered = named
+        history.snapshot = {
+            "owned": owned,
+            "offered": offered,
+            "desk_preferences": preferences,
+            "reply_basis": basis,
+        }
     return c.FurnitureAnswerOut(kind=kind, text=text, sources=used, memory=memory)
 
 
