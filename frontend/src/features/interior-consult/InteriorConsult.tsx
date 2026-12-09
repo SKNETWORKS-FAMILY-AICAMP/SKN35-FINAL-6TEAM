@@ -12,7 +12,13 @@ import {
   useState,
 } from "react";
 import type { ChatMessage } from "../../api/client";
-import { ConsultControls, useConsultControls, commandText, nextStep } from "../chat/screenCommands";
+import {
+  ConsultControls,
+  useConsultControls,
+  acceptRecommendation,
+  commandText,
+  nextStep,
+} from "../chat/screenCommands";
 import { ChatPanel } from "../chat/ChatPanel";
 import type { ChatState } from "../chat/chatState";
 import { OfficeBoard } from "../office/OfficeBoard";
@@ -21,9 +27,9 @@ import type { OfficeState } from "../office/officeState";
 import { evaluate, serverPlan, type Verdict } from "./arrange";
 import { clearestCorner } from "./camera";
 import { measureFit } from "./candidates";
-import { SourceError, type InteriorSource, type SourceNote } from "./data/source";
-import { parseNeeds } from "./parseNeeds";
-import { GREETING, heard, screenContext, settle } from "./reply";
+import { SourceError, type Answer, type InteriorSource, type SourceNote } from "./data/source";
+import { parseNeeds, type PreviousTurn } from "./parseNeeds";
+import { GREETING, heard, restoreSurvey, screenContext, settle } from "./reply";
 import { RoomModel, type RoomView } from "./RoomModel";
 import {
   canOpen,
@@ -34,11 +40,13 @@ import {
   place,
   productPlacement,
   quoteOf,
+  recommendedQuote,
   reducer,
   saveDraft,
   STEP_LABELS,
   STEPS,
   type ConsultState,
+  type ConsultAction,
 } from "./state";
 import { PickStep, type Shelf } from "./steps/PickStep";
 import { PlaceStep } from "./steps/PlaceStep";
@@ -78,7 +86,9 @@ function useInteriorChat(
   source: InteriorSource,
   sessionId: string,
   stateRef: { current: ConsultState },
-  apply: (text: string) => string | null,
+  apply: (text: string, previous?: PreviousTurn) => string | null,
+  suggested: Product[],
+  dispatch: React.Dispatch<ConsultAction>,
   onExpired: () => void,
 ) {
   const [chat, setChat] = useState<ChatState>(() => ({
@@ -87,7 +97,7 @@ function useInteriorChat(
     error: null,
   }));
   const [formNotice, setFormNotice] = useState("");
-  const memory = useRef<unknown>(null);
+  const memory = useRef<Answer["memory"] | null>(null);
   const [ready, setReady] = useState(!source.transcript);
   const [reload, setReload] = useState(0);
   const retryTurn = useRef<{ text: string; id: string } | null>(null);
@@ -106,6 +116,14 @@ function useInteriorChat(
         .then((data) => {
           if (!active) return;
           memory.current = data.memory ?? null;
+          if (
+            stateRef.current.sessionId === sessionId &&
+            stateRef.current.recommendedSources === null
+          ) {
+            const restored = restoreSurvey(stateRef.current, data);
+            stateRef.current = restored;
+            dispatch({ type: "RESTORE", state: restored });
+          }
           setChat({
             messages: [
               greeting,
@@ -128,7 +146,7 @@ function useInteriorChat(
     return () => {
       active = false;
     };
-  }, [source, sessionId, onExpired, reload]);
+  }, [source, sessionId, onExpired, reload, stateRef, dispatch]);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -154,7 +172,30 @@ function useInteriorChat(
             error: null,
           };
         });
-      const noted = apply(text);
+      const [user, assistant] = chat.messages.slice(-2);
+      const previousTurn =
+        user?.role === "user" && assistant?.role === "assistant"
+          ? { question: user.content, reply: assistant.content }
+          : undefined;
+      const accept = acceptRecommendation.test(commandText(text));
+      const noted = accept ? null : apply(text, previousTurn);
+      const current = stateRef.current;
+      if (
+        accept &&
+        (!source.ask ||
+          !current.measured ||
+          !current.budget ||
+          !current.buy.length ||
+          current.confirmedAt)
+      ) {
+        const reason = !source.ask
+          ? "근거를 확인한 추천은 판매점에 로그인한 상담에서 이용할 수 있어요."
+          : current.confirmedAt
+            ? "이미 저장한 견적입니다."
+            : "방 크기와 살 가구, 전체 예산을 먼저 알려 주세요.";
+        add(reason);
+        return;
+      }
       if (!source.ask) {
         setFormNotice(
           noted ?? "예시 화면에 메모했습니다. AI 상담은 판매점에 로그인하면 이용할 수 있어요.",
@@ -163,6 +204,7 @@ function useInteriorChat(
         return;
       }
       sending.current = true;
+      setFormNotice(noted ?? "");
       if (retryTurn.current?.text !== text) retryTurn.current = { text, id: newId() };
       setChat((current) => ({ ...current, pending: text, error: null }));
       try {
@@ -173,9 +215,48 @@ function useInteriorChat(
           turnId: retryTurn.current.id,
           memory: memory.current,
           plan: state.measured ? serverPlan(state.room, state.items, judge(state)) : null,
-          screenNote: JSON.stringify(screenContext(state)),
+          screenNote: JSON.stringify(
+            accept ||
+              ((noted || /추천|골라|고르자|수납|인용/.test(text)) &&
+                !/최저가|가장 싼|얼마|왜|배송|설치/.test(text))
+              ? {
+                  step: state.step,
+                  room_mm: state.measured ? [state.room.width, state.room.depth] : null,
+                  budget_krw: state.budget,
+                  wanted: state.buy,
+                  owned_mm: state.own,
+                  recommendation: accept ? "quote" : "preview",
+                  selected_skus: Object.fromEntries(
+                    [...(accept ? suggested : []), ...Object.values(state.picks)].map((p) => [
+                      p.role,
+                      p.sku,
+                    ]),
+                  ),
+                }
+              : screenContext(state, suggested),
+          ),
         });
         if (!alive.current || stateRef.current.sessionId !== sessionId) return;
+        if (accept && answer.kind === "quote" && answer.sources.length) {
+          const shelves = await Promise.all(state.buy.map((role) => source.products(role)));
+          if (!alive.current || stateRef.current.sessionId !== sessionId) return;
+          memory.current = answer.memory;
+          retryTurn.current = null;
+          if (stateRef.current !== state) {
+            add("조건이 바뀌었습니다. 현재 조건으로 다시 추천을 요청해 주세요.");
+            return;
+          }
+          const next = recommendedQuote(state, shelves, answer.sources, suggested);
+          if (typeof next === "string") {
+            add(next);
+            return;
+          }
+          stateRef.current = next;
+          dispatch({ type: "RESTORE", state: next });
+          add("추천 구성의 가격과 배치를 확인하고 견적을 열었습니다.", answer.sources);
+          return;
+        }
+        dispatch({ type: "ANSWER", answer, previous: memory.current, sent: state });
         memory.current = answer.memory;
         retryTurn.current = null;
         add(answer.text, answer.sources);
@@ -194,7 +275,7 @@ function useInteriorChat(
         sending.current = false;
       }
     },
-    [apply, onExpired, sessionId, source, stateRef, ready],
+    [apply, chat.messages, dispatch, onExpired, sessionId, source, stateRef, ready, suggested],
   );
   return { chat, send, ready, formNotice, retry: () => setReload((value) => value + 1) };
 }
@@ -246,29 +327,37 @@ export function InteriorConsult({
       ? tab
       : (state.buy.find((item) => !state.picks[item]) ?? state.buy[0] ?? null);
   const shelf = role ? loaded[role] : undefined;
+  const loadRoles = state.buy
+    .filter((r) => state.recommendedSources?.length || (state.step === "pick" && r === role))
+    .join(",");
   useEffect(() => {
-    if (state.step !== "pick" || !role || (shelf && "products" in shelf)) return;
     const controller = new AbortController();
-    source
-      .products(role, controller.signal)
-      .then((products) => setLoaded((current) => ({ ...current, [role]: { products } })))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        if (error instanceof SourceError && error.status === 401) return onExpired();
-        setLoaded((current) => ({
-          ...current,
-          [role]: {
-            error:
-              error instanceof SourceError
-                ? error.message
-                : "판매점 서버에 닿지 않습니다. 인터넷 연결을 확인하고 다시 불러와 주세요.",
-          },
-        }));
-      });
+    for (const role of loadRoles.split(",").filter(Boolean) as Role[]) {
+      if (loaded[role]) continue;
+      source
+        .products(role, controller.signal)
+        .then((products) => {
+          if (!controller.signal.aborted)
+            setLoaded((current) => ({ ...current, [role]: { products } }));
+        })
+        .catch((error: unknown) => {
+          if (controller.signal.aborted) return;
+          if (error instanceof SourceError && error.status === 401) return onExpired();
+          setLoaded((current) => ({
+            ...current,
+            [role]: {
+              error:
+                error instanceof SourceError
+                  ? error.message
+                  : "판매점 서버에 닿지 않습니다. 인터넷 연결을 확인하고 다시 불러와 주세요.",
+            },
+          }));
+        });
+    }
     return () => controller.abort();
     // 실패한 목록은 '다시 불러오기'를 눌렀을 때만 다시 읽는다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.step, role, source, attempt]);
+  }, [loadRoles, source, attempt, state.sessionId]);
   const { room, rules, items } = settled;
   const picking = state.step === "pick";
   const candidates = useMemo(
@@ -336,14 +425,11 @@ export function InteriorConsult({
   }, [state.step, state.picks, total, report, wait]);
 
   /* ── 대화 ── */
-  const apply = useCallback((text: string) => {
-    const { needs, notes } = settle(parseNeeds(text, stateRef.current.measured), stateRef.current);
+  const apply = useCallback((text: string, previous?: PreviousTurn) => {
+    const before = stateRef.current;
+    const { needs, notes } = settle(parseNeeds(text, before.measured, previous), before);
     const noted = heard(needs);
-    if (noted) {
-      stateRef.current = reducer(stateRef.current, { type: "NEEDS", needs });
-      dispatch({ type: "NEEDS", needs });
-    }
-    const current = stateRef.current;
+    let current = noted ? reducer(before, { type: "NEEDS", needs }) : before;
     if (
       current.step === "room" &&
       (noted ||
@@ -352,28 +438,63 @@ export function InteriorConsult({
     ) {
       const step = current.buy.length ? "pick" : "place";
       if (canOpen(current, step)) {
-        stateRef.current = reducer(current, { type: "GO", step });
-        dispatch({ type: "GO", step });
+        current = reducer(current, { type: "GO", step });
       }
+    }
+    if (current !== before) {
+      stateRef.current = current;
+      dispatch({ type: "RESTORE", state: current });
     }
     return [noted, ...notes].filter(Boolean).join(" ") || null;
   }, []);
+  /* ── 방에 비춰 볼 후보 ── */
+  const suggested = useMemo(
+    () =>
+      state.buy.flatMap((role) => {
+        const list = loaded[role];
+        if (!list || !("products" in list) || state.picks[role]) return [];
+        const matches = list.products.filter((p) =>
+          state.recommendedSources?.some((ref) =>
+            ref.url ? ref.url === p.source_url : ref.title === p.name,
+          ),
+        );
+        return matches.length === 1 ? matches : [];
+      }),
+    [loaded, state.buy, state.picks, state.recommendedSources],
+  );
   const { chat, send, ready, formNotice, retry } = useInteriorChat(
     source,
     state.sessionId,
     stateRef,
     apply,
+    suggested,
+    dispatch,
     onExpired,
   );
-
-  /* ── 방에 비춰 볼 후보 ── */
+  const preview = useMemo(() => {
+    if (!state.measured || (state.step !== "room" && state.step !== "pick")) return state;
+    let draft = state;
+    for (const product of suggested) {
+      const item = productPlacement(product);
+      if (item) draft = { ...draft, items: place(draft, { ...item, label: `추천 ${item.label}` }) };
+    }
+    return draft;
+  }, [state, suggested]);
+  const showingPreview = preview !== state;
+  const failedOffers = state.recommendedSources?.length
+    ? state.buy.filter((r) => !state.picks[r] && loaded[r] && "error" in loaded[r])
+    : [];
+  const previewVerdict = useMemo(
+    () => (showingPreview ? judge(preview) : verdict),
+    [preview, showingPreview, verdict],
+  );
   const ghost = useMemo(() => {
     if (!peek || state.step !== "pick" || state.picks[peek.role]?.sku === peek.sku) return null;
     const item = productPlacement(peek);
     if (!item) return null;
-    const found = place(state, item).find((other) => other.role === item.role);
+    const found = place(preview, item).find((other) => other.role === item.role);
     return found ? { ...found, id: "ghost" } : null;
-  }, [peek, state]);
+  }, [peek, state, preview]);
 
   // 가구를 새로 들일 때만 시점을 옮긴다. 고객이 직접 돌렸거나 끌어 옮기는 동안에는 그대로 둔다.
   const turnedByHand = useRef(false);
@@ -494,6 +615,7 @@ export function InteriorConsult({
               state={state}
               dispatch={dispatch}
               role={role}
+              suggested={suggested}
               onRole={(next) => {
                 setTab(next);
                 setPeek(null);
@@ -609,26 +731,69 @@ export function InteriorConsult({
                 <div className="ic-stage" data-example={state.measured ? undefined : ""}>
                   <RoomModel
                     room={state.room}
-                    items={state.items}
-                    verdict={verdict}
+                    items={preview.items}
+                    verdict={previewVerdict}
                     view={view}
                     corner={corner}
                     selectedId={state.step === "place" ? selectedId : null}
                     routeId={routeId}
                     ghost={ghost}
                     onSelect={setSelectedId}
-                    onMove={(item) => dispatch({ type: "MOVE", item })}
-                    label={`가로 ${cm(state.room.width)}cm 세로 ${cm(state.room.depth)}cm 방, 가구 ${items.length}개`}
+                    onMove={showingPreview ? undefined : (item) => dispatch({ type: "MOVE", item })}
+                    label={`가로 ${cm(state.room.width)}cm 세로 ${cm(state.room.depth)}cm 방, 가구 ${preview.items.length}개${showingPreview ? ", 추천 배치 미리보기" : ""}`}
                   />
                 </div>
                 <p
                   className="ic-status"
                   role="status"
                   data-testid="room-status"
-                  data-blocked={state.measured && verdict.blocked ? "" : undefined}
+                  data-blocked={state.measured && previewVerdict.blocked ? "" : undefined}
                 >
-                  {status}
+                  {showingPreview
+                    ? `추천 배치 미리보기 · ${previewVerdict.blocked ? previewVerdict.issues[0].text : "걸리는 곳이 없습니다."}`
+                    : status}
                 </p>
+                {suggested.length > 0 && (state.step === "room" || state.step === "pick") && (
+                  <section className="pc-section" aria-label="상담 추천 가구">
+                    <h3>상담 추천 가구</h3>
+                    {suggested.map((p) => (
+                      <p key={p.sku}>
+                        {p.name} · {won(p.price)}{" "}
+                        {state.measured && productPlacement(p) && p.stock !== 0 ? (
+                          <button
+                            type="button"
+                            className="pc-button pc-secondary"
+                            aria-label={`${p.name} 선택`}
+                            onClick={() => dispatch({ type: "PICK", product: p })}
+                          >
+                            선택
+                          </button>
+                        ) : !productPlacement(p) ? (
+                          "· 치수 미확인"
+                        ) : null}
+                      </p>
+                    ))}
+                  </section>
+                )}
+                {failedOffers.length > 0 && (state.step === "room" || state.step === "pick") && (
+                  <p role="alert">
+                    {failedOffers.map((r) => ROLE_LABELS[r]).join(", ")} 상품 정보를 불러오지
+                    못했어요.{" "}
+                    <button
+                      className="pc-button pc-secondary"
+                      onClick={() => {
+                        setLoaded((current) => {
+                          const next = { ...current };
+                          for (const r of failedOffers) delete next[r];
+                          return next;
+                        });
+                        setAttempt((value) => value + 1);
+                      }}
+                    >
+                      추천 상품 다시 불러오기
+                    </button>
+                  </p>
+                )}
               </>
             ) : (
               <OfficeBoard state={office} quoteNote="배송비·설치비 별도" />

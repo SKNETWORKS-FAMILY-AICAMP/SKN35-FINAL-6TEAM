@@ -1,4 +1,4 @@
-import { CATEGORY_LABELS, CATEGORIES, type Purpose, type Survey } from "./types";
+import { CATEGORY_LABELS, CATEGORIES, type Category, type Purpose, type Survey } from "./types";
 
 export type QuoteIntake = Pick<Survey, "budget" | "purposes"> &
   Partial<Pick<Survey, "resolution" | "frameRate">>;
@@ -9,6 +9,21 @@ const purposes: [Purpose, RegExp][] = [
   ["image", /사진\s*(?:편집|보정)|이미지\s*편집|그래픽\s*디자인|포토샵/],
   ["other", /사무용?|문서\s*작업|웹\s*서핑|인터넷\s*강의/],
 ];
+
+const symptoms = /[렉랙]|끊[기겨김]|버벅|느려|느린|느려졌|부족|과열|발열|꺼져/;
+const modelPatterns: Partial<Record<keyof Survey["owned"], RegExp>> = {
+  gpu: /(?:geforce\s*)?(?:rtx|gtx|rx)\s*[- ]?\d{3,4}(?:\s*(?:ti super|super|ti|xtx|xt))?/i,
+  cpu: /(?:라이젠|ryzen)\s*(?:[3579]\s+)?\d{4}[a-z0-9]*|i[3579][- ]?\d{4,5}[a-z]*/i,
+};
+
+export function replacementIntake(text: string): boolean {
+  if (/만약|라면|다면|하지\s*마|말고|비교|[?？]/.test(text)) return false;
+  return (
+    /(?:부품\s*교체|업그레이드|업글)(?:\s*상담)?/.test(text) ||
+    (symptoms.test(text) &&
+      /쓰|사용|보유|있는데|내\s*(?:컴|pc)|컴퓨터|rtx|gtx|라이젠|ryzen|i[3579]-/i.test(text))
+  );
+}
 
 /** Prefill supported fields only when the customer asks to build a new desktop. */
 export function quoteIntake(message: string): QuoteIntake | null {
@@ -77,6 +92,8 @@ export function surveyAnswer(text: string, current: Survey): Survey | null {
   if (fields.resolution) patch.resolution = fields.resolution;
   if (/큰 작업|대규모 작업/.test(text)) patch.workScale = "large";
   if (/기본 작업/.test(text)) patch.workScale = "basic";
+  if (current.mode === "new" && fields.purposes.length && !current.problemNote.includes(text))
+    patch.problemNote = [current.problemNote, text].filter(Boolean).join(" ").slice(-500);
   if (current.mode === "replacement") {
     const owned =
       /^(?:보유(?:한)?|사용 중인|쓰는)\s*(\S+?)(?:은|는|이|가)?\s+(.{1,150}?)\s*(?:입니다|예요|이에요|이야)?$/.exec(
@@ -90,13 +107,24 @@ export function surveyAnswer(text: string, current: Survey): Survey | null {
         patch.owned = { ...current.owned, [category]: { category, name: owned[2], part: null } };
     }
     const problems: [string, RegExp][] = [
-      ["gaming", /게임.*끊/],
+      ["gaming", /게임.*(?:끊|버벅|[렉랙])|(?:[렉랙]|버벅).{0,12}게임/],
       ["storage", /(?:저장|용량).*부족/],
       ["rendering", /렌더링.*(?:오래|느)/],
       ["heat", /발열|과열/],
       ["power", /전원.*(?:꺼|불안정)/],
       ["multitasking", /(?:여러|멀티).*느/],
     ];
+    for (const [category, pattern] of Object.entries(modelPatterns) as [Category, RegExp][]) {
+      const name = pattern.exec(text)?.[0];
+      if (name && !current.owned[category]?.part && !patch.owned?.[category])
+        patch.owned = {
+          ...current.owned,
+          ...patch.owned,
+          [category]: { category, name, part: null },
+        };
+    }
+    if (symptoms.test(text))
+      patch.problemNote = [current.problemNote, text].filter(Boolean).join(" ").slice(-500);
     const found = problems.filter(([, pattern]) => pattern.test(text)).map(([id]) => id);
     if (found.length) patch.problems = [...new Set([...current.problems, ...found])];
   }

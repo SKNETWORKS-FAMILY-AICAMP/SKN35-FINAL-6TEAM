@@ -1,8 +1,9 @@
 /** 상담 서버 없이 화면이 스스로 할 수 있는 답. 화면에 있는 값만 말하고 지어내지 않는다. */
 import { withObject, withTopic } from "./arrange";
-import { type Needs } from "./parseNeeds";
-import { quoteOf, type ConsultState } from "./state";
-import { cm, ROLE_LABELS, won, type Role } from "./types";
+import type { Transcript } from "./data/source";
+import { parseNeeds, ROOM_MAX, ROOM_MIN, type Needs, type PreviousTurn } from "./parseNeeds";
+import { initialState, quoteOf, reducer, type ConsultState } from "./state";
+import { cm, ROLE_LABELS, won, type Product, type Role } from "./types";
 
 export const GREETING = {
   example:
@@ -25,7 +26,7 @@ export function settle(read: Needs, state: ConsultState): { needs: Needs; notes:
       ...read,
       add: read.add.filter((role) => !buying(role) && !having(role)),
       remove: read.remove.filter((role) => buying(role) || having(role)),
-      owned: read.owned.filter(buying),
+      owned: unsized,
     },
     notes: [
       kept.length > 0 &&
@@ -46,15 +47,71 @@ export function heard(needs: Needs): string | null {
     needs.passage && `지나다닐 폭 ${cm(needs.passage)}cm`,
     needs.add.length > 0 && `살 가구 ${names(needs.add)}`,
     needs.remove.length > 0 && `빼는 가구 ${names(needs.remove)}`,
-    needs.owned.length > 0 && `사지 않는 가구 ${names(needs.owned)}`,
+    needs.owned.length > 0 && `집에 있는 가구 ${names(needs.owned)}`,
   ].filter(Boolean);
   return parts.length ? `적어 주신 조건을 칸에 옮겼어요. ${parts.join(" · ")}.` : null;
 }
 
+/** Older drafts kept the transcript and the survey separately. Fill missing fields once. */
+export function restoreSurvey(state: ConsultState, transcript: Transcript): ConsultState {
+  if (state.recommendedSources !== null) return state;
+  if (state.confirmedAt || !transcript.messages.length) return { ...state, recommendedSources: [] };
+  let recovered = initialState();
+  let previous: PreviousTurn | undefined;
+  let sources: NonNullable<ConsultState["recommendedSources"]> = [];
+  for (let i = 0; i < transcript.messages.length; i++) {
+    const user = transcript.messages[i];
+    if (user.role !== "user") continue;
+    const needs = parseNeeds(user.content, recovered.measured, previous);
+    recovered = reducer(recovered, { type: "NEEDS", needs });
+    const answer = transcript.messages[i + 1];
+    if (answer?.role === "assistant") {
+      previous = { question: user.content, reply: answer.content };
+      if (needs.add.length || needs.remove.length || needs.budget || /추천|견적/.test(user.content))
+        sources = answer.sources ?? [];
+    }
+  }
+  const memory = transcript.memory;
+  const mm = memory?.requirements?.room_mm;
+  const room =
+    mm?.length === 2 && mm.every((n) => n >= ROOM_MIN && n <= ROOM_MAX)
+      ? { width: mm[0], depth: mm[1] }
+      : recovered.measured
+        ? { width: recovered.room.width, depth: recovered.room.depth }
+        : null;
+  const needs: Needs = {
+    room: state.measured ? null : room,
+    budget: state.budget === null ? (memory?.basket?.budget ?? recovered.budget) : null,
+    passage: null,
+    add: state.buy.length
+      ? []
+      : memory?.basket?.categories?.length
+        ? memory.basket.categories
+        : recovered.buy,
+    remove: [],
+    owned: (Object.keys(recovered.own) as Role[]).filter((r) => !state.buy.includes(r)),
+  };
+  return { ...reducer(state, { type: "NEEDS", needs }), recommendedSources: sources };
+}
+
 /** 상담 화면에서 고객이 확정한 값만 전달한다. 치수는 mm, 금액은 원 단위다. */
-export function screenContext(state: ConsultState) {
+export function screenContext(state: ConsultState, suggested: Product[] = []) {
   const quote = quoteOf(state);
   return {
+    step: state.step,
+    preview_roles:
+      state.measured && (state.step === "room" || state.step === "pick")
+        ? suggested
+            .filter(
+              (p) =>
+                state.buy.includes(p.role) &&
+                !state.picks[p.role] &&
+                p.width_mm &&
+                p.depth_mm &&
+                p.height_mm,
+            )
+            .map((p) => p.role)
+        : [],
     room_mm: state.measured ? [state.room.width, state.room.depth] : null,
     drawing_openings_mm: state.measured
       ? state.room.openings.map(({ kind, wall, offset, width, clear }) => ({

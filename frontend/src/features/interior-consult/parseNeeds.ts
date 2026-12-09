@@ -71,7 +71,60 @@ function roomness(before: string, after: string, short: number, long: number) {
   return wide && gap > 4 ? "guess" : null;
 }
 
-function readRoom(text: string, known: boolean): Needs["room"] {
+const ROOM_PAIR =
+  /(?:침실|방)\s*(?:크기|사이즈|치수)?\s*[은는이가]?\s*(\d+(?:\.\d+)?)\s*[,×x*]\s*(\d+(?:\.\d+)?)(?![\d.])/gi;
+const LENGTH_UNIT = "(mm|밀리미터|cm|센티(?:미터)?|m|미터)";
+const UNIT_ANSWER = new RegExp(
+  String.raw`^(?:(?:네|당연히)[,\s]+)*(?:(\d+(?:\.\d+)?)\s*[,×x*]\s*(\d+(?:\.\d+)?)\s*)?${LENGTH_UNIT}\s*(?:지요|지|죠|이에요|예요|에요|입니다|요)?(?:[,\s]+당연히)?(?=\s*(?:$|[.!]|,\s+|그리고\s))`,
+  "i",
+);
+export type PreviousTurn = { question: string; reply: string };
+
+function readRoom(text: string, known: boolean, previous?: PreviousTurn): Needs["room"] {
+  const bare =
+    /^(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*(mm|cm|m|밀리미터|센티미터|미터)?[.!]?$/i.exec(
+      text.trim(),
+    );
+  if (
+    bare &&
+    (!known || (previous && /방.{0,8}(?:크기|치수)/.test(previous.reply))) &&
+    !(
+      previous &&
+      /(?:예산|가구.{0,5}치수|(?:침대|책상|소파|옷장|의자|식탁).{0,5}(?:크기|치수)).{0,16}(?:얼마|알려|말씀|인가)/.test(
+        previous.reply,
+      )
+    )
+  ) {
+    text = `방 ${bare[1]}×${bare[2]}${bare[3] ?? "cm"}`;
+  }
+  const answer = UNIT_ANSWER.exec(text.trim());
+  if (answer && previous && /단위|(?:cm|mm)인지/i.test(previous.reply)) {
+    const pairs = [...previous.question.matchAll(ROOM_PAIR)].filter(
+      (pair) =>
+        !/^\s*(?:[,×x*]\s*\d|[a-z]|밀리|센티|미터|만?\s*원)/i.test(
+          previous.question.slice(pair.index + pair[0].length),
+        ),
+    );
+    if (pairs.length === 1) {
+      const [, w, d] = pairs[0];
+      const echoed = [...previous.reply.matchAll(/(\d+(?:\.\d+)?)\s*[,×x*]\s*(\d+(?:\.\d+)?)/gi)];
+      if (
+        /방\s*(?:크기|치수)?\s*단위/.test(previous.reply) ||
+        (echoed.some((pair) => pair[1] === w && pair[2] === d) &&
+          !/(?:책상|침대|의자|옷장|소파|식탁)\s*(?:크기|치수)?\s*단위/.test(previous.reply))
+      ) {
+        text = `방 ${answer[1] ?? w}×${answer[2] ?? d}${answer[3]}. ${text}`;
+      }
+    }
+  }
+  // 쉼표가 들어간 금액은 치수로 해석하지 않는다.
+  text = text.replace(ROOM_PAIR, (original, w: string, d: string, offset: number) => {
+    if (!original.includes(",")) return original;
+    const rest = text.slice(offset + original.length);
+    if (new RegExp(String.raw`^\s*${LENGTH_UNIT}(?![a-z])`, "i").test(rest)) return `방 ${w}×${d}`;
+    if (/^\s*(?:[,×x*]\s*\d|[a-z]|만|천|원)/i.test(rest)) return original;
+    return `방 ${w}×${d}cm`;
+  });
   for (const match of text.matchAll(SIZE)) {
     const [first, firstUnit, second, secondUnit] = match[1] ? match.slice(1, 5) : match.slice(5, 9);
     const width = toMm(first, firstUnit ?? secondUnit);
@@ -114,7 +167,7 @@ const JOINED = /^\s*(?:이?랑|[와과]|하고|및|그리고|[,·/])?\s*$/;
 const ABOUT =
   /^\s*(?:의\s*)?(?:설치|배송|조립|배치(?!하고\s*싶|할)|머리|문|서랍|앞|옆|뒤|위치|자리)/;
 const LEAVE_OUT = /빼|제외|말고|없이|필요\s*없|필요하지\s*않|안\s*(?:사|살)|사지\s*않/;
-const OWNED = /이미|쓰던|쓰고\s*있|보유|가지고|갖고|있(?:고|는데|어요|어서|습니다|음)/;
+const OWNED = /이미|쓰던|쓰고\s*있|보유|가지고|갖고|집에\s*있|있(?:고|는데|어요|어서|습니다|음)/;
 /** "침대를 어디에 두면 좋을까요?" 처럼 묻기만 한 가구는 살 가구로 옮기지 않는다 */
 const ASKING = /\?|까요|나요|어때|어떻|어디|언제|왜/;
 const BUYING =
@@ -163,11 +216,11 @@ function readWishes(text: string): Pick<Needs, "add" | "remove" | "owned"> {
 export const mentionedRoles = (text: string) => ROLES.filter((role) => WORDS[role].test(text));
 
 /** known: 고객이 방 크기를 이미 적었는가 */
-export function parseNeeds(text: string, known = false): Needs {
+export function parseNeeds(text: string, known = false, previous?: PreviousTurn): Needs {
   const passage = PASSAGE.exec(text);
   const passageMm = passage ? toMm(passage[1], passage[2] ?? "cm") : null;
   return {
-    room: readRoom(text, known),
+    room: readRoom(text, known, previous),
     budget: readBudget(text),
     passage: passageMm && passageMm >= 300 && passageMm <= 1500 ? passageMm : null,
     ...readWishes(text),

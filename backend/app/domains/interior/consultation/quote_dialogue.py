@@ -129,7 +129,11 @@ def _mentions(text: str):
         group.clear()
 
 
-def update_owned(owned, text):
+def update_owned(owned, text, *, screen_roles=None):
+    if screen_roles is not None:
+        owned = [name for name in owned if name not in _NAMES] + [
+            _LABELS[role].split()[0] for role in screen_roles
+        ]
     known = dict.fromkeys(owned)
     for names, tail, owns, disposed in _mentions(text):
         if disposed or (re.search(r"아니라|대신|말고", tail) and _POSSESSION.search(text)):
