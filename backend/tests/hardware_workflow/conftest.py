@@ -134,18 +134,28 @@ def fixture_model(schema, instruction, data):
             ],
             clarification="",
             requires_ssd=False,
+            required_gpu_chipset=None,
         )
     if schema is designer.Preference:
         text = data["question"]
         if "Ti" in text or "9999" in text:
             return schema(
-                category=None, requirement="", clarification="메모리 용량과 성능 자료가 필요합니다."
+                apply_recommended_build=False,
+                category=None,
+                requirement="",
+                clarification="메모리 용량과 성능 자료가 필요합니다.",
             )
         for brand in ("AMD", "Intel"):
             if brand in text:
-                return schema(category="cpu", requirement=brand, clarification="")
+                return schema(
+                    apply_recommended_build=False,
+                    category="cpu",
+                    requirement=brand,
+                    clarification="",
+                )
         model = next((m for m in ("4060", "3060", "6600") if m in text), None)
         return schema(
+            apply_recommended_build=False,
             category="gpu" if model else None,
             requirement={"4060": "RTX 4060 8GB", "3060": "RTX 3060 12GB", "6600": "RX 6600 XT"}.get(
                 model, ""

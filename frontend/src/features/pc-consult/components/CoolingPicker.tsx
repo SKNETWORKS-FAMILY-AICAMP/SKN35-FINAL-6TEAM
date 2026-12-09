@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { won, type Candidate, type CandidateResult, type FanSelection, type Part } from "../types";
-import { acceptRecommendation, chooseShown, useScreenCommand } from "../../chat/screenCommands";
+import {
+  acceptRecommendation,
+  delegatesBuild,
+  chooseShown,
+  useScreenCommand,
+} from "../../chat/screenCommands";
 import { CandidateCard } from "./CandidateCard";
 
 function method(candidate: Candidate) {
@@ -41,7 +46,7 @@ export function CoolingPicker({
   const fanCost = fans.reduce((sum, f) => sum + (f.part.current_price ?? 0) * f.quantity, 0);
   useScreenCommand(
     (text) =>
-      acceptRecommendation.test(text)
+      acceptRecommendation.test(text) || delegatesBuild(text)
         ? onRecommend()
         : chooseShown(
             text,
@@ -55,9 +60,11 @@ export function CoolingPicker({
             },
             "쿨러",
             (c) => !!c.recommended,
+            true,
           ),
     true,
     [fanCost, ...coolers.slice(0, visible).map((c) => c.part.source_key)].join("|"),
+    !result.handoff?.required ? onRecommend : undefined,
   );
   return (
     <div className="pc-cooling-picker">
