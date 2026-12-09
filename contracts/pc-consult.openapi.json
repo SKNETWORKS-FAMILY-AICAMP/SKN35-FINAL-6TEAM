@@ -3781,6 +3781,18 @@
       },
       "ReplyOut": {
         "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "const": "apply_recommended_build",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          },
           "messages": {
             "items": {
               "$ref": "#/components/schemas/MessageOut"

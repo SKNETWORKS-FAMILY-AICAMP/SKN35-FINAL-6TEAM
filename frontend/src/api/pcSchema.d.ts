@@ -1929,6 +1929,8 @@ export interface components {
         };
         /** ReplyOut */
         ReplyOut: {
+            /** Action */
+            action?: "apply_recommended_build" | null;
             /** Messages */
             messages: components["schemas"]["MessageOut"][];
             /** Sources */

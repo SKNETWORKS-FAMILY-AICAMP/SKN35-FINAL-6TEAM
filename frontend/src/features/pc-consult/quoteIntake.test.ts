@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { consultReducer, initialConsultState, surveyErrors } from "./state";
-import { quoteIntake, replacementIntake, surveyAnswer } from "./quoteIntake";
+import { quoteIntake, replacementIntake, surveyAnswer, surveyFields } from "./quoteIntake";
 
 it.each(["150만 원 안에서 게임용 PC 맞춰줘", "150만원으로 게임용 새 PC 견적 맞춰줘"])(
   "신규 조립 견적 발화에서 예산과 용도를 채운다: %s",
@@ -61,4 +61,16 @@ it("자연어로 설명한 보유 구성과 렉을 교체 설문에 채운다", 
   expect(filled.problems).toContain("gaming");
   expect(surveyErrors(filled)).toEqual({});
   expect(replacementIntake("고성능 게임용 컴퓨터 견적 짜줘")).toBe(false);
+});
+
+it("PC나 견적을 말하지 않아도 전체 예산과 부품 추천 요청으로 조립을 시작한다", () => {
+  expect(
+    quoteIntake("나 500만원 선에서 고성능게임을 하고 싶은데 이에 알맞은 부품 추천해줘"),
+  ).toEqual({
+    budget: 5_000_000,
+    purposes: ["gaming"],
+  });
+  expect(surveyFields("GPU 예산은 200만 원이고 전체 예산은 500만 원이야").budget).toBe(5_000_000);
+  expect(surveyFields("GPU에는 200만원까지").budget).toBe(0);
+  expect(quoteIntake("고사양 게임용 PC 배송은 언제 돼요?")).toBeNull();
 });
