@@ -131,7 +131,9 @@ def main():
             }
         for n, checks in scores.items():
             counts[n].update(checks)
-        followups.append(dict(id=row["id"], inputs=x, reference=row["reference"], replies=replies, scores=scores))
+        followups.append(
+            dict(id=row["id"], inputs=x, reference=row["reference"], replies=replies, scores=scores)
+        )
     write_lines(out / "previous_followups.jsonl", followups)
     write_json(out / "previous_followup_metrics.json", dict(examples=len(followups), totals=counts))
 
