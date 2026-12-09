@@ -7,9 +7,14 @@
     python voice-tts/tools/transfer.py get  --url ... --token-file ... --remote runs/a.tar --local D:/x/a.tar
     python voice-tts/tools/transfer.py put  --url ... --token-file ... --local wav.tar --remote in/wav.tar
     python voice-tts/tools/transfer.py close --url ... --token-file ...
+    python voice-tts/tools/transfer.py follow --url ... --token-file ... --local-dir D:/x/run --close-when-done
 
 close 는 결과를 다 받은 뒤에 씁니다. in/SHUTDOWN 을 올리면 파드 감시가 20초 안에 파드를 지웁니다(podspec.py).
 지워졌는지는 팀 키로 파드 목록을 다시 봐서 확인합니다.
+
+follow 는 파드가 pack/ 에 묶어 두는 대로 받아 둡니다. 작업 세션과 따로 돌게 띄웁니다.
+<묶음>.sha256 표시가 생긴 묶음만 받고, DONE 이 생기면 pack/ 의 나머지와 SHA256SUMS 를 받아 맞춰 봅니다.
+다 맞으면 --close-when-done 일 때 종료를 요청하고 끝납니다. 목록을 오래 못 받으면(파드가 지워졌거나 끊김) 멈춥니다.
 """
 
 from __future__ import annotations
@@ -164,16 +169,124 @@ def close(base: str, token: str) -> None:
     print(json.dumps({"shutdown": state, "at": stamp}))
 
 
+def _pack_targets(rows: dict[str, dict], done: bool) -> list[str]:
+    """받을 묶음. 표시(<이름>.sha256)가 생긴 묶음만 받고, DONE 뒤에는 pack/ 의 나머지도 받는다."""
+    names = set()
+    for name in rows:
+        if not name.startswith("pack/") or name.endswith(".part"):
+            continue
+        if name.endswith(".sha256"):
+            target = name[: -len(".sha256")]
+            if target in rows:
+                names.add(target)
+        elif done:
+            names.add(name)
+    return sorted(names)
+
+
+def _sums_mismatch(local_dir: Path) -> list[str]:
+    """SHA256SUMS 에 적힌 묶음 가운데 노트북 파일과 맞지 않는 이름."""
+    bad = []
+    for line in (local_dir / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        digest, name = line.split(maxsplit=1)
+        name = name.strip().lstrip("*").removeprefix("./")
+        path = local_dir / name
+        if not path.exists() or sha256_of(path) != digest:
+            bad.append(name)
+    return bad
+
+
+def follow(
+    base: str,
+    token: str,
+    local_dir: Path,
+    *,
+    interval: float = 120.0,
+    max_hours: float = 8.0,
+    give_up_minutes: float = 45.0,
+    close_when_done: bool = False,
+    sleep=time.sleep,
+    clock=time.monotonic,
+) -> int:
+    """0 다 받음, 2 목록을 오래 못 받음, 3 시간 초과."""
+    local_dir.mkdir(parents=True, exist_ok=True)
+    started = last_ok = clock()
+    verified: dict[str, str] = {}
+
+    def log(event: str, **extra) -> None:
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        print(json.dumps({"t": stamp, "event": event, **extra}, ensure_ascii=False), flush=True)
+
+    while clock() - started < max_hours * 3600:
+        try:
+            rows = listing(base, token)
+        except SystemExit as exc:
+            log("list-failed", error=str(exc))
+            if clock() - last_ok >= give_up_minutes * 60:
+                log("gave-up")
+                return 2
+            sleep(interval)
+            continue
+        last_ok = clock()
+        done = "DONE" in rows
+        for name in _pack_targets(rows, done):
+            sha = rows[name]["sha256"]
+            if verified.get(name) == sha:
+                continue
+            local = local_dir / name.removeprefix("pack/")
+            if not (local.exists() and sha256_of(local) == sha):
+                try:
+                    get(base, token, name, local)
+                except SystemExit as exc:
+                    log("get-failed", name=name, error=str(exc))
+                    part = local.with_name(local.name + ".part")
+                    if "불일치" in str(exc) and part.exists():
+                        part.unlink()
+                    continue
+                log("got", name=name, size=rows[name]["size"])
+            verified[name] = sha
+        if done and "pack/SHA256SUMS" in verified:
+            bad = _sums_mismatch(local_dir)
+            if not bad:
+                log("complete", files=len(verified))
+                if close_when_done:
+                    close(base, token)
+                return 0
+            log("sums-mismatch", names=bad)
+        sleep(interval)
+    log("timeout")
+    return 3
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("action", choices=["list", "get", "put", "close"])
+    parser.add_argument("action", choices=["list", "get", "put", "close", "follow"])
     parser.add_argument("--url", required=True, help="https://<pod>-<port>.proxy.runpod.net")
     parser.add_argument("--token-file", type=Path, required=True)
     parser.add_argument("--remote")
     parser.add_argument("--local", type=Path)
+    parser.add_argument("--local-dir", type=Path, help="follow 가 묶음을 받아 둘 폴더")
+    parser.add_argument("--interval", type=float, default=120.0, help="follow 가 목록을 다시 보는 간격(초)")
+    parser.add_argument("--max-hours", type=float, default=8.0)
+    parser.add_argument("--give-up-minutes", type=float, default=45.0)
+    parser.add_argument("--close-when-done", action="store_true")
     args = parser.parse_args(argv)
     token = args.token_file.read_text(encoding="utf-8").strip()
     base = args.url.rstrip("/")
+    if args.action == "follow":
+        if not args.local_dir:
+            parser.error("follow 는 --local-dir 이 필요합니다.")
+        return follow(
+            base,
+            token,
+            args.local_dir,
+            interval=args.interval,
+            max_hours=args.max_hours,
+            give_up_minutes=args.give_up_minutes,
+            close_when_done=args.close_when_done,
+        )
     if args.action == "close":
         close(base, token)
     elif args.action == "list":

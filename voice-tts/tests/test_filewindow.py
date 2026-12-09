@@ -107,3 +107,57 @@ def test_close_asks_the_pod_to_shut_down_once(window):
     transfer.close(base, TOKEN)
     assert (root / "in" / "SHUTDOWN").exists()
     transfer.close(base, TOKEN)  # 두 번째는 409 를 받아도 멈추지 않는다
+
+
+def test_follow_pulls_each_pack_as_it_is_marked_then_closes(window, tmp_path):
+    base, root = window
+    pack = root / "pack"
+    pack.mkdir()
+    (pack / "wav-a.tar").write_bytes(b"a" * 3000)
+    (pack / "wav-a.tar.sha256").write_text("marker")
+    (pack / "wav-b.tar.part").write_bytes(b"half")  # 아직 묶는 중이라 받지 않는다
+    seen_before_done = []
+
+    def finish_on_pod(_seconds):
+        seen_before_done.append(sorted(p.name for p in (tmp_path / "local").iterdir()))
+        (pack / "wav-b.tar.part").rename(pack / "wav-b.tar")
+        (pack / "results.tar").write_bytes(b"r" * 10)
+        sums = [f"{transfer.sha256_of(pack / n)}  ./{n}" for n in ("wav-a.tar", "wav-b.tar", "results.tar")]
+        (pack / "SHA256SUMS").write_text("\n".join(sums) + "\n")
+        (root / "DONE").write_text("now")
+
+    local = tmp_path / "local"
+    code = transfer.follow(base, TOKEN, local, interval=0, close_when_done=True, sleep=finish_on_pod)
+    assert code == 0
+    assert seen_before_done == [["wav-a.tar"]]
+    assert (local / "wav-a.tar").read_bytes() == b"a" * 3000
+    assert (local / "wav-b.tar").read_bytes() == b"half"
+    assert (local / "results.tar").exists() and (local / "SHA256SUMS").exists()
+    assert not list(local.glob("*.part")) and not list(local.glob("*.sha256"))
+    assert (root / "in" / "SHUTDOWN").exists()
+
+
+def test_follow_does_not_close_when_a_pack_does_not_match(window, tmp_path):
+    base, root = window
+    pack = root / "pack"
+    pack.mkdir()
+    (pack / "results.tar").write_bytes(b"r" * 10)
+    (pack / "SHA256SUMS").write_text("0" * 64 + "  ./results.tar\n")
+    (root / "DONE").write_text("now")
+    ticks = iter(range(0, 10_000, 1000))
+    code = transfer.follow(
+        base, TOKEN, tmp_path / "local", interval=0, max_hours=1, close_when_done=True,
+        sleep=lambda _s: None, clock=lambda: next(ticks),
+    )
+    assert code == 3
+    assert not (root / "in" / "SHUTDOWN").exists()
+
+
+def test_follow_gives_up_when_the_window_is_gone(monkeypatch, tmp_path):
+    monkeypatch.setattr(transfer, "RETRIES", 1)
+    monkeypatch.setattr(transfer.time, "sleep", lambda _s: None)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), filewindow.make_handler(filewindow.Store(tmp_path / "r"), TOKEN))
+    gone = f"http://127.0.0.1:{server.server_address[1]}"
+    server.server_close()
+    code = transfer.follow(gone, TOKEN, tmp_path / "local", interval=0, give_up_minutes=0, sleep=lambda _s: None)
+    assert code == 2

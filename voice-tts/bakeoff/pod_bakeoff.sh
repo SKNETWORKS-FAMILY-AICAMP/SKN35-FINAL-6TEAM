@@ -73,18 +73,29 @@ else
   mv "$O/in/qa_trunc.jsonl" "$O/in/qa_trunc.partial" 2>/dev/null
 fi
 
-run_engine() {  # venv 엔진 라벨 [추가 인자...]
-  extend 3300
-  note "synth-$3" start
-  py "$1" voice-tts/bakeoff/run.py --engine "$2" --label "$3" --out "$O/synth" --reference "$D/reference.json" \
-    --kss-texts "$D/kss/texts.jsonl" --qa "$O/in/qa_trunc.jsonl" "${@:4}" > "$L/synth-$3.log" 2>&1 \
-    && note "synth-$3" ok || note "synth-$3" fail
+pack_wav() {  # 라벨. 그 모델의 WAV 를 바로 묶는다. <묶음>.sha256 이 생기면 노트북(transfer.py follow)이 받아 간다
+  [ -d "$O/synth/$1/wav" ] || return 0
+  mkdir -p "$O/pack"
+  tar -cf "$O/pack/wav-$1.tar.part" -C "$O/synth" "$1/wav" &&
+    mv "$O/pack/wav-$1.tar.part" "$O/pack/wav-$1.tar" &&
+    (cd "$O/pack" && sha256sum "wav-$1.tar" > "wav-$1.tar.sha256") &&
+    note "pack-$1" ok || note "pack-$1" fail
 }
-run_engine vox voxcpm2 voxcpm2
-run_engine qwen qwen-1.7b qwen-1.7b
-run_engine vox voxcpm2-ultimate voxcpm2-ultimate
-run_engine qwen qwen-0.6b qwen-0.6b
-run_engine vox voxcpm2 voxcpm2-style --sets dev --max-minutes 15 \
+
+run_engine() {  # 분 venv 엔진 라벨 [추가 인자...]. 분은 합성 상한이고, 감시 시각은 모델을 올릴 시간까지 15분 더 민다
+  extend $((($1 + 15) * 60))
+  note "synth-$4" start
+  py "$2" voice-tts/bakeoff/run.py --engine "$3" --label "$4" --out "$O/synth" --reference "$D/reference.json" \
+    --kss-texts "$D/kss/texts.jsonl" --qa "$O/in/qa_trunc.jsonl" --max-minutes "$1" "${@:5}" > "$L/synth-$4.log" 2>&1 \
+    && note "synth-$4" ok || note "synth-$4" fail
+  pack_wav "$4"
+}
+# 12-08 회차에서 qwen-1.7b 가 40분 상한에 걸려 596개 가운데 535개만 만들었다. 모델마다 상한을 넉넉히 둔다.
+run_engine 45 vox voxcpm2 voxcpm2
+run_engine 60 qwen qwen-1.7b qwen-1.7b
+run_engine 45 vox voxcpm2-ultimate voxcpm2-ultimate
+run_engine 50 qwen qwen-0.6b qwen-0.6b
+run_engine 15 vox voxcpm2 voxcpm2-style --sets dev \
   --style "friendly, calm customer service tone, clear and natural pace"
 
 extend 2700
@@ -101,7 +112,7 @@ mkdir -p "$O/pack"
 for dir in "$O"/synth/*/; do
   label=$(basename "$dir")
   [ "$label" = marin ] && continue
-  tar -cf "$O/pack/wav-$label.tar" -C "$O/synth" "$label/wav"
+  [ -s "$O/pack/wav-$label.tar.sha256" ] || pack_wav "$label"
 done
 py base - "$D/reference.json" voice-tts/data/kss_splits.json > "$O/pack/kss-files.txt" <<'PY'
 import json
@@ -118,5 +129,6 @@ tar -cf "$O/pack/kss.tar" -C "$D" -T "$O/pack/kss-files.txt"
 (cd "$O/pack" && sha256sum ./*.tar > SHA256SUMS)
 note pack ok
 date -u +%FT%TZ > "$O/DONE"
-# 결과를 받을 시간: 40분. 다 받으면 노트북에서 파드를 지운다.
-extend 2400
+# 모델별 WAV 는 합성이 끝날 때마다 노트북이 받아 갔다. 남은 묶음을 받을 시간 60분.
+# 다 받으면 노트북의 transfer.py follow --close-when-done 이 종료를 요청한다. 못 받아도 이 시각에 파드가 지워진다.
+extend 3600
