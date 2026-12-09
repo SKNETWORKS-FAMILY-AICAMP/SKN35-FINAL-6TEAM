@@ -5,6 +5,7 @@
  * &fake-check            받아쓴 글 확인(상품 이름)을 가짜로(오공팔공 티아이는 확인 질문)
  * &tts=server              읽기는 서버 음성 경로(/api/pc-consult/sessions/voice-lab/speech)와 실제 오디오로, 실패하면 위 읽기로
  * &real-detector          끼어들기 감지기만 진짜(마이크 소리 크기). 시험은 Chrome 가짜 마이크에 합성 소리 파일을 넣어 돌립니다
+ * &voice-debug            실제 말 끝 측정. 끼어들기를 꺼도 감지기를 돌려 목소리 끝 시각을 시간 표에 남깁니다
  */
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { SelectionMap, Survey } from "../pc-consult/types";
@@ -23,6 +24,7 @@ import {
   type LabSettings,
 } from "./voiceLabFakes";
 import type { CheckOutcome } from "./transcriptCheck";
+import { PAGE_VOICE_FLAGS } from "./voiceFlags";
 
 const FAKE = new URLSearchParams(window.location.search).has("fake-speech");
 const SERVER_TTS = new URLSearchParams(window.location.search).get("tts") === "server";
@@ -48,9 +50,9 @@ function loggedDetector(log: DetectorLog): ActivityDetector {
     start(listener, context, failed) {
       log.startedAt = Date.now();
       return real.start(
-        (speaking, at) => {
+        (speaking, at, voiceAt) => {
           log.events.push({ speaking, at });
-          listener(speaking, at);
+          listener(speaking, at, voiceAt);
         },
         context,
         failed,
@@ -173,6 +175,8 @@ export default function VoiceLab() {
       : fakes?.speech;
     return {
       bargeIn: true,
+      // 실제 말 끝 측정은 상담 화면과 같이 ?voice-debug 일 때만 켭니다(끄면 끼어들기 스위치가 감지기를 멈춥니다).
+      measureVoice: PAGE_VOICE_FLAGS.debug,
       timer: new TurnTimer(),
       ...(speech ? { speech } : {}),
       ...(fakes ? { detector: fakes.detector } : {}),

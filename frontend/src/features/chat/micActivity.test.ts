@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createEnergyGate, rmsToDb, type GateEvent } from "./micActivity";
+import { DEFAULT_GATE, createEnergyGate, rmsToDb, type GateEvent } from "./micActivity";
 
 const FRAME = 25;
 
@@ -116,5 +116,22 @@ describe("createEnergyGate", () => {
       () => ({ speaking: true, utteranceStartedAt: 1000 }),
     );
     expect(events).toEqual([]);
+  });
+
+  it("reports when the voice itself started and ended, not when the gate decided", () => {
+    const gate = createEnergyGate();
+    run(gate, 0, 1000, () => -60);
+    const loud = (at: number) => (at >= 1100 && at < 1800 ? -20 : -60);
+    const edges: { event: GateEvent; at: number; voiceAt: number | null }[] = [];
+    for (let at = 1000; at < 2600; at += FRAME) {
+      const event = gate.update({ at, db: loud(at), speaking: false, utteranceStartedAt: null });
+      if (event) edges.push({ event, at, voiceAt: gate.edgeAt });
+    }
+    expect(edges.map((item) => item.event)).toEqual(["start", "end"]);
+    // 판정은 목소리보다 늦지만, 목소리 시각은 첫 큰 소리와 마지막 큰 소리입니다.
+    expect(edges[0].voiceAt).toBe(1100);
+    expect(edges[0].at).toBeGreaterThan(1100);
+    expect(edges[1].voiceAt).toBe(1775);
+    expect(edges[1].at - 1775).toBeGreaterThanOrEqual(DEFAULT_GATE.releaseMs);
   });
 });
