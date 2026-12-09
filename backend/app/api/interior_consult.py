@@ -33,7 +33,11 @@ from app.domains.interior.consultation.quote_dialogue import (
     update_desk_preferences,
     update_owned,
 )
-from app.domains.interior.consultation.requirements import Requirements, update_requirements
+from app.domains.interior.consultation.requirements import (
+    Requirements,
+    room_unit_confirmation,
+    update_requirements,
+)
 from app.domains.interior.consultation.retrieval import open_retriever
 from app.domains.interior.consultation.service import (
     _plan_matches,
@@ -199,7 +203,8 @@ def _answer(
     prior_preferences = snapshot.get("desk_preferences", {})
     preferences = update_desk_preferences(prior_preferences, question)
     state = update_requirements(
-        replace(previous, active=True) if basket.active else previous, question
+        replace(previous, active=True) if basket.active else previous,
+        room_unit_confirmation(question, history) or question,
     )
     plan = parse_plan(body.plan.model_dump()) if body.plan else None
     facts = {}

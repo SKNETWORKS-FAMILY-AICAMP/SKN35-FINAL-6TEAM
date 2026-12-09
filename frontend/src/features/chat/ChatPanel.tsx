@@ -392,7 +392,9 @@ export function ChatPanel({
           <VoiceCore display={display} />
           <div className="voice-console-copy">
             <p className="voice-indicator" role="status" data-testid="voice-status">
-              {DISPLAY_LABEL[display]}
+              {display === "error" && state.error && state.error === voice.state.error
+                ? "상담 요청 실패"
+                : DISPLAY_LABEL[display]}
             </p>
             <p className="voice-console-detail" title={detail}>
               {detail}
