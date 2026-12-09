@@ -2,7 +2,7 @@
 
 import re
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Literal
@@ -17,6 +17,21 @@ _PAIR = (
 _LABEL = r"(?P<label>작은\s*방|침실|방|침대\s*프레임|침대|책상)"
 _QUALIFIER = (
     r"(?:의|은|는|이|가)?\s*(?:(?:안쪽|내부|실측|치수|크기)\s*)*(?:은|는|이|가)?\s*[:=]?\s*"
+)
+_UNITLESS_PAIR = r"(\d{1,5}(?:\.\d{1,3})?)\s*[,×x*]\s*(\d{1,5}(?:\.\d{1,3})?)"
+_ROOM_WITHOUT_UNIT = re.compile(
+    r"(?:침실|방)"
+    + _QUALIFIER
+    + _UNITLESS_PAIR
+    + r"(?![\d.]|\s*(?:[,×x*]\s*\d|[a-z]|밀리|센티|미터|만?\s*원))"
+)
+_ROOM_UNIT_PROMPT = re.compile(
+    rf"(?:침실|방){_QUALIFIER}(?:{_UNITLESS_PAIR})?(?:의|은|는|이|가)?\s*(?:단위|(?:cm|mm|m)인)"
+)
+_UNIT_REPLY = re.compile(
+    r"(?:(?:네|당연히)[,\s]+)*(?:" + _UNITLESS_PAIR + r"\s*)?"
+    r"(mm|cm|m|밀리미터|센티미터|센티|미터)\s*(?:지요|지|죠|이에요|예요|에요|입니다|요)?"
+    r"(?:[,\s]+당연히)?[.!\s]*"
 )
 _SIZES = re.compile(_LABEL + _QUALIFIER + _PAIR)
 _SIZE = re.compile(_PAIR)
@@ -130,6 +145,24 @@ class Requirements:
 
 def _normalize(message: str) -> str:
     return unicodedata.normalize("NFKC", message).strip().casefold()
+
+
+def room_unit_confirmation(message: str, history: Sequence[dict[str, str]]) -> str | None:
+    """Apply a unit only to room dimensions supplied by the customer in the preceding turn."""
+    reply = _UNIT_REPLY.fullmatch(_normalize(message))
+    if not reply or len(history) < 2:
+        return None
+    user, assistant = history[-2:]
+    if user["role"] != "user" or assistant["role"] != "assistant":
+        return None
+    if not _ROOM_UNIT_PROMPT.search(_normalize(assistant["content"])):
+        return None
+    pairs = _ROOM_WITHOUT_UNIT.findall(_normalize(user["content"]))
+    if len(pairs) != 1:
+        return None
+    width, depth = reply.group(1, 2) if reply[1] else pairs[0]
+    unit = {"밀리미터": "mm", "센티미터": "cm", "센티": "cm", "미터": "m"}.get(reply[3], reply[3])
+    return f"방 {width}×{depth}{unit}"
 
 
 def _to_mm(number: str, unit: str) -> int | None:
