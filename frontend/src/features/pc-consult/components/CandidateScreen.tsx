@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   acceptRecommendation,
+  delegatesBuild,
   chooseShown,
   consent,
   useScreenCommand,
@@ -86,7 +87,8 @@ export function CandidateScreen({
   const [reviewOpen, setReviewOpen] = useState(false);
   useScreenCommand(
     (text) => {
-      if (!warning && acceptRecommendation.test(text)) return onRecommend();
+      if (!warning && (acceptRecommendation.test(text) || delegatesBuild(text)))
+        return onRecommend();
       if (text === "다시 시도" && error) {
         onRetry();
         return "후보를 다시 요청했습니다.";
@@ -139,6 +141,7 @@ export function CandidateScreen({
         },
         label,
         (c) => !!c.recommended && c.validation.status !== "UNKNOWN",
+        true,
       );
     },
     !cooling || !!warning,
@@ -150,6 +153,9 @@ export function CandidateScreen({
         ? (result?.needsReview.slice(0, unknownVisible) ?? []).map((c) => c.part.source_key)
         : []),
     ].join("|"),
+    !warning && !pending && !error && result?.basis === "api" && !result.handoff?.required
+      ? onRecommend
+      : undefined,
   );
   const phase = progress?.phase;
   const message =

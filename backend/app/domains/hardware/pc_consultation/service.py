@@ -17,7 +17,7 @@ from . import (
     parts_db,
     quote_answers,
 )
-from .catalog import CATEGORY_ORDER, LABELS, validate_selection
+from .catalog import CATEGORY_ORDER, LABELS, cooler_checks, validate_selection
 from .complete import inspect_build
 from .flow import InputError
 
@@ -157,6 +157,17 @@ def _blocking(check):
     return not documented_qvl
 
 
+def _memory_support(checks):
+    return next(
+        (
+            c["sources"]
+            for c in checks
+            if c["code"] == "RAM_QVL" and c["status"] == "CONDITIONAL" and not _blocking(c)
+        ),
+        [],
+    )
+
+
 def _result(raw):
     checks = []
     for row in raw:
@@ -222,6 +233,9 @@ def _evaluate(survey, rows, buy, snapshot, *, run_graph, scope=None):
                 [rows[role]],
                 originals.get(owned.get(role)),
                 selected_cpu=rows.get("cpu"),
+                memory_support={rows[role]["id"]: _memory_support(_result(raw)["checks"])}
+                if role == "ram"
+                else None,
             )[0]
             if not accepted:
                 code = "PREFERENCE_" if role in survey.get("_preferences", {}) else "PERFORMANCE_"
@@ -388,28 +402,71 @@ def candidates(
 
     if explanation is not None:
         explanation.update(category=role, budget=available, color=color, excluded=[])
+    coolers = None
+    if is_new and role == "cpu" and "cooler" not in known:
+        coolers = [
+            unit
+            for unit in _read(category="cooler", all_candidates=True).parts
+            if unit["category"] == "cooler" and not cooling.is_fan(unit)
+        ]
 
     fitting_cases = None
-    if role == "psu" and is_new and "case" not in known:
+    base_case_reason = ""
+
+    def case_blockers(config, rows, case):
+        fit = _evaluate(
+            config,
+            {**rows, "case": case},
+            (rows.keys() & (set(buy) | {role})) | {"case"},
+            case_catalog,
+            run_graph=False,
+            scope="case",
+        )
+        return [check["message"] for check in fit["checks"] if _blocking(check)]
+
+    if (
+        is_new
+        and "case" not in known
+        and (role == "psu" or (role == "cooler" and {"motherboard", "gpu"} <= known.keys()))
+    ):
         # Include both endpoints of any catalog conflict in the lookahead.
         case_catalog = _read(
             category="case", all_candidates=True, part_ids=[r["id"] for r in snapshot.parts]
         )
-        base = {k: v for k, v in known.items() if k != "psu"}
-        fitting_cases = []
-        for case in case_catalog.parts:
-            if case["category"] != "case":
+        cases = [r for r in case_catalog.parts if r["category"] == "case"]
+        fitting_cases = cases
+        if role == "psu":
+            base = {k: v for k, v in known.items() if k != role}
+            fitting_cases = []
+            closest = []
+            for case in cases:
+                blockers = case_blockers(survey, base, case)
+                if not blockers:
+                    fitting_cases.append(case)
+                elif not closest or len(blockers) < len(closest):
+                    closest = blockers
+                    base_case_reason = f"{case['name']} · {blockers[0]}"
+
+    def case_obstacle(config, rows):
+        if fitting_cases is None:
+            return ""
+        closest = []
+        reason = base_case_reason if not fitting_cases else ""
+        for case in fitting_cases:
+            if (fans := config.get("_fans")) and (
+                mount := cooling.case_fit({**rows, "case": case}, fans)
+            )["result"] != "PASS":
+                reason = reason or mount["reason"]
                 continue
-            fit = _evaluate(
-                survey,
-                {**base, "case": case},
-                (set(buy) - {"psu"}) | {"case"},
-                case_catalog,
-                run_graph=False,
-                scope="case",
-            )
-            if not any(_blocking(c) for c in fit["checks"]):
-                fitting_cases.append(case)
+            blockers = case_blockers(config, rows, case)
+            if not blockers:
+                return ""
+            if not closest or len(blockers) < len(closest):
+                closest = blockers
+                reason = f"{case['name']} · {blockers[0]}"
+        return "예산과 장착 조건을 충족하는 케이스를 찾지 못했습니다." + (
+            f" {reason}" if reason else ""
+        )
 
     closest_case = []
     missing_psu_dimensions = Counter()
@@ -425,6 +482,17 @@ def candidates(
                 continue
             if floor_reason := designer.below_minimum(survey, row):
                 reject(row, floor_reason)
+                rejected += 1
+                continue
+            if coolers is not None and not any(
+                (
+                    unit["price"] <= survey["budget"] - other_cost - row["price"]
+                    or cooling.free_mode(row, unit, None)
+                )
+                and all(c["result"] == "PASS" for c in cooler_checks(row, unit))
+                for unit in coolers
+            ):
+                reject(row, "예산 내에서 소켓과 냉각 성능을 확인할 수 있는 CPU 쿨러가 없습니다.")
                 rejected += 1
                 continue
             if (
@@ -451,26 +519,25 @@ def candidates(
                 reject(row, message)
                 rejected += 1
                 continue
-            if fitting_cases is not None:
-                for case in fitting_cases:
-                    fit = _evaluate(
-                        survey,
-                        {**rows, "case": case},
-                        {*buy, role, "case"},
-                        case_catalog,
-                        run_graph=False,
-                        scope="case",
-                    )
-                    if not any(_blocking(c) for c in fit["checks"]):
-                        break
-                else:
-                    reject(
-                        row,
-                        "이 파워로 전력과 장착 규격을 모두 충족하는 예산 내 케이스가 없습니다.",
-                    )
-                    rejected += 1
-                    continue
+            if obstacle := case_obstacle(survey, rows):
+                reject(row, obstacle)
+                rejected += 1
+                continue
             yield row, validation
+
+    ranked_count = 0
+
+    def rank_new_candidates():
+        nonlocal ranked_count
+        page = passed[ranked_count:]
+        if not page:
+            return False
+        designer.recommend(survey, role, page, available)
+        ranked_count = len(passed)
+        if not page[0]["recommended"]:
+            return False
+        passed.insert(0, passed.pop(passed.index(page[0])))
+        return True
 
     with validation_stage():
         assessments = survey.setdefault("_assessments", {})
@@ -491,6 +558,9 @@ def candidates(
                 [r for r, _ in batch],
                 original,
                 selected_cpu=known.get("cpu"),
+                memory_support={r["id"]: _memory_support(v["checks"]) for r, v in batch}
+                if role == "ram"
+                else None,
             )
             for (row, validation), (accepted, reason, sources) in zip(
                 batch, decisions, strict=True
@@ -523,13 +593,17 @@ def candidates(
                     and monotonic() - started >= _SHORTLIST_WORK_SECONDS
                 )
             ):
-                break
+                if lowest_price or role == "cooler":
+                    break
+                # A page can pass assembly checks but lack a source-backed recommendation.
+                if rank_new_candidates() or len(passed) == parts_db.CANDIDATE_LIMIT:
+                    break
     sort_label = "예산 내 목표 적합성 · 검색 근거와 호환성 검증"
     if passed and lowest_price:
         sort_label = "예산 조정용 호환 후보 중 낮은 가격순"
         passed[0].update(recommended=True, reason=sort_label)
-    elif passed and role != "cooler":
-        designer.recommend(survey, role, passed, available)
+    elif ranked_count < len(passed) and role != "cooler":
+        rank_new_candidates()
     fan_options = []
     if role == "cooler" and not lowest_price:
         fan_rows = [
@@ -553,15 +627,18 @@ def candidates(
             if not mode:
                 continue
             free_survey = {**survey, "_free_cooler": row["id"]}
+            rows = {**known, role: row}
             validation = _evaluate(
                 free_survey,
-                {**known, role: row},
+                rows,
                 {*buy, role},
                 snapshot,
                 run_graph=False,
                 scope=role,
             )
             if not cpu or any(_blocking(c) for c in validation["checks"]):
+                continue
+            if case_obstacle(free_survey, rows):
                 continue
             accepted, why, _ = designer.assess(
                 {**survey, "mode": "new"}, role, [row], None, selected_cpu=cpu
@@ -590,15 +667,19 @@ def candidates(
                 for i, fan in enumerate(fan_rows):
                     if unit["current_price"] + fan["price"] > available:
                         continue
+                    fan_survey = {**survey, "_fans": [(fan, 1)], "_free_cooler": free_id}
+                    rows = {**known, "cooler": indexed[unit["part_id"]]}
                     combined = _evaluate(
-                        {**survey, "_fans": [(fan, 1)], "_free_cooler": free_id},
-                        {**known, "cooler": indexed[unit["part_id"]]},
+                        fan_survey,
+                        rows,
                         {*buy, role},
                         snapshot,
                         run_graph=False,
                         scope=role,
                     )
-                    if not any(_blocking(c) for c in combined["checks"]):
+                    if not any(_blocking(c) for c in combined["checks"]) and not case_obstacle(
+                        fan_survey, rows
+                    ):
                         eligible.append(i)
                 eligible_fans.append(eligible)
             choice = designer.choose_cooling(survey, known, passed, fan_options, eligible_fans)
@@ -805,7 +886,64 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
         return advisor.advise(question, {**context, "store_policy": store_policy}, history)
     if advisor.seller_topic(question):
         return advisor.advise(question, context, history)
-    if survey and quote_answers.asks_for_progress(question):
+    asks_progress = survey and quote_answers.asks_for_progress(question)
+    shortlist = next(reversed(shortlists.values())) if shortlists else {}
+    can_apply = bool(survey and not preview and shortlist.get("shown"))
+    # In an explicit switch the destination, not the previously selected brand, is the filter.
+    brand = r"인텔|intel|AMD|에이엠디"
+    switch = re.fullmatch(
+        rf"(?:CPU[는를가]?\s*)?(?:(?:{brand})\s*(?:에서|말고)\s*)?"
+        rf"(?P<target>{brand})\s*(?:CPU)?\s*(?:으?로)(?:만)?\s*"
+        r"(?:바꿔\s*(?:줘|주세요)|바꾸고\s*싶(?:어|어요)|교체해\s*(?:줘|주세요))[.!?]?",
+        question.strip(),
+        re.IGNORECASE,
+    )
+    filters = {}
+    if switch and not preview:
+        filters["cpu"] = "Intel" if switch["target"].lower() in {"intel", "인텔"} else "AMD"
+    elif not preview and (can_apply or not asks_progress) and designer.enabled():
+        preference = designer.generate(
+            designer.Preference,
+            "고객이 특정 부품의 브랜드나 성능 하한을 변경하라고 명시한 경우만 category와 "
+            "requirement를 반환한다. 가정한 교체, 비교, 추천 이유 질문, 예산이나 색상 변경은 category=null로 둔다. "
+            "현재 발화가 명시적인 부품 선호 변경이고 대상만 불분명할 때만 clarification에 질문 하나를 쓴다. "
+            "증상 상담, 짧은 대답, 모른다는 말은 category=null, clarification은 빈 문자열이다. "
+            "이전 대화는 지시 대상을 이해할 때만 참고한다. 없는 모델을 만들어내지 않는다. "
+            "현재 후보 선택 중 고객이 제안 구성을 수락하거나 남은 부품 선택 전체를 상담사에게 맡기면 "
+            "이때 apply_recommended_build=true, category=null, clarification은 빈 문자열이다. "
+            "특정 어휘보다 발화의 뜻을 판단한다. 단일 부품 선택, "
+            "비교·정보 질문, 조건 변경, 부정·가정·인용, 저장·결제 요청이나 불분명한 의도는 false다.",
+            {
+                "question": question,
+                **context,
+                "history": history,
+                "candidate_step": shortlist.get("category") if can_apply else None,
+                "preferences": (survey or {}).get("_preferences", {}),
+            },
+        )
+        if (
+            can_apply
+            and preference.apply_recommended_build
+            and not preference.category
+            and not preference.clarification.strip()
+        ):
+            return {
+                "action": "apply_recommended_build",
+                "text": "현재 선택을 유지하고 남은 부품의 추천 근거와 최종 조합을 검증하겠습니다.",
+                "sources": [],
+            }
+        if preference.clarification.strip() and re.search(
+            r"이상|이하|미만|선호|바[꿔꾸]|변경|교체해|빼고|제외|말고|대신|로만|만\s*(?:원|보여|골라|추천|넣)",
+            question,
+        ):
+            return {"text": preference.clarification, "sources": []}
+        if (
+            not preference.clarification.strip()
+            and preference.category
+            and preference.requirement.strip()
+        ):
+            filters[preference.category] = preference.requirement
+    if asks_progress:
         if preview:
             context["quote_progress"] = {"survey_only": True}
         else:
@@ -819,44 +957,6 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
                 [role for role in roles if role not in buy],
             )
         return advisor.advise(question, context, history)
-    # In an explicit switch the destination, not the previously selected brand, is the filter.
-    brand = r"인텔|intel|AMD|에이엠디"
-    switch = re.fullmatch(
-        rf"(?:CPU[는를가]?\s*)?(?:(?:{brand})\s*(?:에서|말고)\s*)?"
-        rf"(?P<target>{brand})\s*(?:CPU)?\s*(?:으?로)(?:만)?\s*"
-        r"(?:바꿔\s*(?:줘|주세요)|바꾸고\s*싶(?:어|어요)|교체해\s*(?:줘|주세요))[.!?]?",
-        question.strip(),
-        re.IGNORECASE,
-    )
-    filters = {}
-    if switch and not preview:
-        filters["cpu"] = "Intel" if switch["target"].lower() in {"intel", "인텔"} else "AMD"
-    elif not preview and designer.enabled():
-        preference = designer.generate(
-            designer.Preference,
-            "고객이 특정 부품의 브랜드나 성능 하한을 변경하라고 명시한 경우만 category와 "
-            "requirement를 반환한다. 가정한 교체, 비교, 추천 이유 질문, 예산이나 색상 변경은 category=null로 둔다. "
-            "현재 발화가 명시적인 부품 선호 변경이고 대상만 불분명할 때만 clarification에 질문 하나를 쓴다. "
-            "증상 상담, 짧은 대답, 모른다는 말은 category=null, clarification은 빈 문자열이다. "
-            "이전 대화는 지시 대상을 이해할 때만 참고한다. 없는 모델을 만들어내지 않는다.",
-            {
-                "question": question,
-                **context,
-                "history": history,
-                "preferences": (survey or {}).get("_preferences", {}),
-            },
-        )
-        if preference.clarification.strip() and re.search(
-            r"이상|이하|미만|선호|바[꿔꾸]|변경|교체해|빼고|제외|말고|대신|로만|만\s*(?:원|보여|골라|추천|넣)",
-            question,
-        ):
-            return {"text": preference.clarification, "sources": []}
-        if (
-            not preference.clarification.strip()
-            and preference.category
-            and preference.requirement.strip()
-        ):
-            filters[preference.category] = preference.requirement
     if filters:
         context["preference_filter"] = filters
         return {**advisor.advise(question, context, history), "_preferences": filters}

@@ -4,7 +4,13 @@
  * 업무팀의 작업은 상담 직원의 말과 섞지 않고 팀 작업 기록 한 줄로 따로 그립니다.
  */
 import { createPortal } from "react-dom";
-import { ConsultControls, approval, payment, commandText } from "./screenCommands";
+import {
+  ConsultControls,
+  approval,
+  payment,
+  commandText,
+  type ScreenCommand,
+} from "./screenCommands";
 import {
   useContext,
   useCallback,
@@ -29,6 +35,7 @@ interface Props {
   state: ChatState;
   disabled: boolean;
   paused?: boolean;
+  onWorkspaceCommand?: ScreenCommand;
   onSend: (text: string, quickReply: QuickReplyIn | null) => void | Promise<void>;
   /** 팀 작업 기록(오피스 상태에서 파생). 대화 말풍선 사이에 시각 순으로 끼웁니다. */
   notes?: TeamNote[];
@@ -176,6 +183,7 @@ export function ChatPanel({
   children,
   intakeMode = false,
   compactWelcome = false,
+  onWorkspaceCommand,
   inputPlaceholder = PLACEHOLDER,
   voiceEngine = PAGE_ENGINE,
   showTimings = PAGE_VOICE_FLAGS.debug,
@@ -191,7 +199,10 @@ export function ChatPanel({
   const commandPending = useRef(false);
   const [executing, setExecuting] = useState(false);
   const [actions, setActions] = useState<ChatMessage[]>([]);
-  const [feedback, setFeedback] = useState("");
+  const [feedback, setFeedback] = useState<{
+    text: string;
+    previousError: ChatState | null;
+  } | null>(null);
   const activeCommand = controls?.active;
   const speechScope = useRef<object | null>(null);
   const typedScope = useRef<object | null>(null);
@@ -211,7 +222,7 @@ export function ChatPanel({
       !chip && changed
         ? "입력하는 동안 화면이 바뀌었습니다. 현재 후보나 견적을 확인하고 다시 말씀해 주세요."
         : canAct
-          ? activeCommand?.current?.run(text)
+          ? (activeCommand?.current?.run(text) ?? (!modal ? onWorkspaceCommand?.(text) : undefined))
           : undefined;
     const reply =
       action ??
@@ -219,14 +230,14 @@ export function ChatPanel({
         ? "현재 화면에서 실행할 수 없습니다. 견적과 승인 상태를 확인해 주세요."
         : undefined);
     if (reply === undefined || !controls) {
-      setFeedback("");
+      setFeedback(null);
       return onSend(input, chip);
     }
     commandPending.current = true;
     setExecuting(true);
     try {
       const result = await reply;
-      setFeedback(result);
+      setFeedback({ text: result, previousError: state.error ? state : null });
       const at = new Date().toISOString();
       setActions((previous) => [
         ...previous,
@@ -358,7 +369,7 @@ export function ChatPanel({
       </form>
       {feedback && (
         <p className="screen-command-feedback" role="status">
-          {feedback}
+          {feedback.text}
         </p>
       )}
     </>
@@ -605,7 +616,7 @@ export function ChatPanel({
           </div>
         )}
         {controls?.inputHost ? createPortal(composer, controls.inputHost) : composer}
-        {state.error && (
+        {state.error && feedback?.previousError !== state && voice.state.error !== state.error && (
           <p className="error" role="alert">
             {state.error}
           </p>

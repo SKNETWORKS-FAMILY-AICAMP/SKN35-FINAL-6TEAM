@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { designRevision } from "./designRevision";
+import { designRevision, spokenGpuBudget } from "./designRevision";
 
 it.each([
   ["나 엄마한테 용돈 받아서 예산이 600만원이 되었어 다시 견적 짜줘", { budget: 6_000_000 }],
@@ -20,3 +20,10 @@ it.each([
   ["인텔로 바꿔야 하나요?", null],
   ["GPU를 AMD로 바꿔줘", null],
 ])("%s", (text, expected) => expect(designRevision(String(text))).toEqual(expected));
+
+it("GPU 금액의 단위를 확인하며 가격 질문과 해상도 변경을 구분한다", () => {
+  expect(spokenGpuBudget("gpu에 한 200 써도 돼")).toEqual({ amount: 2_000_000, explicit: false });
+  expect(spokenGpuBudget("gpu 예산 200만원")).toEqual({ amount: 2_000_000, explicit: true });
+  expect(spokenGpuBudget("gpu에 한 200 쓰면 얼마야?")).toBeNull();
+  expect(designRevision("1080p 로 해줘 그럼")).toEqual({ resolution: "fhd" });
+});
