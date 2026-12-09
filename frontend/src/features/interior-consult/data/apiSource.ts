@@ -8,10 +8,20 @@ const api = createClient<paths>({ baseUrl: "", credentials: "same-origin", cache
 type Memory = components["schemas"]["FurnitureMemory"];
 
 const PRODUCTS_FAILED = "판매점의 상품을 불러올 수 없습니다. 잠시 후 다시 불러와 주세요.";
-const ANSWER_FAILED: Record<number, string> = {
-  422: "질문을 알아듣지 못했어요. 조금 짧게 나눠서 적어 주세요.",
-  503: "상담 모델, 자료 또는 대화 저장소에 연결할 수 없습니다. 다시 시도해 주세요.",
-};
+function answerError(status: number, detail: unknown): string {
+  if (status === 422) return "질문을 알아듣지 못했어요. 조금 짧게 나눠서 적어 주세요.";
+  if (status !== 503) return "상담 서버가 답하지 못했어요. 상품 고르기와 배치는 계속할 수 있어요.";
+  if (detail === "상담 자료를 아직 연결하지 않았습니다.")
+    return "상담 자료를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.";
+  if (detail === "판매점의 상담·구매 기록에 연결할 수 없습니다. 다시 시도해 주세요.")
+    return "대화 기록에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.";
+  if (
+    typeof detail === "string" &&
+    /^(?:OpenAI |(?:로컬 가구 )?상담 모델|답변 본문이나 인용한 출처)/.test(detail)
+  )
+    return "상담 모델에서 답변을 받지 못했어요. 잠시 후 다시 시도해 주세요.";
+  return "상담 모델, 자료 또는 대화 저장소에 연결할 수 없습니다. 다시 시도해 주세요.";
+}
 
 export const apiSource: InteriorSource = {
   kind: "live",
@@ -67,7 +77,7 @@ export const apiSource: InteriorSource = {
     return data.items.map((item) => ({ ...item, price_note: data.price_note }));
   },
   async ask({ question, memory, plan, sessionId, turnId, screenNote }) {
-    const { data, response } = await api.POST("/api/interior-consult/messages", {
+    const { data, response, error } = await api.POST("/api/interior-consult/messages", {
       params: { header: { "X-Buildwise-Customer-Request": "1" } },
       body: {
         question,
@@ -78,12 +88,7 @@ export const apiSource: InteriorSource = {
         screen_note: screenNote,
       },
     });
-    if (!data)
-      throw new SourceError(
-        response.status,
-        ANSWER_FAILED[response.status] ??
-          "상담 서버가 답하지 못했어요. 상품 고르기와 배치는 계속할 수 있어요.",
-      );
+    if (!data) throw new SourceError(response.status, answerError(response.status, error?.detail));
     return data;
   },
 };
