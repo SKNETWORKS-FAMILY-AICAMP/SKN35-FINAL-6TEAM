@@ -3,6 +3,7 @@
 from unittest.mock import MagicMock
 
 import pytest
+
 from app.domains.interior.consultation import quote_catalog
 
 

@@ -1,6 +1,7 @@
 """Regression cases use fictional stock and exercise state separately from wording."""
 
 import pytest
+
 from app.domains.interior.consultation import quote_dialogue as quotes
 from app.domains.interior.consultation.followup import QuoteFacts, memory_only
 from app.domains.interior.consultation.quote_catalog import QuoteItem
