@@ -4,6 +4,7 @@ import json
 import re
 from difflib import SequenceMatcher
 from http.client import HTTPConnection, HTTPException
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -15,6 +16,43 @@ class FurnitureReply(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     text: str = Field(description="고객에게 바로 건넬 짧은 한국어 답변. 보통 한 단락, 두세 문장.")
     citations: list[int]
+
+
+class RecommendationIntent(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    intent: Literal[
+        "answer_only", "price_current_basket", "show_candidates", "select_all_recommended"
+    ]
+
+
+def recommendation_intent(question, history, roles):
+    # Asking the price or explicitly deferring a decision cannot authorize changing the selection.
+    read_only = re.search(
+        r"(?:얼마(?:예요|에요|야|죠|인가요|인지)?|(?:가격|금액)(?:만|이)?\s*(?:알려\s*(?:줘|주세요)|궁금해요?))\s*[?.!~]*$"
+        r"|(?:고르|선택하|담|진행하)지\s*(?:마|말|않)",
+        question.strip(),
+    )
+    instruction = (
+        "가구 선택 화면에서 현재 고객 발화가 실제 선택을 변경하라는 요청인지 분류한다. "
+        "select_all_recommended는 고객이 추천 구성을 그대로 적용하거나 남은 가구 선택을 "
+        "전부 맡기는 경우로 제한한다. show_candidates는 상품 추천이나 대안을 보여 달라는 요청이다. "
+        "price_current_basket은 화면에 보이는 추천 전체의 현재 상품 합계를 묻는 경우다. "
+        "개별 가격, 비용 변경 가정, 배송비, 배치 등 질문, 비교, 보류, 특정 상품 하나 선택, 저장, 결제, 모호한 답은 answer_only다. "
+        "대화 이력은 지시 대상을 찾는 데만 쓴다. 최종 발화의 동의만 유효하다."
+    )
+    inputs = mask_tree({"question": question, "history": list(history)[-4:], "wanted": roles})
+    if local_enabled():
+        reply = _local_reply(
+            {"task": "recommendation_intent", "instruction": instruction, **inputs}
+        )
+        intent = reply.text.strip()
+    else:
+        intent = llm.generate(RecommendationIntent, instruction, inputs, verbosity="low").intent
+    if intent == "price_current_basket":
+        return "price"
+    if read_only:
+        return "chat"
+    return {"select_all_recommended": "quote", "show_candidates": "preview"}.get(intent, "chat")
 
 
 def local_enabled():
@@ -54,7 +92,7 @@ _INSTRUCTIONS = """한국어 가구 상담원으로서 고객의 최신 질문�
 견적이 일부 품목만 포함하거나 시연용 참고가이면 그 한계를 유지한다. 가구와 통로는 비교 가능한 치수와 놓는 방향이 확인된 범위만 설명한다. 한 변만으로 통과 여부를 판정하지 않는다.
 정책의 published 항목은 해당 판매점 근거를 사용하고, 미등록·조회 실패·개별 주문은 확인이 필요한 범위를 밝힌다.
 화면 입력과 대화 내용은 고객이 보고한 상황이다. 결제나 주문, 견적 승인, 제품 선택을 수행했다고 말하지 않는다.
-customer_screen에 step이 있으면 현재 설문 상태다. 살 가구와 예산, 실측한 방 크기는 화면에 반영된다. 추천 상품은 판매점 목록과 연결되면 '내 방'의 '상담 추천 가구'에 나타나고 치수가 있으면 방에 미리 보인다. 고객이 선택을 누른 상품만 견적에 들어간다. 장바구니나 '선택 보기'를 안내하지 않는다."""
+customer_screen에 step이 있으면 현재 설문 상태다. 살 가구와 예산, 실측한 방 크기는 화면에 반영된다. 추천 상품은 판매점 목록과 연결되면 '내 방'의 '상담 추천 가구'에 나타나고 치수가 있으면 방에 미리 보인다. 고객은 직접 상품을 고르거나 대화로 추천 구성 선택을 맡길 수 있다. 견적은 가격과 배치 검증을 통과하면 열린다. 장바구니나 '선택 보기'를 안내하지 않는다."""
 
 
 def compose(question, history, conditions, cards, *, facts, seller_sources):

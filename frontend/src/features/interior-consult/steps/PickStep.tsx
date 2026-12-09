@@ -242,6 +242,7 @@ export function PickStep({
         },
         label,
         (c) => c.fit === "fits" && suggested.some((p) => p.sku === c.product.sku),
+        true,
       );
     },
     true,

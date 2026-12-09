@@ -42,7 +42,7 @@ def _qualities(role, item, evidence, wishes):
     return (int(storage), useful, -area)
 
 
-def recommend(company_id, roles, room, budget, locked, wishes):
+def recommend(company_id, roles, room, budget, locked, wishes, *, ceiling_mm=None):
     catalog = _available_items(company_id, roles, room_mm=room, skus=locked)
     documents = _references()
     ranked = {}
@@ -54,6 +54,7 @@ def recommend(company_id, roles, room, budget, locked, wishes):
                 not doc
                 or item.price > budget
                 or not item.height_mm
+                or (ceiling_mm is not None and item.height_mm > ceiling_mm)
                 or doc["chunk_key"] != f"INTCAT:IKEA:{item.sku}"
                 or not item.width_mm
                 or not item.depth_mm

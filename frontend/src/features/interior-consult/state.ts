@@ -201,7 +201,8 @@ export function reducer(state: ConsultState, action: ConsultAction): ConsultStat
         ...withRoom(state, { ...state.room, ...action.size }),
         recommendedSources:
           (action.size.width !== undefined && action.size.width !== state.room.width) ||
-          (action.size.depth !== undefined && action.size.depth !== state.room.depth)
+          (action.size.depth !== undefined && action.size.depth !== state.room.depth) ||
+          (action.size.height !== undefined && action.size.height !== state.room.height)
             ? []
             : state.recommendedSources,
         measured: action.measured ?? true,
@@ -373,7 +374,13 @@ export function reducer(state: ConsultState, action: ConsultAction): ConsultStat
         if (!next.own[role] && !next.buy.includes(role))
           next = reducer(next, { type: "BUY", role, on: true });
       for (const role of needs.owned)
-        if (!next.own[role]) next = reducer(next, { type: "OWN", role, size: {} });
+        if (!next.own[role] && !needs.ownedSizes?.[role])
+          next = reducer(next, { type: "OWN", role, size: {} });
+      for (const role of ROLES) {
+        const size = needs.ownedSizes?.[role];
+        if (size && (next.own[role] || needs.owned.includes(role)))
+          next = reducer(next, { type: "OWN", role, size });
+      }
       for (const role of needs.remove) next = reducer(next, { type: "BUY", role, on: false });
       for (const role of needs.remove)
         if (next.own[role]) next = reducer(next, { type: "OWN", role, size: null });
@@ -459,7 +466,7 @@ export function recommendedQuote(
       (role) => !draft.items.some((item) => item.role === role && !item.sku),
     )
   )
-    return "보유한 가구의 치수를 방 단계에 입력하면 함께 놓고 견적을 검증할 수 있어요.";
+    return "보유한 가구의 치수가 필요해요. 가구 이름과 너비×깊이×높이를 cm로 알려 주시면 함께 놓고 견적을 확인할게요.";
   const quote = quoteOf(draft);
   if (quote.missing.length || quote.left === null || quote.left < 0 || judge(draft).blocked)
     return "현재 방의 배치나 예산 조건을 만족하지 못했습니다. 가구 선택과 통로를 확인해 주세요.";
