@@ -31,6 +31,8 @@ class QuoteItem:
     depth_mm: int | None
     color: str
     source_url: str | None = None
+    height_mm: int | None = None
+    product_type: str = ""
 
 
 @cache
@@ -119,7 +121,15 @@ def _available_items(
             _measure(specs, "width_mm"),
             _measure(specs, "depth_mm"),
             color,
-            urls.get(sku),
+            urls.get(sku)
+            or (
+                specs.get("source_url")
+                if isinstance(specs.get("source_url"), str)
+                and specs["source_url"].startswith("https://")
+                else None
+            ),
+            _measure(specs, "height_mm"),
+            str(specs.get("product_type") or ""),
         )
         if room_mm and not any(w <= room_mm[0] and d <= room_mm[1] for w, d in _orientations(item)):
             continue

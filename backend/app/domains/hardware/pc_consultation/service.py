@@ -347,6 +347,24 @@ def candidates(
             r["id"],
         ),
     )
+    if not lowest_price and len(ordered) > _FIRST_PAGE_SIZE:
+        # Give distinct price bands representation before the timed/paged model review.
+        eligible_prices = sorted(
+            {
+                row["price"]
+                for row in ordered
+                if row["category"] == role and row["price"] <= available
+            }
+        )
+        if len(eligible_prices) > _FIRST_PAGE_SIZE:
+            bands = [[] for _ in range(_FIRST_PAGE_SIZE)]
+            band = {
+                price: i * len(bands) // len(eligible_prices)
+                for i, price in enumerate(eligible_prices)
+            }
+            for row in ordered:
+                bands[band.get(row["price"], 0)].append(row)
+            ordered = [row for group in zip_longest(*bands) for row in group if row is not None]
     families = None
     if role == "gpu" and (is_new or original):
         families = designer.screen_gpu_families(
@@ -506,35 +524,12 @@ def candidates(
                 )
             ):
                 break
-    sort_label = "호환·성능 향상 확인 후보 중 낮은 가격순"
-    if is_new and not lowest_price:
-        sort_label = "결제 완료 판매 수량순 · 동률은 낮은 가격순"
-    elif is_new:
-        sort_label = "호환 후보 중 낮은 가격순"
-    if prefer_m2:
-        sort_label = "M.2 PCIe SSD 우선 · 같은 방식에서 " + sort_label
-    if passed:
-        top = passed[0]["part"]["part_id"]
-        units = next(r.get("sold_units", 0) for r in ordered if r["id"] == top)
-        reason = "기존 부품보다 성능이 향상되는 호환 후보 중 최저가입니다."
-        if is_new and lowest_price:
-            reason = "다른 부품의 예산을 확보할 수 있는 호환 후보 중 최저가입니다."
-        elif is_new:
-            reason = (
-                f"조건을 충족한 후보 중 판매 수량이 가장 많습니다 ({units}개)."
-                if units
-                else "후보의 결제 판매 이력이 없어 최저가를 추천합니다."
-            )
-        if prefer_m2:
-            reason = (
-                "추천 순서가 가장 높은 저장 방식에서 판매량과 가격으로 고른 후보입니다."
-                if is_new
-                else "성능이 향상되는 호환 후보 중 우선 저장 방식의 최저가입니다."
-            )
-        passed[0].update(
-            recommended=True,
-            reason=reason,
-        )
+    sort_label = "예산 내 목표 적합성 · 검색 근거와 호환성 검증"
+    if passed and lowest_price:
+        sort_label = "예산 조정용 호환 후보 중 낮은 가격순"
+        passed[0].update(recommended=True, reason=sort_label)
+    elif passed and role != "cooler":
+        designer.recommend(survey, role, passed, available)
     fan_options = []
     if role == "cooler" and not lowest_price:
         fan_rows = [
@@ -626,6 +621,18 @@ def candidates(
                         "validation": _result([fit]),
                     }
                 )
+            primary = passed[0]
+            if cpu and (thermal := designer.cooling_evidence(cpu, primary["part"])):
+                primary["validation"]["checks"].append(
+                    {
+                        "code": "DESIGN_RANK",
+                        "status": "PASS",
+                        "message": primary["reason"],
+                        "sources": [thermal],
+                    }
+                )
+            else:
+                designer.recommend(survey, role, [primary], available)
             sort_label = "현재 구성에 맞는 CPU 냉각 방식 우선"
     ranked_reasons = sorted(reasons, key=reasons.get, reverse=True)
     criteria = []
@@ -642,7 +649,9 @@ def candidates(
         criteria.append(f"추가 요청 {note} · 자유 입력 조건은 별도 확인이 필요합니다.")
     if explanation is not None:
         checks = passed[0]["validation"]["checks"] if passed else []
-        evidence = next((c for c in checks if c["code"] == "DESIGN_GOAL"), None)
+        evidence = next((c for c in checks if c["code"] == "DESIGN_RANK"), None) or next(
+            (c for c in checks if c["code"] == "DESIGN_GOAL"), None
+        )
         if not evidence:
             evidence = next(
                 (

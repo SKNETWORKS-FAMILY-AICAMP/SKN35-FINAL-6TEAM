@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { approval, chooseShown, commandText, consent, payment } from "./screenCommands";
+import {
+  acceptRecommendation,
+  approval,
+  chooseShown,
+  commandText,
+  consent,
+  payment,
+} from "./screenCommands";
 
 describe("현재 화면의 선택과 동의", () => {
   const shown = ["AMD Ryzen 7", "AMD Ryzen 5"];
@@ -50,4 +57,12 @@ describe("현재 화면의 선택과 동의", () => {
   ])("%s는 동의가 아니다", (text) => {
     expect([approval, consent, payment].some((rule) => rule.test(commandText(text)))).toBe(false);
   });
+});
+
+it("추천 구성 수락과 견적 저장은 명시적인 요청에만 반응한다", () => {
+  expect(acceptRecommendation.test("네가 추천해 준 걸로 가자")).toBe(true);
+  expect(acceptRecommendation.test("추천한 걸로 가자")).toBe(true);
+  expect(acceptRecommendation.test("추천한 걸로 가자고 하면 돼?")).toBe(false);
+  expect(approval.test("이 견적 저장해 줘")).toBe(true);
+  expect(approval.test("이 견적 저장하지 마")).toBe(false);
 });

@@ -139,6 +139,83 @@ def choose_cooling(survey, selected, candidates, fans, eligible_fans):
     return CoolingChoice.model_validate(cache[key])
 
 
+class GoalPick(Decision):
+    index: int | None
+    reason: str
+    citations: list[str]
+    spec_fields: list[str]
+
+
+def recommend(survey, role, options, budget):
+    """Choose among server-validated options using comparable specs and retrieved evidence."""
+    docs = {doc["chunk_key"]: doc for doc in survey["_design"].get("documents", [])}
+    for opt in options:
+        for check in opt["validation"]["checks"]:
+            for doc in check.get("sources", []):
+                if doc.get("chunk_key") and doc.get("url"):
+                    docs[doc["chunk_key"]] = doc
+    names = " ".join(dict.fromkeys(o["part"]["name"] for o in options))
+    docs.update({d["chunk_key"]: d for d in documents(f"{purpose(survey)} {role} {names[:550]}")})
+    docs = {k: d for k, d in docs.items() if d.get("url", "").startswith("https://")}
+    if not docs:
+        return
+    data = {
+        "goal": purpose(survey),
+        "role": role,
+        "resolution": survey["resolution"],
+        "fps": survey["frameRate"],
+        "work": survey["workScale"],
+        "request": survey.get("problemNote", ""),
+        "preference": survey.get("_preferences", {}).get(role),
+        "budget": budget,
+        "options": [part(o["part"]) | {"price": o["part"]["current_price"]} for o in options],
+        "documents": list(docs.values()),
+    }
+    cache = survey.setdefault("_assessments", {})
+    key = (
+        "goal:" + hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()
+    )
+    pick = (
+        GoalPick.model_validate(cache[key])
+        if key in cache
+        else generate(
+            GoalPick,
+            "예산 내 검증 후보 중 고객의 작업·게임 성능과 요청에 가장 적합한 하나를 고른다. "
+            "가격이나 판매량을 성능으로 간주하지 않는다. 유용성이 같을 때만 낮은 가격을 우선한다. "
+            "승자의 실제 specs 필드와 판단을 직접 뒷받침하는 검색 문서 키를 인용한다. "
+            "근거가 부족하면 index=null, 한국어 이유 한 문장을 반환한다.",
+            data,
+        )
+    )
+    if pick.index is None:
+        cache[key] = pick.model_dump()
+        return
+    if (
+        not 0 <= pick.index < len(options)
+        or not pick.reason.strip()
+        or set(pick.citations) - docs.keys()
+    ):
+        raise advisor.AdvisorError("추천 후보의 제품과 검색 근거를 확인할 수 없습니다.")
+    target = options[pick.index]
+    if (
+        not pick.citations
+        or not pick.spec_fields
+        or any(target["part"]["specs"].get(k) is None for k in pick.spec_fields)
+    ):
+        return
+    cache[key] = pick.model_dump()
+    target.update(recommended=True, reason=pick.reason)
+    target["validation"]["checks"].append(
+        {
+            "code": "DESIGN_RANK",
+            "status": "PASS",
+            "message": pick.reason,
+            "sources": [docs[k] for k in dict.fromkeys(pick.citations)],
+        }
+    )
+    options.insert(0, options.pop(pick.index))
+
+
 class Preference(Decision):
     category: Category | None
     requirement: str

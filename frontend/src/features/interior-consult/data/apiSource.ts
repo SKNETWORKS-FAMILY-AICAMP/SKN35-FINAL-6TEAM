@@ -5,8 +5,6 @@ import { SourceError, type InteriorSource } from "./source";
 
 const api = createClient<paths>({ baseUrl: "", credentials: "same-origin", cache: "no-store" });
 
-type Memory = components["schemas"]["FurnitureMemory"];
-
 const PRODUCTS_FAILED = "판매점의 상품을 불러올 수 없습니다. 잠시 후 다시 불러와 주세요.";
 function answerError(status: number, detail: unknown): string {
   if (status === 422) return "질문을 알아듣지 못했어요. 조금 짧게 나눠서 적어 주세요.";
@@ -81,7 +79,7 @@ export const apiSource: InteriorSource = {
       params: { header: { "X-Buildwise-Customer-Request": "1" } },
       body: {
         question,
-        memory: memory as Memory | null,
+        memory: memory as components["schemas"]["FurnitureMemory"] | null,
         plan,
         session_id: sessionId,
         turn_id: turnId,

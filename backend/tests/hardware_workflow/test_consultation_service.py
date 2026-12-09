@@ -467,7 +467,7 @@ def test_local_answer_never_calls_external_provider_by_default(monkeypatch):
     provider.assert_not_called()
 
 
-def test_new_build_ranks_only_target_meeting_candidates_by_paid_units(shop):
+def test_new_build_ranks_only_target_meeting_candidates_with_retrieved_evidence(shop):
     indexed = {r["id"]: r for r in shop.parts}
     for number, units in [(401, 900), (402, 2), (403, 7), (404, 7)]:
         indexed[number]["sold_units"] = units
@@ -508,6 +508,8 @@ def test_slow_shortlist_preserves_ranking_and_reuses_decisions(
     def slow_model(schema, instruction, data):
         nonlocal elapsed
         output = generate(schema, instruction, data)
+        if schema is not service.designer.Assessments:
+            return output
         batches.append([row["name"] for _, row in data["candidates"]])
         if len(batches) == 1 and not first_page_passes:
             for decision in output.decisions:
@@ -528,7 +530,7 @@ def test_slow_shortlist_preserves_ranking_and_reuses_decisions(
     assert len(batches) == (1 if first_page_passes else 2)
 
 
-def test_new_cpu_lookup_returns_one_ranked_page_without_another_model_call(shop, monkeypatch):
+def test_new_cpu_lookup_assesses_one_page_then_ranks_it_once(shop, monkeypatch):
     example = next(row for row in shop.parts if row["category"] == "cpu")
     shop.parts[:] = [
         {**example, "id": 1000 + i, "name": f"fixture CPU {i}", "sold_units": 30 - i}
@@ -541,7 +543,10 @@ def test_new_cpu_lookup_returns_one_ranked_page_without_another_model_call(shop,
     result = service.candidates(dict(survey=SURVEY, category="cpu", budget=500_000, selected={}))
 
     assert [row["part"]["part_id"] for row in result["passed"]] == list(range(1000, 1010))
-    generate.assert_called_once()
+    assert [call.args[0] for call in generate.call_args_list] == [
+        service.designer.Assessments,
+        service.designer.GoalPick,
+    ]
 
 
 def test_upgrade_requires_measured_improvement_and_compatible_fit(shop):
@@ -581,3 +586,18 @@ def test_identified_qvl_requires_source_and_case_includes_radiator(shop):
         )
     )
     assert [r["part"]["part_id"] for r in result["passed"]] == [802]
+
+
+def test_recommendation_needs_retrieved_evidence_and_prefers_verified_performance(
+    shop, monkeypatch
+):
+    request = dict(survey=SURVEY, category="gpu", budget=500000, selected={})
+    choices = service.candidates(request)["passed"]
+    best = next(c for c in choices if c["recommended"])
+    assert best["part"]["specs"]["tier"] == max(c["part"]["specs"]["tier"] for c in choices)
+    assert best["part"]["current_price"] > min(c["part"]["current_price"] for c in choices)
+    assert any(c["code"] == "DESIGN_RANK" and c["sources"] for c in best["validation"]["checks"])
+    monkeypatch.setattr(service.designer, "documents", lambda _: [])
+    stand_alone = [{"part": best["part"], "recommended": False, "validation": {"checks": []}}]
+    service.designer.recommend({**SURVEY, "_design": {"documents": []}}, "gpu", stand_alone, 500000)
+    assert not stand_alone[0]["recommended"]

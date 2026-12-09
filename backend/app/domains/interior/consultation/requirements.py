@@ -31,7 +31,7 @@ _ROOM_UNIT_PROMPT = re.compile(
 _UNIT_REPLY = re.compile(
     r"(?:(?:네|당연히)[,\s]+)*(?:" + _UNITLESS_PAIR + r"\s*)?"
     r"(mm|cm|m|밀리미터|센티미터|센티|미터)\s*(?:지요|지|죠|이에요|예요|에요|입니다|요)?"
-    r"(?:[,\s]+당연히)?[.!\s]*"
+    r"(?:[,\s]+당연히)?(?=\s*(?:$|[.!]|,\s+|그리고\s))"
 )
 _SIZES = re.compile(_LABEL + _QUALIFIER + _PAIR)
 _SIZE = re.compile(_PAIR)
@@ -149,16 +149,21 @@ def _normalize(message: str) -> str:
 
 def room_unit_confirmation(message: str, history: Sequence[dict[str, str]]) -> str | None:
     """Apply a unit only to room dimensions supplied by the customer in the preceding turn."""
-    reply = _UNIT_REPLY.fullmatch(_normalize(message))
+    reply = _UNIT_REPLY.match(_normalize(message))
     if not reply or len(history) < 2:
         return None
     user, assistant = history[-2:]
     if user["role"] != "user" or assistant["role"] != "assistant":
         return None
-    if not _ROOM_UNIT_PROMPT.search(_normalize(assistant["content"])):
-        return None
     pairs = _ROOM_WITHOUT_UNIT.findall(_normalize(user["content"]))
     if len(pairs) != 1:
+        return None
+    prompt = _normalize(assistant["content"])
+    if not _ROOM_UNIT_PROMPT.search(prompt) and not (
+        "단위" in prompt
+        and pairs[0] in re.findall(_UNITLESS_PAIR, prompt)
+        and not re.search(r"(?:책상|침대|의자|옷장|소파|식탁)\s*(?:크기|치수)?\s*단위", prompt)
+    ):
         return None
     width, depth = reply.group(1, 2) if reply[1] else pairs[0]
     unit = {"밀리미터": "mm", "센티미터": "cm", "센티": "cm", "미터": "m"}.get(reply[3], reply[3])

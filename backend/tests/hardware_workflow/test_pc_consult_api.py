@@ -426,7 +426,7 @@ def test_chat_filters_real_candidate_flow_and_keeps_sessions_isolated(
     assert choices(client, url, "gpu") == {401, 402, 403, 404, 405}
     why = client.post(url + "/messages", json={"text": "이 GPU는 왜 추천해요?"}).json()
     scope = pc_model[-1]["current"]["shortlists"]["gpu"]
-    assert indexed[401]["name"] in scope["shown"] and "최저가" in scope["reason"]
+    assert indexed[401]["name"] in scope["shown"] and "가상 성능 자료" in scope["reason"]
     assert why["text"] == f"모델이 작성한 답변 {len(pc_model)}"
     empty = client.post(
         url + "/candidates",
