@@ -204,18 +204,28 @@ for (const bulk of [false, true])
       await page.route("**/api/interior-consult/sessions/*/messages", (route) =>
         route.fulfill({ json: { messages: [] } }),
       );
-      await page.route("**/api/interior-consult/messages", (route) =>
-        route.fulfill({
+      const delegate = "남은 가구까지 전부 맡길게요";
+      const priceQuestion = "지금 보여준 조합 가격이 얼마예요?";
+      await page.route("**/api/interior-consult/messages", (route) => {
+        const { question, screen_note } = route.request().postDataJSON();
+        if (question === delegate || question === priceQuestion)
+          expect(JSON.parse(screen_note)).toMatchObject({
+            recommendation: "interpret",
+            offered_skus: { desk: "desk-2" },
+          });
+        return route.fulfill({
           json: {
-            kind: "quote",
-            text: "방 조건을 확인했습니다.",
+            kind: question === priceQuestion ? "consultation" : "quote",
+            text:
+              question === priceQuestion ? "상품 합계는 2만 원입니다." : "방 조건을 확인했습니다.",
+            action: question === delegate ? "apply_recommended_build" : null,
             sources: bulk
               ? [{ title: "시험 책상 2", url: "https://example.test/furniture/2" }]
               : [],
             memory: {},
           },
-        }),
-      );
+        });
+      });
       await page.route("**/api/interior-consult/products**", (route) =>
         route.fulfill({
           json: {
@@ -258,7 +268,13 @@ for (const bulk of [false, true])
       const price = await second.locator(".ic-card-side > strong").innerText();
       const name = await second.locator("h3").getAttribute("title");
       if (bulk) {
-        await sayOrType(page, "AI가 추천해 준 조합으로 골라 주세요", "start");
+        await expect(
+          page.getByRole("region", { name: "상담 추천 가구" }).getByRole("button"),
+        ).toHaveCount(1);
+        await sayOrType(page, priceQuestion);
+        await expect(page.getByTestId("chat-log")).toContainText("상품 합계는 2만 원입니다.");
+        await expect(page.getByTestId("quote-total")).toHaveCount(0);
+        await sayOrType(page, delegate, "start");
       } else {
         await sayOrType(page, "두 번째 책상으로 하자", "start");
         await expect(page.getByRole("heading", { name: "배치 확인", exact: true })).toBeVisible();
