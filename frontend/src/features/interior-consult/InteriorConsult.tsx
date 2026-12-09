@@ -90,6 +90,7 @@ function useInteriorChat(
   suggested: Product[],
   dispatch: React.Dispatch<ConsultAction>,
   onExpired: () => void,
+  controls: ReturnType<typeof useConsultControls>["active"],
 ) {
   const [chat, setChat] = useState<ChatState>(() => ({
     messages: [message(1, sessionId, "assistant", GREETING[source.kind])],
@@ -209,6 +210,15 @@ function useInteriorChat(
       setChat((current) => ({ ...current, pending: text, error: null }));
       try {
         const state = stateRef.current;
+        const scope = controls.current?.scope;
+        const interpret =
+          !accept &&
+          !noted &&
+          (state.step === "pick" || state.step === "place") &&
+          state.measured &&
+          !!state.budget &&
+          state.buy.length > 0 &&
+          !state.confirmedAt;
         const answer = await source.ask({
           question: text,
           sessionId,
@@ -217,15 +227,24 @@ function useInteriorChat(
           plan: state.measured ? serverPlan(state.room, state.items, judge(state)) : null,
           screenNote: JSON.stringify(
             accept ||
+              interpret ||
               ((noted || /추천|골라|고르자|수납|인용/.test(text)) &&
                 !/최저가|가장 싼|얼마|왜|배송|설치/.test(text))
               ? {
-                  step: state.step,
-                  room_mm: state.measured ? [state.room.width, state.room.depth] : null,
-                  budget_krw: state.budget,
-                  wanted: state.buy,
-                  owned_mm: state.own,
-                  recommendation: accept ? "quote" : "preview",
+                  ...(interpret
+                    ? screenContext(state, suggested)
+                    : {
+                        step: state.step,
+                        room_mm: state.measured ? [state.room.width, state.room.depth] : null,
+                        budget_krw: state.budget,
+                        wanted: state.buy,
+                        owned_mm: state.own,
+                      }),
+                  ceiling_mm: state.room.height,
+                  recommendation: accept ? "quote" : interpret ? "interpret" : "preview",
+                  ...(interpret && {
+                    offered_skus: Object.fromEntries(suggested.map((p) => [p.role, p.sku])),
+                  }),
                   selected_skus: Object.fromEntries(
                     [...(accept ? suggested : []), ...Object.values(state.picks)].map((p) => [
                       p.role,
@@ -237,12 +256,20 @@ function useInteriorChat(
           ),
         });
         if (!alive.current || stateRef.current.sessionId !== sessionId) return;
-        if (accept && answer.kind === "quote" && answer.sources.length) {
+        if (
+          (accept || (interpret && answer.action === "apply_recommended_build")) &&
+          answer.kind === "quote" &&
+          answer.sources.length
+        ) {
           const shelves = await Promise.all(state.buy.map((role) => source.products(role)));
           if (!alive.current || stateRef.current.sessionId !== sessionId) return;
           memory.current = answer.memory;
           retryTurn.current = null;
-          if (stateRef.current !== state) {
+          if (
+            stateRef.current !== state ||
+            (interpret && controls.current?.scope !== scope) ||
+            document.querySelector("dialog[open]:modal")
+          ) {
             add("조건이 바뀌었습니다. 현재 조건으로 다시 추천을 요청해 주세요.");
             return;
           }
@@ -275,7 +302,18 @@ function useInteriorChat(
         sending.current = false;
       }
     },
-    [apply, chat.messages, dispatch, onExpired, sessionId, source, stateRef, ready, suggested],
+    [
+      apply,
+      chat.messages,
+      controls,
+      dispatch,
+      onExpired,
+      sessionId,
+      source,
+      stateRef,
+      ready,
+      suggested,
+    ],
   );
   return { chat, send, ready, formNotice, retry: () => setReload((value) => value + 1) };
 }
@@ -427,7 +465,10 @@ export function InteriorConsult({
   /* ── 대화 ── */
   const apply = useCallback((text: string, previous?: PreviousTurn) => {
     const before = stateRef.current;
-    const { needs, notes } = settle(parseNeeds(text, before.measured, previous), before);
+    const { needs, notes } = settle(
+      parseNeeds(text, before.measured, previous, before.own),
+      before,
+    );
     const noted = heard(needs);
     let current = noted ? reducer(before, { type: "NEEDS", needs }) : before;
     if (
@@ -470,6 +511,7 @@ export function InteriorConsult({
     suggested,
     dispatch,
     onExpired,
+    controls.active,
   );
   const preview = useMemo(() => {
     if (!state.measured || (state.step !== "room" && state.step !== "pick")) return state;

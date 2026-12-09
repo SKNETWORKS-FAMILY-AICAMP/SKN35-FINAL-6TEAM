@@ -10,6 +10,15 @@ from runtime import REV, ROOT, generate, load_model, load_tokenizer, messages
 
 
 def consultation_messages(data):
+    if data.get("task") == "recommendation_intent":
+        context = {key: data[key] for key in ("question", "history", "wanted")}
+        return [
+            {
+                "role": "system",
+                "content": data["instruction"] + " 분류한 영문 레이블 하나만 출력한다.",
+            },
+            {"role": "user", "content": json.dumps(context, ensure_ascii=False)},
+        ]
     context = {k: data[k] for k in ("conditions", "server", "documents") if data.get(k)}
     turns = messages(data["history"], data["question"], context)
     turns[0]["content"] += (
@@ -95,7 +104,7 @@ def serve_local(generate_reply, trace):
                         ),
                         file=stream,
                     )
-            except (ValueError, KeyError, TypeError, RuntimeError):
+            except ValueError, KeyError, TypeError, RuntimeError:
                 self.send_error(422)
                 return
             self.send_response(200)

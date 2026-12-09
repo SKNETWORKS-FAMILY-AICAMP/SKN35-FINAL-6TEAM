@@ -261,7 +261,18 @@ def _answer(
     if screen:
         settings = json.loads(body.screen_note)
         mode = settings.get("recommendation")
-        if mode in ("preview", "quote"):
+        if (
+            mode == "interpret"
+            and settings["step"] in ("pick", "place")
+            and state.room_mm
+            and basket.budget
+            and basket.categories
+        ):
+            try:
+                mode = generation.recommendation_intent(question, history, basket.categories)
+            except llm.ModelError as error:
+                raise HTTPException(503, str(error)) from error
+        if mode in ("preview", "quote", "price"):
             if not basket.categories or not state.room_mm or not basket.budget:
                 missing = []
                 if not state.room_mm:
@@ -280,6 +291,11 @@ def _answer(
                 )
 
             locked = settings.get("selected_skus", {})
+            if settings.get("recommendation") == "interpret" and mode in ("quote", "price"):
+                offered = settings.get("offered_skus", {})
+                if not isinstance(offered, dict) or not isinstance(locked, dict):
+                    raise HTTPException(422, "선택한 가구 정보를 다시 확인해 주세요.")
+                locked = offered | locked
             if (
                 not isinstance(locked, dict)
                 or not locked.keys() <= set(basket.categories)
@@ -288,6 +304,16 @@ def _answer(
                 )
             ):
                 raise HTTPException(422, "선택한 가구 정보를 다시 확인해 주세요.")
+            ceiling = settings.get("ceiling_mm")
+            if ceiling is not None and (type(ceiling) is not int or ceiling <= 0):
+                raise HTTPException(422, "방의 천장 높이를 확인해 주세요.")
+            if mode == "price" and set(locked) != set(basket.categories):
+                return c.FurnitureAnswerOut(
+                    kind="consultation",
+                    text="아직 모든 품목의 상품이 정해지지 않아 전체 금액을 확인할 수 없어요.",
+                    memory=_memory(state, basket),
+                    sources=[],
+                )
             try:
                 chosen = recommendation.recommend(
                     company_id,
@@ -296,12 +322,13 @@ def _answer(
                     basket.budget,
                     locked,
                     wishes,
+                    ceiling_mm=ceiling,
                 )
             except (MySQLError, OSError, ValueError) as error:
                 raise HTTPException(
                     503, "판매점의 상품이나 추천 근거를 불러올 수 없습니다."
                 ) from error
-            if isinstance(history, QuoteHistory):
+            if isinstance(history, QuoteHistory) and mode != "price":
                 history.snapshot = {
                     **snapshot,
                     "owned": owned,
@@ -310,14 +337,23 @@ def _answer(
                         role: {"sku": item.sku, "name": item.name} for role, item in chosen.items()
                     },
                 }
-            return c.FurnitureAnswerOut(
-                kind="quote",
-                memory=_memory(state, basket),
-                text=(
+            if mode == "price":
+                text = (
+                    f"현재 화면에 있는 가구 {len(chosen)}개의 상품 합계는 {sum(i.price for i in chosen.values()):,}원입니다."
+                    if chosen
+                    else "현재 판매점의 가격·재고로 표시된 구성의 합계를 확인할 수 없어요."
+                )
+            else:
+                text = (
                     f"예산 안에서 상품 자료와 치수를 확인한 가구 {len(chosen)}개입니다. 상품 합계는 {sum(i.price for i in chosen.values()):,}원입니다."
                     if chosen
                     else "현재 예산과 방 조건에서 상품 근거까지 확인된 구성을 찾지 못했습니다. 예산이나 필요한 가구를 조정해 주세요."
-                ),
+                )
+            return c.FurnitureAnswerOut(
+                kind="consultation" if mode == "price" else "quote",
+                action="apply_recommended_build" if mode == "quote" and chosen else None,
+                memory=_memory(state, basket),
+                text=text,
                 sources=[
                     c.FurnitureSourceOut(
                         title=i.name,

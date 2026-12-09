@@ -1,5 +1,5 @@
 /** 상담 서버 없이 화면이 스스로 할 수 있는 답. 화면에 있는 값만 말하고 지어내지 않는다. */
-import { withObject, withTopic } from "./arrange";
+import { withTopic } from "./arrange";
 import type { Transcript } from "./data/source";
 import { parseNeeds, ROOM_MAX, ROOM_MIN, type Needs, type PreviousTurn } from "./parseNeeds";
 import { initialState, quoteOf, reducer, type ConsultState } from "./state";
@@ -20,13 +20,14 @@ export function settle(read: Needs, state: ConsultState): { needs: Needs; notes:
   const kept = read.add.filter(having);
   const listed = read.add.filter(buying);
   const absent = read.remove.filter((role) => !buying(role) && !having(role));
-  const unsized = read.owned.filter((role) => !having(role));
+  const newOwned = read.owned.filter((role) => !having(role));
+  const unsized = newOwned.filter((role) => !read.ownedSizes?.[role]);
   return {
     needs: {
       ...read,
       add: read.add.filter((role) => !buying(role) && !having(role)),
       remove: read.remove.filter((role) => buying(role) || having(role)),
-      owned: unsized,
+      owned: newOwned,
     },
     notes: [
       kept.length > 0 &&
@@ -35,7 +36,7 @@ export function settle(read: Needs, state: ConsultState): { needs: Needs; notes:
         `${withTopic(names(listed))} 이미 살 가구에 있어요. 가구 단계에서 크기와 가격을 보고 골라 주세요.`,
       absent.length > 0 && `${withTopic(names(absent))} 지금 목록에 없어요.`,
       unsized.length > 0 &&
-        `집에 있는 ${withObject(names(unsized))} 방 단계에서 크기와 함께 적어 주시면 같이 놓아 볼게요.`,
+        `집에 있는 ${names(unsized)}의 너비×깊이×높이도 알려 주시면 같이 놓아 볼게요.`,
     ].filter((note) => note !== false),
   };
 }
@@ -48,6 +49,9 @@ export function heard(needs: Needs): string | null {
     needs.add.length > 0 && `살 가구 ${names(needs.add)}`,
     needs.remove.length > 0 && `빼는 가구 ${names(needs.remove)}`,
     needs.owned.length > 0 && `집에 있는 가구 ${names(needs.owned)}`,
+    ...Object.entries(needs.ownedSizes ?? {}).map(
+      ([role, s]) => `${ROLE_LABELS[role as Role]} ${cm(s.width)}×${cm(s.depth)}×${cm(s.height)}cm`,
+    ),
   ].filter(Boolean);
   return parts.length ? `적어 주신 조건을 칸에 옮겼어요. ${parts.join(" · ")}.` : null;
 }
@@ -62,7 +66,7 @@ export function restoreSurvey(state: ConsultState, transcript: Transcript): Cons
   for (let i = 0; i < transcript.messages.length; i++) {
     const user = transcript.messages[i];
     if (user.role !== "user") continue;
-    const needs = parseNeeds(user.content, recovered.measured, previous);
+    const needs = parseNeeds(user.content, recovered.measured, previous, recovered.own);
     recovered = reducer(recovered, { type: "NEEDS", needs });
     const answer = transcript.messages[i + 1];
     if (answer?.role === "assistant") {
@@ -91,6 +95,16 @@ export function restoreSurvey(state: ConsultState, transcript: Transcript): Cons
     remove: [],
     owned: (Object.keys(recovered.own) as Role[]).filter((r) => !state.buy.includes(r)),
   };
+  for (const role of needs.owned) {
+    const size = recovered.own[role];
+    if (!state.own[role] && size?.width && size.depth && size.height) {
+      (needs.ownedSizes ??= {})[role] = {
+        width: size.width,
+        depth: size.depth,
+        height: size.height,
+      };
+    }
+  }
   return { ...reducer(state, { type: "NEEDS", needs }), recommendedSources: sources };
 }
 

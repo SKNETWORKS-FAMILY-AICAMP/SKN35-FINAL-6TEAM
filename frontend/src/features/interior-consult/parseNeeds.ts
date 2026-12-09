@@ -1,5 +1,5 @@
 /** 고객이 쓴 글에서 방 크기·예산·살 가구를 읽어 칸을 채운다. 규칙이고 AI 를 부르지 않는다. */
-import { ROLES, type Role } from "./types";
+import { ROLES, type Role, type Size } from "./types";
 
 const WORDS: Record<Role, RegExp> = {
   bed: /침대|데이베드/,
@@ -12,7 +12,12 @@ const WORDS: Record<Role, RegExp> = {
 const FURNITURE = ROLES.map((role) => WORDS[role].source).join("|");
 const ROOM = "방|원룸|거실|공간";
 
-const NUMBER = String.raw`(\d+(?:\.\d+)?)\s*(mm|밀리|cm|센티(?:미터)?|m|미터)?`;
+const NUMBER = String.raw`(\d+(?:\.\d+)?)\s*(mm|밀리(?:미터)?|cm|센티(?:미터)?|m|미터)?`;
+const TIMES = String.raw`\s*(?:x|×|\*|곱하기|by)\s*`;
+const FURNITURE_SIZE = new RegExp(
+  String.raw`(${FURNITURE})\s*(?:크기|치수|사이즈)?\s*[은는이가]?\s*${NUMBER}${TIMES}${NUMBER}${TIMES}${NUMBER}`,
+  "gi",
+);
 const SIZE = new RegExp(
   String.raw`${NUMBER}\s*(?:x|×|\*|곱하기|by)\s*${NUMBER}|가로\s*${NUMBER}[^0-9]{0,8}세로\s*${NUMBER}`,
   "gi",
@@ -46,6 +51,7 @@ export interface Needs {
   remove: Role[];
   /** 이미 집에 있다고 한 가구. 크기를 모르니 놓지는 않는다 */
   owned: Role[];
+  ownedSizes?: Partial<Record<Role, Size>>;
 }
 
 function toMm(value: string, unit: string | undefined) {
@@ -216,13 +222,40 @@ function readWishes(text: string): Pick<Needs, "add" | "remove" | "owned"> {
 export const mentionedRoles = (text: string) => ROLES.filter((role) => WORDS[role].test(text));
 
 /** known: 고객이 방 크기를 이미 적었는가 */
-export function parseNeeds(text: string, known = false, previous?: PreviousTurn): Needs {
+export function parseNeeds(
+  text: string,
+  known = false,
+  previous?: PreviousTurn,
+  own: Partial<Record<Role, Partial<Size>>> = {},
+): Needs {
   const passage = PASSAGE.exec(text);
   const passageMm = passage ? toMm(passage[1], passage[2] ?? "cm") : null;
+  const wishes = readWishes(text);
+  const ownedSizes: Needs["ownedSizes"] = {};
+  if (!ASKING.test(text) && !/(?:라면|이라면|이면|다고\s*치)/.test(text)) {
+    for (const match of text.matchAll(FURNITURE_SIZE)) {
+      const [, name, w, wu, d, du, h, hu] = match;
+      const role = mentionedRoles(name)[0];
+      if (
+        !(own[role] || wishes.owned.includes(role)) ||
+        wishes.add.includes(role) ||
+        wishes.remove.includes(role)
+      )
+        continue;
+      const unit = hu ?? du ?? wu ?? "cm";
+      const size = {
+        width: toMm(w, wu ?? unit),
+        depth: toMm(d, du ?? unit),
+        height: toMm(h, hu ?? unit),
+      };
+      if (Object.values(size).every((mm) => mm >= 200 && mm <= 4000)) ownedSizes[role] = size;
+    }
+  }
   return {
-    room: readRoom(text, known, previous),
+    room: readRoom(text.replace(FURNITURE_SIZE, "$1"), known, previous),
     budget: readBudget(text),
     passage: passageMm && passageMm >= 300 && passageMm <= 1500 ? passageMm : null,
-    ...readWishes(text),
+    ...wishes,
+    ...(Object.keys(ownedSizes).length && { ownedSizes }),
   };
 }

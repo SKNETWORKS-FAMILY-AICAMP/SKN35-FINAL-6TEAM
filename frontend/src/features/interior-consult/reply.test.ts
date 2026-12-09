@@ -118,7 +118,7 @@ describe("칸에 옮긴 것만 옮겼다고 한다", () => {
   const size = { width: 1000, depth: 2000, height: 500 };
   const owning = reducer(initialState(), { type: "OWN", role: "bed", size });
   const say = (text: string, state = owning) => {
-    const { needs, notes } = settle(parseNeeds(text, state.measured), state);
+    const { needs, notes } = settle(parseNeeds(text, state.measured, undefined, state.own), state);
     return { text: heard(needs), notes, next: reducer(state, { type: "NEEDS", needs }) };
   };
 
@@ -152,6 +152,29 @@ describe("칸에 옮긴 것만 옮겼다고 한다", () => {
     const buying = reducer(initialState(), { type: "BUY", role: "bed", on: true });
     const said = say("침대는 이미 있고 책상만 사려고요", buying);
     expect(said.next.buy).toEqual(["desk"]);
-    expect(said.notes[0]).toContain("크기와 함께");
+    expect(said.notes[0]).toContain("너비×깊이×높이");
+  });
+
+  it("대화에서 보유 가구 치수를 배치에 반영하고 구매 후보나 가정의 치수는 보존하지 않는다", () => {
+    const survey = say("책상이랑 의자는 집에 있어요").next;
+    const measured = say("책상은 120×60×75cm, 의자는 45 곱하기 45 곱하기 85cm야", survey);
+    expect(measured.next.own.desk).toEqual({ width: 1200, depth: 600, height: 750 });
+    expect(measured.next.own.chair).toEqual({ width: 450, depth: 450, height: 850 });
+    expect(measured.next.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ role: "desk", height: 750 }),
+        expect.objectContaining({ role: "chair", height: 850 }),
+      ]),
+    );
+    for (const text of [
+      "의자가 65×55×85cm면 어때?",
+      "의자 65x55x85cm를 추천해줘",
+      "의자 0x50x50cm",
+    ]) {
+      expect(say(text, measured.next).next.own).toEqual(measured.next.own);
+    }
+    const together = say("책상 120×60×75cm가 집에 있어요", initialState());
+    expect(together.next.own.desk).toEqual(measured.next.own.desk);
+    expect(together.next.room).toEqual(initialState().room);
   });
 });
