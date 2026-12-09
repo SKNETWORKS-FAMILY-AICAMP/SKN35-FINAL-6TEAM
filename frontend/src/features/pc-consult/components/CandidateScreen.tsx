@@ -1,5 +1,10 @@
 import { useState } from "react";
-import { chooseShown, consent, useScreenCommand } from "../../chat/screenCommands";
+import {
+  acceptRecommendation,
+  chooseShown,
+  consent,
+  useScreenCommand,
+} from "../../chat/screenCommands";
 import { CoolingPicker } from "./CoolingPicker";
 import type { FanSelection, Part } from "../types";
 import {
@@ -20,6 +25,7 @@ interface Props {
   pending: boolean;
   error: string | null;
   budget: number;
+  onRecommend: () => string;
   onChoose: (candidate: Candidate, allowUnknown?: boolean, fans?: FanSelection[]) => void | boolean;
   selectedCooler?: Part;
   onRetry: () => void;
@@ -38,6 +44,7 @@ export function CandidateScreen({
   pending,
   error,
   budget,
+  onRecommend,
   onChoose,
   selectedCooler,
   onRetry,
@@ -79,6 +86,7 @@ export function CandidateScreen({
   const [reviewOpen, setReviewOpen] = useState(false);
   useScreenCommand(
     (text) => {
+      if (!warning && acceptRecommendation.test(text)) return onRecommend();
       if (text === "다시 시도" && error) {
         onRetry();
         return "후보를 다시 요청했습니다.";
@@ -267,6 +275,7 @@ export function CandidateScreen({
             )}
             {cooling ? (
               <CoolingPicker
+                onRecommend={onRecommend}
                 result={result}
                 visible={visible}
                 onMore={() => setVisible((count) => count + 10)}

@@ -16,7 +16,22 @@ def catalog_snapshot(monkeypatch):
     fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
     parts = fixture["parts"]
     evidence = []
-    monkeypatch.setattr(advisor, "_retrieve", lambda *_: ("test", []))
+    monkeypatch.setattr(
+        advisor,
+        "_retrieve",
+        lambda *_: (
+            "test",
+            [
+                {
+                    "chunk_key": "fixture-goal",
+                    "title": "가상 성능 자료",
+                    "url": "https://example.test/performance",
+                    "text": "가상 비교 실측값",
+                    "origin": "가상 제조사",
+                }
+            ],
+        ),
+    )
     monkeypatch.setattr(designer, "enabled", lambda: True)
     monkeypatch.setattr(designer, "generate", fixture_model)
     for row in parts:
@@ -89,6 +104,17 @@ def validate_parts():
 
 def fixture_model(schema, instruction, data):
     """Scripted model transport for the fictional catalog only."""
+    if schema is designer.GoalPick:
+        options = data["options"]
+        index = max(range(len(options)), key=lambda i: options[i]["specs"].get("tier", 0))
+        fields = options[index]["specs"]
+        field = "tier" if "tier" in fields else next(k for k, v in fields.items() if v is not None)
+        return schema(
+            index=index,
+            reason="가상 성능 자료와 실제 후보 사양 비교",
+            citations=[data["documents"][0]["chunk_key"]],
+            spec_fields=[field],
+        )
     if schema is designer.CoolingChoice:
         return schema(
             index=0, reason="테스트 냉각 근거", liquid_alternative=None, additional_fan=None

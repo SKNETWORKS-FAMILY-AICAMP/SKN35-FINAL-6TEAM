@@ -16,15 +16,11 @@ export interface Ask {
   turnId: string;
   screenNote?: string | null;
   /** 서버가 지난 답에 함께 준 조건. 뜻을 풀지 않고 그대로 돌려준다 */
-  memory: unknown;
+  memory: Answer["memory"] | null;
   plan: BedroomPlan | null;
 }
 
-export interface Answer {
-  text: string;
-  sources: SourceNote[];
-  memory: unknown;
-}
+export type Answer = MethodResponse<Client<paths>, "post", "/api/interior-consult/messages">;
 
 export type Purchase = MethodResponse<Client<paths>, "post", "/api/interior-consult/purchases">;
 export type PurchaseInput = components["schemas"]["FurniturePurchaseIn"];
