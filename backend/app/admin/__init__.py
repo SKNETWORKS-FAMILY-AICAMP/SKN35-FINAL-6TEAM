@@ -1,1 +1,1 @@
-"""BUILDWISE 어드민(판매자 고객센터 관리) — 설계: docs/작업일지/주차별/2주차/11월19일/설계/어드민_기초설계.md"""
+"""Admin-only scaffold. Business/auth/RAG features are not implemented."""

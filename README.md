@@ -21,12 +21,6 @@ SK네트웍스 Family AI 캠프 35기 최종 프로젝트 6팀.
 저장소 루트에서 연 새 VS Code 터미널은 백엔드 프로젝트와 루트 `.venv`를 자동으로 선택합니다. 의존성을 설치한 뒤 첫 번째 터미널에서 상담 API를 실행합니다. 현재 상담 세션과 이벤트는 단일 서버 프로세스에서 관리합니다.
 
 ```sh
-uv run --directory backend --no-sync uvicorn app.admin.server:app --host 127.0.0.1 --port 8000
-```
-
-이 실행 명령은 고객 상담 API와 BUILDWISE 어드민 API를 함께 제공합니다. 고객 상담 API만 실행하려면 아래 명령을 사용합니다.
-
-```sh
 uv run --directory backend --no-sync uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 

@@ -12,12 +12,22 @@ import type { DisplayStatus, OfficeState } from "../features/office/officeState"
 import { StartScreen } from "../features/pc-consult/components/StartScreen";
 import { IntegratedWorkspace, LiveWorkspace } from "../features/pc-consult/IntegratedWorkspace";
 import { createCompanySource } from "../features/pc-consult/data/snapshotSource";
-import { DEFAULT_COMPANY_POLICIES } from "../features/pc-consult/data/companyPolicy";
-import { CompanyAdminFrame } from "../company-admin/CompanyAdminFrame";
+import {
+  DEFAULT_COMPANY_POLICIES,
+  type CompanyPolicy,
+} from "../features/pc-consult/data/companyPolicy";
+import {
+  SELLER_MENUS,
+  SellerMenuIcon,
+  normalizeSellerMenu,
+} from "../features/pc-consult/seller/SellerNavigation";
+import { SellerWorkspace } from "../features/pc-consult/seller/SellerWorkspace";
+import { AdminConsole } from "../admin/pages/AdminConsole";
 import { clearDraft } from "../features/interior-consult/state";
 import { apiSource } from "../features/interior-consult/data/apiSource";
 import { snapshotSource } from "../features/interior-consult/data/snapshotSource";
 import type { AdminDomain, AdminSession } from "../features/pc-consult/seller/adminSession";
+import type { SellerMenu, SellerSession } from "../features/pc-consult/seller/types";
 import { mockIntervalFromSearch } from "./mockPace";
 import { useConsultation } from "./useConsultation";
 
@@ -92,7 +102,9 @@ function Shell() {
   const [interiorExample, setInteriorExample] = useState(
     START_INTERIOR && window.location.hash !== "#login",
   );
-  const [account, setAccount] = useState<"personal" | null>(interiorExample ? "personal" : null);
+  const [account, setAccount] = useState<"personal" | "business" | null>(
+    interiorExample ? "personal" : null,
+  );
   const [storefront, setStorefront] = useState<CustomerStorefront>(
     START_INTERIOR ? "interior" : (START_STOREFRONT ?? "pc"),
   );
@@ -113,17 +125,24 @@ function Shell() {
   const [selectedCompany, setSelectedCompany] = useState<AdminDomain>(
     () => adminDomainFor(window.location.hash) ?? "pc",
   );
+  const [adminEntry, setAdminEntry] = useState<{
+    domain: AdminDomain;
+    session: AdminSession;
+  } | null>(null);
   const [adminLoginMessage, setAdminLoginMessage] = useState("");
+  const [sellerSession, setSellerSession] = useState<SellerSession | null>(null);
+  const [sellerMenu, setSellerMenu] = useState<SellerMenu>("home");
+  const [sellerUnread, setSellerUnread] = useState<SellerMenu[]>([]);
   const [mobileMenu, setMobileMenu] = useState(false);
-  const [companyAdminRole, setCompanyAdminRole] = useState<"ADMIN" | "AGENT">("ADMIN");
-  const [companyAdminSource, setCompanyAdminSource] = useState<"demo" | "team">(() =>
-    new URLSearchParams(window.location.search).has("admin-preview") ? "demo" : "team",
-  );
-  const policies = DEFAULT_COMPANY_POLICIES;
+  const [policies, setPolicies] = useState(DEFAULT_COMPANY_POLICIES);
   const [personalCompany, setPersonalCompany] = useState("BW-1001");
   const personalPolicy = policies[personalCompany];
   const personalSource = useMemo(() => createCompanySource(personalPolicy), [personalPolicy]);
+  const saveCompanyPolicy = useCallback((policy: CompanyPolicy) => {
+    setPolicies((current) => ({ ...current, [policy.companyCode]: policy }));
+  }, []);
   const adminDomain = adminDomainFor(activeSection);
+  const business = account === "business" && sellerSession !== null;
   const interior =
     account === "personal" && (customerEntry?.storefront === "interior" || interiorExample);
   const personalLive = account === "personal" && !demo && !interior;
@@ -163,6 +182,7 @@ function Shell() {
       setActiveSection(section);
       const domain = adminDomainFor(section);
       if (domain || section === "#login") setRestoringCustomer(null);
+      setAdminEntry((entry) => (entry?.domain === domain ? entry : null));
     };
     window.addEventListener("hashchange", updateSection);
     return () => window.removeEventListener("hashchange", updateSection);
@@ -175,11 +195,21 @@ function Shell() {
     },
     [workspaceKey],
   );
+  const showSellerNavigation = useCallback(
+    (info: { unread: SellerMenu[]; office: OfficeState }) => {
+      setSellerUnread(info.unread);
+      showOfficeStatus(info.office);
+    },
+    [showOfficeStatus],
+  );
   const resetAccount = useCallback(() => {
     setAccount(null);
     setInteriorExample(false);
     setCustomerEntry(null);
     setLogoutError("");
+    setSellerSession(null);
+    setSellerMenu("home");
+    setSellerUnread([]);
     setStatus(null);
     setDemoRun((run) => run + 1);
     setDemo(FORCE_DEMO);
@@ -236,13 +266,27 @@ function Shell() {
     window.history.replaceState(window.history.state, "", url);
     setActiveSection("#login");
   }, [resetAccount]);
+  const showAdminLogin = useCallback(
+    (message = "") => {
+      resetAccount();
+      if (adminDomain) setSelectedCompany(adminDomain);
+      setAdminLoginMessage(message);
+      setAdminEntry(null);
+      const url = new URL(window.location.href);
+      url.searchParams.delete("storefront");
+      url.hash = "login";
+      window.history.replaceState(window.history.state, "", url);
+      setActiveSection("#login");
+    },
+    [adminDomain, resetAccount],
+  );
   // 기업을 바꾸거나 다시 보기를 누른 직후에는 이전 화면의 상태를 보이지 않습니다.
   const shown = status?.key === workspaceKey ? status : null;
   const connection: { label: string; state: ConnectionState | "demo" } = interior
     ? interiorExample
       ? { label: demoLabel(shown), state: "demo" }
       : { label: "판매점에 로그인됨", state: "open" }
-    : demo
+    : business || demo
       ? { label: demoLabel(shown), state: "demo" }
       : live.error
         ? { label: "연결 실패", state: "closed" }
@@ -250,14 +294,14 @@ function Shell() {
           ? { label: "연결 준비 중", state: "connecting" }
           : { label: CONNECTION_LABEL[live.connection], state: live.connection };
 
-  // PC와 가구 기업의 관리자 화면은 사용자 어드민(v17)을 사용합니다.
   if (adminDomain) {
     return (
-      <CompanyAdminFrame
+      <AdminConsole
         key={adminDomain}
         domain={adminDomain}
-        source={companyAdminSource}
-        role={companyAdminRole}
+        initialSession={adminEntry?.domain === adminDomain ? adminEntry.session : undefined}
+        onLoginRequired={showAdminLogin}
+        onLogout={showAdminLogin}
       />
     );
   }
@@ -288,10 +332,11 @@ function Shell() {
                 navigateCustomer(null, "#workspace");
               }}
               onBusinessEnter={(session) => {
-                // 이 진입점은 로그인 없는 명시적 시연 버튼 전용입니다.
-                setCompanyAdminRole(session.role === "agent" ? "AGENT" : "ADMIN");
-                setCompanyAdminSource("demo");
-                window.location.hash = "admin-pc";
+                setSellerSession(session);
+                setPersonalCompany(session.companyCode);
+                setAccount("business");
+                setSellerMenu("home");
+                navigateCustomer(null, "#workspace");
               }}
               admin={{
                 domain: selectedCompany,
@@ -303,9 +348,7 @@ function Shell() {
                 onEnter: (domain, session) => {
                   setSelectedCompany(domain);
                   setAdminLoginMessage("");
-                  const sessionRole = (session as AdminSession & { role?: string }).role;
-                  setCompanyAdminRole(sessionRole === "agent" ? "AGENT" : "ADMIN");
-                  setCompanyAdminSource("team");
+                  setAdminEntry({ domain, session });
                   window.location.hash = `admin-${domain}`;
                 },
               }}
@@ -345,7 +388,9 @@ function Shell() {
   }
 
   return (
-    <div className={`app-shell${account === "personal" ? " app-shell-personal" : ""}`}>
+    <div
+      className={`app-shell${business ? " app-shell-business" : account === "personal" ? " app-shell-personal" : ""}`}
+    >
       <aside className={`app-rail${mobileMenu ? " rail-expanded" : ""}`} aria-label="화면 이동">
         <a className="brand" href="#workspace" aria-label="BUILDWISE 사무실로 가기">
           <span className="brand-mark" aria-hidden="true">
@@ -354,34 +399,92 @@ function Shell() {
               <path d="M16 16h4v4h4v4h-8Z" fill="#c5dcae" />
             </svg>
           </span>
+          {business && <span className="rail-wordmark">BUILDWISE</span>}
         </a>
-        <nav className="workspace-nav" aria-label="화면 바로가기">
-          <a
-            href="#workspace"
-            aria-current={activeSection === "#workspace" ? "location" : undefined}
-          >
-            <NavigationIcon kind="office" />
-            <span>{interior ? "방" : "사무실"}</span>
-          </a>
-          <a
-            href="#conversation"
-            aria-current={activeSection === "#conversation" ? "location" : undefined}
-          >
-            <NavigationIcon kind="voice" />
-            <span>상담</span>
-          </a>
-          <a href="#results" aria-current={activeSection === "#results" ? "location" : undefined}>
-            <NavigationIcon kind="results" />
-            <span>{interior ? "가구 상담" : "PC 상담"}</span>
-          </a>
-        </nav>
+        {business ? (
+          <>
+            <button
+              className="shell-menu-toggle"
+              aria-expanded={mobileMenu}
+              onClick={() => setMobileMenu(!mobileMenu)}
+            >
+              ☰ 기업 메뉴
+            </button>
+            <nav className="workspace-nav business-nav" aria-label="기업 메뉴">
+              <div className="shell-company-card">
+                <span>{sellerSession.companyName.slice(0, 1)}</span>
+                <strong>
+                  {sellerSession.companyName}
+                  <small>AI 상담팀 관리실</small>
+                </strong>
+              </div>
+              {SELLER_MENUS.map(({ id, label, admin, group }, index) => (
+                <div className="shell-nav-entry" key={id}>
+                  {(index === 0 || SELLER_MENUS[index - 1].group !== group) && (
+                    <p className="shell-nav-group">{group}</p>
+                  )}
+                  <button
+                    type="button"
+                    aria-current={sellerMenu === id ? "page" : undefined}
+                    aria-label={`${label}${admin && sellerSession.role !== "admin" ? " · 관리자 전용" : ""}`}
+                    onClick={() => {
+                      setSellerMenu(id);
+                      setMobileMenu(false);
+                    }}
+                  >
+                    <SellerMenuIcon menu={id} />
+                    <span>{label}</span>
+                    {sellerSession.role !== "admin" && admin && (
+                      <span aria-label="관리자 전용">🔒</span>
+                    )}
+                    {sellerUnread.some((item) => normalizeSellerMenu(item) === id) && (
+                      <span className="shell-unread" aria-label="새 활동" />
+                    )}
+                  </button>
+                </div>
+              ))}
+              <div className="shell-rail-note">
+                상품 DB와 판매 정책을 연결하면
+                <br />
+                우리 회사의 AI 상담팀이 됩니다.<small>가상 기업 · 시연 공간</small>
+              </div>
+            </nav>
+          </>
+        ) : (
+          <nav className="workspace-nav" aria-label="화면 바로가기">
+            <a
+              href="#workspace"
+              aria-current={activeSection === "#workspace" ? "location" : undefined}
+            >
+              <NavigationIcon kind="office" />
+              <span>{interior ? "방" : "사무실"}</span>
+            </a>
+            <a
+              href="#conversation"
+              aria-current={activeSection === "#conversation" ? "location" : undefined}
+            >
+              <NavigationIcon kind="voice" />
+              <span>상담</span>
+            </a>
+            <a href="#results" aria-current={activeSection === "#results" ? "location" : undefined}>
+              <NavigationIcon kind="results" />
+              <span>{interior ? "가구 상담" : "PC 상담"}</span>
+            </a>
+          </nav>
+        )}
       </aside>
       <main>
         <header className="top">
           <div className="brand-wordmark">
             <h1>BUILDWISE</h1>
             <span className="header-divider" aria-hidden="true" />
-            <span className="header-context">{interior ? "가구 상담" : "AI 상담 직원 사무실"}</span>
+            <span className="header-context">
+              {business
+                ? SELLER_MENUS.find((item) => item.id === normalizeSellerMenu(sellerMenu))?.label
+                : interior
+                  ? "가구 상담"
+                  : "AI 상담 직원 사무실"}
+            </span>
           </div>
           <p
             className="connection"
@@ -394,7 +497,20 @@ function Shell() {
           </p>
           {account && (
             <div className="shell-account">
-              {customerEntry ? (
+              {business ? (
+                <span className="shell-user">
+                  <i className="shell-user-avatar" aria-hidden="true">
+                    {sellerSession.userName.slice(0, 1)}
+                  </i>
+                  <span>
+                    <strong>{sellerSession.userName}</strong>
+                    <small>
+                      {sellerSession.companyName} ·{" "}
+                      {sellerSession.role === "admin" ? "관리자" : "상담원"}
+                    </small>
+                  </span>
+                </span>
+              ) : customerEntry ? (
                 <span className="shell-user">
                   <span>
                     <strong>{customerEntry.session.login_id}</strong>
@@ -417,15 +533,17 @@ function Shell() {
           )}
           <span className="badge" data-testid="test-data-badge">
             <span aria-hidden="true" className="badge-dot" />
-            {interior
-              ? interiorExample
-                ? "예시 상품 · 저장되지 않음"
-                : "판매점 상품 · 상담 기록 저장"
-              : demo
-                ? "시연 데이터 · DB 미기록"
-                : live.session
-                  ? "부품 DB 연결"
-                  : "상담 서버 연결 전"}
+            {business
+              ? "가상 기업 데이터"
+              : interior
+                ? interiorExample
+                  ? "예시 상품 · 저장되지 않음"
+                  : "판매점 상품 · 상담 기록 저장"
+                : demo
+                  ? "시연 데이터 · DB 미기록"
+                  : live.session
+                    ? "부품 DB 연결"
+                    : "상담 서버 연결 전"}
           </span>
           {account === "personal" && demo && !interior && (
             <label className="company">
@@ -445,7 +563,18 @@ function Shell() {
           )}
         </header>
         {logoutError && <p role="alert">{logoutError}</p>}
-        {interior ? (
+        {business ? (
+          <SellerWorkspace
+            session={sellerSession}
+            onLogout={() => void logout()}
+            embedded
+            menu={sellerMenu}
+            onNavigate={setSellerMenu}
+            onNavigationState={showSellerNavigation}
+            policies={policies}
+            onPolicyChange={saveCompanyPolicy}
+          />
+        ) : interior ? (
           <Suspense
             fallback={
               <p className="pc-loading" role="status">
@@ -517,13 +646,15 @@ function Shell() {
           </p>
         )}
         <footer className="workspace-footer">
-          {interior
-            ? `${interiorExample ? "IKEA 영국 가격을 원화로 바꾼 참고 금액" : "판매점 상품 가격"} · 고른 가구와 배치는 이 탭에만 남고, 대화는 새로고침하면 지워집니다`
-            : demo
-              ? "테스트 가격 · 스냅샷 시연 · DB에 기록되지 않습니다"
-              : customerEntry
-                ? "부품 DB 기록 가격(달러 환산 테스트 가격) · 고객 계정으로 상담 중"
-                : "부품 DB 기록 가격(달러 환산 테스트 가격) · 견적은 상담 세션에만 보관"}
+          {business
+            ? "가상 기업·고객·판매 데이터 · 시연"
+            : interior
+              ? `${interiorExample ? "IKEA 영국 가격을 원화로 바꾼 참고 금액" : "판매점 상품 가격"} · 고른 가구와 배치는 이 탭에만 남고, 대화는 새로고침하면 지워집니다`
+              : demo
+                ? "테스트 가격 · 스냅샷 시연 · DB에 기록되지 않습니다"
+                : customerEntry
+                  ? "부품 DB 기록 가격(달러 환산 테스트 가격) · 고객 계정으로 상담 중"
+                  : "부품 DB 기록 가격(달러 환산 테스트 가격) · 견적은 상담 세션에만 보관"}
         </footer>
       </main>
     </div>
