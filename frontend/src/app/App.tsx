@@ -22,7 +22,7 @@ import {
   normalizeSellerMenu,
 } from "../features/pc-consult/seller/SellerNavigation";
 import { SellerWorkspace } from "../features/pc-consult/seller/SellerWorkspace";
-import { AdminConsole } from "../admin/pages/AdminConsole";
+import { CompanyAdminFrame } from "../company-admin/CompanyAdminFrame";
 import { clearDraft } from "../features/interior-consult/state";
 import { apiSource } from "../features/interior-consult/data/apiSource";
 import { snapshotSource } from "../features/interior-consult/data/snapshotSource";
@@ -125,7 +125,7 @@ function Shell() {
   const [selectedCompany, setSelectedCompany] = useState<AdminDomain>(
     () => adminDomainFor(window.location.hash) ?? "pc",
   );
-  const [adminEntry, setAdminEntry] = useState<{
+  const [, setAdminEntry] = useState<{
     domain: AdminDomain;
     session: AdminSession;
   } | null>(null);
@@ -134,6 +134,10 @@ function Shell() {
   const [sellerMenu, setSellerMenu] = useState<SellerMenu>("home");
   const [sellerUnread, setSellerUnread] = useState<SellerMenu[]>([]);
   const [mobileMenu, setMobileMenu] = useState(false);
+  const [companyAdminRole, setCompanyAdminRole] = useState<"ADMIN" | "AGENT">("ADMIN");
+  const [companyAdminSource, setCompanyAdminSource] = useState<"demo" | "team">(() =>
+    new URLSearchParams(window.location.search).has("admin-preview") ? "demo" : "team",
+  );
   const [policies, setPolicies] = useState(DEFAULT_COMPANY_POLICIES);
   const [personalCompany, setPersonalCompany] = useState("BW-1001");
   const personalPolicy = policies[personalCompany];
@@ -266,20 +270,6 @@ function Shell() {
     window.history.replaceState(window.history.state, "", url);
     setActiveSection("#login");
   }, [resetAccount]);
-  const showAdminLogin = useCallback(
-    (message = "") => {
-      resetAccount();
-      if (adminDomain) setSelectedCompany(adminDomain);
-      setAdminLoginMessage(message);
-      setAdminEntry(null);
-      const url = new URL(window.location.href);
-      url.searchParams.delete("storefront");
-      url.hash = "login";
-      window.history.replaceState(window.history.state, "", url);
-      setActiveSection("#login");
-    },
-    [adminDomain, resetAccount],
-  );
   // 기업을 바꾸거나 다시 보기를 누른 직후에는 이전 화면의 상태를 보이지 않습니다.
   const shown = status?.key === workspaceKey ? status : null;
   const connection: { label: string; state: ConnectionState | "demo" } = interior
@@ -294,14 +284,14 @@ function Shell() {
           ? { label: "연결 준비 중", state: "connecting" }
           : { label: CONNECTION_LABEL[live.connection], state: live.connection };
 
+  // PC 기업(빌드와이즈)의 관리자·상담원 화면은 시안 v17 어드민(내 화면). 인테리어는 기존 AdminConsole.
   if (adminDomain) {
     return (
-      <AdminConsole
+      <CompanyAdminFrame
         key={adminDomain}
         domain={adminDomain}
-        initialSession={adminEntry?.domain === adminDomain ? adminEntry.session : undefined}
-        onLoginRequired={showAdminLogin}
-        onLogout={showAdminLogin}
+        source={companyAdminSource}
+        role={companyAdminRole}
       />
     );
   }
@@ -331,12 +321,11 @@ function Shell() {
                 setCustomerMessage("");
                 navigateCustomer(null, "#workspace");
               }}
-              onBusinessEnter={(session) => {
-                setSellerSession(session);
-                setPersonalCompany(session.companyCode);
-                setAccount("business");
-                setSellerMenu("home");
-                navigateCustomer(null, "#workspace");
+              onBusinessEnter={() => {
+                // 기업 시연 입장도 시안 v17 어드민(내 화면)으로 연결합니다.
+                setCompanyAdminRole("ADMIN");
+                setCompanyAdminSource("demo");
+                window.location.hash = "admin-pc";
               }}
               admin={{
                 domain: selectedCompany,
@@ -349,6 +338,8 @@ function Shell() {
                   setSelectedCompany(domain);
                   setAdminLoginMessage("");
                   setAdminEntry({ domain, session });
+                  setCompanyAdminRole("ADMIN");
+                  setCompanyAdminSource("team");
                   window.location.hash = `admin-${domain}`;
                 },
               }}
