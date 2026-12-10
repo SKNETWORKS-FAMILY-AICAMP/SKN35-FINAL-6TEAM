@@ -99,3 +99,7 @@ python -B backend/tests/module/run.py --test-id account-db --with-db
 python -B backend/tests/module/run.py --test-id domain-switch
 python -B backend/tests/module/run.py --test-id account-db --with-db
 ```
+
+## 2026-12-10 범위 최신화
+
+12월 2일 이후 구현된 검색 라우팅, 도메인 학습 자료, 호환성 사양, 가구 상담 및 견적 후속 질문 연결을 전체 실행 카탈로그에 등록했습니다. 이 6개 모듈은 기존 로컬·Mock 경계를 유지하며 실제 운영 DB에 데이터를 생성하거나 수정하지 않습니다. 시트에만 남아 있는 `test_storage_counts.py` 등 존재하지 않는 테스트는 실행 범위에 넣지 않습니다. DB 현황은 현재 `db_inventory.py`로 조회합니다.

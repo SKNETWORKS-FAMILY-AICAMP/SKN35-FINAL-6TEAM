@@ -50,7 +50,7 @@ def resolve_route_evidence(project_root: Path) -> dict[str, dict]:
     for file in (project_root / "backend/app").rglob("*.py"):
         try:
             tree = ast.parse(file.read_text(encoding="utf-8"))
-        except OSError, UnicodeError, SyntaxError:
+        except (OSError, UnicodeError, SyntaxError):
             continue
         constants = {}
         routers = {}
@@ -128,7 +128,7 @@ def breaking_items(changes: list[dict], section: str, project_root: Path) -> lis
             if section == "api"
             else {}
         )
-    except OSError, ValueError:
+    except (OSError, ValueError):
         saved = {}
     operations = {
         f"{method.upper()} {path}"

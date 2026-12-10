@@ -36,3 +36,21 @@ def test_customer_session_response_contains_only_public_identity_fields():
     expected = {"company_id", "company_name", "login_id"}
     assert set(CustomerSessionOut.model_json_schema()["properties"]) == expected
     assert set(_saved()["components"]["schemas"]["CustomerSessionOut"]["properties"]) == expected
+
+
+@pytest.mark.parametrize(
+    "method,path",
+    [
+        pytest.param("post", "/api/interior-consult/messages", id="interior-message"),
+        pytest.param("get", "/api/interior-consult/products", id="interior-products"),
+        pytest.param("get", "/api/interior-consult/purchases", id="interior-purchases-read"),
+        pytest.param("post", "/api/interior-consult/purchases", id="interior-purchase"),
+        pytest.param("post", "/api/interior-consult/quotes/confirm", id="interior-quote-confirm"),
+        pytest.param("get", "/api/interior-consult/sessions/{session_id}/messages", id="interior-history"),
+        pytest.param("get", "/api/pc-consult/purchases", id="pc-purchases-read"),
+        pytest.param("post", "/api/pc-consult/sessions/{session_id}/purchases", id="pc-purchase"),
+    ],
+)
+def test_saved_consultation_operation_declares_success(method: str, path: str) -> None:
+    operation = _saved()["paths"][path][method]
+    assert "200" in operation["responses"]

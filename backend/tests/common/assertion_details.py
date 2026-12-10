@@ -323,7 +323,7 @@ def pytest_runtest_protocol(item, nextitem):
     previous = _active
     try:
         sensitive = bool(_secret.search(inspect.getsource(item.obj)))
-    except OSError, TypeError:
+    except (OSError, TypeError):
         sensitive = True
     _active = None if "contracts" in parts else (item, [], sensitive)
     try:

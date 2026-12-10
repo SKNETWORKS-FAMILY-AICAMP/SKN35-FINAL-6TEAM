@@ -160,7 +160,7 @@ def export_junit_excel(xml_path: Path) -> Path:
                         if isinstance(decoded, str)
                         else json.dumps(decoded, ensure_ascii=False, indent=2)
                     )
-                except ValueError, TypeError:
+                except (ValueError, TypeError):
                     return value
 
             parent_id = len(details)

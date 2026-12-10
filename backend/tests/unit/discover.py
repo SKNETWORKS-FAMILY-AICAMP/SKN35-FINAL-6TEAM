@@ -261,7 +261,7 @@ def python_class_details(node: ast.ClassDef) -> dict[str, Any]:
             try:
                 literal_value = ast.literal_eval(value)
                 json.dumps(literal_value)
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 continue
             literal_values[target.id] = literal_value
 
@@ -671,7 +671,7 @@ def discover_python_environment(
     source = relative_path(path, project_root)
     try:
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=source)
-    except OSError, UnicodeDecodeError, SyntaxError:
+    except (OSError, UnicodeDecodeError, SyntaxError):
         return
 
     for node in ast.walk(tree):
@@ -732,7 +732,7 @@ def discover_environment_contract(
     if template_path.is_file():
         try:
             lines = template_path.read_text(encoding="utf-8").splitlines()
-        except OSError, UnicodeDecodeError:
+        except (OSError, UnicodeDecodeError):
             lines = []
         for line in lines:
             stripped = line.strip()
@@ -758,7 +758,7 @@ def discover_environment_contract(
             continue
         try:
             content = path.read_text(encoding="utf-8")
-        except OSError, UnicodeDecodeError:
+        except (OSError, UnicodeDecodeError):
             continue
         for match in JS_ENV_PATTERN.finditer(content):
             add_environment_variable(
@@ -846,7 +846,7 @@ def imported_route_constants(project_root: Path, tree: ast.Module) -> dict[str, 
             continue
         try:
             imported = ast.parse(path.read_text(encoding="utf-8"))
-        except OSError, UnicodeDecodeError, SyntaxError:
+        except (OSError, UnicodeDecodeError, SyntaxError):
             continue
         for statement in imported.body:
             if not isinstance(statement, (ast.Assign, ast.AnnAssign)):
@@ -873,7 +873,7 @@ def discover_declared_routes(
             continue
         try:
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=source)
-        except OSError, UnicodeDecodeError, SyntaxError:
+        except (OSError, UnicodeDecodeError, SyntaxError):
             continue
 
         module = path.relative_to(project_root / "backend").with_suffix("")

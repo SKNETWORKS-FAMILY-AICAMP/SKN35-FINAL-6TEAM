@@ -127,6 +127,42 @@
       "label": "PC↔가구 변경 → 고객/관리자 세션·기업·상품·상담 범위",
       "testPath": "backend/tests/module/test_domain_switch.py",
       "mode": "실제 API·세션 저장소 + 명시적 Mock DB / 운영 DB 쓰기 없음"
+    },
+    {
+      "id": "routing",
+      "label": "식별자·증상 질문 → 검색 라우팅·문서 필터",
+      "testPath": "backend/tests/rag/test_routing.py",
+      "mode": "로컬 Qdrant 색인 + 고정 벡터 / 외부 모델 호출 없음"
+    },
+    {
+      "id": "domain-finetune",
+      "label": "도메인별 자료 → 학습 분리·평가 입력",
+      "testPath": "backend/tests/rag/test_domain_finetune.py",
+      "mode": "로컬 fixture·모델 학습 경계 / 외부 서비스 없음"
+    },
+    {
+      "id": "training",
+      "label": "학습 자료 → 배치·라벨 검증",
+      "testPath": "backend/tests/rag/test_training.py",
+      "mode": "로컬 fixture·학습 데이터 경계 / 외부 서비스 없음"
+    },
+    {
+      "id": "fit-specs",
+      "label": "제조사 사양 → 호환성 필드·검증 결과",
+      "testPath": "backend/tests/hardware_data/test_fit_specs.py",
+      "mode": "검토 문서·호환 규칙 모듈 / DB 쓰기 없음"
+    },
+    {
+      "id": "interior-consultation",
+      "label": "가구 상담 요청 → 인증·상담·견적 응답",
+      "testPath": "backend/tests/interior/test_interior_consult_api.py",
+      "mode": "실제 API·서비스 + 명시적 Mock DB·모델 / 운영 DB 쓰기 없음"
+    },
+    {
+      "id": "interior-quote-followup",
+      "label": "가구 후속 질문 → 조건 기억·가격 재조회·답변",
+      "testPath": "backend/tests/interior/test_quote_followup.py",
+      "mode": "실제 상담 서비스 + 명시적 Mock 상품 조회 / 운영 DB 쓰기 없음"
     }
   ],
   "excluded": [
