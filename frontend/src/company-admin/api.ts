@@ -4,7 +4,6 @@ export const adminMode = entry.get("mode") === "team" ? "team" : "demo";
 export function adminUrl(path: string): string {
   const url = new URL(path, window.location.origin);
   url.searchParams.set("storefront", adminStorefront);
-  url.searchParams.set("admin_mode", adminMode);
   return url.pathname + url.search;
 }
 
@@ -24,7 +23,6 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     credentials: "same-origin",
     headers: {
       "X-Buildwise-Storefront": adminStorefront,
-      "X-Buildwise-Mode": adminMode,
       ...(body === undefined ? {} : { "Content-Type": "application/json" }),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
