@@ -1040,6 +1040,19 @@ def discover_openapi_contract(project_root: Path) -> dict[str, Any]:
             }
         )
 
+    admin_contract_path = contracts_dir / "admin.openapi.json"
+    if admin_contract_path.is_file():
+        admin_contract = read_openapi_contract(admin_contract_path)
+        if admin_contract["error"]:
+            return admin_contract
+        operations.update({item["key"]: item for item in admin_contract["operations"]})
+        schemas.update(
+            {
+                f"admin::{item['key']}": {**item, "key": f"admin::{item['key']}"}
+                for item in admin_contract["schemas"]
+            }
+        )
+
     return {
         "operations": [operations[key] for key in sorted(operations)],
         "schemas": [schemas[key] for key in sorted(schemas)],
