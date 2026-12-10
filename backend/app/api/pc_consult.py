@@ -418,7 +418,10 @@ def send_message(request: Request, session_id: str, body: c.MessageIn):
             session.candidate_explanations.clear()
             session.assessments.clear()
         return c.ReplyOut(
-            text=reply.content, sources=reply.sources, messages=list(session.messages)
+            text=reply.content,
+            sources=reply.sources,
+            messages=list(session.messages),
+            action=answer.get("action"),
         )
 
 

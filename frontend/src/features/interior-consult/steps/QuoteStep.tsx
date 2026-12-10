@@ -1,3 +1,4 @@
+import { approval, payment, useScreenCommand } from "../../chat/screenCommands";
 import { useRef, useState, type Dispatch } from "react";
 import { Modal } from "../../pc-consult/components/ui";
 import { SourceError, type InteriorSource, type PurchaseInput } from "../data/source";
@@ -29,7 +30,7 @@ export function QuoteStep({
   verdict: Verdict;
   companyName: string;
   example: boolean;
-  onConfirm: (id: string) => void;
+  onConfirm: (id: string) => boolean;
   confirm: InteriorSource["confirm"];
   purchase: InteriorSource["purchase"];
   onExpired: () => void;
@@ -64,7 +65,9 @@ export function QuoteStep({
     setStale(false);
     try {
       const id = newId();
-      onConfirm(confirm ? await confirm(input(id)) : id);
+      return onConfirm(confirm ? await confirm(input(id)) : id)
+        ? "견적을 확인했습니다."
+        : "구성이 바뀌었습니다. 현재 견적을 다시 확인해 주세요.";
     } catch (failure) {
       if (failure instanceof SourceError && failure.status === 401) return onExpired();
       setStale(failure instanceof SourceError && failure.status === 409);
@@ -82,6 +85,7 @@ export function QuoteStep({
     try {
       if (purchase) await purchase(input(state.quoteId));
       setDialog("success");
+      return "모의 결제가 완료되었습니다.";
     } catch (failure) {
       if (failure instanceof SourceError && failure.status === 401) return onExpired();
       setStale(failure instanceof SourceError && failure.status === 409);
@@ -91,7 +95,26 @@ export function QuoteStep({
       setPending(false);
     }
   }
-  const own = ROLES.filter((role) => state.own[role]);
+  useScreenCommand(
+    (text) => {
+      if (submitting.current || dialog === "success") return;
+      if (approval.test(text) && !dialog) {
+        if (state.confirmedAt) return "이미 확인한 견적입니다.";
+        if (!quote.lines.length || quote.missing.length || verdict.blocked)
+          return "살 가구와 배치 검사 결과를 먼저 확인해 주세요.";
+        return approve().then((reply) => reply ?? "견적 확인 결과를 확인해 주세요.");
+      }
+      if (payment.test(text)) {
+        if (!eligible || stale) return "현재 구성과 금액으로 견적을 먼저 확인해 주세요.";
+        return pay().then((reply) => reply ?? "구매 내역 저장 결과를 확인해 주세요.");
+      }
+    },
+    true,
+    [state.quoteId, quote.total, dialog, ...quote.lines.map((line) => line.product.sku)].join("|"),
+  );
+  const own = ROLES.filter(
+    (role) => state.own[role] && state.items.some((item) => item.role === role),
+  );
   const bed = quote.lines.some((line) => line.role === "bed");
   const folding = quote.lines.some((line) => unfolds(line.product));
   const { room } = state;
@@ -220,7 +243,7 @@ export function QuoteStep({
             {dateTime.format(new Date(state.confirmedAt))}.{" "}
             {example
               ? "예시 견적은 판매점에는 보내지 않습니다."
-              : "결제하기에서 금액을 확인해 주세요."}
+              : "이 금액으로 모의 결제하면 구매 내역이 저장됩니다."}
           </p>
         ) : (
           <p>
@@ -244,7 +267,11 @@ export function QuoteStep({
           <p>살 가구를 모두 고르고 배치에 걸리는 곳을 고쳐 주세요.</p>
         )}
         {dialog === "pay" && (
-          <Modal title="모의 결제" onClose={pending ? undefined : () => setDialog(null)}>
+          <Modal
+            consultationInput
+            title="모의 결제"
+            onClose={pending ? undefined : () => setDialog(null)}
+          >
             <p>
               가구 {quote.lines.length}개 · 합계 <strong>{won(quote.total)}</strong>
             </p>

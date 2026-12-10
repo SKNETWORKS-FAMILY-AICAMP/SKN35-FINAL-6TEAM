@@ -2,7 +2,7 @@
 
 import re
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Literal
@@ -18,8 +18,26 @@ _LABEL = r"(?P<label>작은\s*방|침실|방|침대\s*프레임|침대|책상)"
 _QUALIFIER = (
     r"(?:의|은|는|이|가)?\s*(?:(?:안쪽|내부|실측|치수|크기)\s*)*(?:은|는|이|가)?\s*[:=]?\s*"
 )
+_UNITLESS_PAIR = r"(\d{1,5}(?:\.\d{1,3})?)\s*[,×x*]\s*(\d{1,5}(?:\.\d{1,3})?)"
+_ROOM_WITHOUT_UNIT = re.compile(
+    r"(?:침실|방)"
+    + _QUALIFIER
+    + _UNITLESS_PAIR
+    + r"(?![\d.]|\s*(?:[,×x*]\s*\d|[a-z]|밀리|센티|미터|만?\s*원))"
+)
+_ROOM_UNIT_PROMPT = re.compile(
+    rf"(?:침실|방){_QUALIFIER}(?:{_UNITLESS_PAIR})?(?:의|은|는|이|가)?\s*(?:단위|(?:cm|mm|m)인)"
+)
+_UNIT_REPLY = re.compile(
+    r"(?:(?:네|당연히)[,\s]+)*(?:" + _UNITLESS_PAIR + r"\s*)?"
+    r"(mm|cm|m|밀리미터|센티미터|센티|미터)\s*(?:지요|지|죠|이에요|예요|에요|입니다|요)?"
+    r"(?:[,\s]+당연히)?(?=\s*(?:$|[.!]|,\s+|그리고\s))"
+)
 _SIZES = re.compile(_LABEL + _QUALIFIER + _PAIR)
 _SIZE = re.compile(_PAIR)
+_ROOM_AFTER_SIZE = re.compile(
+    _PAIR + r"\s*(?:짜리\s*)?(?:작은\s*방|침실|방)(?=[은는이에을를에서\s,.!?]|$)"
+)
 _BARE_SIZE_END = re.compile(r"\s*(?:이(?:에요|예요|고요|고|라고요)|입니다|예요|에요)?\s*[.!]?\s*$")
 _ROOM_CORRECTION_END = re.compile(
     r"\s*(?:으로|로)\s*(?:다시\s*(?:쟀|재|측정)|수정|정정)[가-힣\s]*[.!]?\s*$"
@@ -129,6 +147,29 @@ def _normalize(message: str) -> str:
     return unicodedata.normalize("NFKC", message).strip().casefold()
 
 
+def room_unit_confirmation(message: str, history: Sequence[dict[str, str]]) -> str | None:
+    """Apply a unit only to room dimensions supplied by the customer in the preceding turn."""
+    reply = _UNIT_REPLY.match(_normalize(message))
+    if not reply or len(history) < 2:
+        return None
+    user, assistant = history[-2:]
+    if user["role"] != "user" or assistant["role"] != "assistant":
+        return None
+    pairs = _ROOM_WITHOUT_UNIT.findall(_normalize(user["content"]))
+    if len(pairs) != 1:
+        return None
+    prompt = _normalize(assistant["content"])
+    if not _ROOM_UNIT_PROMPT.search(prompt) and not (
+        "단위" in prompt
+        and pairs[0] in re.findall(_UNITLESS_PAIR, prompt)
+        and not re.search(r"(?:책상|침대|의자|옷장|소파|식탁)\s*(?:크기|치수)?\s*단위", prompt)
+    ):
+        return None
+    width, depth = reply.group(1, 2) if reply[1] else pairs[0]
+    unit = {"밀리미터": "mm", "센티미터": "cm", "센티": "cm", "미터": "m"}.get(reply[3], reply[3])
+    return f"방 {width}×{depth}{unit}"
+
+
 def _to_mm(number: str, unit: str) -> int | None:
     mm = Decimal(number.replace(",", "")) * _SCALE_MM[unit]
     if 0 < mm <= 100_000 and mm == mm.to_integral_value():
@@ -190,7 +231,12 @@ def named_manufacturer(message: str, names: Iterable[tuple[str, ...]]) -> str | 
 
 def is_bedroom_request(message: str, state: Requirements, manufacturer: str | None = None) -> bool:
     text = _normalize(message)
-    if _BEDROOM_TERMS.search(text) or _SIZES.search(text) or _ROOM_AREA.search(text):
+    if (
+        _BEDROOM_TERMS.search(text)
+        or _SIZES.search(text)
+        or _ROOM_AREA.search(text)
+        or _ROOM_AFTER_SIZE.search(text)
+    ):
         return True
     if (_STUDY_ZONE.search(text) and _ZONE.search(text)) or (
         _ADHESIVE_RAIL.search(text) and ("커튼" in text or manufacturer)
@@ -257,6 +303,9 @@ def update_requirements(
 
     text = _normalize(message)
     updates: dict[str, object] = {"active": True}
+    for match in _ROOM_AFTER_SIZE.finditer(text):
+        if dims := _dimensions(match):
+            updates["room_mm"] = dims
     for match in _PYEONG.finditer(text):
         if _HOME_AREA_PREFIX.search(text[: match.start()]):
             continue

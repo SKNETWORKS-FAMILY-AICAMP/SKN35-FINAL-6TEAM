@@ -1,3 +1,4 @@
+import { chooseShown, useScreenCommand, nextStep } from "../../chat/screenCommands";
 import { useMemo, useState, type Dispatch } from "react";
 import { roomInBudget, SORTS, sortCandidates, type Candidate, type Sort } from "../candidates";
 import { colorText, seriesName, typeText, unfolds } from "../productText";
@@ -56,12 +57,14 @@ const FIT_TEXT = {
 
 function CandidateCard({
   candidate,
+  evidence,
   state,
   onPick,
   onDrop,
   onPeek,
 }: {
   candidate: Candidate;
+  evidence?: string;
   state: ConsultState;
   onPick: (product: Product) => void;
   onDrop: (role: Role) => void;
@@ -90,6 +93,7 @@ function CandidateCard({
           {seriesName(product)}
           <span>{typeText(product)}</span>
         </h3>
+        {evidence && <p className="ic-note">상담 추천 · {evidence}</p>}
         <p className="ic-size">{placement ? sizeText(placement) : "크기 정보 없음"}</p>
         <p className="ic-meta">
           <span title={product.color}>{colorText(product.color)}</span>
@@ -127,6 +131,7 @@ export function PickStep({
   state,
   dispatch,
   role,
+  suggested,
   onRole,
   shelf,
   onPick,
@@ -136,6 +141,7 @@ export function PickStep({
   state: ConsultState;
   dispatch: Dispatch<ConsultAction>;
   role: Role;
+  suggested: Product[];
   onRole: (role: Role) => void;
   shelf: Shelf;
   onPick: (product: Product) => void;
@@ -149,7 +155,7 @@ export function PickStep({
   const [search, setSearch] = useState({ role, text: "" });
   const query = search.role === role ? search.text.trim().toLowerCase() : "";
   const candidates = shelf.status === "ready" ? shelf.candidates : null;
-  const shown = useMemo(
+  const sorted = useMemo(
     () =>
       sortCandidates(
         (candidates ?? []).filter(({ product }) => {
@@ -163,12 +169,87 @@ export function PickStep({
       ),
     [candidates, affordable, query, sort, state],
   );
+  const recommended = suggested.find((p) => p.role === role);
+  const shown =
+    sort === "fit" && recommended
+      ? [
+          ...sorted.filter((c) => c.product.sku === recommended.sku),
+          ...sorted.filter((c) => c.product.sku !== recommended.sku),
+        ]
+      : sorted;
   const priceNote = candidates?.[0]?.product.price_note;
   const fitting = candidates?.filter((item) => item.fit === "fits").length ?? 0;
   const quote = quoteOf(state);
   const label = ROLE_LABELS[role];
   const nextRole = quote.missing.find((other) => other !== role) ?? null;
 
+  function advance() {
+    if (nextRole) onRole(nextRole);
+    else dispatch({ type: "GO", step: "place" });
+  }
+  function pickAndAdvance(product: Product) {
+    onPick(product);
+    advance();
+  }
+  useScreenCommand(
+    (text) => {
+      const named = suggested.filter(
+        (p) =>
+          text.includes(`추천한 ${ROLE_LABELS[p.role]}`) ||
+          text.includes(`추천 ${ROLE_LABELS[p.role]}`) ||
+          text.toLowerCase().includes(seriesName(p).toLowerCase()),
+      );
+      if (named.length === 1) {
+        const product = named[0];
+        const choice = chooseShown(
+          text,
+          named,
+          (p) => p.name,
+          (p) => {
+            if (!productPlacement(p) || p.stock === 0) return "상품의 재고와 치수를 확인해 주세요.";
+            onPick(p);
+            return `${p.name} 선택`;
+          },
+          ROLE_LABELS[product.role],
+          () => true,
+        );
+        if (choice !== undefined) return choice;
+      }
+      if ((nextStep.test(text) || text === "배치 확인하기") && state.picks[role]) {
+        advance();
+        return "선택한 가구를 반영했습니다.";
+      }
+      if (shelf.status === "failed" && text === "다시 불러오기") {
+        onRetry();
+        return "상품을 다시 요청했습니다.";
+      }
+      if (!candidates) return;
+      if (/^(?:상품|후보)?\s*더\s*(?:보기|보여\s*줘)$/.test(text)) {
+        setPage({ role, count: count + PAGE });
+        return "상품 목록을 확인해 주세요.";
+      }
+      const visible = shown.slice(0, count);
+
+      return chooseShown(
+        text,
+        visible,
+        (c) => [c.product.name, seriesName(c.product) + " " + typeText(c.product)].join(" "),
+        (c) => {
+          if (c.product.stock === 0 || c.fit === "unknown")
+            return "재고와 크기를 확인할 수 있는 가구를 골라 주세요.";
+          pickAndAdvance(c.product);
+          return c.product.name + " 선택";
+        },
+        label,
+        (c) => c.fit === "fits" && suggested.some((p) => p.sku === c.product.sku),
+        true,
+      );
+    },
+    true,
+    [role, ...shown.slice(0, count).map((c) => c.product.sku), ...suggested.map((p) => p.sku)].join(
+      "|",
+    ),
+  );
   return (
     <div className="ic-step">
       <StepHeading title={`${label} 고르기`}>
@@ -252,8 +333,14 @@ export function PickStep({
                 <CandidateCard
                   key={candidate.product.sku}
                   candidate={candidate}
+                  evidence={
+                    candidate.product.sku === recommended?.sku
+                      ? state.recommendedSources?.find((s) => s.url === recommended.source_url)
+                          ?.text || "예산·방 조건에 맞는 상품"
+                      : undefined
+                  }
                   state={state}
-                  onPick={onPick}
+                  onPick={pickAndAdvance}
                   onDrop={(dropped) => dispatch({ type: "DROP", role: dropped })}
                   onPeek={onPeek}
                 />
