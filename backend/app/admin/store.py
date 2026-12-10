@@ -7,6 +7,7 @@
 
 import json
 import os
+import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -29,6 +30,201 @@ _mode: ContextVar[str] = ContextVar("admin_data_mode", default="demo")
 
 
 _storefront: ContextVar[str] = ContextVar("admin_storefront", default="pc")
+
+_TEAM_TABLES = {
+    "users": "admin_team_users",
+    "consultations": "admin_team_consultations",
+    "messages": "admin_team_messages",
+    "parts": "admin_team_parts",
+    "quotes": "admin_team_quotes",
+    "quote_items": "admin_team_quote_items",
+}
+
+
+class _MySQLRow(dict):
+    """mysql.connector row that also supports SQLite's integer indexing."""
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return tuple(self.values())[key]
+        return super().__getitem__(key)
+
+
+class _MySQLCursor:
+    def __init__(self, cursor):
+        self._cursor = cursor
+
+    def __getattr__(self, name):
+        return getattr(self._cursor, name)
+
+    @staticmethod
+    def _row(row):
+        if row is None:
+            return None
+        return _MySQLRow(
+            {key: value.isoformat() if isinstance(value, datetime) else value for key, value in row.items()}
+        )
+
+    def fetchone(self):
+        row = self._cursor.fetchone()
+        return self._row(row)
+
+    def fetchall(self):
+        return [self._row(row) for row in self._cursor.fetchall()]
+
+    def fetchmany(self, size=None):
+        rows = self._cursor.fetchmany(size) if size is not None else self._cursor.fetchmany()
+        return [self._row(row) for row in rows]
+
+
+class _MySQLStoreConnection:
+    is_mysql = True
+
+    def __init__(self, connection):
+        self._connection = connection
+
+    def __getattr__(self, name):
+        return getattr(self._connection, name)
+
+    def _sql(self, sql: str) -> str:
+        if re.match(r"\s*(?:PRAGMA|CREATE\s+TABLE|ALTER\s+TABLE)", sql, re.I):
+            raise RuntimeError("MySQL 어드민 저장소에서는 자동 DDL/SQLite PRAGMA를 실행하지 않습니다.")
+        for source, target in _TEAM_TABLES.items():
+            sql = re.sub(rf"\b{source}\b", target, sql, flags=re.I)
+        sql = re.sub(r"\b(procedure|lines)\b", r"`\1`", sql, flags=re.I)
+        sql = re.sub(
+            r"('[^']*')\s*\|\|\s*([\w.]+)", r"CONCAT(\1, \2)", sql
+        )
+        conflict = re.search(
+            r"\s+ON\s+CONFLICT(?:\s*\(([^)]*)\))?\s+DO\s+(NOTHING|UPDATE\s+SET\s+(.+))\s*$",
+            sql,
+            re.I | re.S,
+        )
+        if conflict:
+            columns, action, updates = conflict.groups()
+            sql = sql[: conflict.start()]
+            if action.upper() == "NOTHING":
+                key = (columns or "").split(",", 1)[0].strip().strip('`"')
+                if not key:
+                    insert = re.search(r"INSERT\s+(?:IGNORE\s+)?INTO\s+\w+\s*\(([^)]*)\)", sql, re.I)
+                    key = insert.group(1).split(",", 1)[0].strip().strip('`"') if insert else "1"
+                if key != "1":
+                    sql += f" ON DUPLICATE KEY UPDATE `{key}`=`{key}`"
+                else:
+                    sql = re.sub(r"^\s*INSERT\s+INTO\b", "INSERT IGNORE INTO", sql, flags=re.I)
+            else:
+                updates = re.sub(r"\bexcluded\.(\w+)\b", r"VALUES(`\1`)", updates, flags=re.I)
+                sql += " ON DUPLICATE KEY UPDATE " + updates
+        sql = re.sub(r"^\s*INSERT\s+OR\s+IGNORE\s+INTO\b", "INSERT IGNORE INTO", sql, flags=re.I)
+        return sql.replace("?", "%s")
+
+    @staticmethod
+    def _params(params):
+        if params is None:
+            return ()
+        values = params if isinstance(params, (tuple, list)) else (params,)
+        normalized = []
+        for value in values:
+            if isinstance(value, str) and re.fullmatch(
+                r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z", value
+            ):
+                value = datetime.fromisoformat(value[:-1] + "+00:00").astimezone(UTC).replace(tzinfo=None)
+            normalized.append(value)
+        return tuple(normalized)
+
+    def execute(self, sql: str, parameters=()):
+        cursor = self._connection.cursor(dictionary=True)
+        cursor.execute(self._sql(sql), self._params(parameters))
+        return _MySQLCursor(cursor)
+
+    def executemany(self, sql: str, seq_of_parameters):
+        cursor = self._connection.cursor(dictionary=True)
+        cursor.executemany(self._sql(sql), [self._params(row) for row in seq_of_parameters])
+        return _MySQLCursor(cursor)
+
+    def executescript(self, _script: str):
+        raise RuntimeError("MySQL 어드민 저장소에서 자동 schema 실행을 차단했습니다.")
+
+    def close(self):
+        self._connection.close()
+
+    def begin(self):
+        self._connection.start_transaction()
+
+
+def admin_db_backend() -> str:
+    settings = {**dotenv_values(REPO_ROOT / ".env", interpolate=False), **os.environ}
+    backend = str(settings.get("ADMIN_DB_BACKEND") or "sqlite").strip().lower()
+    if backend not in {"sqlite", "mysql"}:
+        raise ValueError("ADMIN_DB_BACKEND는 sqlite 또는 mysql이어야 합니다.")
+    return backend
+
+
+def is_mysql_backend(connection=None) -> bool:
+    if connection is not None:
+        return bool(getattr(connection, "is_mysql", False))
+    return _mode.get() == "team" and admin_db_backend() == "mysql"
+
+
+def team_snapshot_sync_enabled() -> bool:
+    settings = {**dotenv_values(REPO_ROOT / ".env", interpolate=False), **os.environ}
+    return str(settings.get("ADMIN_TEAM_SNAPSHOT_SYNC") or "0").strip() == "1"
+
+
+def current_company_id() -> int:
+    return 2026113001 if _storefront.get() == "interior" else 1
+
+
+def _mysql_settings() -> dict:
+    settings = {**dotenv_values(REPO_ROOT / ".env", interpolate=False), **os.environ}
+    if _storefront.get() == "pc":
+        from app.db.connection import connection_settings
+
+        config = connection_settings()
+        config["autocommit"] = True
+    else:
+        prefix = "INTERIOR_MYSQL_"
+        password = settings.get(prefix + "PASSWORD")
+        if not password:
+            raise ValueError("가구 어드민 DB의 INTERIOR_MYSQL_PASSWORD 설정이 없습니다.")
+        database = settings.get(prefix + "DATABASE") or "buildwise_interior"
+        if database != "buildwise_interior":
+            raise ValueError("가구 어드민 DB는 buildwise_interior만 허용합니다.")
+        try:
+            port = int(settings.get(prefix + "PORT") or "3306")
+        except ValueError:
+            raise ValueError("INTERIOR_MYSQL_PORT에는 숫자 포트를 입력해 주세요.") from None
+        if not 1 <= port <= 65535:
+            raise ValueError("INTERIOR_MYSQL_PORT는 1~65535 범위여야 합니다.")
+        config = {
+            "host": settings.get(prefix + "HOST") or "127.0.0.1",
+            "port": port,
+            "user": settings.get(prefix + "USER") or "root",
+            "password": password,
+            "database": database,
+            "charset": "utf8mb4",
+            "connection_timeout": 5,
+            "autocommit": True,
+            "time_zone": "+00:00",
+        }
+    config["connection_timeout"] = 5
+    config["time_zone"] = "+00:00"
+    return config
+
+
+def _verify_mysql_schema(connection) -> None:
+    migration = (
+        REPO_ROOT / "backend" / "app" / "db" / "sql" / "interior" / "migrations" / "009_admin_schema.sql"
+        if _storefront.get() == "interior"
+        else REPO_ROOT / "backend" / "app" / "db" / "sql" / "migrations" / "020_admin_schema.sql"
+    )
+    expected = set(re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", migration.read_text(encoding="utf-8")))
+    cursor = connection.cursor()
+    cursor.execute("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()")
+    actual = {row[0] for row in cursor.fetchall()}
+    missing = sorted(expected - actual)
+    if missing:
+        raise ValueError(f"어드민 DB 스키마가 준비되지 않았습니다. 누락 표 {len(missing)}개: {', '.join(missing[:6])}")
 
 
 def set_storefront(value: str) -> None:
@@ -66,6 +262,16 @@ def now() -> str:
 
 
 def connect(path: Path | None = None) -> sqlite3.Connection:
+    if path is None and is_mysql_backend():
+        from mysql.connector import connect as mysql_connect
+
+        connection = _MySQLStoreConnection(mysql_connect(**_mysql_settings()))
+        try:
+            _verify_mysql_schema(connection._connection)
+        except BaseException:
+            connection.close()
+            raise
+        return connection
     target = Path(path) if path is not None else database_path()
     if str(target) != ":memory:":
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -83,6 +289,9 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
 
 def init_schema(connection: sqlite3.Connection, *, team_mirror: bool = True) -> None:
     """로컬 시연 DB: 팀 테이블 사본(team_mirror) + 어드민 전용 테이블."""
+    if is_mysql_backend(connection):
+        _verify_mysql_schema(connection._connection)
+        return
     if team_mirror:
         connection.executescript(TEAM_MIRROR.read_text(encoding="utf-8"))
     connection.executescript(ADMIN_SCHEMA.read_text(encoding="utf-8"))
@@ -91,13 +300,22 @@ def init_schema(connection: sqlite3.Connection, *, team_mirror: bool = True) -> 
 @contextmanager
 def transaction(connection: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
     """BEGIN IMMEDIATE 로 쓰기 잠금을 먼저 잡는다(순번 충돌 방지)."""
-    connection.execute("BEGIN IMMEDIATE")
+    if is_mysql_backend(connection):
+        connection.begin()
+    else:
+        connection.execute("BEGIN IMMEDIATE")
     try:
         yield connection
     except BaseException:
-        connection.execute("ROLLBACK")
+        if is_mysql_backend(connection):
+            connection.rollback()
+        else:
+            connection.execute("ROLLBACK")
         raise
-    connection.execute("COMMIT")
+    if is_mysql_backend(connection):
+        connection.commit()
+    else:
+        connection.execute("COMMIT")
 
 
 def rows(cursor: sqlite3.Cursor) -> list[dict]:
@@ -112,6 +330,8 @@ def row(cursor: sqlite3.Cursor) -> dict | None:
 def loads(value: str | None, default):
     if not value:
         return default
+    if isinstance(value, dict | list):
+        return value
     try:
         return json.loads(value)
     except ValueError:

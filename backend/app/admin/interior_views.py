@@ -14,9 +14,13 @@ def records(kind: str, staff=Depends(current_staff), db=Depends(get_db)):
         raise HTTPException(403, "가구 관리자 로그인이 필요합니다.")
     if kind not in ("catalog", "purchases"):
         raise HTTPException(404, "자료를 찾을 수 없습니다.")
+    if store.is_mysql_backend(db):
+        query = "SELECT payload FROM admin_interior_records WHERE company_id=? AND storefront='interior' AND kind=? ORDER BY source_id"
+        params = (store.current_company_id(), kind)
+    else:
+        query = "SELECT payload FROM admin_interior_records WHERE kind=? ORDER BY source_id"
+        params = (kind,)
     return [
         store.loads(row[0], {})
-        for row in db.execute(
-            "SELECT payload FROM admin_interior_records WHERE kind=? ORDER BY source_id", (kind,)
-        )
+        for row in db.execute(query, params)
     ]

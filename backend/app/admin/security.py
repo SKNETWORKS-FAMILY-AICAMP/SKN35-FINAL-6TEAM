@@ -9,6 +9,7 @@
 
 import hashlib
 import hmac
+import os
 import secrets
 from datetime import UTC, datetime, timedelta
 
@@ -17,6 +18,14 @@ from fastapi import Depends, HTTPException, Request
 from app.admin import departments, store
 
 COOKIE = "bw_admin_session"
+
+
+def secure_cookie(request: Request) -> bool:
+    """운영 환경은 설정으로 고정하고, 그 외에는 HTTPS 요청에서만 Secure를 붙인다."""
+    configured = os.environ.get("ADMIN_COOKIE_SECURE")
+    if configured is not None:
+        return configured.strip().lower() in {"1", "true", "yes", "on"}
+    return request.url.scheme == "https"
 
 
 def session_cookie() -> str:

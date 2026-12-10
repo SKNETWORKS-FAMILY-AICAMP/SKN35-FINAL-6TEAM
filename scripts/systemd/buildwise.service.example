@@ -1,0 +1,23 @@
+[Unit]
+Description=BUILDWISE customer and admin API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/SKN35-FINAL-6TEAM/backend
+# Set required environment values in a host-only EnvironmentFile or systemd drop-in.
+# Names only; never put credentials or production values in this example:
+# ADMIN_SQLITE_PATH or the approved MySQL connection settings
+# ADMIN_DEMO_LOGIN
+# ADMIN_INTAKE_POLL
+# ADMIN_COOKIE_SECURE
+# BUILDWISE_ADMIN_AGENT_PROVIDER
+ExecStart=/home/ubuntu/SKN35-FINAL-6TEAM/backend/.venv/bin/uvicorn app.admin.server:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

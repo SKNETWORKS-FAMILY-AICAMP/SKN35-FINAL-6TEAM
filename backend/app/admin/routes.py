@@ -39,11 +39,12 @@ class SignupIn(LoginIn):
     password: str = Field(min_length=8, max_length=100)
 
 
-def _set_cookie(response: Response, token: str) -> None:
+def _set_cookie(response: Response, token: str, *, secure: bool) -> None:
     response.set_cookie(
         security.session_cookie(),
         token,
         httponly=True,
+        secure=secure,
         samesite="lax",
         max_age=security.SESSION_HOURS * 3600,
         path="/",
@@ -51,7 +52,7 @@ def _set_cookie(response: Response, token: str) -> None:
 
 
 @router.post("/api/auth/login")
-def login(body: LoginIn, response: Response, db=Depends(get_db)):
+def login(body: LoginIn, request: Request, response: Response, db=Depends(get_db)):
     member = store.row(
         db.execute(
             "SELECT staff_id, password_hash, status FROM admin_staff WHERE login_id = ?",
@@ -63,8 +64,9 @@ def login(body: LoginIn, response: Response, db=Depends(get_db)):
     if member["status"] != "ACTIVE":
         raise HTTPException(403, "비활성화된 계정입니다. 관리자에게 문의해 주세요.")
     token = security.create_session(db, member["staff_id"])
-    _set_cookie(response, token)
-    response.set_cookie("bw_admin_mode", "demo", samesite="lax", path="/")
+    secure = security.secure_cookie(request)
+    _set_cookie(response, token, secure=secure)
+    response.set_cookie("bw_admin_mode", "demo", samesite="lax", path="/", secure=secure)
     return security.staff_for_token(db, token)
 
 
@@ -73,9 +75,9 @@ class DemoLoginIn(BaseModel):
 
 
 @router.post("/api/auth/demo")
-def demo_login(body: DemoLoginIn, response: Response, db=Depends(get_db)):
+def demo_login(body: DemoLoginIn, request: Request, response: Response, db=Depends(get_db)):
     """목업처럼 버튼 한 번으로 빌드와이즈 시연 계정에 들어간다. ADMIN_DEMO_LOGIN=0 이면 꺼진다."""
-    if os.environ.get("ADMIN_DEMO_LOGIN", "1") == "0":
+    if os.environ.get("ADMIN_DEMO_LOGIN", "0").strip().lower() not in {"1", "true", "yes", "on"}:
         raise HTTPException(404, "시연 로그인을 쓸 수 없습니다.")
     member = store.row(
         db.execute(
@@ -87,13 +89,14 @@ def demo_login(body: DemoLoginIn, response: Response, db=Depends(get_db)):
     if not member:
         raise HTTPException(404, "시연 계정이 없습니다. 시드를 먼저 실행해 주세요.")
     token = security.create_session(db, member["staff_id"])
-    _set_cookie(response, token)
-    response.set_cookie("bw_admin_mode", "demo", samesite="lax", path="/")
+    secure = security.secure_cookie(request)
+    _set_cookie(response, token, secure=secure)
+    response.set_cookie("bw_admin_mode", "demo", samesite="lax", path="/", secure=secure)
     return security.staff_for_token(db, token)
 
 
 @router.post("/api/auth/signup/staff", status_code=201)
-def signup(body: SignupIn, response: Response, db=Depends(get_db)):
+def signup(body: SignupIn, request: Request, response: Response, db=Depends(get_db)):
     code = store.row(
         db.execute(
             "SELECT * FROM admin_invite_codes WHERE code = ?", (body.invite_code.strip().upper(),)
@@ -126,14 +129,17 @@ def signup(body: SignupIn, response: Response, db=Depends(get_db)):
             db, "staff.updated", f"새 직원 가입: {body.display_name.strip()}", actor="시스템"
         )
     token = security.create_session(db, staff_id)
-    _set_cookie(response, token)
+    _set_cookie(response, token, secure=security.secure_cookie(request))
     return security.staff_for_token(db, token)
 
 
 @router.post("/api/auth/logout", status_code=204)
 def logout(request: Request, response: Response, db=Depends(get_db)):
     security.drop_session(db, request.cookies.get(security.session_cookie()))
-    response.delete_cookie(security.session_cookie(), path="/")
+    secure = security.secure_cookie(request)
+    response.delete_cookie(security.session_cookie(), path="/", secure=secure)
+    # bw_admin_mode는 권한 판정에 쓰지 않지만 다음 화면에 남지 않도록 지운다.
+    response.delete_cookie("bw_admin_mode", path="/", secure=secure)
 
 
 @router.get("/api/auth/me")

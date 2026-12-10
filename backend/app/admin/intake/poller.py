@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import os
 from threading import Lock
 
 from app.admin import departments, store
@@ -17,14 +18,22 @@ log = logging.getLogger(__name__)
 
 def poll(connection, domain, company_id, plain):
     with _lock:
-        connection.executescript((store.SQL_DIR / "intake.sql").read_text(encoding="utf-8"))
+        if store.is_mysql_backend(connection):
+            if not store.team_snapshot_sync_enabled():
+                raise ValueError("ADMIN_TEAM_SNAPSHOT_SYNC=1 승인 설정이 필요합니다.")
+        else:
+            connection.executescript((store.SQL_DIR / "intake.sql").read_text(encoding="utf-8"))
         source = interior if domain == "interior" else pc
         reader = interior_snapshot if domain == "interior" else pc_snapshot
         counts = reader.sync(connection, company_id, plain)
         departments.seed_departments(connection)
-        row = connection.execute(
-            "SELECT company_id,last_seen FROM admin_intake_cursor WHERE storefront=?", (domain,)
-        ).fetchone()
+        cursor_sql = (
+            "SELECT company_id,last_seen FROM admin_intake_cursor WHERE company_id=? AND storefront=?"
+            if store.is_mysql_backend(connection)
+            else "SELECT company_id,last_seen FROM admin_intake_cursor WHERE storefront=?"
+        )
+        cursor_params = (company_id, domain) if store.is_mysql_backend(connection) else (domain,)
+        row = connection.execute(cursor_sql, cursor_params).fetchone()
         if row and row[0] != company_id:
             raise ValueError("수신 위치의 회사가 일치하지 않습니다.")
         positions = store.loads(row[1], {}) if row else {}
@@ -104,30 +113,48 @@ def poll(connection, domain, company_id, plain):
 
 
 def _save(connection, domain, company_id, positions):
-    connection.execute(
-        "INSERT INTO admin_intake_cursor VALUES(?,?,?,?) ON CONFLICT(storefront) DO UPDATE SET last_seen=excluded.last_seen",
-        (domain, company_id, store.dumps(positions), store.now()),
-    )
+    if store.is_mysql_backend(connection):
+        connection.execute(
+            "INSERT INTO admin_intake_cursor (company_id,storefront,last_seen,created_at) VALUES(?,?,?,?) "
+            "ON CONFLICT(company_id,storefront) DO UPDATE SET last_seen=excluded.last_seen",
+            (company_id, domain, store.dumps(positions), store.now()),
+        )
+    else:
+        connection.execute(
+            "INSERT INTO admin_intake_cursor VALUES(?,?,?,?) ON CONFLICT(storefront) DO UPDATE SET last_seen=excluded.last_seen",
+            (domain, company_id, store.dumps(positions), store.now()),
+        )
 
 
 def _tick():
     from app.admin.team_mode import _plain
 
+    failed = False
     for domain, company_id in (("pc", SHOP_COMPANY_ID), ("interior", INTERIOR_COMPANY_ID)):
         store.set_storefront(domain)
         store.set_mode("team")
-        if not store.database_path().exists():
+        if not store.is_mysql_backend() and not store.database_path().exists():
             continue
         connection = store.connect()
         try:
             poll(connection, domain, company_id, _plain)
         except Exception as error:
+            failed = True
             log.warning("어드민 우체부 갱신 실패(%s): %s", domain, type(error).__name__)
         finally:
             connection.close()
+    return failed
 
 
 async def run():
+    if os.environ.get("ADMIN_INTAKE_POLL", "0").strip() == "0":
+        log.info("어드민 우체부 자동 수집을 설정으로 끕니다.")
+        return
+    delay = 30
     while True:
-        await asyncio.to_thread(_tick)
-        await asyncio.sleep(30)
+        if store.is_mysql_backend() and not store.team_snapshot_sync_enabled():
+            await asyncio.sleep(30)
+            continue
+        failed = await asyncio.to_thread(_tick)
+        delay = min(delay * 2, 300) if failed else 30
+        await asyncio.sleep(delay)

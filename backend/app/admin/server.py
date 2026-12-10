@@ -6,6 +6,7 @@
 """
 
 import asyncio
+import os
 from contextlib import asynccontextmanager, suppress
 
 from app.admin import center, interior_views, store, team_mode
@@ -30,13 +31,18 @@ def build():
                 audit.init_schema(connection)
             finally:
                 connection.close()
-            task = asyncio.create_task(poller.run())
+            task = (
+                asyncio.create_task(poller.run())
+                if os.environ.get("ADMIN_INTAKE_POLL", "0").strip() != "0"
+                else None
+            )
             try:
                 yield
             finally:
-                task.cancel()
-                with suppress(asyncio.CancelledError):
-                    await task
+                if task is not None:
+                    task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await task
 
     application.router.lifespan_context = lifespan
 

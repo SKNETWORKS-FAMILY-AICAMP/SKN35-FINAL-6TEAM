@@ -42,17 +42,26 @@ def sync(connection, company_id, plain, *, storefront="pc"):
     finally:
         source.close()
 
-    connection.execute("""CREATE TABLE IF NOT EXISTS admin_team_session_map (
-        company_id INTEGER NOT NULL, session_id TEXT NOT NULL,
-        consultation_id INTEGER NOT NULL UNIQUE,
-        PRIMARY KEY(company_id, session_id))""")
+    if not store.is_mysql_backend(connection):
+        connection.execute("""CREATE TABLE IF NOT EXISTS admin_team_session_map (
+            company_id INTEGER NOT NULL, session_id TEXT NOT NULL,
+            consultation_id INTEGER NOT NULL UNIQUE,
+            PRIMARY KEY(company_id, session_id))""")
     counts = {"users": len(accounts), "consultations": len(sessions), "messages": len(messages)}
     with store.transaction(connection):
         for account_id, created in accounts:
-            connection.execute(
-                "INSERT INTO users(user_id,display_name,created_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET created_at=excluded.created_at",
-                (account_id, f"고객 #{account_id}", plain(created)),
-            )
+            if store.is_mysql_backend(connection):
+                connection.execute(
+                    """INSERT INTO users(company_id,storefront,user_id,display_name,created_at)
+                       VALUES(?,?,?,?,?) ON CONFLICT(company_id,storefront,user_id)
+                       DO UPDATE SET created_at=excluded.created_at""",
+                    (company_id, storefront, account_id, f"고객 #{account_id}", plain(created)),
+                )
+            else:
+                connection.execute(
+                    "INSERT INTO users(user_id,display_name,created_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET created_at=excluded.created_at",
+                    (account_id, f"고객 #{account_id}", plain(created)),
+                )
         ids = {}
         for session_id, customer_id, status, requirements, created in sessions:
             found = connection.execute(
@@ -62,33 +71,44 @@ def sync(connection, company_id, plain, *, storefront="pc"):
             if found:
                 consultation_id = found[0]
             else:
-                consultation_id = connection.execute(
-                    "SELECT COALESCE(MAX(consultation_id),0)+1 FROM consultations"
-                ).fetchone()[0]
+                max_sql = (
+                    "SELECT COALESCE(MAX(consultation_id),0)+1 FROM consultations WHERE company_id=? AND storefront=?"
+                    if store.is_mysql_backend(connection)
+                    else "SELECT COALESCE(MAX(consultation_id),0)+1 FROM consultations"
+                )
+                max_params = (company_id, storefront) if store.is_mysql_backend(connection) else ()
+                consultation_id = connection.execute(max_sql, max_params).fetchone()[0]
                 connection.execute(
                     "INSERT INTO admin_team_session_map VALUES(?,?,?)",
                     (company_id, session_id, consultation_id),
                 )
             # 익명 상담은 상담별 음수 ID로 구별한다. 이름은 임의로 만들지 않는다.
             user_id = customer_id if customer_id is not None else -consultation_id
-            connection.execute(
-                "INSERT INTO users(user_id,display_name,created_at) VALUES(?,?,?) ON CONFLICT(user_id) DO NOTHING",
-                (
-                    user_id,
-                    f"고객 #{customer_id}" if customer_id is not None else "익명 고객",
-                    plain(created),
-                ),
-            )
-            connection.execute(
-                "INSERT INTO consultations VALUES(?,?,?,?,?) ON CONFLICT(consultation_id) DO UPDATE SET user_id=excluded.user_id,requirements=excluded.requirements",
-                (
-                    consultation_id,
-                    user_id,
-                    "가구 상담" if storefront == "interior" else "PC 상담",
-                    plain(requirements) or "{}",
-                    plain(created),
-                ),
-            )
+            display_name = f"고객 #{customer_id}" if customer_id is not None else "익명 고객"
+            purpose = "가구 상담" if storefront == "interior" else "PC 상담"
+            if store.is_mysql_backend(connection):
+                connection.execute(
+                    """INSERT INTO users(company_id,storefront,user_id,display_name,created_at)
+                       VALUES(?,?,?,?,?) ON CONFLICT(company_id,storefront,user_id) DO NOTHING""",
+                    (company_id, storefront, user_id, display_name, plain(created)),
+                )
+                connection.execute(
+                    """INSERT INTO consultations
+                       (company_id,storefront,consultation_id,user_id,purpose,requirements,created_at)
+                       VALUES(?,?,?,?,?,?,?) ON CONFLICT(company_id,storefront,consultation_id)
+                       DO UPDATE SET user_id=excluded.user_id,requirements=excluded.requirements""",
+                    (company_id, storefront, consultation_id, user_id, purpose,
+                     plain(requirements) or "{}", plain(created)),
+                )
+            else:
+                connection.execute(
+                    "INSERT INTO users(user_id,display_name,created_at) VALUES(?,?,?) ON CONFLICT(user_id) DO NOTHING",
+                    (user_id, display_name, plain(created)),
+                )
+                connection.execute(
+                    "INSERT INTO consultations VALUES(?,?,?,?,?) ON CONFLICT(consultation_id) DO UPDATE SET user_id=excluded.user_id,requirements=excluded.requirements",
+                    (consultation_id, user_id, purpose, plain(requirements) or "{}", plain(created)),
+                )
             local_status = "IN_PROGRESS" if status == "active" else "COMPLETED"
             connection.execute(
                 "INSERT INTO admin_consultation_status(consultation_id,status,updated_at) VALUES(?,?,?) ON CONFLICT(consultation_id) DO UPDATE SET status=excluded.status,updated_at=excluded.updated_at",
@@ -96,10 +116,19 @@ def sync(connection, company_id, plain, *, storefront="pc"):
             )
             ids[session_id] = consultation_id
         for message_id, session_id, role, content, created in messages:
-            connection.execute(
-                "INSERT INTO messages VALUES(?,?,?,?,?) ON CONFLICT(message_id) DO UPDATE SET content=excluded.content",
-                (message_id, ids[session_id], role, content, plain(created)),
-            )
+            if store.is_mysql_backend(connection):
+                connection.execute(
+                    """INSERT INTO messages
+                       (company_id,storefront,message_id,consultation_id,role,content,created_at)
+                       VALUES(?,?,?,?,?,?,?) ON CONFLICT(company_id,storefront,message_id)
+                       DO UPDATE SET content=excluded.content""",
+                    (company_id, storefront, message_id, ids[session_id], role, content, plain(created)),
+                )
+            else:
+                connection.execute(
+                    "INSERT INTO messages VALUES(?,?,?,?,?) ON CONFLICT(message_id) DO UPDATE SET content=excluded.content",
+                    (message_id, ids[session_id], role, content, plain(created)),
+                )
         for table, rows in snapshots.items():
             columns = TEAM_COLUMNS[table]
             updates = ", ".join(f"{c}=excluded.{c}" for c in columns[1:])

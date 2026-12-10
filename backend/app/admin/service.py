@@ -807,6 +807,12 @@ _POLICY_KEY = "sales_policy"
 
 
 def policy(db, staff: dict) -> dict:
+    if store.is_mysql_backend(db):
+        raw = db.execute(
+            "SELECT value FROM admin_settings WHERE company_id=? AND storefront=? AND setting_key=?",
+            (store.current_company_id(), store.current_storefront(), _POLICY_KEY),
+        ).fetchone()
+        return {**DEFAULT_POLICY, **store.loads(raw[0] if raw else None, {})}
     raw = db.execute(
         "SELECT value FROM admin_settings WHERE setting_key = ?", (_POLICY_KEY,)
     ).fetchone()
@@ -840,12 +846,22 @@ def update_policy(db, staff: dict, changes: dict) -> dict:
             raise Invalid("취급 분야를 하나 이상 고르세요.")
         current["categories"] = chosen
     with store.transaction(db):
-        db.execute(
-            """INSERT INTO admin_settings (setting_key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
-               ON CONFLICT (setting_key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by,
-                                                       updated_at = excluded.updated_at""",
-            (_POLICY_KEY, store.dumps(current), staff["user_id"], store.now()),
-        )
+        if store.is_mysql_backend(db):
+            db.execute(
+                """INSERT INTO admin_settings
+                   (company_id,storefront,setting_key,value,updated_by,updated_at) VALUES(?,?,?,?,?,?)
+                   ON CONFLICT (company_id,storefront,setting_key) DO UPDATE SET
+                     value=excluded.value,updated_by=excluded.updated_by,updated_at=excluded.updated_at""",
+                (store.current_company_id(), store.current_storefront(), _POLICY_KEY,
+                 store.dumps(current), staff["user_id"], store.now()),
+            )
+        else:
+            db.execute(
+                """INSERT INTO admin_settings (setting_key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
+                   ON CONFLICT (setting_key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by,
+                                                           updated_at = excluded.updated_at""",
+                (_POLICY_KEY, store.dumps(current), staff["user_id"], store.now()),
+            )
         events.append(
             db, "policy.updated", "판매 정책 변경", actor=staff["display_name"], department="SALES"
         )

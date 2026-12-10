@@ -113,6 +113,8 @@ def _team_session(request: Request, response: Response, domain: str):
     if identity is None:
         raise HTTPException(401, "팀 관리자 로그인이 필요합니다.")
     store.set_mode("team")
+    if store.is_mysql_backend() and not store.team_snapshot_sync_enabled():
+        raise HTTPException(503, "팀 스냅샷 동기화는 승인 설정 후 사용할 수 있습니다.")
     try:
         current = (
             interior_admin._read_admin(identity) if interior else pc_admin_auth.read_admin(identity)
@@ -140,16 +142,19 @@ def _team_session(request: Request, response: Response, domain: str):
         security.session_cookie(),
         session,
         httponly=True,
+        secure=security.secure_cookie(request),
         samesite="lax",
         max_age=security.SESSION_HOURS * 3600,
         path="/",
     )
-    response.set_cookie(MODE_COOKIE, "team", samesite="lax", path="/")
+    response.set_cookie(
+        MODE_COOKIE, "team", samesite="lax", path="/", secure=security.secure_cookie(request)
+    )
     return {**staff, "team_counts": counts}
 
 
 def mode_for_request(path: str, cookies: dict[str, str]) -> str:
-    """요청 하나가 쓸 데이터 모드. 로그인 진입점은 경로로 정하고, 그 뒤는 쿠키를 따른다."""
+    """요청 하나가 쓸 데이터 모드. bw_admin_mode는 인증 권한이 아닌 데이터 모드 선택에만 쓴다."""
     if path in (
         f"{TEAM_PREFIX}/company-admin-session",
         "/api/interior-admin/company-admin-session",

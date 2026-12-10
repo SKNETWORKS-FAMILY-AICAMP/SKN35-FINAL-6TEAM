@@ -22,17 +22,27 @@ def sync(connection, company_id, plain):
         purchases = cursor.fetchall()
     finally:
         source.close()
-    connection.execute(
-        "CREATE TABLE IF NOT EXISTS admin_interior_records(kind TEXT NOT NULL, source_id TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(kind,source_id))"
-    )
+    if not store.is_mysql_backend(connection):
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS admin_interior_records(kind TEXT NOT NULL, source_id TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(kind,source_id))"
+        )
     with store.transaction(connection):
         for kind, rows, key in (
             ("catalog", items, "catalog_item_id"),
             ("purchases", purchases, "request_id"),
         ):
             for row in rows:
-                connection.execute(
-                    "INSERT INTO admin_interior_records VALUES(?,?,?) ON CONFLICT(kind,source_id) DO UPDATE SET payload=excluded.payload",
-                    (kind, str(row[key]), store.dumps({k: plain(v) for k, v in row.items()})),
-                )
+                payload = store.dumps({k: plain(v) for k, v in row.items()})
+                if store.is_mysql_backend(connection):
+                    connection.execute(
+                        """INSERT INTO admin_interior_records
+                           (company_id,storefront,kind,source_id,payload) VALUES(?,?,?,?,?)
+                           ON CONFLICT(company_id,kind,source_id) DO UPDATE SET payload=excluded.payload""",
+                        (company_id, "interior", kind, str(row[key]), payload),
+                    )
+                else:
+                    connection.execute(
+                        "INSERT INTO admin_interior_records VALUES(?,?,?) ON CONFLICT(kind,source_id) DO UPDATE SET payload=excluded.payload",
+                        (kind, str(row[key]), payload),
+                    )
     return {**counts, "catalog_items": len(items), "purchase_requests": len(purchases)}

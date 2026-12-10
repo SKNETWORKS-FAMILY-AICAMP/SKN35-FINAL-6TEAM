@@ -1,5 +1,7 @@
 """확정된 5역할과 과거 부서 코드의 호환 연결."""
 
+from app.admin import store
+
 DEPARTMENTS = (
     ("CENTER", "센터장", None, "센터장", 1),
     ("CONSULT", "상담·클레임", "CENTER", "상담·클레임", 2),
@@ -46,7 +48,7 @@ def seed_departments(connection):
             (code, TEAM_DESCRIPTIONS[target], "CENTER"),
         )
     for table in ("admin_staff", "admin_tickets", "admin_events", "admin_invite_codes"):
-        if not connection.execute(
+        if not store.is_mysql_backend(connection) and not connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
         ).fetchone():
             continue
