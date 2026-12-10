@@ -50,6 +50,9 @@ class _MySQLRow(dict):
         return super().__getitem__(key)
 
 
+_STORED_UTC = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d{1,6})?")
+
+
 class _MySQLCursor:
     def __init__(self, cursor):
         self._cursor = cursor
@@ -58,15 +61,22 @@ class _MySQLCursor:
         return getattr(self._cursor, name)
 
     @staticmethod
-    def _row(row):
+    def _value(value):
+        if isinstance(value, datetime):
+            return value.isoformat()
+        # _params는 "...Z" 시각을 UTC naive datetime으로 바꿔 넘기므로, VARCHAR 칸에는
+        # "2026-12-10 05:00:00.123000"처럼 저장된다. 읽을 때 SQLite와 같은 "...Z" 형식으로 되돌린다.
+        if isinstance(value, str) and _STORED_UTC.fullmatch(value):
+            return (
+                value[:10] + "T" + value[11:19] + "." + (value[20:23] or "000").ljust(3, "0") + "Z"
+            )
+        return value
+
+    @classmethod
+    def _row(cls, row):
         if row is None:
             return None
-        return _MySQLRow(
-            {
-                key: value.isoformat() if isinstance(value, datetime) else value
-                for key, value in row.items()
-            }
-        )
+        return _MySQLRow({key: cls._value(value) for key, value in row.items()})
 
     def fetchone(self):
         row = self._cursor.fetchone()
@@ -94,8 +104,12 @@ class _MySQLStoreConnection:
             raise RuntimeError(
                 "MySQL 어드민 저장소에서는 자동 DDL/SQLite PRAGMA를 실행하지 않습니다."
             )
+        # 팀 표 이름은 FROM/JOIN/INTO/UPDATE 바로 뒤에서만 어드민 읽기 전용 VIEW 이름으로 바꾼다.
+        # (열 이름·문자열·별칭 속 같은 단어는 건드리지 않는다.)
         for source, target in _TEAM_TABLES.items():
-            sql = re.sub(rf"\b{source}\b", target, sql, flags=re.I)
+            sql = re.sub(
+                rf"\b(FROM|JOIN|INTO|UPDATE)(\s+){source}\b", rf"\1\2{target}", sql, flags=re.I
+            )
         sql = re.sub(r"\b(procedure|lines)\b", r"`\1`", sql, flags=re.I)
         sql = re.sub(r"('[^']*')\s*\|\|\s*([\w.]+)", r"CONCAT(\1, \2)", sql)
         conflict = re.search(
@@ -175,11 +189,6 @@ def is_mysql_backend(connection=None) -> bool:
     return _mode.get() == "team" and admin_db_backend() == "mysql"
 
 
-def team_snapshot_sync_enabled() -> bool:
-    settings = {**dotenv_values(REPO_ROOT / ".env", interpolate=False), **os.environ}
-    return str(settings.get("ADMIN_TEAM_SNAPSHOT_SYNC") or "0").strip() == "1"
-
-
 def current_company_id() -> int:
     return 2026113001 if _storefront.get() == "interior" else 1
 
@@ -235,7 +244,10 @@ def _verify_mysql_schema(connection) -> None:
         else REPO_ROOT / "backend" / "app" / "db" / "sql" / "migrations" / "020_admin_schema.sql"
     )
     expected = set(
-        re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", migration.read_text(encoding="utf-8"))
+        re.findall(
+            r"CREATE (?:TABLE IF NOT EXISTS|OR REPLACE SQL SECURITY INVOKER VIEW) (?:\w+\.)?(\w+)",
+            migration.read_text(encoding="utf-8"),
+        )
     )
     cursor = connection.cursor()
     cursor.execute(

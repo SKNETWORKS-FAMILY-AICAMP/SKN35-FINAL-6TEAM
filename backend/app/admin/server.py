@@ -33,7 +33,7 @@ def build():
                 connection.close()
             task = (
                 asyncio.create_task(poller.run())
-                if os.environ.get("ADMIN_INTAKE_POLL", "0").strip() != "0"
+                if os.environ.get("ADMIN_INTAKE_POLL", "1").strip() != "0"
                 else None
             )
             try:

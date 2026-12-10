@@ -64,7 +64,10 @@ def _token_hash(token: str) -> str:
 
 def create_session(connection, staff_id: int) -> str:
     token = secrets.token_urlsafe(32)
-    expires = (datetime.now(UTC) + timedelta(hours=SESSION_HOURS)).isoformat()
+    # 다른 시각 칸과 같은 24자 형식. isoformat()은 32자라 MySQL VARCHAR(30)에 들어가지 않는다.
+    expires = (datetime.now(UTC) + timedelta(hours=SESSION_HOURS)).strftime(
+        "%Y-%m-%dT%H:%M:%S.000Z"
+    )
     connection.execute(
         "INSERT INTO admin_sessions (token_hash, staff_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
         (_token_hash(token), staff_id, store.now(), expires),
@@ -96,7 +99,10 @@ def staff_for_token(connection, token: str | None) -> dict | None:
     if not found or found["status"] != "ACTIVE":
         return None
     found["company_name"] = COMPANY_NAME
-    if datetime.fromisoformat(found.pop("expires_at")) < datetime.now(UTC):
+    expires = datetime.fromisoformat(found.pop("expires_at"))
+    if expires.tzinfo is None:  # MySQL에서 읽은 옛 값은 UTC naive일 수 있다.
+        expires = expires.replace(tzinfo=UTC)
+    if expires < datetime.now(UTC):
         drop_session(connection, token)
         return None
     return found

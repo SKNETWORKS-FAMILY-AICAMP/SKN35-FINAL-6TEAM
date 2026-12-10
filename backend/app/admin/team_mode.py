@@ -113,8 +113,9 @@ def _team_session(request: Request, response: Response, domain: str):
     if identity is None:
         raise HTTPException(401, "팀 관리자 로그인이 필요합니다.")
     store.set_mode("team")
-    if store.is_mysql_backend() and not store.team_snapshot_sync_enabled():
-        raise HTTPException(503, "팀 스냅샷 동기화는 승인 설정 후 사용할 수 있습니다.")
+    if store.is_mysql_backend() and identity.company_id != store.current_company_id():
+        # MySQL 어드민의 팀 VIEW는 빌드와이즈 판매점 하나만 보여 준다. 다른 회사 관리자는 막는다.
+        raise HTTPException(403, "이 어드민은 빌드와이즈 판매점 전용입니다.")
     try:
         current = (
             interior_admin._read_admin(identity) if interior else pc_admin_auth.read_admin(identity)

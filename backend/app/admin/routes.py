@@ -77,7 +77,7 @@ class DemoLoginIn(BaseModel):
 @router.post("/api/auth/demo")
 def demo_login(body: DemoLoginIn, request: Request, response: Response, db=Depends(get_db)):
     """목업처럼 버튼 한 번으로 빌드와이즈 시연 계정에 들어간다. ADMIN_DEMO_LOGIN=0 이면 꺼진다."""
-    if os.environ.get("ADMIN_DEMO_LOGIN", "0").strip().lower() not in {"1", "true", "yes", "on"}:
+    if os.environ.get("ADMIN_DEMO_LOGIN", "1").strip().lower() in {"0", "false", "no", "off"}:
         raise HTTPException(404, "시연 로그인을 쓸 수 없습니다.")
     member = store.row(
         db.execute(
@@ -393,6 +393,9 @@ def demo_info(staff=Depends(current_staff)):
 
 @router.post("/api/admin/demo/run", status_code=202)
 def demo_run(body: DemoIn, staff=Depends(current_staff)):
+    if store.current_mode() == "team":
+        # 시연 손님은 시연 DB에만 만든다. 팀 데이터 화면에서 눌러도 보이지 않으므로 막는다.
+        raise HTTPException(409, "시연 실행은 시연 데이터 모드에서만 할 수 있습니다.")
     scenario = next((s for s in scenarios.SCENARIOS if s["key"] == body.scenario), None)
     if scenario is None:
         raise HTTPException(404, "시나리오를 찾을 수 없습니다.")

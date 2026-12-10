@@ -18,10 +18,7 @@ log = logging.getLogger(__name__)
 
 def poll(connection, domain, company_id, plain):
     with _lock:
-        if store.is_mysql_backend(connection):
-            if not store.team_snapshot_sync_enabled():
-                raise ValueError("ADMIN_TEAM_SNAPSHOT_SYNC=1 승인 설정이 필요합니다.")
-        else:
+        if not store.is_mysql_backend(connection):
             connection.executescript((store.SQL_DIR / "intake.sql").read_text(encoding="utf-8"))
         source = interior if domain == "interior" else pc
         reader = interior_snapshot if domain == "interior" else pc_snapshot
@@ -70,9 +67,14 @@ def poll(connection, domain, company_id, plain):
             if found:
                 continue  # 판매자가 바꾼 처리 상태를 원본 재조회로 덮어쓰지 않는다.
             consult_id = mapped[0]
-            user_id = connection.execute(
+            owner = connection.execute(
                 "SELECT user_id FROM consultations WHERE consultation_id=?", (consult_id,)
-            ).fetchone()[0]
+            ).fetchone()
+            if owner is None:
+                # 팀 원본에서 상담이 사라졌다. 이 이슈 하나만 건너뛰고 나머지는 계속 받는다.
+                log.warning("상담 원본이 없어 이슈를 건너뜀(%s #%s)", domain, issue["issue_id"])
+                continue
+            user_id = owner[0]
             kind = (
                 "CLAIM"
                 if issue["kind"] == "claim"
@@ -147,14 +149,11 @@ def _tick():
 
 
 async def run():
-    if os.environ.get("ADMIN_INTAKE_POLL", "0").strip() == "0":
+    if os.environ.get("ADMIN_INTAKE_POLL", "1").strip() == "0":
         log.info("어드민 우체부 자동 수집을 설정으로 끕니다.")
         return
     delay = 30
     while True:
-        if store.is_mysql_backend() and not store.team_snapshot_sync_enabled():
-            await asyncio.sleep(30)
-            continue
         failed = await asyncio.to_thread(_tick)
         delay = min(delay * 2, 300) if failed else 30
         await asyncio.sleep(delay)
