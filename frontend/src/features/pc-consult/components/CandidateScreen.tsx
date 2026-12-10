@@ -1,4 +1,11 @@
 import { useState } from "react";
+import {
+  acceptRecommendation,
+  delegatesBuild,
+  chooseShown,
+  consent,
+  useScreenCommand,
+} from "../../chat/screenCommands";
 import { CoolingPicker } from "./CoolingPicker";
 import type { FanSelection, Part } from "../types";
 import {
@@ -19,7 +26,8 @@ interface Props {
   pending: boolean;
   error: string | null;
   budget: number;
-  onChoose: (candidate: Candidate, allowUnknown?: boolean, fans?: FanSelection[]) => void;
+  onRecommend: () => string;
+  onChoose: (candidate: Candidate, allowUnknown?: boolean, fans?: FanSelection[]) => void | boolean;
   selectedCooler?: Part;
   onRetry: () => void;
   onMoreGpu?: (previous: CandidateResult) => Promise<CandidateResult>;
@@ -37,6 +45,7 @@ export function CandidateScreen({
   pending,
   error,
   budget,
+  onRecommend,
   onChoose,
   selectedCooler,
   onRetry,
@@ -74,6 +83,80 @@ export function CandidateScreen({
   const [warning, setWarning] = useState<Candidate | null>(null);
   const label = CATEGORY_LABELS[category];
   const onlyReview = Boolean(result && !result.passed.length && result.needsReview.length);
+  const cooling = category === "cooler" && result?.basis === "api" && result.passed.length > 0;
+  const [reviewOpen, setReviewOpen] = useState(false);
+  useScreenCommand(
+    (text) => {
+      if (!warning && (acceptRecommendation.test(text) || delegatesBuild(text)))
+        return onRecommend();
+      if (text === "다시 시도" && error) {
+        onRetry();
+        return "후보를 다시 요청했습니다.";
+      }
+      if (pending || error || !result) return;
+      if (!warning && /^(?:이전(?: 단계)?|견적으로 돌아가기)$/.test(text)) {
+        onBack();
+        return "이전 단계로 이동합니다.";
+      }
+      if (
+        !warning &&
+        canBudget &&
+        /^(?:이 부품에 예산 더 쓰기|예산 다시 나누기|부품 예산 조정)$/.test(text)
+      ) {
+        onBudget();
+        return "이 부품에 쓸 금액을 말씀해 주세요.";
+      }
+      if (warning) {
+        if (text === "취소" || text === "다른 후보 보기") {
+          setWarning(null);
+          return "후보 목록으로 돌아갑니다.";
+        }
+        if (consent.test(text) || text === "주의사항을 확인하고 선택") {
+          if (onChoose(warning, true) === false) return "현재 선택할 수 없는 후보입니다.";
+          setWarning(null);
+          return warning.part.name + " 선택";
+        }
+        return;
+      }
+      if (/^(?:후보\s*)?더\s*(?:보기|보여\s*줘)$/.test(text)) {
+        if (visible < result.passed.length) setVisible((n) => n + 10);
+        else if (category === "gpu" && onMoreGpu && exhausted !== result) void moreGpu(result);
+        return "후보 목록을 확인해 주세요.";
+      }
+      const shown = [
+        ...result.passed.slice(0, visible),
+        ...(onlyReview || reviewOpen ? result.needsReview.slice(0, unknownVisible) : []),
+      ];
+      return chooseShown(
+        text,
+        shown,
+        (c) => c.part.name,
+        (c) => {
+          if (result.needsReview.includes(c)) {
+            setWarning(c);
+            return "확인이 필요한 항목이 있습니다. 주의사항을 확인해 주세요.";
+          }
+          if (onChoose(c) === false) return "현재 선택할 수 없는 후보입니다.";
+          return c.part.name + " 선택";
+        },
+        label,
+        (c) => !!c.recommended && c.validation.status !== "UNKNOWN",
+        true,
+      );
+    },
+    !cooling || !!warning,
+    [
+      category,
+      warning?.part.source_key,
+      ...(result?.passed.slice(0, visible) ?? []).map((c) => c.part.source_key),
+      ...(onlyReview || reviewOpen
+        ? (result?.needsReview.slice(0, unknownVisible) ?? []).map((c) => c.part.source_key)
+        : []),
+    ].join("|"),
+    !warning && !pending && !error && result?.basis === "api" && !result.handoff?.required
+      ? onRecommend
+      : undefined,
+  );
   const phase = progress?.phase;
   const message =
     phase === "loading"
@@ -87,7 +170,8 @@ export function CandidateScreen({
     <details
       className={`pc-unknown${onlyReview ? " pc-unknown-primary" : ""}`}
       data-testid="pc-unknown"
-      open={onlyReview}
+      open={onlyReview || reviewOpen}
+      onToggle={(event) => setReviewOpen(event.currentTarget.open)}
     >
       <summary>
         <span>
@@ -195,8 +279,9 @@ export function CandidateScreen({
                 </div>
               </div>
             )}
-            {category === "cooler" && result.basis === "api" && result.passed.length > 0 ? (
+            {cooling ? (
               <CoolingPicker
+                onRecommend={onRecommend}
                 result={result}
                 visible={visible}
                 onMore={() => setVisible((count) => count + 10)}
@@ -257,7 +342,11 @@ export function CandidateScreen({
         </button>
       </div>
       {warning && (
-        <Modal title="확인하지 못한 항목이 있습니다" onClose={() => setWarning(null)}>
+        <Modal
+          consultationInput
+          title="확인하지 못한 항목이 있습니다"
+          onClose={() => setWarning(null)}
+        >
           <p>{warning.part.name}</p>
           <ValidationDetails
             validation={{

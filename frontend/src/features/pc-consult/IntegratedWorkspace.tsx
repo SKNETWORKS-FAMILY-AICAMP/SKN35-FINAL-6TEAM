@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ConsultControls, useConsultControls } from "../chat/screenCommands";
 import { ChatPanel } from "../chat/ChatPanel";
 import { useChat } from "../chat/useChat";
 import { OfficeBoard } from "../office/OfficeBoard";
@@ -6,7 +7,6 @@ import { teamNotesForOffice } from "../office/officeNotes";
 import type { OfficeState } from "../office/officeState";
 import { PcConsult } from "./PcConsult";
 import { designRevision } from "./designRevision";
-import { quoteIntake } from "./quoteIntake";
 import { ConsultWindow } from "./components/ConsultWindow";
 import type { ConsultDataSource } from "./data/ConsultDataSource";
 import type { PcApi } from "./data/apiSource";
@@ -28,7 +28,7 @@ import "./consultationLayout.css";
 export interface LiveConsultation {
   office: OfficeState;
   chat: ChatState;
-  onSend: (text: string) => Promise<boolean>;
+  onSend: (text: string, onRecommendation?: () => void) => Promise<boolean>;
   onContext: (survey: Survey | null, selected: SelectionMap) => void;
 }
 
@@ -63,6 +63,7 @@ export function IntegratedWorkspace({
   live?: LiveConsultation;
 }) {
   // 훅 순서를 지키려고 시연 연결은 늘 만들고, 실제 세션일 때는 쓰지 않습니다.
+  const controls = useConsultControls(sessionId);
   const bridge = useOfficeBridge({ sessionId, intervalMs });
   const office = live?.office ?? bridge.office;
   const [demoChat, setChat] = useState(() => initialConsultChatState(new Date().toISOString()));
@@ -110,99 +111,124 @@ export function IntegratedWorkspace({
     [policy?.companyCode, live],
   );
   return (
-    <PcConsult
-      source={source}
-      sessionId={live ? sessionId : undefined}
-      chatRevision={live?.chat.messages.at(-1)?.id}
-      onContext={live?.onContext}
-      embedded
-      onTransition={live ? undefined : bridge.receive}
-      onAcceptedTransition={acceptedTransition}
-      onPurchaseHome={onPurchaseHome}
-      initialSurvey={initialSurvey}
-      requestedDiscountPercent={requestedDiscountPercent}
-      onStateChange={rememberState}
-      renderLayout={(content, intake, summary, screen, revise, revisionPending, startIntake) => (
-        <div
-          className="layout integrated-workspace"
-          data-layout={intake ? "intake" : "selection"}
-          data-screen={screen}
-        >
-          <div className="consultation-topline">
-            <div>
-              <span className="consultation-company-mark" aria-hidden="true">
-                B
-              </span>
-              <span>
-                <strong>{policy?.companyName ?? "BUILDWISE"}</strong>의 PC 상담실
-              </span>
-            </div>
-            <span className="consultation-presence">
-              <i aria-hidden="true" /> 네 팀과 함께 구성하세요
-            </span>
-          </div>
-          <div className="consultation-workspace">
-            <OfficeBoard state={office} />
-            {summary && (
-              <div className="consultation-build-summary pc-app pc-embedded">{summary}</div>
-            )}
-            <ChatPanel
-              key={sessionId}
-              state={displayedChat}
-              disabled={revisionPending}
-              onSend={async (text) => {
-                const change =
-                  ["selection", "budget", "quote"].includes(screen) &&
-                  !consultState.current?.receipt
-                    ? designRevision(text)
-                    : null;
-                const record = async () => {
-                  if (live) return live.onSend(text);
-                  setChat((current) =>
-                    appendConsultMessage(current, text, new Date().toISOString()),
-                  );
-                  return true;
-                };
-                const draft = live && screen === "type" ? quoteIntake(text) : null;
-                if (draft) await startIntake(draft, record);
-                else if (change) await revise(change, record);
-                else await record();
-              }}
-              inputPlaceholder={
-                live && screen === "type" ? "예: 150만 원 안에서 게임용 PC 맞춰줘" : undefined
-              }
-              notes={notes}
-              officeRunStatus={office.runStatus}
-              intakeMode={intake}
-              compactWelcome={intake}
-            >
-              {intake && (
-                <div className="pc-intake-slot">
-                  <ConsultWindow
-                    active={screen === "survey" || screen === "review"}
-                    stage={screen}
-                    title={screen === "review" ? "설문 확인" : "상담 설문"}
-                  >
-                    {content}
-                  </ConsultWindow>
-                </div>
-              )}
-            </ChatPanel>
-          </div>
-          <section
-            className="workspace-results"
-            id="results"
-            aria-labelledby="results-title"
-            hidden={intake}
+    <ConsultControls.Provider value={controls}>
+      <PcConsult
+        source={source}
+        sessionId={live ? sessionId : undefined}
+        chatRevision={live?.chat.messages.at(-1)?.id}
+        onContext={live?.onContext}
+        embedded
+        onTransition={live ? undefined : bridge.receive}
+        onAcceptedTransition={acceptedTransition}
+        onPurchaseHome={onPurchaseHome}
+        initialSurvey={initialSurvey}
+        requestedDiscountPercent={requestedDiscountPercent}
+        onStateChange={rememberState}
+        renderLayout={(
+          content,
+          intake,
+          summary,
+          screen,
+          revise,
+          revisionPending,
+          onWorkspaceCommand,
+        ) => (
+          <div
+            className="layout integrated-workspace"
+            data-layout={intake ? "intake" : "selection"}
+            data-screen={screen}
           >
-            <div className="results-heading">
-              <h2 id="results-title">내 PC 구성</h2>
+            <div className="consultation-topline">
+              <div>
+                <span className="consultation-company-mark" aria-hidden="true">
+                  B
+                </span>
+                <span>
+                  <strong>{policy?.companyName ?? "BUILDWISE"}</strong>의 PC 상담실
+                </span>
+              </div>
+              <span className="consultation-presence">
+                <i aria-hidden="true" /> 네 팀과 함께 구성하세요
+              </span>
             </div>
-            {!intake && content}
-          </section>
-        </div>
-      )}
-    />
+            <div className="consultation-workspace">
+              <OfficeBoard state={office} />
+              {summary && (
+                <div className="consultation-build-summary pc-app pc-embedded">{summary}</div>
+              )}
+              <ChatPanel
+                key={sessionId}
+                state={displayedChat}
+                disabled={false}
+                paused={revisionPending}
+                onWorkspaceCommand={onWorkspaceCommand}
+                onSend={async (text) => {
+                  const change =
+                    ["selection", "budget", "quote"].includes(screen) &&
+                    !consultState.current?.receipt
+                      ? designRevision(text)
+                      : null;
+                  const record = async () => {
+                    if (live) {
+                      const owner = controls.active.current;
+                      const selection = consultState.current;
+                      return live.onSend(text, () => {
+                        const current = controls.active.current;
+                        if (
+                          !change &&
+                          owner?.applyRecommendation &&
+                          current?.scope === owner.scope &&
+                          consultState.current?.plan === selection?.plan &&
+                          consultState.current?.selected === selection?.selected &&
+                          !document.querySelector("dialog[open]:modal")
+                        )
+                          current.applyRecommendation?.();
+                      });
+                    }
+                    setChat((current) =>
+                      appendConsultMessage(current, text, new Date().toISOString()),
+                    );
+                    return true;
+                  };
+                  if (change) await revise(change, record);
+                  else await record();
+                }}
+                inputPlaceholder={
+                  live && screen === "type" ? "예: 150만 원 안에서 게임용 PC 맞춰줘" : undefined
+                }
+                notes={notes}
+                officeRunStatus={office.runStatus}
+                intakeMode={intake}
+                compactWelcome={intake}
+              >
+                {intake && (
+                  <div className="pc-intake-slot">
+                    <ConsultWindow
+                      active={screen === "survey" || screen === "review"}
+                      stage={screen}
+                      title={screen === "review" ? "설문 확인" : "상담 설문"}
+                    >
+                      {content}
+                    </ConsultWindow>
+                  </div>
+                )}
+              </ChatPanel>
+            </div>
+            <section
+              className="workspace-results"
+              id="results"
+              aria-labelledby="results-title"
+              hidden={intake}
+            >
+              <div className="results-heading">
+                <h2 id="results-title">내 PC 구성</h2>
+              </div>
+              {!intake && content}
+            </section>
+          </div>
+        )}
+      />
+    </ConsultControls.Provider>
   );
 }
 

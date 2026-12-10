@@ -64,10 +64,17 @@ def _fit(selected, code, label, host, limit_key, component, size_key, accepts):
     else:
         comparable = all(type(value) in {int, float} and value > 0 for value in (limit, size))
     if not comparable:
+        reason = f"{label} 비교에 필요한 사양이 없습니다."
+        if (
+            code == "COOLER_CLEARANCE"
+            and component in selected
+            and not (type(size) in (int, float) and size > 0)
+        ):
+            reason = f"{selected[component]['name']} 쿨러의 높이 자료가 없어 장착 여부를 확인할 수 없습니다."
         return {
             "check_type": code,
             "result": "UNKNOWN",
-            "reason": f"{label} 비교에 필요한 사양이 없습니다.",
+            "reason": reason,
         }
     limit_text = ", ".join(limit) if isinstance(limit, list) else str(limit)
     return {
@@ -75,6 +82,58 @@ def _fit(selected, code, label, host, limit_key, component, size_key, accepts):
         "result": "PASS" if accepts(limit, size) else "FAIL",
         "reason": f"{label} · {LABELS[component]} {size} / {LABELS[host]} 허용 {limit_text}",
     }
+
+
+def cooler_checks(cpu, cooler):
+    selected = {"cpu": cpu, "cooler": cooler}
+    checks = [
+        _fit(
+            selected,
+            "COOLER_SOCKET",
+            "쿨러 소켓",
+            "cooler",
+            "sockets",
+            "cpu",
+            "socket",
+            contains,
+        ),
+        _fit(
+            selected,
+            "COOLER_POWER",
+            "냉각 용량(W)",
+            "cooler",
+            "cooling_limit_w",
+            "cpu",
+            "cpu_power_limit_w",
+            ge,
+        ),
+    ]
+    tested = cooler.get("specs", {})
+    cpu_name = cpu.get("name")
+    if cpu_name in tested.get("thermal_test_cpus", ()) and (
+        url := tested.get("thermal_test_cpus_source_url")
+    ):
+        thermal = next(c for c in checks if c["check_type"] == "COOLER_POWER")
+        if thermal["result"] == "UNKNOWN":
+            reason = f"{cpu_name} · {cooler['name']} 조합의 CPU 부하 냉각 시험이 확인되었습니다."
+            thermal.update(
+                result="PASS",
+                reason=reason,
+                sources=[
+                    {
+                        "chunk_key": f"DB-COOLING-TEST-{cooler['id']}",
+                        "url": url,
+                        "title": f"{cooler['name']} 냉각 시험",
+                        "text": reason,
+                        "origin": "제품 실측",
+                    }
+                ],
+            )
+    if cpu and cooler and (source := cooling_evidence(cpu, cooler)):
+        for check in checks:
+            if check["result"] == "UNKNOWN":
+                check.update(result="PASS", reason=source["text"], sources=[source])
+    return checks
 
 
 def validate_selection(selection: dict[str, int], parts, compatibility=()) -> list[dict]:
@@ -143,16 +202,7 @@ def validate_selection(selection: dict[str, int], parts, compatibility=()) -> li
                 "form_factor",
                 contains,
             ),
-            _fit(
-                selected,
-                "COOLER_SOCKET",
-                "쿨러 소켓",
-                "cooler",
-                "sockets",
-                "cpu",
-                "socket",
-                contains,
-            ),
+            *cooler_checks(selected.get("cpu", {}), selected.get("cooler", {})),
             _fit(
                 selected,
                 "COOLER_CLEARANCE",
@@ -161,16 +211,6 @@ def validate_selection(selection: dict[str, int], parts, compatibility=()) -> li
                 "max_cpu_cooler_mm",
                 "cooler",
                 "height_mm",
-                ge,
-            ),
-            _fit(
-                selected,
-                "COOLER_POWER",
-                "냉각 용량(W)",
-                "cooler",
-                "cooling_limit_w",
-                "cpu",
-                "cpu_power_limit_w",
                 ge,
             ),
             _fit(
@@ -270,37 +310,6 @@ def validate_selection(selection: dict[str, int], parts, compatibility=()) -> li
             compatibility_ids=qvl["compatibility_ids"],
         )
     add_reviewed_fit(selected, checks)
-    cooler = selected.get("cooler", {})
-    tested = cooler.get("specs", {})
-    cpu_name = selected.get("cpu", {}).get("name")
-    if cpu_name in tested.get("thermal_test_cpus", ()) and (
-        url := tested.get("thermal_test_cpus_source_url")
-    ):
-        thermal = next(c for c in checks if c["check_type"] == "COOLER_POWER")
-        if thermal["result"] == "UNKNOWN":
-            reason = f"{cpu_name} · {cooler['name']} 조합의 CPU 부하 냉각 시험이 확인되었습니다."
-            thermal.update(
-                result="PASS",
-                reason=reason,
-                sources=[
-                    {
-                        "chunk_key": f"DB-COOLING-TEST-{cooler['id']}",
-                        "url": url,
-                        "title": f"{cooler['name']} 냉각 시험",
-                        "text": reason,
-                        "origin": "제품 실측",
-                    }
-                ],
-            )
-    if "cpu" in selected and "cooler" in selected:
-        source = cooling_evidence(selected["cpu"], selected["cooler"])
-        if source:
-            for check in checks:
-                if (
-                    check["check_type"] in {"COOLER_SOCKET", "COOLER_POWER"}
-                    and check["result"] == "UNKNOWN"
-                ):
-                    check.update(result="PASS", reason=source["text"], sources=[source])
     selected_ids = set(selection.values())
     for record in compatibility:
         if (

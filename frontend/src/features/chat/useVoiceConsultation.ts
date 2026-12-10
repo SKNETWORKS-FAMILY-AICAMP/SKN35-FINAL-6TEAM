@@ -29,8 +29,14 @@ export interface VoiceEngineOptions {
 
 interface Options {
   chat: ChatState;
-  onSend: (text: string, quickReply: QuickReplyIn | null) => void | Promise<void>;
+  onSpeechStart?: () => void;
+  onSend: (
+    text: string,
+    quickReply: QuickReplyIn | null,
+    spoken: boolean,
+  ) => void | Promise<void | string>;
   disabled: boolean;
+  paused?: boolean;
   engine?: VoiceEngineOptions;
 }
 
@@ -44,7 +50,14 @@ const RETRY_WINDOW_MS = 2000;
 
 const noop = () => {};
 
-export function useVoiceConsultation({ chat, onSend, disabled, engine }: Options) {
+export function useVoiceConsultation({
+  chat,
+  onSend,
+  onSpeechStart,
+  disabled,
+  paused,
+  engine,
+}: Options) {
   const [adapter] = useState<SpeechAdapter>(() => engine?.speech ?? createBrowserSpeech());
   const [detector] = useState<ActivityDetector>(
     () => engine?.detector ?? createMicActivityDetector(),
@@ -86,7 +99,7 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine }: Options
   );
 
   const transmit = useCallback(
-    (text: string, quickReply: QuickReplyIn | null, turnId: number) => {
+    (text: string, quickReply: QuickReplyIn | null, turnId: number, spoken: boolean) => {
       const turn: ActiveTurn = {
         afterId: chat.messages.reduce((id, message) => Math.max(id, message.id), 0),
         text,
@@ -108,9 +121,18 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine }: Options
         });
       };
       try {
-        void Promise.resolve(onSend(text, quickReply))
-          .then(() => {
+        void Promise.resolve(onSend(text, quickReply, spoken))
+          .then((screenReply) => {
             if (!mounted.current || activeTurn.current !== turn) return;
+            if (typeof screenReply === "string") {
+              activeTurn.current = null;
+              dispatch({
+                type: "reply",
+                text: screenReply,
+                sentences: splitSentences(screenReply).map(speakable).filter(Boolean),
+              });
+              return;
+            }
             turn.completed = true;
             // Also observe a fast response whose pending state React batched away.
             setCompletionRevision((revision) => revision + 1);
@@ -142,15 +164,21 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine }: Options
     dispatch({ type: "disabled" });
   }, [disabled, dispatch]);
 
-  const listening = isListening(state) && !disabled && chat.pending === null;
+  const listening = isListening(state) && !disabled && !paused && chat.pending === null;
   useEffect(() => {
     if (!listening) return;
     const recognitionId = state.recognitionId;
     stopSpeech.current();
+    let started = false;
+    const begin = () => {
+      if (!started) onSpeechStart?.();
+      started = true;
+    };
     const stop = adapter.listen({
       result: (finalText, interimText) => {
         const now = Date.now();
         if (finalText || interimText) {
+          begin();
           draft.current.start ??= now;
           draft.current.end = now;
         }
@@ -158,8 +186,10 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine }: Options
       },
       activity: (speaking) => {
         const now = Date.now();
-        if (speaking) draft.current.start ??= now;
-        else if (draft.current.start !== undefined) draft.current.end = now;
+        if (speaking) {
+          begin();
+          draft.current.start ??= now;
+        } else if (draft.current.start !== undefined) draft.current.end = now;
         dispatch({ type: "activity", recognitionId, speaking, now });
       },
       ended: () => dispatch({ type: "recognition_ended", recognitionId, now: Date.now() }),
@@ -189,7 +219,7 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine }: Options
       stop();
       stopRecognition.current = noop;
     };
-  }, [adapter, dispatch, listening, state.recognitionId]);
+  }, [adapter, dispatch, listening, state.recognitionId, onSpeechStart]);
 
   useEffect(() => {
     if (!listening || state.silenceAt === null) return;
@@ -220,7 +250,7 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine }: Options
       sent ? { rule: sent.rule, delayMs: sent.delayMs } : null,
     );
     draft.current = {};
-    transmit(request.text, null, request.id);
+    transmit(request.text, null, request.id, true);
   }, [disabled, transmit, state.request, state.sentEndpoint, timer]);
 
   // 즉시 반응: 음성으로 보낸 턴의 답이 늦으면 짧은 말을 먼저 읽습니다.
@@ -409,7 +439,7 @@ export function useVoiceConsultation({ chat, onSend, disabled, engine }: Options
     beforeTextSend();
     const turnId = current.current.turnId;
     timer.begin(turnId, "text");
-    transmit(text, quickReply, turnId);
+    transmit(text, quickReply, turnId, false);
   }
 
   return {
