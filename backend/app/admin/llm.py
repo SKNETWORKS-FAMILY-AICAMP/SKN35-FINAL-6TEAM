@@ -1,7 +1,7 @@
-"""어드민 에이전트용 OpenAI 호출 (2026-11-23 결정: OpenAI 기본, 실패하면 로컬 규칙).
+"""어드민 에이전트용 OpenAI 호출. 2026-12-03 사용자 결정("같이 끄기"): 기본은 로컬 규칙(과금 없음).
 
 고객 상담(advisor.py)과 같은 Responses API·JSON 스키마 방식을 쓴다.
-- BUILDWISE_ADMIN_AGENT_PROVIDER = openai(기본) | local
+- BUILDWISE_ADMIN_AGENT_PROVIDER = local(기본) | openai  ← openai 로 적을 때만 OpenAI 호출(과금)
 - BUILDWISE_ADMIN_AGENT_MODEL    = gpt-5-mini(기본)
 키는 .env 의 OPENAI_API_KEY 만 읽고, 로그·DB에 남기지 않는다.
 """
@@ -46,7 +46,7 @@ def provider() -> str:
     if _force_local.get():
         return "local"
     config = settings()
-    chosen = (config.get("BUILDWISE_ADMIN_AGENT_PROVIDER") or "openai").strip().lower()
+    chosen = (config.get("BUILDWISE_ADMIN_AGENT_PROVIDER") or "local").strip().lower()
     if chosen == "openai" and not (config.get("OPENAI_API_KEY") or "").strip():
         return "local"
     return "local" if chosen != "openai" else "openai"

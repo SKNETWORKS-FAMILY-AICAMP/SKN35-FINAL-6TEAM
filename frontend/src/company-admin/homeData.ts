@@ -1,4 +1,4 @@
-// 기업 홈에서 쓰는 계산. 숫자는 실행 기록(admin_work_runs)과 대시보드 응답에서만 만든다.
+// 기업 홈·센터장 화면에서 쓰는 계산. 숫자는 실행 기록(admin_work_runs)과 대시보드 응답에서만 만든다.
 export type RunStatus =
   "RUNNING" | "WAITING_APPROVAL" | "ESCALATED" | "COMPLETED" | "REJECTED" | "FAILED";
 
@@ -45,7 +45,7 @@ export function countRuns(runs: WorkRun[], now: Date = new Date()): RunCounts {
   };
 }
 
-export type NodeKey = "doc" | "sales" | "stock" | "human" | "cs";
+export type NodeKey = "center" | "cs" | "sales" | "stock" | "doc" | "human";
 export type PathKey = "plan" | "pass" | "po" | "abuse" | "hold";
 export type Tone = "blue" | "red" | "amber" | "green";
 
@@ -66,14 +66,14 @@ export function buildStory(c: RunCounts, abuseOpen: number): Step[] {
   if (c.today) {
     const passed = c.today - c.todayEscalated - c.failed;
     steps.push({
-      who: "서류·경영",
-      node: "doc",
+      who: "센터장",
+      node: "center",
       tone: "blue",
-      result: `실행 ${c.today}건`,
-      text: `오늘 결제 견적 ${c.today}건의 처리를 실행했습니다.`,
+      result: `계획 ${c.today}건`,
+      text: `오늘 결제 견적 ${c.today}건의 처리 계획을 세우고 판매에 맡겼습니다.`,
     });
     steps.push({
-      who: "판매",
+      who: "판매·고객관리",
       path: "plan",
       node: "sales",
       tone: "blue",
@@ -82,7 +82,7 @@ export function buildStory(c: RunCounts, abuseOpen: number): Step[] {
     });
     if (c.todayEscalated)
       steps.push({
-        who: "사람 확인",
+        who: "판매 → 사람",
         path: "hold",
         node: "human",
         tone: "red",
@@ -92,7 +92,7 @@ export function buildStory(c: RunCounts, abuseOpen: number): Step[] {
     if (c.failed)
       steps.push({
         who: "실패",
-        node: "doc",
+        node: "center",
         tone: "red",
         result: `실패 ${c.failed}건`,
         text: `${c.failed}건은 실행에 실패했습니다.`,

@@ -14,7 +14,7 @@ from app.admin import llm, parts_source, pipeline, store
 SCENARIOS = [
     {
         "key": "compat_question",
-        "label": "호환 문의 (기술지원팀)",
+        "label": "호환 문의 (상담·클레임)",
         "purpose": "게이밍 PC 업그레이드",
         "categories": ["gpu", "psu"],
         "budget": 900000,
@@ -31,7 +31,7 @@ SCENARIOS = [
     },
     {
         "key": "dead_on_arrival",
-        "label": "초기 불량 교환 (AS·교환팀)",
+        "label": "초기 불량 교환 (상담·클레임)",
         "purpose": "완본체 구매 후 문의",
         "categories": ["ram", "motherboard"],
         "budget": 1500000,
@@ -45,7 +45,7 @@ SCENARIOS = [
     },
     {
         "key": "refund_request",
-        "label": "단순 변심 반품 (AS·교환팀)",
+        "label": "단순 변심 반품 (상담·클레임)",
         "purpose": "구매 취소 문의",
         "categories": ["case"],
         "budget": 200000,
@@ -59,7 +59,7 @@ SCENARIOS = [
     },
     {
         "key": "boot_failure",
-        "label": "부팅 안 됨 (기술지원팀)",
+        "label": "부팅 안 됨 (상담·클레임)",
         "purpose": "조립 PC 고장 문의",
         "categories": ["psu", "motherboard"],
         "budget": 0,
@@ -101,7 +101,7 @@ SCENARIOS = [
     },
     {
         "key": "bulk_purchase",
-        "label": "법인 대량 구매 (영업 후속팀)",
+        "label": "법인 대량 구매 (판매·고객관리)",
         "purpose": "사무용 PC 견적",
         "categories": ["cpu", "ram", "storage"],
         "budget": 8000000,
@@ -115,7 +115,7 @@ SCENARIOS = [
     },
     {
         "key": "quote_followup",
-        "label": "견적 후속 (영업 후속팀)",
+        "label": "견적 후속 (판매·고객관리)",
         "purpose": "게이밍 PC 신규 조립",
         "categories": ["cpu", "gpu", "ram"],
         "budget": 2000000,
@@ -129,7 +129,7 @@ SCENARIOS = [
     },
     {
         "key": "noise_issue",
-        "label": "소음·과열 (기술지원팀)",
+        "label": "소음·과열 (상담·클레임)",
         "purpose": "쿨러 교체 상담",
         "categories": ["cooler"],
         "budget": 150000,
@@ -143,7 +143,7 @@ SCENARIOS = [
     },
     {
         "key": "broken_delivery",
-        "label": "배송 파손 (AS·교환팀)",
+        "label": "배송 파손 (상담·클레임)",
         "purpose": "택배 수령 문의",
         "categories": ["case"],
         "budget": 0,
@@ -157,7 +157,7 @@ SCENARIOS = [
     },
     {
         "key": "warranty_question",
-        "label": "SSD 보증 문의 (기술지원팀)",
+        "label": "SSD 보증 문의 (상담·클레임)",
         "purpose": "저장장치 문의",
         "categories": ["storage"],
         "budget": 0,

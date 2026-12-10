@@ -4,8 +4,8 @@
 
 상담 시작   : 팀 consultations 저장(시연용) + admin_consultation_status(IN_PROGRESS) + consultation.started
 메시지 저장 : 팀 messages 저장(시연용), 손님 메시지마다 욕설 검사 → admin_abuse_flags + abuse.flagged
-상담 종료   : 전달 에이전트 → admin_handoffs + handoff.created (전달 데스크)
-              업무 보조 에이전트 → admin_tickets(부서 배정) + ticket.created / ticket.classified
+상담 종료   : 상담·클레임 요약 → admin_handoffs + handoff.created (전달 데스크)
+              상담·클레임 분류 → admin_tickets(부서 배정) + ticket.created / ticket.classified
 결제        : 팀 quotes·quote_items 저장(시연용, 팀 칼럼 그대로) + quote.paid
 팀 테이블 쓰기는 로컬 시연 DB 에서만 한다. 실제 팀 DB 에서는 팀 코드가 만든 행을 읽기만 한다.
 에이전트 호출(OpenAI)은 트랜잭션 밖에서 하고, 저장만 짧은 트랜잭션으로 묶는다.
@@ -46,7 +46,7 @@ def start_consultation(
             "consultation.started",
             f"{name} 손님 상담 시작 — {purpose}",
             actor="상담 에이전트",
-            department="INTAKE",
+            department="CONSULT",
             ref_kind="consultation",
             ref_id=consultation_id,
             occurred_at=started_at,
@@ -100,7 +100,7 @@ def add_message(
                 "abuse.flagged",
                 f"{level}: {detection.masked[:40]}",
                 actor="상담 에이전트",
-                department="INTAKE",
+                department="CONSULT",
                 ref_kind="abuse_flag",
                 ref_id=flag,
                 occurred_at=created_at,
@@ -220,7 +220,7 @@ def finish_consultation(connection, consultation_id: int, *, ended_at: str | Non
             "consultation.ended",
             f"상담 종료 — {consultation['purpose']}",
             actor="상담 에이전트",
-            department="INTAKE",
+            department="CONSULT",
             ref_kind="consultation",
             ref_id=consultation_id,
             occurred_at=ended_at,
@@ -229,8 +229,8 @@ def finish_consultation(connection, consultation_id: int, *, ended_at: str | Non
             connection,
             "handoff.created",
             f"전달 요약 작성: {handoff['customer_request'][:40]}",
-            actor="전달 에이전트",
-            department="HANDOFF",
+            actor="상담·클레임 요약",
+            department="CONSULT",
             ref_kind="handoff",
             ref_id=handoff_id,
             occurred_at=ended_at,
@@ -248,15 +248,15 @@ def finish_consultation(connection, consultation_id: int, *, ended_at: str | Non
         ).lastrowid
         connection.execute(
             """INSERT INTO admin_ticket_logs (ticket_id, actor_type, actor_name, action, memo, created_at)
-               VALUES (?, 'AGENT', '전달 에이전트', 'CREATED', ?, ?)""",
+               VALUES (?, 'AGENT', '상담·클레임 요약', 'CREATED', ?, ?)""",
             (ticket_id, handoff["summary"][:200], when),
         )
         events.append(
             connection,
             "ticket.created",
             f"새 이슈 #{ticket_id} 접수",
-            actor="전달 에이전트",
-            department="SUPPORT",
+            actor="상담·클레임 요약",
+            department="CONSULT",
             ref_kind="ticket",
             ref_id=ticket_id,
             occurred_at=ended_at,
@@ -281,14 +281,14 @@ def finish_consultation(connection, consultation_id: int, *, ended_at: str | Non
         team = department_name(connection, triage["department"])
         connection.execute(
             """INSERT INTO admin_ticket_logs (ticket_id, actor_type, actor_name, action, memo, created_at)
-               VALUES (?, 'AGENT', '업무 보조 에이전트', 'CLASSIFIED', ?, ?)""",
+               VALUES (?, 'AGENT', '상담·클레임 분류', 'CLASSIFIED', ?, ?)""",
             (ticket_id, f"{triage['type']} · {team} · {triage['priority']}", when),
         )
         events.append(
             connection,
             "ticket.classified",
             f"#{ticket_id} {triage['type']} → {team} ({triage['priority']})",
-            actor="업무 보조 에이전트",
+            actor="상담·클레임 분류",
             department=triage["department"],
             ref_kind="ticket",
             ref_id=ticket_id,

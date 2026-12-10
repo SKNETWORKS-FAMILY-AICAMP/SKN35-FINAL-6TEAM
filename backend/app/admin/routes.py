@@ -9,7 +9,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.admin import events, llm, scenarios, security, service, store
-from app.admin.security import COOKIE, current_staff, get_db, require_admin
+from app.admin.security import current_staff, get_db, require_admin
 
 router = APIRouter()
 
@@ -41,7 +41,7 @@ class SignupIn(LoginIn):
 
 def _set_cookie(response: Response, token: str) -> None:
     response.set_cookie(
-        COOKIE,
+        security.session_cookie(),
         token,
         httponly=True,
         samesite="lax",
@@ -132,8 +132,8 @@ def signup(body: SignupIn, response: Response, db=Depends(get_db)):
 
 @router.post("/api/auth/logout", status_code=204)
 def logout(request: Request, response: Response, db=Depends(get_db)):
-    security.drop_session(db, request.cookies.get(COOKIE))
-    response.delete_cookie(COOKIE, path="/")
+    security.drop_session(db, request.cookies.get(security.session_cookie()))
+    response.delete_cookie(security.session_cookie(), path="/")
 
 
 @router.get("/api/auth/me")

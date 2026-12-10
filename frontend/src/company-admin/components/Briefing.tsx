@@ -1,38 +1,59 @@
-// 원형 브리핑(시안 v17): 담당들이 원 위에 있고, 지금까지의 처리를 한 단계씩 켠다.
+// 원형 테이블(2026-12-03 사용자 결정): 사람(최종 결정자)은 센터장 위에 따로, 둘레에 4개 부서.
+// 단계(Step)를 한 칸씩 켜서 누가 무엇을 했는지 해설하고, 오른쪽 목록이 그 기록(로그)이다.
 import { useEffect, useState } from "react";
 import type { NodeKey, PathKey, Step } from "../homeData";
 
-const NODES: Record<NodeKey, { name: string; x: number; y: number }> = {
-  doc: { name: "서류·경영", x: 300, y: 48 },
-  sales: { name: "판매", x: 505, y: 154 },
-  stock: { name: "재고", x: 427, y: 324 },
-  human: { name: "사람", x: 173, y: 324 },
-  cs: { name: "상담·클레임", x: 95, y: 154 },
+type Point = [number, number];
+
+// viewBox 600x400. 둘레 타원: 가운데 (300,215), 가로 반지름 215, 세로 반지름 120.
+const CX = 300,
+  CY = 215,
+  RX = 215,
+  RY = 120;
+const onRing = (deg: number): Point => {
+  const a = (deg * Math.PI) / 180;
+  return [CX + RX * Math.cos(a), CY + RY * Math.sin(a)];
 };
 
-type Point = [number, number];
+const DEPT_NODES: Record<Exclude<NodeKey, "center" | "human">, { name: string; at: Point }> = {
+  cs: { name: "상담·클레임", at: onRing(200) },
+  sales: { name: "판매·고객관리", at: onRing(340) },
+  stock: { name: "재고", at: onRing(40) },
+  doc: { name: "서류·경영", at: onRing(140) },
+};
+const HUMAN: Point = [300, 30];
+
 const ring =
   (from: number, to: number) =>
-  (t: number): Point => {
-    const a = ((from + (to - from) * t) * Math.PI) / 180;
-    return [300 + 215 * Math.cos(a), 200 + 152 * Math.sin(a)];
-  };
+  (t: number): Point =>
+    onRing(from + (to - from) * t);
 const bend =
   (p0: Point, p1: Point, p2: Point) =>
   (t: number): Point =>
     [0, 1].map((i) => (1 - t) * (1 - t) * p0[i] + 2 * (1 - t) * t * p1[i] + t * t * p2[i]) as Point;
 
 const PATHS: Record<PathKey, { at: (t: number) => Point; color: string; count: number }> = {
-  plan: { at: ring(-70, -34), color: "#1b64da", count: 5 },
-  pass: { at: ring(-2, 37), color: "#1b64da", count: 5 },
-  po: { at: ring(72, 108), color: "#b06000", count: 6 },
-  abuse: { at: ring(177, 143), color: "#b3141d", count: 5 },
-  hold: { at: bend([436, 175], [330, 262], [234, 294]), color: "#b3141d", count: 9 },
+  plan: { at: bend([352, 205], [410, 180], [440, 178]), color: "#1b64da", count: 3 },
+  pass: { at: ring(-6, 26), color: "#1b64da", count: 5 },
+  po: { at: bend([525, 262], [585, 95], [372, 32]), color: "#b06000", count: 7 },
+  hold: { at: bend([470, 140], [440, 70], [372, 40]), color: "#b3141d", count: 5 },
+  abuse: { at: bend([130, 140], [160, 70], [228, 40]), color: "#b3141d", count: 5 },
 };
 
+const pct = ([x, y]: Point) => ({ left: `${x / 6}%`, top: `${y / 4}%` });
 const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function Briefing({ steps, children }: { steps: Step[]; children?: React.ReactNode }) {
+export function Briefing({
+  steps,
+  coreLabel = "처리 흐름",
+  empty = "기록이 없습니다.",
+  children,
+}: {
+  steps: Step[];
+  coreLabel?: string;
+  empty?: string;
+  children?: React.ReactNode;
+}) {
   const last = Math.max(steps.length - 1, 0);
   const [at, setAt] = useState(() => (calm() ? last : 0));
   const [playing, setPlaying] = useState(() => !calm());
@@ -42,7 +63,7 @@ export function Briefing({ steps, children }: { steps: Step[]; children?: React.
     if (!playing || steps.length < 2) return;
     const timer = window.setTimeout(
       () => setAt(index >= last ? 0 : index + 1),
-      index >= last ? 4500 : 2200,
+      index >= last ? 4500 : 2000,
     );
     return () => window.clearTimeout(timer);
   }, [playing, index, last, steps.length]);
@@ -50,12 +71,31 @@ export function Briefing({ steps, children }: { steps: Step[]; children?: React.
   const seen = steps.slice(0, index + 1);
   const now = steps[index];
 
+  const state = (key: NodeKey, fallback: string) => {
+    let tone = "",
+      result = fallback;
+    for (const s of seen) {
+      if (s.node === key) {
+        tone = s.tone;
+        result = s.result;
+      }
+      if (key === "human" && s.toHuman) {
+        tone = s.tone;
+        result = s.toHuman;
+      }
+    }
+    const active = Boolean(now && (now.node === key || (key === "human" && Boolean(now.toHuman))));
+    return { tone, result, active };
+  };
+  const core = state("center", "");
+
   return (
     <div className="bbody">
       <div className="loopwrap">
         <div className="loop">
-          <svg id="loopSvg" viewBox="0 0 600 400" aria-hidden="true">
-            <ellipse className="track" cx="300" cy="200" rx="215" ry="152" />
+          <svg viewBox="0 0 600 400" aria-hidden="true">
+            <ellipse className="track" cx={CX} cy={CY} rx={RX} ry={RY} />
+            <line className="boss-line" x1="300" y1="52" x2="300" y2="168" />
             {(Object.keys(PATHS) as PathKey[]).map((key) => {
               const path = PATHS[key];
               const lit = seen.some((s) => s.path === key);
@@ -88,44 +128,47 @@ export function Briefing({ steps, children }: { steps: Step[]; children?: React.
               );
             })}
           </svg>
-          <div className="core">
+          <div
+            className={`core${core.active ? " cur" : ""}`}
+            style={{ ...pct([CX, CY]), left: "50%" }}
+          >
             <b>센터장</b>
             <span>
               {steps.length ? (
                 <>
-                  처리 흐름
+                  {coreLabel}
                   <strong>
                     {index + 1}/{steps.length}
                   </strong>
                 </>
               ) : (
-                "기록 없음"
+                "대기"
               )}
             </span>
           </div>
-          {(Object.keys(NODES) as NodeKey[]).map((key) => {
-            const node = NODES[key];
-            let tone = "",
-              result = "대기";
-            for (const s of seen) {
-              if (s.node === key) {
-                tone = s.tone;
-                result = s.result;
-              }
-              if (key === "human" && s.toHuman) {
-                tone = s.tone;
-                result = s.toHuman;
-              }
-            }
-            const active = now && (now.node === key || (key === "human" && Boolean(now.toHuman)));
+          {(() => {
+            const h = state("human", "최종 결정");
+            return (
+              <div
+                className={`who boss${h.tone ? ` on ${h.tone}` : ""}${h.active ? " cur" : ""}`}
+                style={pct(HUMAN)}
+              >
+                <b>사람 (관리자)</b>
+                <span>{h.result}</span>
+              </div>
+            );
+          })()}
+          {(Object.keys(DEPT_NODES) as (keyof typeof DEPT_NODES)[]).map((key) => {
+            const node = DEPT_NODES[key];
+            const s = state(key, "대기");
             return (
               <div
                 key={key}
-                className={`who${tone ? ` on ${tone}` : ""}${active ? " cur" : ""}`}
-                style={{ left: `${node.x / 6}%`, top: `${node.y / 4}%` }}
+                className={`who${s.tone ? ` on ${s.tone}` : ""}${s.active ? " cur" : ""}`}
+                style={pct(node.at)}
               >
                 <b>{node.name}</b>
-                <span>{result}</span>
+                <span>{s.result}</span>
               </div>
             );
           })}
@@ -133,7 +176,7 @@ export function Briefing({ steps, children }: { steps: Step[]; children?: React.
       </div>
       <div className="bside">
         {steps.length ? (
-          <ol id="story">
+          <ol className="story">
             {steps.map((s, i) => (
               <li
                 key={`${s.who}-${i}`}
@@ -156,9 +199,7 @@ export function Briefing({ steps, children }: { steps: Step[]; children?: React.
             ))}
           </ol>
         ) : (
-          <p className="bempty">
-            오늘 실행한 업무 기록이 없습니다. 결제 견적 처리가 실행되면 여기에 순서대로 나옵니다.
-          </p>
+          <p className="bempty">{empty}</p>
         )}
         {steps.length > 1 && (
           <button

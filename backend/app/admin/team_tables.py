@@ -1,13 +1,8 @@
-"""팀 테이블 기준 (읽기 전용 약속).
+"""어드민 화면용 로컬 조회 형태.
 
-어드민은 팀 ERD(docs/database/erd/schema.mmd)의 테이블을 칼럼 그대로 읽기만 한다.
-여기 적은 칼럼 목록은 팀 원본(backend/app/db/sql/parts_catalog.sql)과 같아야 하며,
-테스트(test_team_mirror_matches_team_erd)가 팀 ERD 파일과 비교해 어긋나면 실패한다.
-
-팀 users 에는 로그인 아이디·상태 칸이 없으므로 어드민 화면에서는
-- 손님 표시 번호: "고객 #<user_id>"
-- 손님 상태: admin_user_blocks 에 해제 안 된 차단이 있으면 BLOCKED, 아니면 ACTIVE
-로 계산한다.
+users/consultations/messages는 현행 팀 원본 표가 아니라 기존 화면 호환용 투영이다.
+원격 조회는 intake의 accounts/consultation_sessions/consultation_messages를 사용한다.
+parts/quotes/quote_items는 현재 팀 스키마와 동일하다. 원격 표를 생성·수정하지 않는다.
 """
 
 TEAM_COLUMNS: dict[str, tuple[str, ...]] = {

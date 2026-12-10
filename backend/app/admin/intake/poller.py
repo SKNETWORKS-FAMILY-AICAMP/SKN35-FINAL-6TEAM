@@ -1,0 +1,133 @@
+"""두 도메인의 기록을 주기적으로 읽는다. 원격 쓰기·AI 호출은 없다."""
+
+import asyncio
+import logging
+from threading import Lock
+
+from app.admin import departments, store
+from app.admin import events as admin_events
+from app.admin.intake import interior_snapshot, pc_snapshot
+from app.admin.intake.sources import interior, pc
+from app.domains.hardware.pc_consultation.parts_db import SHOP_COMPANY_ID
+from app.domains.interior.admin_inventory import INTERIOR_COMPANY_ID
+
+_lock = Lock()
+log = logging.getLogger(__name__)
+
+
+def poll(connection, domain, company_id, plain):
+    with _lock:
+        connection.executescript((store.SQL_DIR / "intake.sql").read_text(encoding="utf-8"))
+        source = interior if domain == "interior" else pc
+        reader = interior_snapshot if domain == "interior" else pc_snapshot
+        counts = reader.sync(connection, company_id, plain)
+        departments.seed_departments(connection)
+        row = connection.execute(
+            "SELECT company_id,last_seen FROM admin_intake_cursor WHERE storefront=?", (domain,)
+        ).fetchone()
+        if row and row[0] != company_id:
+            raise ValueError("수신 위치의 회사가 일치하지 않습니다.")
+        positions = store.loads(row[1], {}) if row else {}
+        for session in source.sessions(company_id):
+            session_id = session["session_id"]
+            after = int(positions.get(session_id, 0))
+            # 이미 처리한 이벤트는 조회·저장하지 않는다. 실패 시 다음 실행이 이어 받는다.
+            while after < int(session.get("recorded_events", 0)):
+                batch = source.events(company_id, session_id, after)
+                if not batch:
+                    break
+                with store.transaction(connection):
+                    for event in batch:
+                        seq = int(event["seq"])
+                        payload = store.dumps({key: plain(value) for key, value in event.items()})
+                        connection.execute(
+                            "INSERT INTO admin_intake_events VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING",
+                            (domain, company_id, session_id, seq, payload, store.now()),
+                        )
+                        after = max(after, seq)
+                    positions[session_id] = after
+                    _save(connection, domain, company_id, positions)
+        for issue in source.issues(company_id):
+            mapped = connection.execute(
+                "SELECT consultation_id FROM admin_team_session_map WHERE company_id=? AND session_id=?",
+                (company_id, issue["session_id"]),
+            ).fetchone()
+            if not mapped:
+                continue
+            found = connection.execute(
+                "SELECT ticket_id FROM admin_intake_issues WHERE storefront=? AND company_id=? AND issue_id=?",
+                (domain, company_id, issue["issue_id"]),
+            ).fetchone()
+            if found:
+                continue  # 판매자가 바꾼 처리 상태를 원본 재조회로 덮어쓰지 않는다.
+            consult_id = mapped[0]
+            user_id = connection.execute(
+                "SELECT user_id FROM consultations WHERE consultation_id=?", (consult_id,)
+            ).fetchone()[0]
+            kind = (
+                "CLAIM"
+                if issue["kind"] == "claim"
+                else "ERROR"
+                if issue["kind"] == "error"
+                else "INQUIRY"
+            )
+            when = plain(issue["created_at"])
+            with store.transaction(connection):
+                ticket = connection.execute(
+                    "INSERT INTO admin_tickets(consultation_id,user_id,type,status,department_code,title,evidence,classified_by,created_at) VALUES(?,?,?,?,'CONSULT',?,'[]','team-recorder',?)",
+                    (
+                        consult_id,
+                        user_id,
+                        kind,
+                        "DONE" if issue["status"] == "done" else "NEW",
+                        str(issue["reason"] or issue["kind"])[:200],
+                        when,
+                    ),
+                ).lastrowid
+                connection.execute(
+                    "INSERT INTO admin_intake_issues VALUES(?,?,?,?)",
+                    (domain, company_id, issue["issue_id"], ticket),
+                )
+                admin_events.append(
+                    connection,
+                    "ticket.created",
+                    "팀 상담 이슈 접수",
+                    actor="우체부",
+                    department="CONSULT",
+                    ref_kind="ticket",
+                    ref_id=ticket,
+                    occurred_at=when,
+                )
+        with store.transaction(connection):
+            _save(connection, domain, company_id, positions)
+        return counts
+
+
+def _save(connection, domain, company_id, positions):
+    connection.execute(
+        "INSERT INTO admin_intake_cursor VALUES(?,?,?,?) ON CONFLICT(storefront) DO UPDATE SET last_seen=excluded.last_seen",
+        (domain, company_id, store.dumps(positions), store.now()),
+    )
+
+
+def _tick():
+    from app.admin.team_mode import _plain
+
+    for domain, company_id in (("pc", SHOP_COMPANY_ID), ("interior", INTERIOR_COMPANY_ID)):
+        store.set_storefront(domain)
+        store.set_mode("team")
+        if not store.database_path().exists():
+            continue
+        connection = store.connect()
+        try:
+            poll(connection, domain, company_id, _plain)
+        except Exception as error:
+            log.warning("어드민 우체부 갱신 실패(%s): %s", domain, type(error).__name__)
+        finally:
+            connection.close()
+
+
+async def run():
+    while True:
+        await asyncio.to_thread(_tick)
+        await asyncio.sleep(30)

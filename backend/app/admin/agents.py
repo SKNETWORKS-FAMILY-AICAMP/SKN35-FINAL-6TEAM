@@ -1,7 +1,7 @@
-"""전달 에이전트·고객센터 업무 보조 에이전트 (기획서 B2B 수정안 92~93행).
+"""상담·클레임 요약·고객센터 상담·클레임 분류 (기획서 B2B 수정안 92~93행).
 
-- 전달 에이전트: 상담 기록 → 손님 요청 요약, 추천·견적 결과, 사람이 확인할 점.
-- 업무 보조 에이전트: 전달 요약 + 정책 RAG 근거 → 유형·담당 팀·우선순위·처리 제안.
+- 상담·클레임 요약: 상담 기록 → 손님 요청 요약, 추천·견적 결과, 사람이 확인할 점.
+- 상담·클레임 분류: 전달 요약 + 정책 RAG 근거 → 유형·담당 팀·우선순위·처리 제안.
 OpenAI(기본)가 실패하거나 키가 없으면 같은 출력 모양의 로컬 규칙으로 대신한다.
 근거는 검색된 문단 키 안에서만 인용하게 검사한다(지어낸 출처 차단).
 """
@@ -16,7 +16,7 @@ log = logging.getLogger(__name__)
 TYPES = ("INQUIRY", "ISSUE", "CLAIM", "ERROR", "SALES")
 PRIORITIES = ("LOW", "NORMAL", "HIGH", "URGENT")
 
-# ---------- 전달 에이전트 ----------
+# ---------- 상담·클레임 요약 ----------
 
 HANDOFF_SCHEMA = {
     "type": "object",
@@ -38,7 +38,7 @@ HANDOFF_SCHEMA = {
     "required": ["summary", "customer_request", "check_points", "needs_human", "sentiment"],
 }
 
-HANDOFF_INSTRUCTIONS = """너는 PC 부품 쇼핑몰 고객센터의 '전달 에이전트'다.
+HANDOFF_INSTRUCTIONS = """너는 PC 부품 쇼핑몰 고객센터의 '상담·클레임 요약'다.
 상담 에이전트와 손님의 대화, 설문, 결제 견적을 읽고 고객센터 직원에게 넘길 전달 요약을 만든다.
 - 사실만 쓴다. 대화에 없는 부품명·금액·날짜를 만들지 않는다.
 - customer_request 는 손님이 '고객센터에' 원하는 처리(교환, 환불, 문의 답변, 견적 후속 등) 한 문장.
@@ -116,11 +116,11 @@ def handoff_agent(consultation: dict, messages: list[dict], quote: dict | None) 
             result["customer_request"] = _clean(result["customer_request"])
             return result, by
         except llm.AgentModelError as error:
-            log.warning("전달 에이전트 OpenAI 실패, 로컬 규칙 사용: %s", error)
+            log.warning("상담·클레임 요약 OpenAI 실패, 로컬 규칙 사용: %s", error)
     return _local_handoff(consultation, messages, quote), "local-rules"
 
 
-# ---------- 업무 보조 에이전트 ----------
+# ---------- 상담·클레임 분류 ----------
 
 TRIAGE_SCHEMA = {
     "type": "object",
@@ -139,7 +139,7 @@ TRIAGE_SCHEMA = {
     "required": ["type", "department", "priority", "title", "suggestion", "evidence_keys"],
 }
 
-TRIAGE_INSTRUCTIONS = f"""너는 PC 부품 쇼핑몰 고객센터의 '업무 보조 에이전트'다.
+TRIAGE_INSTRUCTIONS = f"""너는 PC 부품 쇼핑몰 고객센터의 '상담·클레임 분류'다.
 전달 요약을 읽고 이슈 유형과 담당 팀을 정하고, 담당자가 할 일을 제안한다.
 유형: INQUIRY(사양·호환·사용법 문의), ERROR(고장·오류 증상 진단), ISSUE(불량·교환·반품·배송 문제 처리),
 CLAIM(불만·보상 요구·분쟁·악성 응대), SALES(구매 의향·견적 후속·대량 구매).
@@ -185,7 +185,7 @@ def _local_triage(handoff: dict, evidence: list[company_policy_rag.Evidence]) ->
     keys = [e.chunk_key for e in evidence[:2]]
     steps = {
         "INQUIRY": "1) 모델명·규격 확인 2) 근거 문서 기준으로 답변 3) 필요하면 상담 에이전트에 재상담 연결",
-        "ERROR": "1) 증상·발생 시점 확인 2) 원격 1차 점검 안내 3) 불량 판정 시 AS·교환팀으로 이관",
+        "ERROR": "1) 증상·발생 시점 확인 2) 원격 1차 점검 안내 3) 불량 판정 시 상담·클레임으로 이관",
         "ISSUE": "1) 주문·수령일 확인 2) 청약철회·보증 조건 대조 3) 교환·반품 접수와 회수 일정 안내",
         "CLAIM": "1) 담당자 직접 연락 2) 요구 사항·기한 정리 3) 보상 기준 검토 후 관리자 보고",
         "SALES": "1) 견적·예산 재확인 2) 할인·배송 정책 안내 3) 후속 연락 일정 등록",
@@ -222,7 +222,7 @@ def triage_agent(connection, handoff: dict) -> tuple[dict, list[dict], str]:
                 "ticket_triage", TRIAGE_INSTRUCTIONS, payload, TRIAGE_SCHEMA
             )
         except llm.AgentModelError as error:
-            log.warning("업무 보조 에이전트 OpenAI 실패, 로컬 규칙 사용: %s", error)
+            log.warning("상담·클레임 분류 OpenAI 실패, 로컬 규칙 사용: %s", error)
     if result is None:
         result = _local_triage(handoff, evidence)
     allowed = {e.chunk_key: e for e in evidence}

@@ -1,11 +1,13 @@
+import { FurnitureDataPage } from "./pages/FurnitureDataPage";
 // 어드민 입구 (/admin). 설계 5-2 공통 틀: 사이드바 · 위쪽 바 · 본문 · 알림 토스트
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError } from "./api";
+import { adminStorefront, adminMode, api, ApiError } from "./api";
 import { countRuns, type WorkRun } from "./homeData";
 import { DEPT_SHORT } from "./format";
 import type { AdminEvent, Dashboard, Staff } from "./types";
 import { useAdminEvents } from "./useAdminEvents";
 import { LoginPage } from "./pages/LoginPage";
+import { CenterPage } from "./pages/CenterPage";
 import { CompanyHome } from "./pages/CompanyHome";
 import { PendingPage } from "./pages/PendingPage";
 import { ApprovePage } from "./pages/ApprovePage";
@@ -37,7 +39,9 @@ interface Toast {
 }
 
 export function AdminApp() {
+  const isTeamMode = adminMode === "team";
   const [staff, setStaff] = useState<Staff | null>(null);
+  const [teamAuthError, setTeamAuthError] = useState<string | null>(null);
   const [checking, setChecking] = useState(true);
   const [page, setPage] = useState<PageKey>(() => pageFromPath(window.location.pathname));
   const [tick, setTick] = useState(0);
@@ -53,25 +57,39 @@ export function AdminApp() {
   useEffect(() => {
     // 팀 화면에서 넘어온 경우(?demo=ADMIN|AGENT): 로그인 화면 없이 시연 계정으로 바로 입장
     // ?mode=team: 팀 관리자 로그인 상태로 들어와 팀 TiDB 를 읽어 채운 화면을 쓴다.
-    const params = new URLSearchParams(window.location.search);
-    const demo = params.get("demo");
-    const enter =
-      params.get("mode") === "team"
-        ? api.post<Staff>("/api/pc-admin/company-admin-session")
-        : demo === "ADMIN" || demo === "AGENT"
-          ? api.post<Staff>("/api/auth/demo", { role: demo })
-          : api.get<Staff>("/api/auth/me");
+    const demo = new URLSearchParams(window.location.search).get("demo");
+    const enter = isTeamMode
+      ? api.post<Staff>(
+          `/api/${adminStorefront === "interior" ? "interior" : "pc"}-admin/company-admin-session`,
+        )
+      : demo === "ADMIN" || demo === "AGENT"
+        ? api.post<Staff>("/api/auth/demo", { role: demo })
+        : api.get<Staff>("/api/auth/me");
     enter
       .then(setStaff)
-      .catch(() => setStaff(null))
+      .catch((error: unknown) => {
+        if (isTeamMode) {
+          setTeamAuthError(
+            error instanceof ApiError ? error.message : "팀 로그인 확인 중 오류가 발생했습니다.",
+          );
+          return;
+        }
+        setStaff(null);
+      })
       .finally(() => setChecking(false));
     const onPop = () => setPage(pageFromPath(window.location.pathname));
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, []);
+  }, [isTeamMode]);
 
   const go = useCallback((next: PageKey, query = "") => {
-    window.history.pushState(null, "", `${next === "home" ? "/admin" : `/admin/${next}`}${query}`);
+    const url = new URL(
+      `${next === "home" ? "/admin" : `/admin/${next}`}${query}`,
+      window.location.origin,
+    );
+    url.searchParams.set("storefront", adminStorefront);
+    if (adminMode === "team") url.searchParams.set("mode", "team");
+    window.history.pushState(null, "", url.pathname + url.search);
     setPage(next);
     setNavKey((k) => k + 1);
     setDots((d) => ({ ...d, [next]: false }));
@@ -145,6 +163,26 @@ export function AdminApp() {
   }
 
   if (checking) return <div className="adm-root adm-center">불러오는 중…</div>;
+  if (!staff && isTeamMode) {
+    return (
+      <div className="adm-root adm-login">
+        <div className="adm-login-card">
+          <h1>BUILDWISE</h1>
+          <p role="alert">{teamAuthError ?? "팀 로그인 확인 중 오류가 발생했습니다."}</p>
+          <button
+            type="button"
+            className="adm-btn is-primary"
+            onClick={() => {
+              if (window.parent !== window) window.parent.location.hash = "login";
+              else window.location.assign("/#login");
+            }}
+          >
+            팀 로그인 화면으로 돌아가기
+          </button>
+        </div>
+      </div>
+    );
+  }
   if (!staff) return <LoginPage onLogin={setStaff} />;
 
   const isAdmin = staff.role === "ADMIN";
@@ -191,7 +229,7 @@ export function AdminApp() {
         <aside>
           <div className="me">
             <b>{staff.company_name}</b>
-            <p>PC 하드웨어</p>
+            <p>{adminStorefront === "interior" ? "가구·인테리어" : "PC 하드웨어"}</p>
             <TopSearch
               onError={onError}
               onTicket={setOpenTicket}
@@ -231,10 +269,14 @@ export function AdminApp() {
               </p>
               <p className="adm-muted">권한은 화면과 API 양쪽에서 막혀 있습니다(API는 403).</p>
             </div>
+          ) : adminStorefront === "interior" && (page === "stock" || page === "quotes") ? (
+            <FurnitureDataPage kind={page === "stock" ? "catalog" : "purchases"} {...props} />
           ) : menu.pending ? (
             <PendingPage menu={menu} />
           ) : page === "home" ? (
             <CompanyHome {...props} />
+          ) : page === "center" ? (
+            <CenterPage {...props} />
           ) : page === "approve" ? (
             <ApprovePage {...props} />
           ) : page === "quotes" ? (

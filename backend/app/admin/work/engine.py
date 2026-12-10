@@ -8,7 +8,7 @@ from collections.abc import Callable
 from app.admin import store
 from app.admin.work import audit, forms
 
-REQUESTER = "경영"
+REQUESTER = "판매·고객관리"
 ATTEMPTS = 2  # 처음 1번 + 재시도 1번(제안값)
 
 

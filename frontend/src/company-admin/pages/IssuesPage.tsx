@@ -25,7 +25,7 @@ import { Modal, PriorityBadge, TypeBadge } from "../ui";
 import { useData } from "../useData";
 
 const COLUMNS: TicketStatus[] = ["NEW", "CLASSIFIED", "IN_PROGRESS", "DONE"];
-const TEAMS: TeamCode[] = ["TECH", "AS", "CLAIM", "SALES"];
+const TEAMS: TeamCode[] = ["CONSULT", "SALES", "STOCK", "DOCS"];
 
 export function TicketModal({
   id,
@@ -119,7 +119,7 @@ export function TicketModal({
           )}
 
           <section className="adm-doc is-agent">
-            <h4>🤖 업무 보조 에이전트 처리 제안</h4>
+            <h4>🤖 상담·클레임 처리 제안</h4>
             <p className="adm-pre">{t.suggestion ?? "제안 없음"}</p>
             {t.evidence.length > 0 && (
               <ul className="adm-evidence">

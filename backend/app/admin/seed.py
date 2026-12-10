@@ -25,14 +25,14 @@ DEMO_PASSWORD = "buildwise-demo-1234"  # 시연용 테스트 비밀번호 (실�
 DOCS = REPO_ROOT / "data" / "admin" / "seed" / "company_documents.json"
 
 STAFF = [
-    ("admin_bw", "김관리 (관리자)", "ADMIN", "SUPPORT"),
-    ("tech_bw", "이기술 (기술지원)", "AGENT", "TECH"),
-    ("as_bw", "박교환 (AS·교환)", "AGENT", "AS"),
-    ("claim_bw", "최대응 (클레임)", "AGENT", "CLAIM"),
+    ("admin_bw", "김관리 (관리자)", "ADMIN", "CENTER"),
+    ("tech_bw", "이기술 (기술지원)", "AGENT", "CONSULT"),
+    ("as_bw", "박교환 (AS·교환)", "AGENT", "CONSULT"),
+    ("claim_bw", "최대응 (클레임)", "AGENT", "CONSULT"),
     ("sales_bw", "정영업 (영업 후속)", "AGENT", "SALES"),
-    ("intake_bw", "한접수 (접수)", "AGENT", "INTAKE"),
+    ("intake_bw", "한접수 (접수)", "AGENT", "CONSULT"),
 ]
-INVITE = ("BW-DEMO-AGENT", "AGENT", "TECH")  # 고정 인증번호 (설계 결정 #1)
+INVITE = ("BW-DEMO-AGENT", "AGENT", "CONSULT")  # 고정 인증번호 (설계 결정 #1)
 DEFAULT_SPEC = {"customers": 18, "days": 30, "daily": (2, 5)}
 
 PURCHASE_TALK = [

@@ -11,12 +11,13 @@ import { useData } from "../useData";
 type Tab = "ai" | "people";
 type Field = "role" | "department" | "status";
 type Member = StaffList["members"][number];
-const DEPTS = Object.keys(DEPT_SHORT) as DeptCode[];
+const DEPTS: DeptCode[] = ["CENTER", "CONSULT", "SALES", "STOCK", "DOCS"];
+const CURRENT_DEPTS = Object.fromEntries(DEPTS.map((code) => [code, DEPT_SHORT[code]]));
 const ROLE_LABEL: Record<string, string> = { ADMIN: "관리자", AGENT: "상담원" };
 const ACTIVE_LABEL: Record<string, string> = { ACTIVE: "활성", INACTIVE: "비활성" };
 const OPTIONS: Record<Field, Record<string, string>> = {
   role: ROLE_LABEL,
-  department: DEPT_SHORT,
+  department: CURRENT_DEPTS,
   status: ACTIVE_LABEL,
 };
 const FIELD_LABEL: Record<Field, string> = { role: "역할", department: "부서", status: "상태" };
@@ -114,7 +115,7 @@ function PeopleTab({
   const [log, setLog] = useState<string[]>([]);
   const [invite, setInvite] = useState<{ role: Role; department: DeptCode; days: number }>({
     role: "AGENT",
-    department: "TECH",
+    department: "CONSULT",
     days: 7,
   });
   const name = (field: Field, value: string) => OPTIONS[field][value] ?? "-";
@@ -359,8 +360,8 @@ export function StaffPage({ staff, tick, go, toast, onError }: PageProps) {
       </div>
       <p className="stnote">
         {tab === "ai"
-          ? "AI를 부르는 담당은 둘뿐이고 나머지는 AI가 아닌 코드입니다. AI 사용 여부와 모델은 서버 설정으로 정하며 어드민에서 바꾸는 API는 없습니다. 이 설명은 PC의 로컬 코드를 읽고 정리한 고정 내용입니다."
-          : "직원 목록·변경·인증번호 발급은 관리자 전용입니다. 부서 7개는 지금 코드의 구분이라 새로 정할 AI 담당 구성과 다를 수 있습니다."}
+          ? "5역할별로 구현된 기능과 남은 기능을 정리했습니다. 현재 외부 AI는 기본으로 꺼져 있으며, 각 역할은 규칙 코드와 도구를 함께 사용합니다."
+          : "직원 목록·변경·인증번호 발급은 관리자 전용입니다. 담당 부서는 확정된 5역할로 배정합니다."}
       </p>
       {tab === "ai" ? (
         <AiTab go={go} />

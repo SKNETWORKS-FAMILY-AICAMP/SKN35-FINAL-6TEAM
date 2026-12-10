@@ -28,6 +28,17 @@ DEFAULT_PATH = REPO_ROOT / "backend" / ".admin_data" / "admin.sqlite3"
 _mode: ContextVar[str] = ContextVar("admin_data_mode", default="demo")
 
 
+_storefront: ContextVar[str] = ContextVar("admin_storefront", default="pc")
+
+
+def set_storefront(value: str) -> None:
+    _storefront.set("interior" if value == "interior" else "pc")
+
+
+def current_storefront() -> str:
+    return _storefront.get()
+
+
 def set_mode(mode: str) -> None:
     _mode.set("team" if mode == "team" else "demo")
 
@@ -39,6 +50,12 @@ def current_mode() -> str:
 def database_path() -> Path:
     settings = {**dotenv_values(REPO_ROOT / ".env", interpolate=False), **os.environ}
     demo = Path(settings.get("ADMIN_SQLITE_PATH") or DEFAULT_PATH)
+    if _storefront.get() == "interior":
+        return demo.with_name(
+            "admin_interior_team.sqlite3"
+            if _mode.get() == "team"
+            else "admin_interior_demo.sqlite3"
+        )
     if _mode.get() == "team":
         return Path(settings.get("ADMIN_TEAM_SQLITE_PATH") or demo.with_name("admin_team.sqlite3"))
     return demo

@@ -8,10 +8,7 @@ import { Badge, Panel, PriorityBadge, TypeBadge } from "../ui";
 import { useData } from "../useData";
 import { ActivityList } from "./HomePage";
 
-const LAYOUT: DeptCode[][] = [
-  ["INTAKE", "HANDOFF", "SUPPORT"],
-  ["TECH", "AS", "CLAIM", "SALES"],
-];
+const LAYOUT: DeptCode[][] = [["CENTER"], ["CONSULT", "SALES", "STOCK", "DOCS"]];
 
 export function OfficePage({ tick, onError }: PageProps) {
   const { data } = useData(() => api.get<OfficeState>("/api/admin/office"), [tick], onError);
@@ -46,7 +43,7 @@ export function OfficePage({ tick, onError }: PageProps) {
                 if (!r) return null;
                 const papers = data.open_tickets.filter((t) => t.department_code === code);
                 const latest = latestBy(code);
-                const isFront = !r.parent_code || r.parent_code !== "SUPPORT";
+                const isFront = !r.parent_code || r.parent_code !== "CENTER";
                 return (
                   <section
                     key={code}
@@ -75,7 +72,7 @@ export function OfficePage({ tick, onError }: PageProps) {
                       ))}
                     </div>
                     <div className="adm-room-desk">
-                      {code === "INTAKE" &&
+                      {code === "CONSULT" &&
                         (data.live_consultations.length ? (
                           data.live_consultations.slice(0, 4).map((c) => (
                             <div

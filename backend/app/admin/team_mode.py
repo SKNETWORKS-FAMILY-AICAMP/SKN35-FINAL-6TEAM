@@ -15,9 +15,10 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from mysql.connector import Error as MySQLError
 
 from app.admin import departments, security, store
+from app.admin.intake import poller
 from app.admin.team_tables import TEAM_COLUMNS
 from app.admin.work import audit
-from app.api import pc_admin_auth
+from app.api import interior_admin, pc_admin_auth
 from app.api.pc_admin import COOKIE as TEAM_COOKIE
 from app.api.pc_admin import PREFIX as TEAM_PREFIX
 from app.db.connection import get_connection
@@ -87,16 +88,36 @@ def _ensure_team_staff(connection, display_name: str) -> int:
     return cursor.lastrowid
 
 
-@router.post(f"{TEAM_PREFIX}/company-admin-session")
+@router.post("/api/pc-admin/company-admin-session")
 def team_session(request: Request, response: Response):
+    store.set_storefront("pc")
+    return _team_session(request, response, "pc")
+
+
+@router.post("/api/interior-admin/company-admin-session")
+def interior_team_session(request: Request, response: Response):
+    store.set_storefront("interior")
+    return _team_session(request, response, "interior")
+
+
+def _team_session(request: Request, response: Response, domain: str):
     """팀 관리자 로그인 상태를 확인하고, 팀 TiDB 기준 어드민 세션을 만든다."""
-    token = request.cookies.get(TEAM_COOKIE)
-    identity = request.app.state.pc_admin_sessions.get(token)
+    interior = domain == "interior"
+    token = request.cookies.get(interior_admin.COOKIE if interior else TEAM_COOKIE)
+    sessions = (
+        request.app.state.interior_admin_sessions
+        if interior
+        else request.app.state.pc_admin_sessions
+    )
+    identity = sessions.get(token)
     if identity is None:
         raise HTTPException(401, "팀 관리자 로그인이 필요합니다.")
     store.set_mode("team")
     try:
-        company_name = pc_admin_auth.read_admin(identity)
+        current = (
+            interior_admin._read_admin(identity) if interior else pc_admin_auth.read_admin(identity)
+        )
+        company_name = current.company_name if interior and current is not None else current
     except (MySQLError, OSError, ValueError) as error:
         raise HTTPException(503, "팀 DB에 연결할 수 없습니다.") from error
     if company_name is None:
@@ -107,7 +128,7 @@ def team_session(request: Request, response: Response):
         audit.init_schema(connection)
         departments.seed_departments(connection)
         try:
-            counts = sync_from_tidb(connection)
+            counts = poller.poll(connection, domain, identity.company_id, _plain)
         except (MySQLError, OSError, ValueError) as error:
             raise HTTPException(503, "팀 DB를 읽지 못했습니다.") from error
         staff_id = _ensure_team_staff(connection, f"{company_name} 관리자")
@@ -116,7 +137,7 @@ def team_session(request: Request, response: Response):
     finally:
         connection.close()
     response.set_cookie(
-        security.COOKIE,
+        security.session_cookie(),
         session,
         httponly=True,
         samesite="lax",
@@ -129,7 +150,10 @@ def team_session(request: Request, response: Response):
 
 def mode_for_request(path: str, cookies: dict[str, str]) -> str:
     """요청 하나가 쓸 데이터 모드. 로그인 진입점은 경로로 정하고, 그 뒤는 쿠키를 따른다."""
-    if path == f"{TEAM_PREFIX}/company-admin-session":
+    if path in (
+        f"{TEAM_PREFIX}/company-admin-session",
+        "/api/interior-admin/company-admin-session",
+    ):
         return "team"
     if path in ("/api/auth/demo", "/api/auth/login", "/api/auth/signup/staff"):
         return "demo"

@@ -67,10 +67,7 @@ export function LoginPage({ onLogin }: { onLogin: (staff: Staff) => void }) {
               disabled={busy}
               onClick={() => demo("ADMIN")}
             >
-              관리자로 시연<small>모든 메뉴</small>
-            </button>
-            <button type="button" className="adm-btn" disabled={busy} onClick={() => demo("AGENT")}>
-              상담원으로 시연<small>통계·문서·직원 🔒</small>
+              판매자로 시연<small>5역할 업무 관리</small>
             </button>
           </div>
         </section>

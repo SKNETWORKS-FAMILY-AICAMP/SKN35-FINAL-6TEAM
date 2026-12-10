@@ -1,3 +1,4 @@
+import { adminUrl } from "./api";
 import { useEffect, useRef, useState } from "react";
 import type { AdminEvent } from "./types";
 
@@ -20,7 +21,7 @@ export function useAdminEvents(enabled: boolean, onEvent: (event: AdminEvent) =>
     let timer: number | undefined;
 
     function open() {
-      source = new EventSource(`/api/admin/events/stream?after=${lastSeq}`);
+      source = new EventSource(adminUrl(`/api/admin/events/stream?after=${lastSeq}`));
       source.onopen = () => setState("live");
       source.onerror = () => {
         setState("retrying");
@@ -54,7 +55,7 @@ export function useAdminEvents(enabled: boolean, onEvent: (event: AdminEvent) =>
     }
 
     // 처음 연결 전에 지금까지의 마지막 순번을 받아, 과거 기록을 다시 알림으로 띄우지 않는다.
-    fetch("/api/admin/dashboard", { credentials: "same-origin" })
+    fetch(adminUrl("/api/admin/dashboard"), { credentials: "same-origin" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { last_seq?: number } | null) => {
         lastSeq = data?.last_seq ?? 0;

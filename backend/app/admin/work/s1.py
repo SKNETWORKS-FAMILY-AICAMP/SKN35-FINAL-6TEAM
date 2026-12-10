@@ -31,7 +31,7 @@ def run(db, quote_id: int, *, out_dir: Path | None = None) -> int:
     except Exception as failure:
         with store.transaction(db):
             audit.add_step(
-                db, run_id, "경영", "REVIEW", "ERROR", reason=f"실행 실패: {failure}"[:300]
+                db, run_id, "센터장", "REVIEW", "ERROR", reason=f"실행 실패: {failure}"[:300]
             )
             audit.set_status(db, run_id, "FAILED")
         raise
@@ -57,7 +57,7 @@ def _escalate(db, run_id: int, role: str, reason: str) -> None:
 
 def _complete(db, run_id: int, reason: str) -> None:
     with store.transaction(db):
-        audit.add_step(db, run_id, "경영", "REVIEW", "OK", reason=reason)
+        audit.add_step(db, run_id, "센터장", "REVIEW", "OK", reason=reason)
         audit.set_status(db, run_id, "COMPLETED")
 
 
@@ -91,7 +91,7 @@ def _procedure(db, run_id: int, quote_id: int, out_dir: Path) -> None:
         audit.add_step(
             db,
             run_id,
-            "경영",
+            "센터장",
             "DRAFT",
             "OK",
             input={"quote_id": quote_id},
@@ -99,19 +99,19 @@ def _procedure(db, run_id: int, quote_id: int, out_dir: Path) -> None:
         )
 
     checked, evidence = _ask(
-        db, run_id, "판매", "QUOTE_CHECK", {"quote_id": quote_id}, {"quote_id": quote_id}
+        db, run_id, "판매·고객관리", "QUOTE_CHECK", {"quote_id": quote_id}, {"quote_id": quote_id}
     )
     if not checked["matched"]:
         return _escalate(
             db,
             run_id,
-            "경영",
+            "센터장",
             f"견적 합계 불일치: 견적 {checked['quote_total']}원, 품목 합 {checked['items_total']}원",
         )
     try:
         quantities = stock.quantities_from_items(evidence["read_quote"]["items"])
     except stock.StockError as failure:
-        return _escalate(db, run_id, "경영", str(failure))
+        return _escalate(db, run_id, "센터장", str(failure))
     part_ids = sorted(quantities)
 
     if stock.recorded_parts(db, source):
@@ -170,7 +170,7 @@ def _procedure(db, run_id: int, quote_id: int, out_dir: Path) -> None:
             audit.add_step(
                 db,
                 run_id,
-                "경영",
+                "센터장",
                 "APPROVAL",
                 "WAITING",
                 output={"output_id": output_id},

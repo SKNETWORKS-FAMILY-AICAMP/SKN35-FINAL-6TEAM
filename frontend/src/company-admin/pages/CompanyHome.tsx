@@ -1,10 +1,10 @@
-// 기업 홈(시안 v17 구성). 서버에 있는 값은 그대로 쓰고, API가 없는 재고만 '예시'로 표시한다.
+// 기업 홈: 위에 센터장 브리핑 한 줄, 그 아래 부서별(상담·클레임·판매·재고·서류·경영) 현황.
+// 원형 테이블은 센터장 화면으로 옮김(2026-12-03 사용자 결정). 숫자는 서버 값만 쓴다.
 import { useState } from "react";
 import type { PageProps } from "../AdminApp";
 import { api } from "../api";
-import { Briefing } from "../components/Briefing";
 import { won } from "../format";
-import { buildStory, countRuns, type WorkRun } from "../homeData";
+import { countRuns, type WorkRun } from "../homeData";
 import type { Dashboard, SalesStats } from "../types";
 import { useData } from "../useData";
 import { TicketModal } from "./IssuesPage";
@@ -22,7 +22,19 @@ const ICONS = {
   talk: ["#6d3fc4", "M4 5h16v11H11l-5 4v-4H4zM8 10.5h8"],
   stock: ["#0c7a74", "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"],
   sales: ["#42526b", "M4 20h16M7 17v-5M12 17V6M17 17V10"],
+  doc: ["#8a5a00", "M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7"],
 } as const;
+
+interface StockRow {
+  part_id: number;
+  on_hand: number;
+  safety_stock: number;
+  po_status: string | null;
+}
+interface CenterBrief {
+  title: string;
+  facts: Record<string, Record<string, unknown>>;
+}
 
 function KpiBox({
   icon,
@@ -30,12 +42,14 @@ function KpiBox({
   rows,
   onOpen,
   example,
+  pending,
 }: {
   icon: keyof typeof ICONS;
   title: string;
   rows: [string, string][];
   onOpen: () => void;
   example?: boolean;
+  pending?: boolean;
 }) {
   const [color, path] = ICONS[icon];
   return (
@@ -50,6 +64,7 @@ function KpiBox({
           {title} ›
         </button>
         {example && <span className="chip gray">예시</span>}
+        {pending && <span className="chip gray">준비 중</span>}
       </h3>
       {rows.map(([label, value]) => (
         <p key={label}>
@@ -131,8 +146,18 @@ export function CompanyHome({ staff, tick, go, toast, onError }: PageProps) {
     onError,
   );
   const { data: runs } = useData(() => api.get<WorkRun[]>("/api/admin/work/runs"), [tick], onError);
+  const { data: stock } = useData(
+    () => api.get<StockRow[]>("/api/admin/work/stock"),
+    [tick],
+    onError,
+  );
+  const { data: brief } = useData(
+    () => api.get<CenterBrief>("/api/admin/center/briefing"),
+    [tick],
+    onError,
+  );
   const [ticket, setTicket] = useState<number | null>(null);
-  if (!data || !runs) return <p className="v17 note">불러오는 중…</p>;
+  if (!data || !runs || !stock) return <p className="v17 note">불러오는 중…</p>;
 
   const isAdmin = staff.role === "ADMIN";
   const cards = data.cards;
@@ -141,31 +166,25 @@ export function CompanyHome({ staff, tick, go, toast, onError }: PageProps) {
   const pendingRuns = runs
     .filter((r) => r.status === "WAITING_APPROVAL" || r.status === "ESCALATED")
     .slice(0, 4);
-  const steps = buildStory(counts, cards.abuse_open);
-  const stamp = new Date().toLocaleString("ko-KR", {
-    month: "numeric",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
+  const short = stock.filter((s) => s.on_hand < s.safety_stock).length;
+  const soldOut = stock.filter((s) => s.on_hand <= 0).length;
+  const poWaiting = stock.filter((s) => s.po_status === "DRAFT").length;
+  const docCount = brief?.facts["서류·경영"]?.["등록된 정책·규정 문서"];
 
   return (
     <div className="v17">
       <h1 className="sr">기업 홈</h1>
       <div className="notice">
-        <span className="chip blue">알림</span>
+        <span className="chip blue">센터장</span>
         <b>
+          {brief ? `${brief.title}: ` : ""}
           {toDecide
             ? `승인할 발주 ${counts.waiting}건, 확인할 일 ${counts.escalated + cards.abuse_open}건`
             : "지금 승인하거나 확인할 일이 없습니다"}
+          {` · 처리 전 이슈 ${cards.open_tickets}건 · 부족 재고 ${short}종`}
         </b>
-        <button
-          type="button"
-          className="textlink"
-          onClick={() => document.getElementById("brief")?.scrollIntoView({ block: "nearest" })}
-        >
-          처리 브리핑 보기 ↓
+        <button type="button" className="textlink" onClick={() => go("center")}>
+          센터장과 대화 ›
         </button>
         <button type="button" className="textlink" onClick={() => go("approve")}>
           처리하러 가기 ›
@@ -174,44 +193,44 @@ export function CompanyHome({ staff, tick, go, toast, onError }: PageProps) {
 
       <div className="kpis">
         <KpiBox
-          icon="approve"
-          title="승인"
-          onOpen={() => go("approve")}
-          rows={[
-            ["승인 대기", `${counts.waiting}건`],
-            ["사람 확인", `${counts.escalated}건`],
-            ["오늘 완료", `${counts.completed}건`],
-          ]}
-        />
-        <KpiBox
           icon="talk"
-          title="상담"
+          title="상담·클레임"
           onOpen={() => go("issues")}
           rows={[
-            ["진행 중", `${cards.consultations_live}건`],
+            ["진행 중 상담", `${cards.consultations_live}건`],
             ["처리 전 이슈", `${cards.open_tickets}건`],
             ["비속어 검토", `${cards.abuse_open}건`],
           ]}
         />
         <KpiBox
-          icon="stock"
-          title="재고"
-          example
-          onOpen={() => go("stock")}
-          rows={[
-            ["부족 부품", "1종"],
-            ["발주 대기", "1건"],
-            ["재고 미등록", "0종"],
-          ]}
-        />
-        <KpiBox
           icon="sales"
-          title="판매"
-          onOpen={() => go("sales")}
+          title="판매·고객관리"
+          onOpen={() => go(isAdmin ? "sales" : "quotes")}
           rows={[
             ["오늘 결제", `${cards.orders_today}건`],
             ["오늘 매출", won(cards.sales_today)],
-            ["담당 없는 이슈", `${cards.unassigned}건`],
+            ["합계 불일치", `${counts.escalated}건`],
+          ]}
+        />
+        <KpiBox
+          icon="stock"
+          title="재고"
+          onOpen={() => go("stock")}
+          rows={[
+            ["부족 부품", `${short}종`],
+            ["품절", `${soldOut}종`],
+            ["발주 승인 대기", `${poWaiting}종`],
+          ]}
+        />
+        <KpiBox
+          icon="doc"
+          title="서류·경영"
+          pending
+          onOpen={() => go(isAdmin ? "documents" : "center")}
+          rows={[
+            ["정책·규정 문서", docCount === undefined ? "-" : `${docCount}건`],
+            ["법령 점검", "준비 중"],
+            ["서류함", "준비 중"],
           ]}
         />
       </div>
@@ -310,34 +329,6 @@ export function CompanyHome({ staff, tick, go, toast, onError }: PageProps) {
         </section>
       </div>
 
-      <section id="brief" aria-labelledby="bTitle">
-        <div className="bhead">
-          <div>
-            <h2 id="bTitle">{staff.display_name}님, 지금까지 이렇게 처리했습니다</h2>
-            <p>
-              {stamp} 기준 · 오늘 결제 견적 처리 {counts.today}건 (최근 실행 50건 안에서 셈)
-            </p>
-          </div>
-        </div>
-        <Briefing key={steps.map((s) => s.result).join("|")} steps={steps}>
-          <div className="todo">
-            <p>
-              지금 하실 일 <b>{toDecide}건</b>
-            </p>
-            <small>
-              발주 승인 {counts.waiting} · 견적 확인 {counts.escalated} · 비속어 확인{" "}
-              {cards.abuse_open}
-            </small>
-            <button type="button" className="bgo" onClick={() => go("approve")}>
-              승인함 열기
-            </button>
-          </div>
-        </Briefing>
-        <p className="bfoot">
-          로컬 시연 DB(가상 고객)의 값입니다. 상담·클레임 흐름은 실행 엔진에 아직 없어 비속어 감지
-          건수만 표시합니다.
-        </p>
-      </section>
       {ticket && (
         <TicketModal
           id={ticket}

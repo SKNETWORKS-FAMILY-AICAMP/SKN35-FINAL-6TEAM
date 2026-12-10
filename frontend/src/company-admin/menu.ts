@@ -1,6 +1,7 @@
 // 어드민 왼쪽 메뉴(시안 v17 구성). 화면이 아직 없는 메뉴는 pending 에 이유를 적는다.
 export type PageKey =
   | "home"
+  | "center"
   | "approve"
   | "issues"
   | "customers"
@@ -25,36 +26,37 @@ export interface MenuItem {
 }
 
 export const MENU_GROUPS: { title: string; open?: boolean; items: MenuItem[] }[] = [
-  { title: "", items: [{ key: "home", label: "기업 홈" }] },
   {
-    title: "처리할 일",
-    open: true,
+    title: "센터장",
     items: [
+      { key: "home", label: "기업 홈" },
+      { key: "center", label: "센터장" },
       { key: "approve", label: "승인함" },
-      { key: "issues", label: "상담·이슈" },
     ],
   },
+  { title: "상담·클레임", open: true, items: [{ key: "issues", label: "상담·클레임" }] },
   {
-    title: "고객",
+    title: "판매·고객관리",
+    open: true,
     items: [
+      { key: "sales", label: "판매 통계", adminOnly: true },
+      { key: "quotes", label: "구매·견적" },
       { key: "customers", label: "고객 정보" },
       { key: "feedback", label: "고객 피드백", adminOnly: true },
     ],
   },
   {
-    title: "판매·재고",
+    title: "재고",
     open: true,
     items: [
-      { key: "sales", label: "판매 통계", adminOnly: true },
-      { key: "quotes", label: "결제 견적" },
       { key: "stock", label: "재고 현황" },
       { key: "orders", label: "발주서" },
     ],
   },
   {
-    title: "관리",
+    title: "서류·경영",
     items: [
-      { key: "documents", label: "상품·정책", adminOnly: true },
+      { key: "documents", label: "서류·정책", adminOnly: true },
       { key: "staff", label: "AI·사람 직원", adminOnly: true },
       { key: "runs", label: "실행 기록" },
     ],

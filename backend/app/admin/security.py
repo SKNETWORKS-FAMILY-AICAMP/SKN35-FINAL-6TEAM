@@ -14,9 +14,15 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import Depends, HTTPException, Request
 
-from app.admin import store
+from app.admin import departments, store
 
 COOKIE = "bw_admin_session"
+
+
+def session_cookie() -> str:
+    return "bw_admin_interior_session" if store.current_storefront() == "interior" else COOKIE
+
+
 SESSION_HOURS = 12
 COMPANY_NAME = "빌드와이즈"  # 회사는 하나
 _ITERATIONS = 240_000
@@ -90,13 +96,14 @@ def staff_for_token(connection, token: str | None) -> dict | None:
 def get_db():
     connection = store.connect()
     try:
+        departments.seed_departments(connection)
         yield connection
     finally:
         connection.close()
 
 
 def current_staff(request: Request, db=Depends(get_db)) -> dict:
-    staff = staff_for_token(db, request.cookies.get(COOKIE))
+    staff = staff_for_token(db, request.cookies.get(session_cookie()))
     if staff is None:
         raise HTTPException(401, "로그인이 필요합니다.")
     return staff

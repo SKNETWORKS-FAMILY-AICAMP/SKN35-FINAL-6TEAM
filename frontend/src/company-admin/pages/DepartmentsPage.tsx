@@ -7,7 +7,7 @@ import { Badge, Panel } from "../ui";
 import { useData } from "../useData";
 
 function DeptCard({ d, onOpen }: { d: Department; onOpen: () => void }) {
-  const isTeam = d.parent_code === "SUPPORT";
+  const isTeam = d.parent_code === "CENTER";
   return (
     <button
       type="button"
@@ -65,14 +65,14 @@ export function DepartmentsPage({ tick, go, onError }: PageProps) {
   const { data } = useData(() => api.get<Department[]>("/api/admin/departments"), [tick], onError);
   if (!data) return <p className="adm-muted">불러오는 중…</p>;
   const by = Object.fromEntries(data.map((d) => [d.code, d])) as Record<DeptCode, Department>;
-  const teams = data.filter((d) => d.parent_code === "SUPPORT");
+  const teams = data.filter((d) => d.parent_code === "CENTER");
   const open = () => go("issues");
   return (
     <div className="adm-stack">
       <Panel
         title="고객센터 조직도"
         action={
-          <span className="adm-muted">손님 → 접수 → 전달 → 업무 보조가 분류해 4개 팀으로 배정</span>
+          <span className="adm-muted">센터장 → 상담·클레임 / 판매·고객관리 / 재고 / 서류·경영</span>
         }
       >
         <div className="adm-org">
@@ -85,14 +85,13 @@ export function DepartmentsPage({ tick, go, onError }: PageProps) {
           </div>
           <div className="adm-org-arrow">↓</div>
           <div className="adm-org-row is-flow">
-            {(["INTAKE", "HANDOFF", "SUPPORT"] as DeptCode[]).map((code, i) => (
+            {(["CENTER"] as DeptCode[]).map((code) => (
               <div key={code} className="adm-org-step">
                 {by[code] && <DeptCard d={by[code]} onOpen={open} />}
-                {i < 2 && <span className="adm-org-next">→</span>}
               </div>
             ))}
           </div>
-          <div className="adm-org-arrow">↓ 분류 · 부서 배정</div>
+          <div className="adm-org-arrow">↓ 역할별 업무 전달</div>
           <div className="adm-org-row is-teams">
             {teams.map((d) => (
               <DeptCard key={d.code} d={d} onOpen={open} />

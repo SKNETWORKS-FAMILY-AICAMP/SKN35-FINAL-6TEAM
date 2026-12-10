@@ -4,8 +4,8 @@ export type Role = "ADMIN" | "AGENT";
 export type TicketType = "INQUIRY" | "ISSUE" | "CLAIM" | "ERROR" | "SALES";
 export type TicketStatus = "NEW" | "CLASSIFIED" | "IN_PROGRESS" | "DONE";
 export type Priority = "LOW" | "NORMAL" | "HIGH" | "URGENT";
-export type TeamCode = "TECH" | "AS" | "CLAIM" | "SALES";
-export type DeptCode = "INTAKE" | "HANDOFF" | "SUPPORT" | TeamCode;
+export type TeamCode = "CONSULT" | "SALES" | "STOCK" | "DOCS" | "TECH" | "AS" | "CLAIM";
+export type DeptCode = "CENTER" | "INTAKE" | "HANDOFF" | "SUPPORT" | TeamCode;
 
 export interface Staff {
   user_id: number;

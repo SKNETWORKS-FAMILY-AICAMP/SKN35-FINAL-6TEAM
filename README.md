@@ -21,7 +21,7 @@ SK네트웍스 Family AI 캠프 35기 최종 프로젝트 6팀.
 저장소 루트에서 연 새 VS Code 터미널은 백엔드 프로젝트와 루트 `.venv`를 자동으로 선택합니다. 의존성을 설치한 뒤 첫 번째 터미널에서 상담 API를 실행합니다. 현재 상담 세션과 이벤트는 단일 서버 프로세스에서 관리합니다.
 
 ```sh
-uv run --directory backend --no-sync uvicorn app.main:app --host 127.0.0.1 --port 8000
+uv run --directory backend --no-sync uvicorn app.admin.server:app --host 127.0.0.1 --port 8000
 ```
 
 두 번째 터미널에서 화면을 실행한 뒤 [PC 상담](http://localhost:5173)을 엽니다. Vite가 같은 출처의 `/api` 요청을 백엔드에 전달합니다. [API 문서](http://127.0.0.1:8000/docs)에서 현재 상담 계약을 확인할 수 있습니다.

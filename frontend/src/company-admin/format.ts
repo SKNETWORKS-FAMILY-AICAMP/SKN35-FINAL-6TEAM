@@ -24,13 +24,17 @@ export const PRIORITY_LABEL: Record<Priority, string> = {
 };
 
 export const DEPT_SHORT: Record<DeptCode, string> = {
-  INTAKE: "접수 창구",
-  HANDOFF: "전달 데스크",
-  SUPPORT: "업무 보조",
-  TECH: "기술지원",
-  AS: "AS·교환",
-  CLAIM: "클레임",
-  SALES: "영업 후속",
+  CENTER: "센터장",
+  CONSULT: "상담·클레임",
+  SALES: "판매·고객관리",
+  STOCK: "재고",
+  DOCS: "서류·경영",
+  INTAKE: "상담·클레임",
+  HANDOFF: "상담·클레임",
+  SUPPORT: "상담·클레임",
+  TECH: "상담·클레임",
+  AS: "상담·클레임",
+  CLAIM: "상담·클레임",
 };
 
 export const CATEGORY_LABEL: Record<string, string> = {

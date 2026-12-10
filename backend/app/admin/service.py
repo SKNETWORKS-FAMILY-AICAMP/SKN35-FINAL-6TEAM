@@ -663,7 +663,11 @@ def update_ticket(db, staff: dict, ticket_id: int, changes: dict) -> dict:
 
 
 def departments_overview(db, staff: dict) -> list[dict]:
-    depts = store.rows(db.execute("SELECT * FROM admin_departments ORDER BY sort_order"))
+    depts = store.rows(
+        db.execute(
+            "SELECT * FROM admin_departments WHERE code IN ('CENTER','CONSULT','SALES','STOCK','DOCS') ORDER BY sort_order"
+        )
+    )
     members = defaultdict(list)
     for m in store.rows(
         db.execute(
@@ -720,7 +724,7 @@ def departments_overview(db, staff: dict) -> list[dict]:
                 "urgent": counter["urgent"],
                 "avg_hours": round(sum(hours) / len(hours), 1) if hours else None,
                 "live": live
-                if d["code"] == "INTAKE"
+                if d["code"] == "CONSULT"
                 else (
                     handoffs_today
                     if d["code"] == "HANDOFF"
