@@ -48,9 +48,12 @@ def seed_departments(connection):
             (code, TEAM_DESCRIPTIONS[target], "CENTER"),
         )
     for table in ("admin_staff", "admin_tickets", "admin_events", "admin_invite_codes"):
-        if not store.is_mysql_backend(connection) and not connection.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
-        ).fetchone():
+        if (
+            not store.is_mysql_backend(connection)
+            and not connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
+            ).fetchone()
+        ):
             continue
         for old, new in LEGACY.items():
             connection.execute(

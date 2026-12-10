@@ -97,8 +97,15 @@ def sync(connection, company_id, plain, *, storefront="pc"):
                        (company_id,storefront,consultation_id,user_id,purpose,requirements,created_at)
                        VALUES(?,?,?,?,?,?,?) ON CONFLICT(company_id,storefront,consultation_id)
                        DO UPDATE SET user_id=excluded.user_id,requirements=excluded.requirements""",
-                    (company_id, storefront, consultation_id, user_id, purpose,
-                     plain(requirements) or "{}", plain(created)),
+                    (
+                        company_id,
+                        storefront,
+                        consultation_id,
+                        user_id,
+                        purpose,
+                        plain(requirements) or "{}",
+                        plain(created),
+                    ),
                 )
             else:
                 connection.execute(
@@ -107,7 +114,13 @@ def sync(connection, company_id, plain, *, storefront="pc"):
                 )
                 connection.execute(
                     "INSERT INTO consultations VALUES(?,?,?,?,?) ON CONFLICT(consultation_id) DO UPDATE SET user_id=excluded.user_id,requirements=excluded.requirements",
-                    (consultation_id, user_id, purpose, plain(requirements) or "{}", plain(created)),
+                    (
+                        consultation_id,
+                        user_id,
+                        purpose,
+                        plain(requirements) or "{}",
+                        plain(created),
+                    ),
                 )
             local_status = "IN_PROGRESS" if status == "active" else "COMPLETED"
             connection.execute(
@@ -122,7 +135,15 @@ def sync(connection, company_id, plain, *, storefront="pc"):
                        (company_id,storefront,message_id,consultation_id,role,content,created_at)
                        VALUES(?,?,?,?,?,?,?) ON CONFLICT(company_id,storefront,message_id)
                        DO UPDATE SET content=excluded.content""",
-                    (company_id, storefront, message_id, ids[session_id], role, content, plain(created)),
+                    (
+                        company_id,
+                        storefront,
+                        message_id,
+                        ids[session_id],
+                        role,
+                        content,
+                        plain(created),
+                    ),
                 )
             else:
                 connection.execute(

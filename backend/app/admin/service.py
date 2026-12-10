@@ -852,8 +852,14 @@ def update_policy(db, staff: dict, changes: dict) -> dict:
                    (company_id,storefront,setting_key,value,updated_by,updated_at) VALUES(?,?,?,?,?,?)
                    ON CONFLICT (company_id,storefront,setting_key) DO UPDATE SET
                      value=excluded.value,updated_by=excluded.updated_by,updated_at=excluded.updated_at""",
-                (store.current_company_id(), store.current_storefront(), _POLICY_KEY,
-                 store.dumps(current), staff["user_id"], store.now()),
+                (
+                    store.current_company_id(),
+                    store.current_storefront(),
+                    _POLICY_KEY,
+                    store.dumps(current),
+                    staff["user_id"],
+                    store.now(),
+                ),
             )
         else:
             db.execute(

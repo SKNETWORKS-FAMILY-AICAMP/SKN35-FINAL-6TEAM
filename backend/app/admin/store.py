@@ -62,7 +62,10 @@ class _MySQLCursor:
         if row is None:
             return None
         return _MySQLRow(
-            {key: value.isoformat() if isinstance(value, datetime) else value for key, value in row.items()}
+            {
+                key: value.isoformat() if isinstance(value, datetime) else value
+                for key, value in row.items()
+            }
         )
 
     def fetchone(self):
@@ -88,13 +91,13 @@ class _MySQLStoreConnection:
 
     def _sql(self, sql: str) -> str:
         if re.match(r"\s*(?:PRAGMA|CREATE\s+TABLE|ALTER\s+TABLE)", sql, re.I):
-            raise RuntimeError("MySQL 어드민 저장소에서는 자동 DDL/SQLite PRAGMA를 실행하지 않습니다.")
+            raise RuntimeError(
+                "MySQL 어드민 저장소에서는 자동 DDL/SQLite PRAGMA를 실행하지 않습니다."
+            )
         for source, target in _TEAM_TABLES.items():
             sql = re.sub(rf"\b{source}\b", target, sql, flags=re.I)
         sql = re.sub(r"\b(procedure|lines)\b", r"`\1`", sql, flags=re.I)
-        sql = re.sub(
-            r"('[^']*')\s*\|\|\s*([\w.]+)", r"CONCAT(\1, \2)", sql
-        )
+        sql = re.sub(r"('[^']*')\s*\|\|\s*([\w.]+)", r"CONCAT(\1, \2)", sql)
         conflict = re.search(
             r"\s+ON\s+CONFLICT(?:\s*\(([^)]*)\))?\s+DO\s+(NOTHING|UPDATE\s+SET\s+(.+))\s*$",
             sql,
@@ -106,7 +109,9 @@ class _MySQLStoreConnection:
             if action.upper() == "NOTHING":
                 key = (columns or "").split(",", 1)[0].strip().strip('`"')
                 if not key:
-                    insert = re.search(r"INSERT\s+(?:IGNORE\s+)?INTO\s+\w+\s*\(([^)]*)\)", sql, re.I)
+                    insert = re.search(
+                        r"INSERT\s+(?:IGNORE\s+)?INTO\s+\w+\s*\(([^)]*)\)", sql, re.I
+                    )
                     key = insert.group(1).split(",", 1)[0].strip().strip('`"') if insert else "1"
                 if key != "1":
                     sql += f" ON DUPLICATE KEY UPDATE `{key}`=`{key}`"
@@ -128,7 +133,11 @@ class _MySQLStoreConnection:
             if isinstance(value, str) and re.fullmatch(
                 r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z", value
             ):
-                value = datetime.fromisoformat(value[:-1] + "+00:00").astimezone(UTC).replace(tzinfo=None)
+                value = (
+                    datetime.fromisoformat(value[:-1] + "+00:00")
+                    .astimezone(UTC)
+                    .replace(tzinfo=None)
+                )
             normalized.append(value)
         return tuple(normalized)
 
@@ -214,17 +223,30 @@ def _mysql_settings() -> dict:
 
 def _verify_mysql_schema(connection) -> None:
     migration = (
-        REPO_ROOT / "backend" / "app" / "db" / "sql" / "interior" / "migrations" / "009_admin_schema.sql"
+        REPO_ROOT
+        / "backend"
+        / "app"
+        / "db"
+        / "sql"
+        / "interior"
+        / "migrations"
+        / "009_admin_schema.sql"
         if _storefront.get() == "interior"
         else REPO_ROOT / "backend" / "app" / "db" / "sql" / "migrations" / "020_admin_schema.sql"
     )
-    expected = set(re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", migration.read_text(encoding="utf-8")))
+    expected = set(
+        re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", migration.read_text(encoding="utf-8"))
+    )
     cursor = connection.cursor()
-    cursor.execute("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()")
+    cursor.execute(
+        "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()"
+    )
     actual = {row[0] for row in cursor.fetchall()}
     missing = sorted(expected - actual)
     if missing:
-        raise ValueError(f"어드민 DB 스키마가 준비되지 않았습니다. 누락 표 {len(missing)}개: {', '.join(missing[:6])}")
+        raise ValueError(
+            f"어드민 DB 스키마가 준비되지 않았습니다. 누락 표 {len(missing)}개: {', '.join(missing[:6])}"
+        )
 
 
 def set_storefront(value: str) -> None:

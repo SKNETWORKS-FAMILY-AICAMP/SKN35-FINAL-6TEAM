@@ -20,7 +20,6 @@ _MAX_IDLE_CONNECTIONS = 4
 _pool_lock = Lock()
 _idle_connections: list[MySQLConnectionAbstract] = []
 _pool_settings: dict | None = None
-_CONNECTION_ERRORS = (MySQLError, OSError)
 
 
 def connection_settings() -> dict:
@@ -118,7 +117,7 @@ def get_pooled_connection() -> _PooledConnection:
     if connection is not None:
         try:
             connection.ping()
-        except _CONNECTION_ERRORS:
+        except MySQLError, OSError:
             _disconnect(connection)
             connection = None
     if connection is None:
