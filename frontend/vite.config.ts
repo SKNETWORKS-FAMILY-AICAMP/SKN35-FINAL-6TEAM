@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
@@ -14,6 +15,14 @@ export default defineConfig({
     watch: usePolling ? { usePolling: true, interval: 300 } : undefined,
     proxy: {
       "/api": { target: apiTarget, changeOrigin: true },
+    },
+  },
+  build: {
+    rollupOptions: {
+      input: {
+        customer: resolve(import.meta.dirname, "index.html"),
+        admin: resolve(import.meta.dirname, "admin.html"),
+      },
     },
   },
   test: {

@@ -1,0 +1,33 @@
+-- Roll back only the BUILDWISE admin objects created by the matching buildwise_interior admin migration.
+-- Run through: python -m app.admin.mysql_migrate --storefront interior --rollback (refuses when admin tables hold rows).
+DROP VIEW IF EXISTS buildwise_interior.admin_team_quote_items;
+DROP VIEW IF EXISTS buildwise_interior.admin_team_quotes;
+DROP VIEW IF EXISTS buildwise_interior.admin_team_parts;
+DROP VIEW IF EXISTS buildwise_interior.admin_team_messages;
+DROP VIEW IF EXISTS buildwise_interior.admin_team_consultations;
+DROP VIEW IF EXISTS buildwise_interior.admin_team_users;
+DROP TABLE IF EXISTS buildwise_interior.admin_intake_issues;
+DROP TABLE IF EXISTS buildwise_interior.admin_ticket_logs;
+DROP TABLE IF EXISTS buildwise_interior.admin_settings;
+DROP TABLE IF EXISTS buildwise_interior.admin_stock_moves;
+DROP TABLE IF EXISTS buildwise_interior.admin_work_steps;
+DROP TABLE IF EXISTS buildwise_interior.admin_documents;
+DROP TABLE IF EXISTS buildwise_interior.admin_user_blocks;
+DROP TABLE IF EXISTS buildwise_interior.admin_abuse_flags;
+DROP TABLE IF EXISTS buildwise_interior.admin_tickets;
+DROP TABLE IF EXISTS buildwise_interior.admin_sessions;
+DROP TABLE IF EXISTS buildwise_interior.admin_invite_codes;
+DROP TABLE IF EXISTS buildwise_interior.admin_outputs;
+DROP TABLE IF EXISTS buildwise_interior.admin_team_requests;
+DROP TABLE IF EXISTS buildwise_interior.admin_tool_runs;
+DROP TABLE IF EXISTS buildwise_interior.admin_staff;
+DROP TABLE IF EXISTS buildwise_interior.admin_interior_records;
+DROP TABLE IF EXISTS buildwise_interior.admin_team_session_map;
+DROP TABLE IF EXISTS buildwise_interior.admin_intake_cursor;
+DROP TABLE IF EXISTS buildwise_interior.admin_intake_events;
+DROP TABLE IF EXISTS buildwise_interior.admin_stock_items;
+DROP TABLE IF EXISTS buildwise_interior.admin_work_runs;
+DROP TABLE IF EXISTS buildwise_interior.admin_events;
+DROP TABLE IF EXISTS buildwise_interior.admin_handoffs;
+DROP TABLE IF EXISTS buildwise_interior.admin_consultation_status;
+DROP TABLE IF EXISTS buildwise_interior.admin_departments;
