@@ -12,7 +12,8 @@ import {
   type Verdict,
 } from "./arrange";
 import { placeOpening, separateOpenings, settleOpening } from "./openings";
-import type { Needs } from "./parseNeeds";
+import { ROOM_MAX, ROOM_MIN, type Needs } from "./parseNeeds";
+import type { Answer, SourceNote } from "./data/source";
 import {
   ROLE_LABELS,
   ROLES,
@@ -47,9 +48,10 @@ export interface ConsultState {
   /** 새로 살 가구 */
   buy: Role[];
   /** 이미 있는 가구의 크기 */
-  own: Partial<Record<Role, Size>>;
+  own: Partial<Record<Role, Partial<Size>>>;
   /** 같은 상품을 몇 개 놓는가. 없으면 1 */
   count: Partial<Record<Role, number>>;
+  recommendedSources: SourceNote[] | null;
   budget: number | null;
   rules: ArrangeRules;
   picks: Partial<Record<Role, Product>>;
@@ -103,6 +105,7 @@ export const initialState = (): ConsultState => ({
   buy: [],
   own: {},
   count: {},
+  recommendedSources: null,
   budget: null,
   rules: DEFAULT_RULES,
   picks: {},
@@ -117,8 +120,9 @@ export type ConsultAction =
   | { type: "OPENING"; id: string; change: Partial<Opening> | null }
   | { type: "FLOOR"; floor: FloorFinish }
   | { type: "BUY"; role: Role; on: boolean }
-  | { type: "OWN"; role: Role; size: Size | null }
+  | { type: "OWN"; role: Role; size: Partial<Size> | null }
   | { type: "COUNT"; role: Role; count: number }
+  | { type: "ANSWER"; answer: Answer; previous: Answer["memory"] | null; sent: ConsultState }
   | { type: "BUDGET"; budget: number | null }
   | { type: "RULES"; change: Partial<ArrangeRules> }
   | { type: "PICK"; product: Product }
@@ -267,6 +271,12 @@ export function reducer(state: ConsultState, action: ConsultAction): ConsultStat
     case "ROOM":
       return reopened({
         ...withRoom(state, { ...state.room, ...action.size }, separateOpenings),
+        recommendedSources:
+          (action.size.width !== undefined && action.size.width !== state.room.width) ||
+          (action.size.depth !== undefined && action.size.depth !== state.room.depth) ||
+          (action.size.height !== undefined && action.size.height !== state.room.height)
+            ? []
+            : state.recommendedSources,
         measured: action.measured ?? true,
       });
     case "OPENING": {
@@ -315,6 +325,7 @@ export function reducer(state: ConsultState, action: ConsultAction): ConsultStat
         own,
         picks,
         count,
+        recommendedSources: [],
         buy: on
           ? ROLES.filter((item) => item === role || state.buy.includes(item))
           : state.buy.filter((item) => item !== role),
@@ -335,18 +346,20 @@ export function reducer(state: ConsultState, action: ConsultAction): ConsultStat
         buy: state.buy.filter((item) => item !== role),
         beforeAuto: null,
       };
-      if (!size) {
+      // 크기를 다 적기 전에는 방에 놓지 않는다. 개수는 '집에 있어요'를 풀 때만 지운다.
+      if (!size?.width || !size.depth || !size.height) {
         const count = { ...state.count };
-        delete count[role];
+        if (!size) delete count[role];
         return reopened({
           ...base,
           count,
           items: state.items.filter((item) => item.role !== role),
         });
       }
+      const full = { width: size.width, depth: size.depth, height: size.height };
       return reopened({
         ...base,
-        items: placeCopies(state, ownPlacement(role, size), countOf(state, role)),
+        items: placeCopies(state, ownPlacement(role, full), countOf(state, role)),
       });
     }
     case "COUNT": {
@@ -356,15 +369,74 @@ export function reducer(state: ConsultState, action: ConsultAction): ConsultStat
       const next = { ...state, count: { ...state.count, [role]: count } };
       const product = state.picks[role];
       const own = state.own[role];
-      const base = product ? productPlacement(product) : own ? ownPlacement(role, own) : null;
+      const base = product
+        ? productPlacement(product)
+        : own?.width && own.depth && own.height
+          ? ownPlacement(role, { width: own.width, depth: own.depth, height: own.height })
+          : null;
       return reopened({
         ...next,
         items: base ? placeCopies(next, base, count, { keep: true }) : state.items,
         beforeAuto: null,
       });
     }
+    case "ANSWER": {
+      const { answer, previous, sent } = action;
+      if (state.sessionId !== sent.sessionId) return state;
+      const { requirements, basket } = answer.memory;
+      let next = state;
+      const room = requirements?.room_mm;
+      if (
+        room?.length === 2 &&
+        room.every((n) => n >= ROOM_MIN && n <= ROOM_MAX) &&
+        room.some((n, i) => n !== previous?.requirements?.room_mm?.[i]) &&
+        state.room === sent.room &&
+        (!state.measured || room[0] !== state.room.width || room[1] !== state.room.depth)
+      )
+        next = reducer(next, { type: "ROOM", size: { width: room[0], depth: room[1] } });
+      if (
+        basket?.budget &&
+        basket.budget !== previous?.basket?.budget &&
+        state.budget === sent.budget &&
+        basket.budget !== state.budget
+      )
+        next = reducer(next, { type: "BUDGET", budget: basket.budget });
+      const before = previous?.basket?.categories ?? [];
+      if (basket?.categories && state.buy === sent.buy && state.own === sent.own) {
+        for (const role of basket.categories)
+          if (!before.includes(role) && !next.own[role] && !next.buy.includes(role))
+            next = reducer(next, { type: "BUY", role, on: true });
+        for (const role of before)
+          if (!basket.categories.includes(role) && next.buy.includes(role))
+            next = reducer(next, { type: "BUY", role, on: false });
+      }
+      if (
+        answer.kind === "quote" &&
+        state.room === sent.room &&
+        state.budget === sent.budget &&
+        state.buy === sent.buy
+      )
+        next = {
+          ...next,
+          recommendedSources: answer.sources.map(({ title, url, text }) => ({
+            title,
+            url,
+            ...(text ? { text } : {}),
+          })),
+        };
+      if (
+        sent.step === "room" &&
+        state.step === "room" &&
+        !canOpen(sent, "pick") &&
+        canOpen(next, "pick")
+      )
+        return reducer(next, { type: "GO", step: "pick" });
+      return next;
+    }
     case "BUDGET":
-      return reopened({ ...state, budget: action.budget });
+      return action.budget === state.budget
+        ? state
+        : reopened({ ...state, budget: action.budget, recommendedSources: [] });
     case "RULES":
       return reopened({ ...state, rules: { ...state.rules, ...action.change }, beforeAuto: null });
     case "PICK": {
@@ -411,8 +483,15 @@ export function reducer(state: ConsultState, action: ConsultAction): ConsultStat
       for (const role of needs.add)
         if (!next.own[role] && !next.buy.includes(role))
           next = reducer(next, { type: "BUY", role, on: true });
-      for (const role of [...needs.remove, ...needs.owned])
-        next = reducer(next, { type: "BUY", role, on: false });
+      for (const role of needs.owned)
+        if (!next.own[role] && !needs.ownedSizes?.[role])
+          next = reducer(next, { type: "OWN", role, size: {} });
+      for (const role of ROLES) {
+        const size = needs.ownedSizes?.[role];
+        if (size && (next.own[role] || needs.owned.includes(role)))
+          next = reducer(next, { type: "OWN", role, size });
+      }
+      for (const role of needs.remove) next = reducer(next, { type: "BUY", role, on: false });
       for (const role of needs.remove)
         if (next.own[role]) next = reducer(next, { type: "OWN", role, size: null });
       return next;
@@ -461,6 +540,49 @@ export function quoteOf(state: ConsultState) {
 }
 
 export type Quote = ReturnType<typeof quoteOf>;
+
+/** 추천을 하나라도 검증하지 못하면 원래 선택 전체를 유지한다. */
+export function recommendedQuote(
+  state: ConsultState,
+  shelves: Product[][],
+  sources: SourceNote[],
+  shown: Product[],
+): ConsultState | string {
+  let draft = state;
+  for (const [index, role] of state.buy.entries()) {
+    const products = shelves[index].filter(
+      (p) =>
+        p.role === role &&
+        (p.stock ?? 0) >= countOf(state, role) &&
+        p.price > 0 &&
+        productPlacement(p) &&
+        p.source_url &&
+        sources.some((s) => s.url === p.source_url && s.title === p.name),
+    );
+    const displayed = state.picks[role] ?? shown.find((p) => p.role === role);
+    if (
+      products.length !== 1 ||
+      (displayed &&
+        (displayed.sku !== products[0].sku ||
+          displayed.price !== products[0].price ||
+          displayed.width_mm !== products[0].width_mm ||
+          displayed.depth_mm !== products[0].depth_mm ||
+          displayed.height_mm !== products[0].height_mm))
+    )
+      return "선택한 상품의 재고·가격 또는 추천 근거가 바뀌었습니다. 상품 목록을 다시 확인해 주세요.";
+    if (!state.picks[role]) draft = reducer(draft, { type: "PICK", product: products[0] });
+  }
+  if (
+    Object.keys(draft.own).some(
+      (role) => !draft.items.some((item) => item.role === role && !item.sku),
+    )
+  )
+    return "보유한 가구의 치수가 필요해요. 가구 이름과 너비×깊이×높이를 cm로 알려 주시면 함께 놓고 견적을 확인할게요.";
+  const quote = quoteOf(draft);
+  if (quote.missing.length || quote.left === null || quote.left < 0 || judge(draft).blocked)
+    return "현재 방의 배치나 예산 조건을 만족하지 못했습니다. 가구 선택과 통로를 확인해 주세요.";
+  return reducer(draft, { type: "GO", step: "quote" });
+}
 
 export function judge(state: ConsultState): Verdict {
   return inspect(state.room, state.items, state.rules);

@@ -16,7 +16,7 @@ from app.domains.interior.admin_inventory import INTERIOR_COMPANY_ID
 from app.domains.interior.consultation.layout import check_layout, parse_plan
 from app.domains.interior.consultation.quote_catalog import QuoteItem
 from app.domains.interior.consultation.quote_dialogue import QuoteRequest
-from app.domains.interior.consultation.requirements import Requirements
+from app.domains.interior.consultation.requirements import Requirements, room_unit_confirmation
 from app.domains.interior.consultation.retrieval import Evidence
 from app.main import create_app
 
@@ -185,6 +185,65 @@ def test_quote_conditions_travel_in_the_request_and_reach_the_next_turn(
     assert third.json()["memory"]["basket"]["categories"] == []
 
 
+@pytest.mark.parametrize(
+    ("prompt", "reply", "room_mm"),
+    [
+        (
+            "먼저 방 크기 단위만 확인해주세요 — ‘400,600’이 cm인지 mm인지요?",
+            "cm지 당연히",
+            [4000, 6000],
+        ),
+        ("방 크기 단위는요?", "당연히 400,600 cm지", [4000, 6000]),
+        ("방 크기 400,600이 cm인가요?", "350,600cm예요", [3500, 6000]),
+    ],
+)
+def test_room_unit_reply_continues_the_same_quote(
+    client, signed_in, monkeypatch, prompt, reply, room_mm
+):
+    monkeypatch.setattr(api, "open_retriever", unavailable)
+    find = MagicMock(return_value={})
+    monkeypatch.setattr("app.domains.interior.consultation.quote_dialogue.find_quote_items", find)
+    compose = MagicMock(
+        side_effect=[
+            (prompt, []),
+            ("알려주신 방 크기로 확인했어요.", []),
+        ]
+    )
+    monkeypatch.setattr(api.generation, "compose", compose)
+    session_id = str(uuid4())
+    for question in (
+        "방 크기는 400,600 정도예요. 책상이랑 의자는 집에 있고 옷장이랑 침대 추천해줘. 예산은 400만원.",
+        reply,
+    ):
+        response = client.post(
+            MESSAGES,
+            headers=WRITE,
+            json={"session_id": session_id, "turn_id": str(uuid4()), "question": question},
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["kind"] == "quote"
+    memory = response.json()["memory"]
+    assert memory["requirements"]["room_mm"] == room_mm
+    assert memory["basket"]["budget"] == 4_000_000
+    assert set(memory["basket"]["categories"]) == {"wardrobe", "bed"}
+    assert find.call_args.kwargs["room_mm"] == tuple(room_mm)
+    assert compose.call_args.args[0] == reply
+
+
+@pytest.mark.parametrize(
+    ("first", "prompt"),
+    [
+        ("방 400,600 정도예요.", "방에 놓을 책상의 단위가 cm인가요?"),
+        ("방 400,600원 정도예요.", "방 크기 단위는요?"),
+        ("침대 400,600 정도예요.", "방 크기 단위는요?"),
+        ("침실 300×400, 작은 방 200×250 정도예요.", "방 크기 단위는요?"),
+    ],
+)
+def test_room_unit_needs_one_customer_room_and_a_matching_question(first, prompt):
+    history = [{"role": "user", "content": first}, {"role": "assistant", "content": prompt}]
+    assert room_unit_confirmation("cm지", history) is None
+
+
 def test_policy_answers_use_the_signed_in_seller(client, signed_in, monkeypatch):
     def policy(question, *, domain, company_id):
         assert (domain, company_id) == ("interior", 17)
@@ -198,6 +257,61 @@ def test_policy_answers_use_the_signed_in_seller(client, signed_in, monkeypatch)
     body = client.post(MESSAGES, json={"question": "배송비 얼마예요?"}, headers=WRITE).json()
     assert body["kind"] == "policy"
     assert body["sources"] == [{"title": "배송 정책 (v2)", "url": None, "text": None}]
+
+
+def test_mixed_unit_reply_and_manual_survey_edits_reach_the_seller_quote(
+    client, signed_in, monkeypatch
+):
+    prompt = "먼저 단위가 무엇인지 알려 주세요(600×700 mm인지, cm인지, 또는 다른 단위인지)."
+    quotes = []
+
+    def find(company_id, categories, *, room_mm=None):
+        quotes.append((categories, room_mm))
+        return {
+            role: QuoteItem(f"가상 {role}", role, 300_000, 900, 500, "흰색") for role in categories
+        }
+
+    monkeypatch.setattr("app.domains.interior.consultation.quote_dialogue.find_quote_items", find)
+    compose = MagicMock(
+        side_effect=[(prompt, []), ("세 가구를 확인했어요.", []), ("다시 계산했어요.", [])]
+    )
+    monkeypatch.setattr(api.generation, "compose", compose)
+    sid = str(uuid4())
+
+    def ask(text, **fields):
+        resp = client.post(
+            MESSAGES,
+            headers=WRITE,
+            json={"session_id": sid, "turn_id": str(uuid4()), "question": text, **fields},
+        )
+        assert resp.status_code == 200, resp.text
+        return resp.json()
+
+    ask("방크기는 600,700 정도 되고 책상이랑 의자는 집에 있어.")
+    answer = ask(
+        "당연히 cm지. 그리고 난 침대, 옷장, 소파를 사고 싶어. 전체적인 예산은 500만원정도야"
+    )
+    assert answer["memory"]["requirements"]["room_mm"] == [6000, 7000]
+    assert set(answer["memory"]["basket"]["categories"]) == {"bed", "wardrobe", "sofa"}
+    assert answer["memory"]["basket"]["budget"] == 5_000_000
+    assert {s["title"] for s in answer["sources"]} == {"가상 bed", "가상 wardrobe", "가상 sofa"}
+    ask(
+        "그럼 견적은 얼마예요?",
+        screen_note=json.dumps(
+            {
+                "step": "pick",
+                "room_mm": [4800, 5200],
+                "wanted": ["bed"],
+                "owned_mm": {"chair": {}},
+                "budget_krw": 700000,
+                "subtotal_krw": 1,
+            }
+        ),
+    )
+    assert quotes[-1] == (("bed",), (4800, 5200))
+    assert compose.call_args.args[2]["owned_furniture"] == ["의자"]
+    facts = compose.call_args.kwargs["facts"]["catalog"]
+    assert facts["subtotal_krw"] == 300000 and facts["remaining_krw"] == 400000
 
 
 def test_consultation_cards_receive_the_conditions_and_the_plan(

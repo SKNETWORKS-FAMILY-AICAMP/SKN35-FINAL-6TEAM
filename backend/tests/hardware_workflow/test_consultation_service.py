@@ -185,6 +185,42 @@ def test_new_plan_prices_budgets_and_complete_quote_uses_locked_build(shop):
     assert improved["validation"]["status"] in {"CONDITIONAL", "UNKNOWN"}
 
 
+def test_new_build_cpu_requires_a_cooler_with_verified_socket_and_capacity(shop):
+    rows = {r["id"]: r for r in shop.parts}
+    rows[102]["specs"]["cpu_power_limit_w"] = 200
+    request = dict(survey=SURVEY, category="cpu", budget=500_000, selected={})
+    assert [r["part"]["part_id"] for r in service.candidates(request)["passed"]] == [101]
+    rows[602]["specs"].update(cooling_limit_w=200, sockets=["other"])
+    assert [r["part"]["part_id"] for r in service.candidates(request)["passed"]] == [101]
+    rows[602]["specs"]["sockets"] = ["M1"]
+    assert {r["part"]["part_id"] for r in service.candidates(request)["passed"]} == {101, 102}
+    result = service.candidates({**request, "survey": {**SURVEY, "budget": 200_000}})
+    assert not result["passed"]
+    assert any("쿨러" in reason for reason in result["criteria"])
+
+
+def test_exact_gpu_request_survives_ranking_and_quote_validation(shop, monkeypatch):
+    rows = {r["id"]: r for r in shop.parts}
+    rows[402]["specs"]["chipset"] = "GeForce RTX 5060"
+    rows[405]["specs"]["chipset"] = "GeForce RTX 5060 Ti"
+    generate = designer.generate
+
+    def model(schema, instruction, data):
+        decision = generate(schema, instruction, data)
+        if schema is designer.Design:
+            decision.required_gpu_chipset = "rtx5060"
+        return decision
+
+    monkeypatch.setattr(designer, "generate", model)
+    survey = SURVEY | {"budget": 2_000_000, "problemNote": "RTX 5060으로 조립"}
+    service.plan(survey)
+    result = service.candidates(dict(survey=survey, category="gpu", budget=500_000, selected={}))
+    assert [c["part"]["part_id"] for c in result["passed"]] == [402]
+    with pytest.raises(InputError, match="GPU 칩셋"):
+        service.quote(survey, BUILD | {"gpu": 405})
+    assert not designer.below_minimum(survey | {"_preferences": {"gpu": "Ti로 변경"}}, rows[405])
+
+
 def test_case_shortlist_identifies_only_cases_waiting_on_psu_length(shop):
     rows = {r["id"]: r for r in shop.parts}
     rows[701]["specs"].pop("length_mm", None)
@@ -201,6 +237,29 @@ def test_case_shortlist_identifies_only_cases_waiting_on_psu_length(shop):
     assert any("파워 본체 길이" in line and "1개" in line for line in result["criteria"])
     rows[701]["specs"]["length_mm"] = 200
     assert [c["part"]["part_id"] for c in service.candidates(request)["passed"]] == [801]
+
+
+@pytest.mark.parametrize("height", [None, 210])
+def test_cooler_needs_a_fitting_case_before_recommendation_or_bundle(shop, height):
+    rows = {r["id"]: r for r in shop.parts}
+    unit = rows[601]
+    blocked = dict(unit, id=699, name="가상 대형 쿨러", source_key="fixture-699")
+    blocked["specs"] = {**unit["specs"], "height_mm": height}
+    shop.parts.append(blocked)
+    rows[101]["specs"]["included_cooler_source_key"] = blocked["source_key"]
+    selected = {k: v for k, v in BUILD.items() if k not in {"cooler", "psu", "case"}}
+    request = dict(survey=SURVEY | {"budget": 2_000_000}, budget=300_000, selected=selected)
+    coolers = service.candidates(request | {"category": "cooler"})
+    offered = {c["part"]["part_id"] for c in coolers["passed"]}
+    assert 601 in offered and 699 not in offered
+
+    # Previously selected coolers still explain what prevents completing the build.
+    psus = service.candidates(request | {"category": "psu", "selected": selected | {"cooler": 699}})
+    assert not psus["passed"]
+    assert any("쿨러" in reason and "높이" in reason for reason in psus["criteria"])
+    assert service.candidates(
+        request | {"category": "psu", "selected": selected | {"cooler": 601}}
+    )["passed"]
 
 
 def test_catalog_psu_threshold_is_rechecked_when_case_is_added(shop):
@@ -467,7 +526,7 @@ def test_local_answer_never_calls_external_provider_by_default(monkeypatch):
     provider.assert_not_called()
 
 
-def test_new_build_ranks_only_target_meeting_candidates_by_paid_units(shop):
+def test_new_build_ranks_only_target_meeting_candidates_with_retrieved_evidence(shop):
     indexed = {r["id"]: r for r in shop.parts}
     for number, units in [(401, 900), (402, 2), (403, 7), (404, 7)]:
         indexed[number]["sold_units"] = units
@@ -497,7 +556,7 @@ def test_slow_shortlist_preserves_ranking_and_reuses_decisions(
     shop, monkeypatch, first_page_passes
 ):
     sample = next(r for r in shop.parts if r["category"] == "cpu")
-    shop.parts[:] = [
+    shop.parts[:] = [r for r in shop.parts if r["category"] == "cooler"] + [
         {**sample, "id": 1000 + i, "name": f"fixture CPU {i}", "sold_units": 30 - i}
         for i in range(20)
     ]
@@ -508,6 +567,8 @@ def test_slow_shortlist_preserves_ranking_and_reuses_decisions(
     def slow_model(schema, instruction, data):
         nonlocal elapsed
         output = generate(schema, instruction, data)
+        if schema is not service.designer.Assessments:
+            return output
         batches.append([row["name"] for _, row in data["candidates"]])
         if len(batches) == 1 and not first_page_passes:
             for decision in output.decisions:
@@ -528,9 +589,9 @@ def test_slow_shortlist_preserves_ranking_and_reuses_decisions(
     assert len(batches) == (1 if first_page_passes else 2)
 
 
-def test_new_cpu_lookup_returns_one_ranked_page_without_another_model_call(shop, monkeypatch):
+def test_new_cpu_lookup_assesses_one_page_then_ranks_it_once(shop, monkeypatch):
     example = next(row for row in shop.parts if row["category"] == "cpu")
-    shop.parts[:] = [
+    shop.parts[:] = [r for r in shop.parts if r["category"] == "cooler"] + [
         {**example, "id": 1000 + i, "name": f"fixture CPU {i}", "sold_units": 30 - i}
         for i in range(20)
     ]
@@ -541,7 +602,33 @@ def test_new_cpu_lookup_returns_one_ranked_page_without_another_model_call(shop,
     result = service.candidates(dict(survey=SURVEY, category="cpu", budget=500_000, selected={}))
 
     assert [row["part"]["part_id"] for row in result["passed"]] == list(range(1000, 1010))
-    generate.assert_called_once()
+    assert [call.args[0] for call in generate.call_args_list] == [
+        service.designer.Assessments,
+        service.designer.GoalPick,
+    ]
+
+
+def test_unranked_first_page_searches_remaining_candidates_for_a_grounded_pick(shop, monkeypatch):
+    example = next(row for row in shop.parts if row["category"] == "cpu")
+    shop.parts[:] = [r for r in shop.parts if r["category"] == "cooler"] + [
+        {**example, "id": 1000 + i, "name": f"fixture CPU {i}", "sold_units": 30 - i}
+        for i in range(18)
+    ]
+    rank = designer.recommend
+    pages = []
+
+    def rank_page(survey, role, options, available):
+        pages.append({item["part"]["part_id"] for item in options})
+        if len(pages) > 1:
+            rank(survey, role, options, available)
+
+    monkeypatch.setattr(designer, "recommend", rank_page)
+    result = service.candidates(dict(survey=SURVEY, category="cpu", budget=500_000, selected={}))
+    assert len(pages) == 2 and pages[0].isdisjoint(pages[1])
+    assert len(result["passed"]) == 18
+    first = result["passed"][0]
+    assert first["recommended"] and first["part"]["part_id"] in pages[1]
+    assert any(c["code"] == "DESIGN_RANK" and c["sources"] for c in first["validation"]["checks"])
 
 
 def test_upgrade_requires_measured_improvement_and_compatible_fit(shop):
@@ -581,3 +668,103 @@ def test_identified_qvl_requires_source_and_case_includes_radiator(shop):
         )
     )
     assert [r["part"]["part_id"] for r in result["passed"]] == [802]
+
+
+def test_recommendation_needs_retrieved_evidence_and_prefers_verified_performance(
+    shop, monkeypatch
+):
+    request = dict(survey=SURVEY, category="gpu", budget=500000, selected={})
+    choices = service.candidates(request)["passed"]
+    best = next(c for c in choices if c["recommended"])
+    assert best["part"]["specs"]["tier"] == max(c["part"]["specs"]["tier"] for c in choices)
+    assert best["part"]["current_price"] > min(c["part"]["current_price"] for c in choices)
+    assert any(c["code"] == "DESIGN_RANK" and c["sources"] for c in best["validation"]["checks"])
+    monkeypatch.setattr(service.designer, "documents", lambda _: [])
+    stand_alone = [{"part": best["part"], "recommended": False, "validation": {"checks": []}}]
+    service.designer.recommend({**SURVEY, "_design": {"documents": []}}, "gpu", stand_alone, 500000)
+    assert not stand_alone[0]["recommended"]
+
+
+def test_goal_ranking_exposes_each_verified_spec_source_and_constrains_model_keys(monkeypatch):
+    import json
+    import secrets
+
+    public_url = "https://example.test/manufacturer/spec"
+    row = {
+        "part_id": 42,
+        "name": "가상 보드",
+        "current_price": 300000,
+        "specs": {"memory_slots": 4, "memory_slots_source_url": public_url},
+    }
+    source = {"chunk_key": "test-goal", "url": public_url}
+    assessment = {
+        "code": "DESIGN_GOAL",
+        "message": "목표 구성에 필요한 슬롯 확인",
+        "sources": [source],
+    }
+    options = [{"part": row, "recommended": False, "validation": {"checks": [assessment]}}]
+    monkeypatch.setattr(designer, "documents", lambda _: [])
+    monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", secrets.token_hex(8))
+
+    def respond(_key, payload):
+        request = json.loads(payload["input"])
+        opt = request["options"][0]
+        assert opt["index"] == 0
+        assert opt["specs"] == {"memory_slots": 4}
+        key, goal_key = opt["evidence_keys"]
+        assert goal_key == source["chunk_key"]
+        assert opt["verified_goal"] == assessment["message"]
+        assert request["documents"][0]["url"] == public_url
+        props = payload["text"]["format"]["schema"]["properties"]
+        assert props["index"]["anyOf"][0]["enum"] == [0]
+        assert set(props["citations"]["items"]["enum"]) == {key, goal_key}
+        assert props["spec_fields"]["items"]["enum"] == ["memory_slots"]
+        answer = {
+            "index": 0,
+            "reason": "제조사 자료에서 슬롯 네 개 확인",
+            "citations": [key],
+            "spec_fields": ["memory_slots"],
+        }
+        return {
+            "status": "completed",
+            "output": [
+                {
+                    "role": "assistant",
+                    "content": [{"type": "output_text", "text": json.dumps(answer)}],
+                }
+            ],
+        }
+
+    monkeypatch.setattr(designer.advisor, "_request_openai", respond)
+    designer.recommend({**SURVEY, "_design": {"documents": []}}, "motherboard", options, 350000)
+    assert options[0]["validation"]["checks"][-1]["sources"][0]["url"] == public_url
+
+
+@pytest.mark.parametrize("verified", [True, False])
+def test_winner_with_another_cards_spec_is_rechecked_before_selection(verified, monkeypatch):
+    doc = {"chunk_key": "game-profile", "url": "https://example.test/profile"}
+    monkeypatch.setattr(designer, "documents", lambda _: [doc])
+    options = [
+        {
+            "part": {"part_id": i, "name": f"가상 GPU {i}", "current_price": 100, "specs": specs},
+            "validation": {"checks": []},
+            "recommended": False,
+        }
+        for i, specs in enumerate(({"memory_type": "GDDR6"}, {"vram_gb": 16}))
+    ]
+    turns = []
+
+    def pick(schema, _, data):
+        turns.append([o["index"] for o in data["options"]])
+        return schema(
+            index=1 if len(turns) == 1 or verified else None,
+            citations=[doc["chunk_key"]],
+            spec_fields=["memory_type" if len(turns) == 1 else "vram_gb"],
+            reason="가상 게임 사양과 대조",
+        )
+
+    monkeypatch.setattr(designer, "generate", pick)
+    designer.recommend(SURVEY | {"_design": {}}, "gpu", options, 300)
+    assert turns == [[0, 1], [1]]
+    assert [o["part"]["part_id"] for o in options if o["recommended"]] == ([1] if verified else [])

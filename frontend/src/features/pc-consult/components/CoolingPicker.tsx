@@ -1,5 +1,11 @@
 import { useState } from "react";
 import { won, type Candidate, type CandidateResult, type FanSelection, type Part } from "../types";
+import {
+  acceptRecommendation,
+  delegatesBuild,
+  chooseShown,
+  useScreenCommand,
+} from "../../chat/screenCommands";
 import { CandidateCard } from "./CandidateCard";
 
 function method(candidate: Candidate) {
@@ -16,12 +22,14 @@ export function CoolingPicker({
   visible,
   onMore,
   onNext,
+  onRecommend,
 }: {
   result: CandidateResult;
   selected?: Part;
   budget: number;
   visible: number;
   onMore: () => void;
+  onRecommend: () => string;
   onNext: (candidate: Candidate, fans: FanSelection[]) => void;
 }) {
   const coolers = result.passed.filter((c) => c.part.specs.cooling_type !== "case_fan");
@@ -36,6 +44,28 @@ export function CoolingPicker({
     counts[part.part_id] > 0 ? [{ part, quantity: counts[part.part_id] }] : [],
   );
   const fanCost = fans.reduce((sum, f) => sum + (f.part.current_price ?? 0) * f.quantity, 0);
+  useScreenCommand(
+    (text) =>
+      acceptRecommendation.test(text) || delegatesBuild(text)
+        ? onRecommend()
+        : chooseShown(
+            text,
+            coolers.slice(0, visible),
+            (c) => c.part.name,
+            (c) => {
+              if ((c.part.current_price ?? 0) + fanCost > budget)
+                return "추가 팬을 포함한 가격이 쿨러 예산을 초과합니다.";
+              onNext(c, fans);
+              return c.part.name + " 선택";
+            },
+            "쿨러",
+            (c) => !!c.recommended,
+            true,
+          ),
+    true,
+    [fanCost, ...coolers.slice(0, visible).map((c) => c.part.source_key)].join("|"),
+    !result.handoff?.required ? onRecommend : undefined,
+  );
   return (
     <div className="pc-cooling-picker">
       {parts.length > 0 && (

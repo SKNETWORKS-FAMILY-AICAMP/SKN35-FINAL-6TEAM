@@ -68,9 +68,9 @@ test("예시 상품으로 방, 가구, 막힌 배치 고치기, 견적까지 간
 
   await expect(page.getByRole("heading", { name: "침대 고르기" })).toBeVisible();
   await page.getByTestId("candidate").first().getByRole("button").click();
-  await page.getByRole("button", { name: "책상 고르기" }).click();
+  await expect(page.getByRole("heading", { name: "책상 고르기" })).toBeVisible();
   await page.getByTestId("candidate").first().getByRole("button").click();
-  await page.getByRole("button", { name: "배치 확인하기" }).click();
+  await expect(page.getByRole("heading", { name: "배치 확인", exact: true })).toBeVisible();
   await expect(page.getByTestId("room-status")).toHaveText("걸리는 곳이 없습니다.");
 
   // 침대를 책상 자리로 옮기면 겹친다고 글로도 알려 준다.
@@ -119,13 +119,12 @@ test("같은 의자를 두 개 고르면 방에 두 개 놓이고 견적은 단�
   await page.getByRole("button", { name: "가구 고르기" }).click();
 
   await page.getByTestId("candidate").first().getByRole("button").click();
-  await page.getByRole("button", { name: "의자 고르기" }).click();
   await expect(page.getByRole("heading", { name: "의자 고르기 · 2개" })).toBeVisible();
   await expect(page.getByTestId("candidate").first()).toContainText("× 2 =");
   await page.getByTestId("candidate").first().getByRole("button").click();
 
   // 첫 의자는 책상 앞에 앉고, 둘째는 따로 놓여 이름표가 붙는다.
-  await page.getByRole("button", { name: "배치 확인하기" }).click();
+  await expect(page.getByRole("heading", { name: "배치 확인", exact: true })).toBeVisible();
   await expect(page.getByTestId("room-item-chair")).toBeAttached();
   await expect(page.getByTestId("room-item-chair-2")).toBeAttached();
   await expect(page.getByTestId("room-tag-chair-2")).toContainText("의자 2");
@@ -157,7 +156,7 @@ test("글쇠만으로 가구를 고르고 화면에서 누른 쪽으로 옮긴�
   await buy(page, "침대");
   await page.getByRole("button", { name: "가구 고르기" }).press("Enter");
   await page.getByTestId("candidate").first().getByRole("button").press("Enter");
-  await page.getByRole("button", { name: "배치 확인하기" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "배치 확인", exact: true })).toBeVisible();
 
   const tag = page.getByTestId("room-tag-bed");
   for (const turn of [false, true]) {
@@ -208,7 +207,7 @@ test("배치에서 가구를 쪽으로 고르거나, 각도 칸·손잡이로 �
   await page.getByTestId("candidate").first().getByRole("button").click();
   // 고르자마자 그 가구 앞에 손잡이가 있다. 가구를 따로 누르지 않아도 된다.
   await expect(page.getByTestId("turn-handle")).toHaveAccessibleName("침대 돌리기");
-  await page.getByRole("button", { name: "배치 확인하기" }).click();
+  await expect(page.getByRole("heading", { name: "배치 확인", exact: true })).toBeVisible();
   await expect(page.getByTestId("turn-handle")).toBeVisible();
   // 빈 바닥을 눌러 고른 것을 풀어도 첫 가구에 손잡이가 남는다.
   await page.keyboard.press("Escape");
@@ -312,9 +311,9 @@ test("휴대폰 폭에서 방이 위에 붙고 옆으로 밀리지 않는다", a
   await page.getByTestId("candidate").first().getByRole("button").click();
   await expect(page.getByTestId("room-tag-bed")).toBeInViewport();
   await noSidewaysScroll(page);
-  await page.getByRole("button", { name: "옷장 고르기" }).click();
+  await expect(page.getByRole("heading", { name: "옷장 고르기" })).toBeVisible();
   await page.getByTestId("candidate").first().getByRole("button").click();
-  await page.getByRole("button", { name: "배치 확인하기" }).click();
+  await expect(page.getByRole("heading", { name: "배치 확인", exact: true })).toBeVisible();
   await noSidewaysScroll(page);
   await page.getByRole("button", { name: "이대로 견적 보기" }).click();
   await noSidewaysScroll(page);
@@ -420,6 +419,11 @@ test("로그인한 고객은 판매점 상품을 고르고, 상담 자료가 없
       });
     }
     expect(body.memory.requirements.active).toBe(true);
+    if (questions.length === 3)
+      return route.fulfill({
+        status: 503,
+        json: { detail: "상담 자료를 아직 연결하지 않았습니다." },
+      });
     return route.fulfill({ status: 503, json: { detail: "secret" } });
   });
 
@@ -445,12 +449,25 @@ test("로그인한 고객은 판매점 상품을 고르고, 상담 자료가 없
   await expect(page.getByText("이전 기록의 문서 발췌문")).toHaveCount(0);
   await input.fill("침대 머리는 어디로 두면 좋을까요?");
   await input.press("Enter");
-  await expect(page.locator(".transcript-conversation").getByRole("alert")).toContainText(
-    "상담 모델, 자료 또는 대화 저장소",
-  );
+  await expect(
+    page
+      .locator(".consultation-transcript")
+      .getByRole("alert")
+      .filter({ hasText: "상담 모델, 자료 또는 대화 저장소" }),
+  ).toBeVisible();
   await expect(page.getByText("secret")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "배치 확인하기" }).click();
+  await input.fill("당연히 400,600 cm지");
+  await input.press("Enter");
+  await expect(page.getByTestId("voice-status")).toHaveText("상담 요청 실패");
+  await expect(
+    page
+      .locator(".consultation-transcript")
+      .getByRole("alert")
+      .filter({ hasText: "상담 자료를 불러오지 못했어요" }),
+  ).toBeVisible();
+
+  await expect(page.getByRole("heading", { name: "배치 확인", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "이대로 견적 보기" }).click();
   await expect(page.getByTestId("quote-total")).toHaveText("120,000원");
 

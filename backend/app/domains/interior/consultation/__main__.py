@@ -13,7 +13,7 @@ from app.consultation import llm
 from app.contracts.interior_consult import FurnitureMessageIn
 from app.domains.interior.admin_inventory import INTERIOR_COMPANY_ID
 
-from . import bge
+from . import bge, generation
 from .catalog_sources import search_catalog_references
 from .encoder import open_encoder
 from .retrieval import (
@@ -130,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         layout = json.loads(args.layout.read_text(encoding="utf-8-sig")) if args.layout else None
-        if not llm.enabled():
+        if not (generation.local_enabled() or llm.enabled()):
             raise RuntimeError(
                 "상담 모델이 연결되어 있지 않습니다. 서버의 상담 모델 설정을 확인해 주세요."
             )

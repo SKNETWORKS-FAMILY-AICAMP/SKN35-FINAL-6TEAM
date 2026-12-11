@@ -31,6 +31,8 @@ class QuoteItem:
     depth_mm: int | None
     color: str
     source_url: str | None = None
+    height_mm: int | None = None
+    product_type: str = ""
 
 
 @cache
@@ -72,9 +74,14 @@ def _pair_fits(first: QuoteItem, second: QuoteItem, room_mm: tuple[int, int]) ->
     return False
 
 
-def find_quote_items(
-    company_id: int, categories: tuple[str, ...], *, room_mm: tuple[int, int] | None = None
-) -> dict[str, QuoteItem]:
+def _available_items(
+    company_id: int,
+    categories: tuple[str, ...],
+    *,
+    room_mm: tuple[int, int] | None = None,
+    skus: dict[str, str] | None = None,
+    exclude_skus: tuple[str, ...] = (),
+) -> dict[str, list[QuoteItem]]:
     if type(company_id) is not int or not 0 < company_id < 2**64:
         raise ValueError("견적을 조회할 판매사의 기업 번호를 확인해 주세요.")
     if not categories:
@@ -103,6 +110,8 @@ def find_quote_items(
         if not isinstance(specs, dict):
             continue
         role = roles_by_category[category]
+        if sku in exclude_skus or (skus and role in skus and sku != skus[role]):
+            continue
         if not _is_requested_item(role, category, str(specs.get("product_type") or "").casefold()):
             continue
         item = QuoteItem(
@@ -112,11 +121,63 @@ def find_quote_items(
             _measure(specs, "width_mm"),
             _measure(specs, "depth_mm"),
             color,
-            urls.get(sku),
+            urls.get(sku)
+            or (
+                specs.get("source_url")
+                if isinstance(specs.get("source_url"), str)
+                and specs["source_url"].startswith("https://")
+                else None
+            ),
+            _measure(specs, "height_mm"),
+            str(specs.get("product_type") or ""),
         )
         if room_mm and not any(w <= room_mm[0] and d <= room_mm[1] for w, d in _orientations(item)):
             continue
         eligible[role].append(item)
+    return eligible
+
+
+def select_desk(company_id, room_mm, budget, surface, *, sku=None, exclude_skus=()):
+    candidates = _available_items(
+        company_id, ("desk",), room_mm=room_mm, exclude_skus=exclude_skus
+    )["desk"]
+    if not candidates:
+        return {}, {}
+    affordable = [item for item in candidates if budget is None or item.price <= budget]
+    ranked = affordable or candidates
+    basis = "lowest_price"
+    if surface and affordable:
+        measured = [item for item in affordable if item.width_mm and item.depth_mm]
+        if measured:
+            sign = -1 if surface == "wide" else 1
+            ranked = sorted(
+                measured, key=lambda i: (sign * i.width_mm * i.depth_mm, i.price, i.sku)
+            )
+            basis = surface
+    chosen = next((i for i in candidates if i.sku == sku), None) if sku else ranked[0]
+    if chosen is None:
+        return {}, {}
+    comparison = next((i for i in ranked if i.sku != chosen.sku), None)
+    selection = {
+        "basis": basis if chosen == ranked[0] else "previous_choice",
+        "within_budget": None if budget is None else chosen.price <= budget,
+    }
+    if comparison:
+        selection["comparison"] = {
+            "name": comparison.name,
+            "price": comparison.price,
+            "width_mm": comparison.width_mm,
+            "depth_mm": comparison.depth_mm,
+        }
+    return {"desk": chosen}, selection
+
+
+def find_quote_items(
+    company_id: int, categories: tuple[str, ...], *, room_mm=None, skus=None, exclude_skus=()
+) -> dict[str, QuoteItem]:
+    eligible = _available_items(
+        company_id, categories, room_mm=room_mm, skus=skus, exclude_skus=exclude_skus
+    )
     cheapest = {role: items[0] for role, items in eligible.items() if items}
     if not room_mm or len(eligible) != 2 or len(cheapest) != 2:
         return cheapest

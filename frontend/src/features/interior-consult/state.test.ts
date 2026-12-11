@@ -10,6 +10,7 @@ import {
   judge,
   migrate,
   quoteOf,
+  recommendedQuote,
   reducer,
   type ConsultAction,
   type ConsultState,
@@ -236,4 +237,35 @@ it("예시 상품은 크기·가격·출처가 모두 있다", () => {
     expect(item.price).toBeGreaterThan(0);
     expect(item.source_url).toMatch(/^https:\/\/www\.ikea\.com\//);
   }
+});
+
+it("추천을 수락해도 근거가 빠지거나 가격이 바뀐 구성은 한 품목도 담지 않는다", () => {
+  const state = run(ready);
+  const parts = ["00228705", "19621919"].map((sku) => ({ ...product(sku), stock: 1 }));
+  const sources = parts.map((p) => ({ url: p.source_url, title: p.name }));
+  expect(
+    recommendedQuote(
+      state,
+      parts.map((p) => [p]),
+      sources,
+      parts,
+    ),
+  ).toMatchObject({ step: "quote" });
+  expect(
+    typeof recommendedQuote(
+      state,
+      parts.map((p) => [p]),
+      sources.slice(0, 1),
+      parts,
+    ),
+  ).toBe("string");
+  expect(
+    typeof recommendedQuote(
+      state,
+      parts.map((p) => [{ ...p, price: p.price + 1 }]),
+      sources,
+      parts,
+    ),
+  ).toBe("string");
+  expect(state.picks).toEqual({});
 });

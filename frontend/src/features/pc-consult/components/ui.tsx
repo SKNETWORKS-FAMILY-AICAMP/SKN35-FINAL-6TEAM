@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { ConsultControls } from "../../chat/screenCommands";
+import { useContext, useEffect, useRef, type ReactNode } from "react";
 import type { Category, CheckStatus, Part, ValidationResult } from "../types";
 
 export function PartGlyph({ category, large = false }: { category: Category; large?: boolean }) {
@@ -191,12 +192,15 @@ export function Modal({
   children,
   onClose,
   className = "",
+  consultationInput = false,
 }: {
   title: string;
   children: ReactNode;
   onClose?: () => void;
   className?: string;
+  consultationInput?: boolean;
 }) {
+  const controls = useContext(ConsultControls);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const element = dialog.current;
@@ -243,6 +247,7 @@ export function Modal({
         )}
       </div>
       {children}
+      {consultationInput && <div className="screen-command-slot" ref={controls?.setInputHost} />}
     </dialog>
   );
 }
