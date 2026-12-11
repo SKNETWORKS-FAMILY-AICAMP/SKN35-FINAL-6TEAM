@@ -21,6 +21,7 @@ import {
 } from "../chat/screenCommands";
 import { ChatPanel } from "../chat/ChatPanel";
 import type { ChatState } from "../chat/chatState";
+import { ConsultDock } from "../consult-shell/ConsultDock";
 import { OfficeBoard } from "../office/OfficeBoard";
 import { teamNotesForOffice } from "../office/officeNotes";
 import type { OfficeState } from "../office/officeState";
@@ -573,6 +574,8 @@ export function InteriorConsult({
     setPeek(null);
     setRouteId(null);
     // 단계가 바뀌면 새 제목부터 읽게 한다. 이미 보이는 자리면 화면을 움직이지 않는다.
+    // 넓은 화면에서는 단계 칸 안에서 스크롤하니 새 단계는 맨 위에서 시작한다.
+    if (work.current) work.current.scrollTop = 0;
     const heading = work.current?.querySelector<HTMLElement>("h1");
     heading?.focus({ preventScroll: true });
     if (work.current && work.current.getBoundingClientRect().top < 0)
@@ -607,7 +610,7 @@ export function InteriorConsult({
 
   return (
     <ConsultControls.Provider value={controls}>
-      <div className="layout integrated-workspace ic-layout" data-step={step}>
+      <div className="layout integrated-workspace ic-layout consult-fill" data-step={step}>
         <div className="consultation-topline">
           <div>
             <span className="consultation-company-mark" aria-hidden="true">
@@ -877,13 +880,15 @@ export function InteriorConsult({
               <OfficeBoard state={office} quoteNote="배송비·설치비 별도" />
             )}
           </section>
+        </div>
+        <ConsultDock messageCount={chat.messages.length}>
           {chatPanel}
           {!ready && chat.error && (
             <button type="button" className="pc-button pc-secondary" onClick={retry}>
               상담 기록 다시 불러오기
             </button>
           )}
-        </div>
+        </ConsultDock>
       </div>
     </ConsultControls.Provider>
   );

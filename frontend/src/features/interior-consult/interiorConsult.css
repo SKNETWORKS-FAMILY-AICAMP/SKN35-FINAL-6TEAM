@@ -179,25 +179,6 @@
   overflow: auto;
   box-shadow: none;
 }
-.ic-side .panel.consultation-transcript {
-  flex: 0 0 auto;
-  gap: 8px;
-  padding: 14px 16px;
-}
-.ic-side .transcript-log {
-  height: auto !important;
-  min-height: 0 !important;
-  max-height: 150px !important;
-}
-.ic-side .voice-console {
-  padding: 8px 10px;
-}
-.ic-side .voice-notes {
-  display: none;
-}
-.ic-side .chat-msg {
-  white-space: pre-line;
-}
 
 /* 왼쪽: 단계 */
 .ic-journey ol {
@@ -1165,9 +1146,6 @@
     border-radius: 16px;
     scroll-margin-top: calc(38svh + 12px);
   }
-  .ic-side > .chat {
-    order: 3;
-  }
   .ic-layout[data-step="quote"] .ic-room {
     position: static;
   }
@@ -1175,8 +1153,7 @@
     scroll-margin-top: 12px;
   }
   .ic-sum {
-    /* 아래 메뉴 띠 위에 붙는다 */
-    bottom: calc(62px + env(safe-area-inset-bottom));
+    bottom: env(safe-area-inset-bottom);
     flex-wrap: nowrap;
     margin: 12px -14px -18px;
     padding: 10px 14px;

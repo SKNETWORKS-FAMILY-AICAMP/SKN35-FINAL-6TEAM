@@ -453,6 +453,7 @@ function Shell() {
           </Suspense>
         ) : demo ? (
           <IntegratedWorkspace
+            docked
             key={workspaceKey}
             source={personalSource}
             policy={personalPolicy}

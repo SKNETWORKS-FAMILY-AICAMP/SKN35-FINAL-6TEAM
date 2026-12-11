@@ -491,3 +491,53 @@ test("로그인한 고객은 판매점 상품을 고르고, 상담 자료가 없
   await expect(page.getByRole("dialog")).toContainText("가상 침대");
   await expect(page.getByRole("dialog")).toContainText("120,000원");
 });
+
+test("상담이 길어져도 화면은 늘지 않고, 접었다 펴면 대화가 남는다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await page.goto(EXAMPLE);
+  const input = page.getByLabel("채팅 입력");
+  const log = page.locator(".consultation-transcript .transcript-log");
+  for (let turn = 1; turn <= 6; turn += 1) {
+    await input.fill(`${turn}번째 말: ${"통로가 좁지 않게 놓아 주세요. ".repeat(4)}`);
+    await input.press("Enter");
+    await expect(log).toContainText(`${turn}번째 말`);
+  }
+  const overflow = () =>
+    page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+  expect(await overflow()).toBeLessThanOrEqual(0);
+
+  await page.getByRole("button", { name: "상담 닫기" }).click();
+  await expect(input).toBeHidden();
+  await page.getByRole("button", { name: "상담 열기" }).click();
+  await expect(log).toContainText("1번째 말");
+  expect(await overflow()).toBeLessThanOrEqual(0);
+});
+
+test("휴대폰에서는 상담이 아래 판이고 합계 띠는 그 위에 남는다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.goto(EXAMPLE);
+  await fillRoom(page, "330", "420");
+  await buy(page, "침대");
+  await page.getByRole("button", { name: "가구 고르기" }).click();
+  const sheet = page.locator(".consult-dock");
+  await expect(sheet).toHaveAttribute("data-size", "peek");
+  await expect(page.getByLabel("채팅 입력")).toBeVisible();
+  await expect
+    .poll(async () => {
+      const sum = (await page.locator(".ic-sum").boundingBox())!;
+      const panel = (await sheet.boundingBox())!;
+      return Math.round(sum.y + sum.height - panel.y);
+    })
+    .toBeLessThanOrEqual(1);
+
+  const grip = page.locator(".consult-dock-grip");
+  const box = (await grip.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y - 150, { steps: 4 });
+  await page.mouse.up();
+  await expect(sheet).toHaveAttribute("data-size", "half");
+  await grip.press("Enter");
+  await expect(sheet).toHaveAttribute("data-size", "peek");
+  await noSidewaysScroll(page);
+});

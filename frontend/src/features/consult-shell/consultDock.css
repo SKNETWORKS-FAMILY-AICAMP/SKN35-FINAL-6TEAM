@@ -1,0 +1,322 @@
+/* 상담 대화 칸. 화면 높이를 창에 맞추고 칸마다 안에서만 스크롤한다 */
+.consult-dock {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+.consult-dock-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+}
+.consult-dock-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: var(--fs-18);
+  line-height: 1;
+  color: var(--muted);
+  background: var(--panel);
+  cursor: pointer;
+}
+.consult-launcher {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  font-weight: 700;
+  color: var(--panel);
+  background: var(--accent);
+  box-shadow: 0 10px 24px rgb(20 26 50 / 0.22);
+  cursor: pointer;
+}
+.consult-launcher b {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: var(--fs-12);
+  color: var(--accent);
+  background: var(--panel);
+}
+.consult-launcher small {
+  font-size: var(--fs-12);
+}
+
+/* 대화창은 칸 높이를 채우고 기록만 남는 높이에서 스크롤한다 */
+.consult-dock:not([data-mode="inline"]) .panel.consultation-transcript {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 14px 16px;
+  overflow-y: auto;
+  contain: size;
+}
+.consult-dock:not([data-mode="inline"]) .transcript-conversation {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  min-height: 220px;
+  margin: 0;
+  padding-left: 0;
+  border-left: 0;
+}
+.consult-dock:not([data-mode="inline"]) .transcript-history,
+.consult-dock:not([data-mode="inline"]) .transcript-log-wrap {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+.consult-dock:not([data-mode="inline"]) .panel .transcript-log {
+  flex: 1 1 0 !important;
+  height: 0 !important;
+  min-height: 80px !important;
+  max-height: none !important;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.consult-dock:is([data-mode="column"], [data-mode="overlay"]) .transcript-header {
+  padding-right: 40px;
+}
+.consult-dock .voice-console {
+  padding: 8px 10px;
+}
+.consult-dock .chat-msg {
+  white-space: pre-line;
+}
+/* 가구 상담은 좁은 칸이라 음성 처리 안내를 접는다 */
+.ic-layout .consult-dock .voice-notes {
+  display: none;
+}
+
+@media (min-width: 760px) {
+  .app-shell-customer:has(.consult-fill) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    min-height: 600px;
+  }
+  .app-shell-customer:has(.consult-fill) > main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+  }
+  .app-shell-customer:has(.consult-fill) .workspace-footer {
+    flex: none;
+    margin-top: 10px;
+    padding-block: 8px 10px;
+  }
+  .layout.integrated-workspace.consult-fill {
+    flex: 1;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 0;
+  }
+  .consult-fill > .consult-dock[data-mode="column"] {
+    grid-column: 3;
+    grid-row: 2;
+    align-self: stretch;
+  }
+
+  /* 가구 상담: 단계 · 방 · 대화 */
+  .layout.integrated-workspace.ic-layout.consult-fill:has(
+      > .consult-dock[data-mode="column"][data-open="true"]
+    ) {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr) 380px;
+  }
+  .consult-fill.ic-layout > .ic-work {
+    align-self: stretch;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .consult-fill.ic-layout > .ic-side {
+    position: static;
+    align-self: stretch;
+    max-height: none;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  /* PC 상담: 구성 · 사무실 · 대화 */
+  .layout.integrated-workspace.consult-fill[data-layout="selection"]:has(
+      > .consult-dock[data-mode="column"][data-open="true"]
+    ) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 380px;
+  }
+  .consult-fill[data-layout="selection"] > .workspace-results,
+  .consult-fill[data-layout="selection"] > .consultation-workspace {
+    align-self: stretch;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .consult-fill[data-layout="intake"] > .consult-dock {
+    grid-column: 1;
+    grid-row: 2;
+    align-self: stretch;
+    overflow-y: auto;
+  }
+  .consult-fill[data-layout="intake"] > .consult-dock .consult-dock-body {
+    height: auto;
+  }
+  .layout.integrated-workspace.consult-fill[data-layout="intake"]
+    .consultation-workspace
+    > .office-board {
+    position: static;
+    max-height: 100%;
+    overflow-y: auto;
+  }
+
+  /* 중간 폭은 오른쪽에서 덮는다. 접은 칸은 화면 밖에 두되 크기는 지켜 대화 위치를 남긴다 */
+  .consult-dock[data-mode="overlay"],
+  .consult-dock[data-mode="column"][data-open="false"] {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(380px, 92vw);
+  }
+  .consult-dock[data-mode="overlay"] {
+    z-index: 30;
+    padding: 10px;
+    background: var(--bg);
+    box-shadow: -12px 0 32px rgb(20 26 50 / 0.16);
+  }
+  .consult-dock[data-mode="overlay"] .consult-dock-close {
+    top: 22px;
+    right: 22px;
+  }
+  .consult-dock[data-open="false"] {
+    visibility: hidden;
+    box-shadow: none;
+    transform: translateX(100%);
+  }
+}
+
+@media (max-width: 759px) {
+  .consult-dock[data-mode="sheet"] {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    padding: 0 8px calc(8px + env(safe-area-inset-bottom));
+    border-radius: 18px 18px 0 0;
+    background: var(--panel);
+    box-shadow: 0 -10px 28px rgb(20 26 50 / 0.16);
+  }
+  .consult-dock[data-mode="sheet"][data-size="half"] {
+    height: 55svh;
+  }
+  .consult-dock[data-mode="sheet"][data-size="full"] {
+    height: 88svh;
+  }
+  .consult-dock[data-mode="sheet"] .consult-dock-body {
+    flex: 1;
+  }
+  .consult-dock-grip {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: flex-end;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 40px;
+    padding: 0 6px 6px;
+    border: 0;
+    font-weight: 700;
+    color: var(--text);
+    background: transparent;
+    touch-action: none;
+  }
+  .consult-dock-grip::before {
+    content: "";
+    position: absolute;
+    top: 6px;
+    left: calc(50% - 22px);
+    width: 44px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--line);
+  }
+  .consult-dock-grip small {
+    font-weight: 600;
+    color: var(--accent);
+  }
+  .consult-dock[data-mode="sheet"] .panel.consultation-transcript {
+    padding: 4px 2px 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  /* 좁은 판에서는 음성 칸을 한 줄로 줄이고 남는 높이를 기록에 준다 */
+  .consult-dock[data-mode="sheet"] .voice-console {
+    flex-wrap: nowrap;
+    padding: 6px 8px;
+  }
+  .consult-dock[data-mode="sheet"] .voice-controls {
+    width: auto;
+    margin-left: auto;
+  }
+  .consult-dock[data-mode="sheet"] .voice-mic-button {
+    width: auto;
+  }
+  .consult-dock[data-mode="sheet"] :is(.voice-core, .voice-console-detail, .voice-notes) {
+    display: none;
+  }
+  .consult-dock[data-mode="sheet"] .transcript-conversation {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  .consult-dock[data-mode="sheet"] .panel .transcript-log {
+    min-height: 60px !important;
+  }
+  /* 접었을 때는 마이크와 입력 칸만 */
+  .consult-dock[data-mode="sheet"][data-size="peek"] .panel.consultation-transcript {
+    height: auto;
+    overflow: visible;
+    contain: none;
+  }
+  .consult-dock[data-size="peek"]
+    :is(.transcript-header, .transcript-history, .chips, .voice-help) {
+    display: none;
+  }
+  .consult-dock[data-mode="sheet"][data-size="peek"] .transcript-conversation {
+    flex: none;
+    min-height: 0;
+  }
+  .layout.integrated-workspace.consult-fill {
+    padding-bottom: var(--consult-sheet-h, 0px);
+  }
+  .consult-fill .ic-sum {
+    bottom: var(--consult-sheet-h, env(safe-area-inset-bottom));
+  }
+  .app-shell-customer:has(.consult-dock[data-mode="sheet"]) .workspace-footer {
+    padding-bottom: calc(16px + var(--consult-sheet-h, 0px));
+  }
+  .consult-fill[data-layout="intake"] > .consult-dock {
+    order: 1;
+  }
+}
