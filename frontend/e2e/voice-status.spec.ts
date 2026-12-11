@@ -45,6 +45,58 @@ async function hear(page: Page, text: string) {
   );
 }
 
+/**
+ * 한국어 음성이 있는 브라우저 읽기를 흉내 내고, 읽은 글을 모읍니다. 헤드리스 Chrome 에는 한국어 음성이 없어
+ * 실제 읽기는 2초 뒤 실패로 끝나고 음성 답이 꺼집니다. 페이지를 열기 전에 부릅니다.
+ */
+async function fakeSpeech(page: Page) {
+  await page.addInitScript(() => {
+    const said: string[] = [];
+    class Utterance {
+      text: string;
+      lang = "";
+      voice: unknown = null;
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(text: string) {
+        this.text = text;
+      }
+    }
+    const voice = { lang: "ko-KR", name: "ko", localService: true, default: true, voiceURI: "ko" };
+    let current: Utterance | null = null;
+    const synthesis = {
+      getVoices: () => [voice],
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      cancel: () => {
+        current = null;
+      },
+      speak: (utterance: Utterance) => {
+        said.push(utterance.text);
+        current = utterance;
+        setTimeout(() => {
+          if (current !== utterance) return;
+          utterance.onstart?.();
+          setTimeout(() => {
+            if (current !== utterance) return;
+            current = null;
+            utterance.onend?.();
+          }, 100);
+        });
+      },
+    };
+    Object.defineProperty(window, "speechSynthesis", { value: synthesis, configurable: true });
+    Object.assign(window, { SpeechSynthesisUtterance: Utterance, spokenTexts: said });
+  });
+}
+
+function spokenTexts(page: Page) {
+  return page.evaluate(() =>
+    (window as unknown as { spokenTexts: string[] }).spokenTexts.join(" "),
+  );
+}
+
 async function openLive(
   page: Page,
   options: {
@@ -177,7 +229,11 @@ test("조건 입력 창에서 조건을 말하면 화면이 설문을 채워 후
   page,
 }) => {
   await fakeRecognition(page);
+  await fakeSpeech(page);
   const server = await openLive(page);
+  // 음성 답을 켜야 화면이 받은 답을 소리로 읽습니다.
+  await page.getByTestId("voice-reply").click();
+  await expect(page.getByTestId("voice-reply")).toHaveAttribute("aria-pressed", "true");
   await page.locator(".pc-type-new").click();
   const bar = page.getByTestId("voice-bar-window");
   await bar.getByRole("button", { name: "마이크 켜기" }).click();
@@ -189,8 +245,16 @@ test("조건 입력 창에서 조건을 말하면 화면이 설문을 채워 후
   await expect(page.locator('.pc-steps [aria-current="step"]')).toContainText("CPU");
   // 화면이 받은 답도 소리로 읽고, 다 읽으면 다시 듣습니다.
   await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 8000 });
+  await expect.poll(() => spokenTexts(page)).toContain("조건을 반영했습니다");
   expect(server.sent).toEqual([]);
 });
+
+/** 화면이 바뀌어 막았다는 안내. 대화 말풍선과 상태 알림 칸에 함께 뜨므로 말풍선만 셉니다. */
+function blockedBubbles(page: Page) {
+  return page
+    .getByTestId("chat-assistant")
+    .filter({ hasText: "입력하는 동안 화면이 바뀌었습니다" });
+}
 
 /** 받아쓴 글에 "오공칠공"이 있으면 상품 이름을 묻습니다. 후보는 options 로 정합니다. */
 function confirmFor(options: Array<{ label: string; text: string }>) {
@@ -291,10 +355,7 @@ test("확인 질문을 두고 화면을 바꾼 뒤 한 새 요청은 바로 실�
 
   const request = "이 정도 사양이면 게임은 잘 돌아가나요";
   await hear(page, request);
-  // 안내는 대화 말풍선과 상태 알림 칸에 함께 뜹니다. 말풍선만 셉니다.
-  const blocked = page
-    .getByTestId("chat-assistant")
-    .filter({ hasText: "입력하는 동안 화면이 바뀌었습니다" });
+  const blocked = blockedBubbles(page);
   await expect(blocked).toHaveCount(1, { timeout: 8000 });
   expect(server.sent).toEqual([]);
   // 확인 질문은 거둬졌습니다. 다시 말하면 지금 화면에서 한 요청으로 보냅니다.
@@ -302,6 +363,58 @@ test("확인 질문을 두고 화면을 바꾼 뒤 한 새 요청은 바로 실�
   await hear(page, request);
   await expect.poll(() => server.sent).toEqual([request]);
   await expect(blocked).toHaveCount(1);
+});
+
+const TWO_OPTIONS = [
+  { label: "RTX 5070", text: "RTX 5070 가격 알려 주세요" },
+  { label: "RTX 5070 Ti", text: "RTX 5070 Ti 가격 알려 주세요" },
+];
+
+async function chooseFirstCpu(page: Page) {
+  await page.locator(".pc-candidate").first().getByRole("button", { name: /선택/ }).click();
+  await expect(page.locator('.pc-steps [aria-current="step"]')).not.toContainText("CPU");
+}
+
+test("확인 카드가 뜬 뒤 화면이 바뀌면 카드의 후보를 눌러도 처음 요청을 새 화면에서 실행하지 않는다", async ({
+  page,
+}) => {
+  await fakeRecognition(page);
+  const server = await openLive(page, { check: confirmFor(TWO_OPTIONS) });
+  await startSelection(page);
+  await page.getByTestId("voice-mic").click();
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+
+  await hear(page, "알티엑스 오공칠공 가격 알려 주세요");
+  const card = page.getByTestId("voice-confirm");
+  await expect(card).toBeVisible({ timeout: 8000 });
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 8000 });
+  await chooseFirstCpu(page);
+
+  await card.getByTestId("voice-confirm-option").filter({ hasText: "RTX 5070 Ti" }).click();
+  await expect(blockedBubbles(page)).toHaveCount(1, { timeout: 8000 });
+  expect(server.sent).toEqual([]);
+});
+
+test("'직접 고치기'로 채운 뒤 화면이 바뀌면 입력칸에서 보내도 새 화면에서 실행하지 않는다", async ({
+  page,
+}) => {
+  await fakeRecognition(page);
+  const server = await openLive(page, { check: confirmFor(TWO_OPTIONS) });
+  await startSelection(page);
+  await page.getByTestId("voice-mic").click();
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+
+  await hear(page, "알티엑스 오공칠공 가격 알려 주세요");
+  const card = page.getByTestId("voice-confirm");
+  await expect(card).toBeVisible({ timeout: 8000 });
+  await card.getByTestId("voice-confirm-edit").click();
+  const input = page.getByTestId("chat-input");
+  await expect(input).toHaveValue("RTX 5070 가격 알려 주세요");
+  await chooseFirstCpu(page);
+
+  await input.press("Enter");
+  await expect(blockedBubbles(page)).toHaveCount(1, { timeout: 8000 });
+  expect(server.sent).toEqual([]);
 });
 
 test("확인 카드의 '직접 고치기'로 채운 글은 입력칸에서 보내면 그대로 간다", async ({ page }) => {
