@@ -258,7 +258,8 @@ export function ChatPanel({
     onSend: send,
     onSpeechStart: captureSpeechScope,
     disabled,
-    paused,
+    // 설계 수정 중과 화면 명령이 도는 동안에는 듣지 않습니다. 그사이 한 말은 바뀐 화면에서 막히기 때문입니다.
+    paused: paused || executing,
     engine: voiceEngine,
     speechEndpoint: speechSession
       ? `/api/pc-consult/sessions/${encodeURIComponent(speechSession)}/speech`
