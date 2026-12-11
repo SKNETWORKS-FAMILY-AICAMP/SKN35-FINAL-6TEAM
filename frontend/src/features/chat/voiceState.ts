@@ -1,10 +1,13 @@
 /** Voice conversation state. Time and browser events are supplied by the adapter. */
 import type { ChatMessage } from "../../api/client";
 import {
+  asksQuestion,
   fixedEndpoint,
+  type EndpointContext,
   type EndpointDecision,
   type EndpointPolicy,
   type EndpointRule,
+  type FlushInfo,
 } from "./endpointPolicy";
 import { onlyReaction, turnIntent, type TurnIntent } from "./turnIntent";
 
@@ -36,6 +39,8 @@ export interface SentEndpoint {
   at: number;
   rule: EndpointRule;
   delayMs: number;
+  /** 말 끝 판정 B4 가 받아쓰기를 일찍 멈춰 정한 턴이면 그 사정. */
+  flush?: FlushInfo;
 }
 
 export interface VoiceState {
@@ -202,7 +207,8 @@ export type VoiceAction =
   | { type: "speech"; enabled: boolean }
   | { type: "result"; recognitionId: number; finalText: string; interimText: string; now: number }
   | { type: "activity"; recognitionId: number; speaking: boolean; now: number }
-  | { type: "recognition_ended"; recognitionId: number; now: number }
+  /** flush 는 말 끝 판정 B4 가 받아쓰기를 일찍 멈춘 끝입니다. 들은 데까지를 말로 보고 바로 판정합니다. */
+  | { type: "recognition_ended"; recognitionId: number; now: number; flush?: EndpointDecision }
   | { type: "recognition_retry"; recognitionId: number }
   /** 음성 인식이 잠깐 끊겨 attempt 번째로 다시 켜기를 기다립니다. */
   | { type: "retry_wait"; recognitionId: number; attempt: number; max: number }
@@ -427,9 +433,18 @@ function fail(
   };
 }
 
+/** 판정에 쓰는 앞뒤 사정. 기본 정책은 쓰지 않고 B4 만 씁니다. */
+export function endpointContext(state: VoiceState): EndpointContext {
+  return { listening: isListening(state), askedQuestion: asksQuestion(state.lastReply) };
+}
+
 export function createVoiceReducer(policy: EndpointPolicy) {
-  function schedule(text: string, now: number) {
-    const endpoint = policy(text);
+  function decide(state: VoiceState, text: string) {
+    return policy(text, endpointContext(state));
+  }
+
+  function schedule(state: VoiceState, text: string, now: number) {
+    const endpoint = decide(state, text);
     return { silenceAt: now + endpoint.delayMs, endpoint };
   }
 
@@ -454,7 +469,7 @@ export function createVoiceReducer(policy: EndpointPolicy) {
     }
     const text = state.queued ? `${state.queued.text} ${state.finalText}` : state.finalText;
     if (text.length > 500) return fail(state, LENGTH_ERROR, "recognition", true);
-    const endpoint = state.endpoint ?? policy(state.finalText);
+    const endpoint = state.endpoint ?? decide(state, state.finalText);
     const queued: VoiceState = {
       ...drop(state, QUEUE_NOTICE),
       silentReply: true,
@@ -525,7 +540,9 @@ export function createVoiceReducer(policy: EndpointPolicy) {
             : finalText || interimText
               ? "transcribing"
               : "listening",
-          ...(waiting ? schedule(finalText, action.now) : { silenceAt: null, endpoint: null }),
+          ...(waiting
+            ? schedule(state, finalText, action.now)
+            : { silenceAt: null, endpoint: null }),
         };
       }
       case "activity": {
@@ -535,12 +552,33 @@ export function createVoiceReducer(policy: EndpointPolicy) {
           ...state,
           speechActive: action.speaking,
           ...(waiting
-            ? schedule(state.finalText, action.now)
+            ? schedule(state, state.finalText, action.now)
             : { silenceAt: null, endpoint: null }),
         };
       }
       case "recognition_ended": {
         if (!hears(state) || action.recognitionId !== state.recognitionId) return state;
+        // B4 가 일찍 멈춘 끝: 들은 데까지를 말로 보고 바로 판정합니다(보내기 전 확인은 silence 가 그대로 합니다).
+        // 브라우저가 확정하지 못한 글도 그대로 씁니다. 그 사실은 시간 기록에 남깁니다.
+        // 답을 기다리며 듣는 중에는 일찍 멈추지 않으므로 평소 듣기만 봅니다.
+        // 받아쓰기는 여기서 다시 켜지 않습니다. 곧이어 보내거나 버리는 silence 가 한 번만 새로 켭니다.
+        if (action.flush && isListening(state)) {
+          const text = [state.finalText, state.interimText].filter(Boolean).join(" ");
+          if (text) {
+            const { flush } = action.flush;
+            return {
+              ...state,
+              finalText: text,
+              interimText: "",
+              speechActive: false,
+              silenceAt: action.now,
+              endpoint: {
+                ...action.flush,
+                ...(flush ? { flush: { ...flush, interim: state.interimText !== "" } } : {}),
+              },
+            };
+          }
+        }
         if (state.interimText) {
           return fail(
             state,
@@ -552,7 +590,7 @@ export function createVoiceReducer(policy: EndpointPolicy) {
           state.finalText && state.silenceAt !== null
             ? { silenceAt: state.silenceAt, endpoint: state.endpoint }
             : state.finalText
-              ? schedule(state.finalText, action.now)
+              ? schedule(state, state.finalText, action.now)
               : { silenceAt: null, endpoint: null };
         return {
           ...state,
@@ -599,7 +637,7 @@ export function createVoiceReducer(policy: EndpointPolicy) {
         if (local) return local;
         if (state.finalText.length > 500) return fail(state, LENGTH_ERROR, "recognition", true);
         const turnId = state.turnId + 1;
-        const endpoint = state.endpoint ?? policy(state.finalText);
+        const endpoint = state.endpoint ?? decide(state, state.finalText);
         return {
           ...state,
           phase: "sending",
@@ -619,6 +657,7 @@ export function createVoiceReducer(policy: EndpointPolicy) {
             at: action.now,
             rule: endpoint.rule,
             delayMs: endpoint.delayMs,
+            ...(endpoint.flush ? { flush: endpoint.flush } : {}),
           },
           ackFor: state.speechEnabled ? turnId : null,
           silentReply: false,

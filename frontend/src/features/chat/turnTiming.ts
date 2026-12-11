@@ -25,7 +25,9 @@ export type TurnMark =
   /** 측정 화면에서 마이크 소리 크기로 잡은 실제 목소리 끝. 판정 전의 마지막 목소리입니다(voiceTrace). */
   | "voiceEnd"
   /** 판정 뒤 2초 안에 목소리가 다시 난 시각. 판정 때 목소리가 이어지고 있었으면 판정 시각입니다. */
-  | "voiceAfterEndpoint";
+  | "voiceAfterEndpoint"
+  /** 말 끝 판정 B4 가 받아쓰기를 일찍 멈춘 시각(?eot=b). */
+  | "flush";
 
 /** 받아쓴 글 확인 결과. 글은 남기지 않고 상태와 시간만 남깁니다. */
 export interface CheckInfo {
@@ -60,6 +62,11 @@ export interface TurnRecord {
   reading: { server: number; browser: number; fallback: number; fetchMs: number[] };
   /** 받아쓴 글 확인(상품 이름). 음성 턴에서 확인을 거친 경우만 있습니다. */
   check?: CheckInfo;
+  /**
+   * 말 끝 판정 B4 가 받아쓰기를 일찍 멈춰 보낸 턴(?eot=b). trigger 는 voice(목소리 끝) 또는 stall(소리는 이어지는데 글이 멈춤),
+   * interim 은 브라우저가 확정하지 않아 잠정 글을 그대로 보낸 경우입니다. 아니면 null.
+   */
+  flush: { trigger: "voice" | "stall"; interim: boolean } | null;
 }
 
 export interface IntervalSummary {
@@ -161,6 +168,10 @@ export interface VoiceChecks {
   cutoffDuringAudio: number;
   /** 실제 목소리 끝에서 판정까지 2초가 넘은 턴. */
   slowEndpoint: number;
+  /** 말 끝 판정 B4 가 받아쓰기를 일찍 멈춰 보낸 턴과, 그 가운데 주변 소리 상한으로 멈춘 턴, 잠정 글을 보낸 턴. */
+  flushed: number;
+  flushStall: number;
+  flushInterim: number;
 }
 
 export function voiceChecks(records: readonly TurnRecord[]): VoiceChecks {
@@ -169,8 +180,16 @@ export function voiceChecks(records: readonly TurnRecord[]): VoiceChecks {
     cutoffSuspected: 0,
     cutoffDuringAudio: 0,
     slowEndpoint: 0,
+    flushed: 0,
+    flushStall: 0,
+    flushInterim: 0,
   };
-  for (const { marks } of records) {
+  for (const { marks, flush } of records) {
+    if (flush) {
+      checks.flushed++;
+      if (flush.trigger === "stall") checks.flushStall++;
+      if (flush.interim) checks.flushInterim++;
+    }
     if (marks.voiceEnd !== undefined) {
       checks.measured++;
       if (marks.endpoint !== undefined && marks.endpoint - marks.voiceEnd > SLOW_ENDPOINT_MS)
@@ -213,7 +232,11 @@ export class TurnTimer {
     turnId: number,
     source: TurnRecord["source"],
     marks: Partial<Record<TurnMark, number>> = {},
-    endpoint: { rule: EndpointRule; delayMs: number } | null = null,
+    endpoint: {
+      rule: EndpointRule;
+      delayMs: number;
+      flush?: { trigger: "voice" | "stall"; interim: boolean };
+    } | null = null,
   ): void {
     if (this.find(turnId)) return;
     this.records.push({
@@ -230,6 +253,9 @@ export class TurnTimer {
       queued: false,
       sentenceGapsMs: [],
       reading: { server: 0, browser: 0, fallback: 0, fetchMs: [] },
+      flush: endpoint?.flush
+        ? { trigger: endpoint.flush.trigger, interim: endpoint.flush.interim }
+        : null,
     });
     if (this.records.length > this.limit) this.records.splice(0, this.records.length - this.limit);
     this.changed();
@@ -313,6 +339,7 @@ export class TurnTimer {
           check: record.check
             ? { ...record.check, mentions: record.check.mentions.map((m) => ({ ...m })) }
             : undefined,
+          flush: record.flush ? { ...record.flush } : null,
         })),
       };
     }

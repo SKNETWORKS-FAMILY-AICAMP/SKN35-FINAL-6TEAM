@@ -84,6 +84,7 @@ const PAGE_ENGINE: VoiceEngineOptions = {
   tts: PAGE_VOICE_FLAGS.tts === "browser" ? "browser" : "auto",
   injectRecognition: PAGE_VOICE_FLAGS.inject,
   shapeSpeech: PAGE_VOICE_FLAGS.shape,
+  eot: PAGE_VOICE_FLAGS.eot,
 };
 // 바닥에서 이만큼 안쪽에 있으면 새 기록이 올 때 따라 내려갑니다.
 const FOLLOW_GAP = 48;
@@ -816,7 +817,7 @@ export function ChatPanel({
           </p>
         )}
       </div>
-      {showTimings && <VoiceTimingPanel timer={voice.timer} />}
+      {showTimings && <VoiceTimingPanel timer={voice.timer} eot={voice.eot} />}
       {mounted &&
         !consoleInView &&
         (voiceActive || voice.state.awaitingReply) &&

@@ -18,6 +18,7 @@ interface Recognition {
   onspeechend: (() => void) | null;
   onaudiostart: (() => void) | null;
   start(): void;
+  stop(): void;
   abort(): void;
 }
 
@@ -73,6 +74,11 @@ export interface SpeechAdapter {
   recognitionSupported: boolean;
   synthesisSupported: boolean;
   listen(callbacks: RecognitionCallbacks): () => void;
+  /**
+   * 말 끝 판정 B4(?eot=b): 지금 듣는 받아쓰기를 멈추고 들은 데까지 확정해 달라고 합니다.
+   * 확정 결과(result)와 끝 신호(ended)는 평소처럼 옵니다. 없는 어댑터에서는 B4 를 쓰지 않습니다.
+   */
+  finish?(): void;
   speak(text: string, callbacks: SpeakCallbacks, options?: SpeakOptions): () => void;
   /** 영문 이름을 원문대로 받아 읽는 경로인지(서버 음성). 그러면 숫자만 말로 바꿔 보냅니다. */
   keepsNames?(): boolean;
@@ -144,6 +150,8 @@ export function createBrowserSpeech(): SpeechAdapter {
   const synthesisSupported = !!synthesis && typeof SpeechSynthesisUtterance !== "undefined";
   // Chrome 은 첫 getVoices 호출에서 목록을 불러오기 시작합니다. 첫 답 전에 미리 깨워 둡니다.
   if (synthesisSupported) synthesis?.getVoices();
+  /** 지금 듣는 받아쓰기. finish 가 멈출 대상입니다. */
+  let active: Recognition | null = null;
   return {
     voiceLocality() {
       if (!synthesisSupported || !synthesis) return null;
@@ -158,6 +166,13 @@ export function createBrowserSpeech(): SpeechAdapter {
     },
     recognitionSupported: !!Constructor,
     synthesisSupported,
+    finish() {
+      try {
+        active?.stop();
+      } catch {
+        /* Already ended. */
+      }
+    },
     listen(callbacks) {
       if (!Constructor) {
         callbacks.failed(
@@ -166,6 +181,7 @@ export function createBrowserSpeech(): SpeechAdapter {
         return () => {};
       }
       const recognition = new Constructor();
+      active = recognition;
       let stopped = false;
       recognition.lang = "ko-KR";
       recognition.continuous = true;
@@ -208,6 +224,7 @@ export function createBrowserSpeech(): SpeechAdapter {
       }
       return () => {
         stopped = true;
+        if (active === recognition) active = null;
         recognition.onresult = null;
         recognition.onerror = null;
         recognition.onend = null;
