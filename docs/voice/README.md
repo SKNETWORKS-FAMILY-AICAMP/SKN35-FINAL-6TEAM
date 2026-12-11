@@ -152,7 +152,7 @@ flowchart LR
 |---|---|---|
 | 단위 시험 | `npm test` | 없음 |
 | 음성 엔진 흐름 61건 | `PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-lab.spec.ts` | 개발 서버 |
-| 상태 줄 8건 | `PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-status.spec.ts` | 개발 서버 |
+| 상태 줄 9건 | `PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-status.spec.ts` | 개발 서버 |
 | 끼어들기 감지기와 주변 소리 재기 5건(가짜 마이크) | `PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-barge-in-mic.spec.ts` | 개발 서버. 다른 말소리를 넣으려면 `FAKE_MIC_SPEECH=<16kHz 모노 16비트 WAV 경로>` |
 | 실서버 10턴 | `VOICE_LIVE=1 PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-live.spec.ts` | 개발 서버 + 백엔드 + 공용 DB + OpenAI 키(비용 있음) |
 | 백엔드 음성 경로 | `uv run --directory backend --frozen pytest tests/unit/consultation -q` | 없음 |
