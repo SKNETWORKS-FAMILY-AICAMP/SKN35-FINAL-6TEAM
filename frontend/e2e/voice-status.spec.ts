@@ -250,6 +250,60 @@ test("확인 질문 뒤 화면이 바뀐 다음 '네'라고 하면 처음 요청
   expect(server.sent).toEqual([]);
 });
 
+test("상담 화면에서 확인 질문에 '네'라고 답하면 화면이 그대로일 때 처음 요청을 보낸다", async ({
+  page,
+}) => {
+  await fakeRecognition(page);
+  const server = await openLive(page, {
+    check: confirmFor([{ label: "RTX 5070 Ti", text: "RTX 5070 Ti 가격 알려 주세요" }]),
+  });
+  await startSelection(page);
+  await page.getByTestId("voice-mic").click();
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+
+  await hear(page, "알티엑스 오공칠공 가격 알려 주세요");
+  await expect(page.getByTestId("voice-confirm")).toBeVisible({ timeout: 8000 });
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 8000 });
+  await hear(page, "네");
+  await expect.poll(() => server.sent).toEqual(["RTX 5070 Ti 가격 알려 주세요"]);
+  await expect(page.getByText("입력하는 동안 화면이 바뀌었습니다")).toHaveCount(0);
+});
+
+test("확인 질문을 두고 화면을 바꾼 뒤 한 새 요청은 바로 실행하지 않고, 다시 말하면 지금 화면에서 보낸다", async ({
+  page,
+}) => {
+  await fakeRecognition(page);
+  const server = await openLive(page, {
+    check: confirmFor([
+      { label: "RTX 5070", text: "RTX 5070 가격 알려 주세요" },
+      { label: "RTX 5070 Ti", text: "RTX 5070 Ti 가격 알려 주세요" },
+    ]),
+  });
+  await startSelection(page);
+  await page.getByTestId("voice-mic").click();
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+
+  await hear(page, "알티엑스 오공칠공 가격 알려 주세요");
+  await expect(page.getByTestId("voice-confirm")).toBeVisible({ timeout: 8000 });
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 8000 });
+  await page.locator(".pc-candidate").first().getByRole("button", { name: /선택/ }).click();
+  await expect(page.locator('.pc-steps [aria-current="step"]')).not.toContainText("CPU");
+
+  const request = "이 정도 사양이면 게임은 잘 돌아가나요";
+  await hear(page, request);
+  // 안내는 대화 말풍선과 상태 알림 칸에 함께 뜹니다. 말풍선만 셉니다.
+  const blocked = page
+    .getByTestId("chat-assistant")
+    .filter({ hasText: "입력하는 동안 화면이 바뀌었습니다" });
+  await expect(blocked).toHaveCount(1, { timeout: 8000 });
+  expect(server.sent).toEqual([]);
+  // 확인 질문은 거둬졌습니다. 다시 말하면 지금 화면에서 한 요청으로 보냅니다.
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 8000 });
+  await hear(page, request);
+  await expect.poll(() => server.sent).toEqual([request]);
+  await expect(blocked).toHaveCount(1);
+});
+
 test("확인 카드의 '직접 고치기'로 채운 글은 입력칸에서 보내면 그대로 간다", async ({ page }) => {
   await fakeRecognition(page);
   const server = await openLive(page, {
