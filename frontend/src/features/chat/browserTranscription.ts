@@ -17,6 +17,7 @@ export const BROWSER_TALK_FINISH_MS = 1500;
 export const BROWSER_TALK_START_MS = 8000;
 /** 누르는 동안 받아쓰기가 스스로 끝나면 다시 켭니다(Chrome 은 조용하면 끊습니다). 한 번 누르는 사이의 상한. */
 export const BROWSER_TALK_RESTARTS = 5;
+const OPEN_FAILED = "마이크를 열지 못했습니다. 브라우저 권한을 확인해 주세요.";
 
 interface Take {
   stop: () => void;
@@ -26,6 +27,8 @@ interface Take {
   interimText: string;
   restarts: number;
   finishing: boolean;
+  /** 받아쓰기가 끝났고 다시 켜지 않습니다(상한, 오류). 보내기는 끝 신호를 기다리지 않습니다. */
+  closed: boolean;
   error: string | null;
   autoStop: ReturnType<typeof setTimeout> | undefined;
   /** 보내기를 누른 뒤 끝 신호를 기다리는 쪽. */
@@ -73,6 +76,7 @@ export function createBrowserTranscriber(adapter: SpeechAdapter): Transcriber {
           return;
         }
         current.error = reason;
+        current.closed = true;
         if (current.finishing) current.done?.();
         else onAutoStop();
       },
@@ -91,6 +95,15 @@ export function createBrowserTranscriber(adapter: SpeechAdapter): Transcriber {
     current.finalText = "";
     current.interimText = "";
     if (current.restarts >= BROWSER_TALK_RESTARTS) {
+      current.closed = true;
+      // 마이크가 열리기 전에 상한에 닿았으면 들은 것이 없으므로 열지 못한 것으로 한 번만 알립니다.
+      if (current.opened) {
+        const { reject } = current.opened;
+        current.opened = null;
+        release(current);
+        reject(new TranscriptionError(OPEN_FAILED));
+        return;
+      }
       onAutoStop();
       return;
     }
@@ -124,6 +137,7 @@ export function createBrowserTranscriber(adapter: SpeechAdapter): Transcriber {
         interimText: "",
         restarts: 0,
         finishing: false,
+        closed: false,
         error: null,
         autoStop: undefined,
         done: null,
@@ -135,9 +149,7 @@ export function createBrowserTranscriber(adapter: SpeechAdapter): Transcriber {
           if (!current.opened) return;
           current.opened = null;
           release(current);
-          reject(
-            new TranscriptionError("마이크를 열지 못했습니다. 브라우저 권한을 확인해 주세요."),
-          );
+          reject(new TranscriptionError(OPEN_FAILED));
         }, BROWSER_TALK_START_MS);
         current.opened = {
           resolve: () => {
@@ -158,7 +170,8 @@ export function createBrowserTranscriber(adapter: SpeechAdapter): Transcriber {
       if (!current) return "";
       current.finishing = true;
       clearTimeout(current.autoStop);
-      if (adapter.finish) {
+      // 받아쓰기가 이미 끝났으면(상한, 오류) 끝 신호가 다시 오지 않으므로 기다리지 않습니다.
+      if (adapter.finish && !current.closed) {
         // 브라우저에 들은 데까지 확정해 달라고 하고, 끝 신호를 잠깐 기다립니다.
         await new Promise<void>((resolve) => {
           const timer = setTimeout(resolve, BROWSER_TALK_FINISH_MS);

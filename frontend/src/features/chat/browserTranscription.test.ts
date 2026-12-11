@@ -153,6 +153,41 @@ describe("누르고 말하기(브라우저 받아쓰기)", () => {
     expect(restarts).toHaveBeenCalledTimes(1);
   });
 
+  it("다시 켜기 상한으로 끝난 받아쓰기는 보내기에서 끝 신호를 기다리지 않는다", async () => {
+    const fake = fakeAdapter();
+    // 끝난 받아쓰기는 확정을 부탁해도 끝 신호를 다시 보내지 않습니다.
+    fake.onFinish(null);
+    const auto = vi.fn();
+    const talk = createBrowserTranscriber(fake.adapter);
+    const started = talk.start(auto);
+    fake.last().ready?.();
+    await started;
+    fake.last().result("그래픽카드", "");
+    for (let index = 0; index <= BROWSER_TALK_RESTARTS; index++) fake.last().ended();
+    expect(auto).toHaveBeenCalledTimes(1);
+    let text: string | null = null;
+    void talk.stop().then((heard) => {
+      text = heard;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text).toBe("그래픽카드");
+  });
+
+  it("마이크가 열리기 전에 다시 켜기 상한에 닿으면 열지 못한 것으로 한 번만 알린다", async () => {
+    const fake = fakeAdapter();
+    const auto = vi.fn();
+    const talk = createBrowserTranscriber(fake.adapter);
+    const started = talk.start(auto);
+    const failure = expect(started).rejects.toThrow("마이크를 열지 못했습니다");
+    for (let index = 0; index <= BROWSER_TALK_RESTARTS; index++) fake.last().ended();
+    await failure;
+    expect(auto).not.toHaveBeenCalled();
+    expect(fake.sessions.at(-1)?.stopped).toBe(true);
+    // 열기를 기다리던 타이머도 치워져 나중에 오류가 또 나지 않습니다.
+    await vi.advanceTimersByTimeAsync(BROWSER_TALK_START_MS);
+    expect(auto).not.toHaveBeenCalled();
+  });
+
   it("취소하면 보내기를 기다리던 쪽도 취소되고 받아쓰기를 닫는다", async () => {
     const fake = fakeAdapter();
     fake.onFinish(null);

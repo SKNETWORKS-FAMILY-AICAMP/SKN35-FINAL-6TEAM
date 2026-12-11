@@ -302,6 +302,38 @@ test("끼어들기 B 는 사람 소리가 이어지면 멈추고, 그 전에 엿
   expect(parsed.turns[0].barge).toEqual({ trigger: "voice", ducked: false, carried: 6 });
 });
 
+test("끼어들기 B 는 즉시 반응('네, 잠시만요')을 읽는 중에 끼어든 말에서 읽던 소리를 걷어 낸다", async ({
+  page,
+}) => {
+  await open(page, 2500, "&barge=b");
+  await say(page, "그래픽카드 추천해 주세요");
+  const during = await page.evaluate(
+    () =>
+      new Promise<boolean | null>((resolve) => {
+        const started = Date.now();
+        const tick = () => {
+          const lab = window.__voiceLab;
+          const ack = document.querySelector('[data-testid="voice-lab-spoken"] li')?.textContent;
+          if (lab?.speaking() && ack) {
+            lab.duck(true);
+            // 스피커로 나간 즉시 반응이 먼저 받아쓰이고, 고객 말이 그 뒤에 붙습니다.
+            const echo = ack.replace(/[,.]/g, "");
+            resolve(lab.say(`${echo} 그거 말고 게이밍용으로`));
+          } else if (Date.now() - started > 5000) resolve(null);
+          else setTimeout(tick, 2);
+        };
+        tick();
+      }),
+  );
+  expect(during).toBe(true);
+  await expect(spoken(page).first()).toHaveAttribute("data-cancelled", "true");
+  await expect(page.getByTestId("chat-user")).toHaveCount(2, { timeout: 8000 });
+  // 읽던 즉시 반응('네, …')은 걷히고 고객 말만 다음 턴이 됩니다.
+  await expect(page.getByTestId("chat-user").last().locator(".transcript-content")).toHaveText(
+    "그거 말고 게이밍용으로",
+  );
+});
+
 test("끼어들기 B 는 소리를 줄이기 조금 전에 들은 다른 말로도 바로 멈춘다", async ({ page }) => {
   await open(page, 100, "&barge=b");
   await say(page, "그래픽카드 추천해 주세요");
