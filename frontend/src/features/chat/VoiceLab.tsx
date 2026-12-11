@@ -7,6 +7,7 @@
  * &real-detector          끼어들기 감지기만 진짜(마이크 소리 크기). 시험은 Chrome 가짜 마이크에 합성 소리 파일을 넣어 돌립니다
  * &voice-debug            실제 말 끝 측정. 끼어들기를 꺼도 감지기를 돌려 목소리 끝 시각을 시간 표에 남깁니다
  * &eot=b                  말 끝 판정 B4. 감지기가 잡은 목소리 끝에서 받아쓰기를 일찍 확정합니다(상담 화면과 같음)
+ * &barge=b                끼어들기 B. 읽는 동안에도 받아쓰고, 사람 소리에 읽는 소리를 줄였다가 멈춥니다(상담 화면과 같음)
  */
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { SelectionMap, Survey } from "../pc-consult/types";
@@ -42,6 +43,8 @@ const REAL_DETECTOR = new URLSearchParams(window.location.search).has("real-dete
 interface DetectorLog {
   startedAt: number | null;
   events: { speaking: boolean; at: number }[];
+  /** 끼어들기 B 의 소리 줄이기(true)와 되돌리기(false) 신호. */
+  ducks: { on: boolean; at: number }[];
 }
 
 function loggedDetector(log: DetectorLog): ActivityDetector {
@@ -50,9 +53,11 @@ function loggedDetector(log: DetectorLog): ActivityDetector {
   return {
     supported: real.supported,
     lastLoudAt: () => real.lastLoudAt?.() ?? null,
+    learnVoice: (since) => real.learnVoice?.(since),
     ...(measureAmbient ? { measureAmbient } : {}),
-    start(listener, context, failed) {
+    start(listener, context, failed, options) {
       log.startedAt = Date.now();
+      const duck = options?.duck;
       return real.start(
         (speaking, at, voiceAt) => {
           log.events.push({ speaking, at });
@@ -60,6 +65,17 @@ function loggedDetector(log: DetectorLog): ActivityDetector {
         },
         context,
         failed,
+        options && {
+          ...options,
+          ...(duck
+            ? {
+                duck: (on: boolean, at: number, voiceAt: number) => {
+                  log.ducks.push({ on, at });
+                  duck(on, at, voiceAt);
+                },
+              }
+            : {}),
+        },
       );
     },
   };
@@ -149,6 +165,14 @@ declare global {
       activity: () => DetectorLog;
       /** 감지기로 주변 소리를 ms 동안 잽니다(&real-detector 면 진짜 마이크). 잴 수 없으면 null. */
       ambient: (ms: number) => Promise<AmbientStats | null>;
+      /** 끼어들기 B: 가짜 감지기로 소리 줄이기 신호(사람 소리 150ms)를 보냅니다. false 면 되돌리기. */
+      duck: (on: boolean) => boolean;
+      /** B4: 가짜 감지기로 먼 주변 말소리 신호를 보냅니다. 목소리 기준을 켠 감지(?barge=b, ?eot=b)에서만 true. */
+      ambientTalk: () => boolean;
+      /** B4: 훅이 손님 목소리로 배우라고 한 횟수. */
+      learned: () => number;
+      /** 끼어들기 B: 가짜 읽기가 지금 소리를 줄였는지와 줄인 횟수. */
+      ducks: () => { on: boolean; count: number };
     };
   }
 }
@@ -169,7 +193,7 @@ export default function VoiceLab() {
     selected: {},
   });
   const { chat, sendChat } = useChat(api, context);
-  const [detectorLog] = useState<DetectorLog>(() => ({ startedAt: null, events: [] }));
+  const [detectorLog] = useState<DetectorLog>(() => ({ startedAt: null, events: [], ducks: [] }));
   const [fakes] = useState(() => {
     if (!FAKE) return null;
     const fakeDetector = REAL_DETECTOR ? null : createFakeDetector();
@@ -179,6 +203,9 @@ export default function VoiceLab() {
       /** 가짜 감지기로 말소리 신호를 한 번 보냅니다. 진짜 감지기일 때는 보낼 곳이 없어 false. */
       userSpeaks: () => fakeDetector?.userSpeaks() ?? false,
       voice: (speaking: boolean) => fakeDetector?.voice(speaking) ?? false,
+      duck: (on: boolean) => fakeDetector?.duck(on) ?? false,
+      ambientTalk: () => fakeDetector?.ambient() ?? false,
+      learned: () => fakeDetector?.learned() ?? 0,
     };
   });
   const engine = useMemo<VoiceEngineOptions>(() => {
@@ -191,6 +218,7 @@ export default function VoiceLab() {
       // 실제 말 끝 측정은 상담 화면과 같이 ?voice-debug 일 때만 켭니다(끄면 끼어들기 스위치가 감지기를 멈춥니다).
       measureVoice: PAGE_VOICE_FLAGS.debug,
       eot: PAGE_VOICE_FLAGS.eot,
+      barge: PAGE_VOICE_FLAGS.barge,
       timer: new TurnTimer(),
       ...(speech ? { speech } : {}),
       ...(fakes ? { detector: fakes.detector } : {}),
@@ -216,8 +244,16 @@ export default function VoiceLab() {
         lockDuringReply.current = on;
       },
       readings: () => engine.timer?.snapshot().map((record) => record.reading) ?? [],
-      activity: () => ({ startedAt: detectorLog.startedAt, events: [...detectorLog.events] }),
+      activity: () => ({
+        startedAt: detectorLog.startedAt,
+        events: [...detectorLog.events],
+        ducks: [...detectorLog.ducks],
+      }),
       ambient: (ms) => fakes.detector.measureAmbient?.(ms).result ?? Promise.resolve(null),
+      duck: (on) => fakes.duck(on),
+      ducks: () => fakes.speech.ducks(),
+      ambientTalk: () => fakes.ambientTalk(),
+      learned: () => fakes.learned(),
     };
     return () => {
       delete window.__voiceLab;

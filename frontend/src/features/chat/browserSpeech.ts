@@ -90,6 +90,11 @@ export interface SpeechAdapter {
   prepare?(text: string, options?: { keep?: boolean }): void;
   /** 미리 받은 것과 진행 중인 요청을 모두 버립니다. 그만 읽기·끼어들기·새 질문 때 부릅니다. */
   cancelAll?(): void;
+  /**
+   * 끼어들기 B(?barge=b): 사람 소리가 잡히는 동안 읽는 소리를 줄입니다(on). 다음 문장에도 이어지고 false 로 되돌립니다.
+   * 서버 음성만 줄일 수 있습니다. 브라우저 음성은 읽는 도중 크기를 바꿀 수 없어 이 함수가 없습니다.
+   */
+  duck?(on: boolean): void;
   /** 사용자 동작(클릭·Enter) 안에서 불러 소리 재생을 허용받습니다. */
   unlock?(): void;
   /** 서버 읽기 설정과 상품 이름 사전을 불러옵니다. 없거나 실패하면 null. */

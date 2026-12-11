@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   ECHO_EARLY_MS,
   ECHO_WINDOW_MS,
+  dropCompactPrefix,
   isEcho,
   rememberSpoken,
+  splitOverheard,
+  trimOverheard,
   type SpokenLine,
 } from "./echoGuard";
 
@@ -108,5 +111,60 @@ describe("스피커 소리 거르기", () => {
     for (let index = 0; index < 6; index += 1)
       lines = rememberSpoken(lines, { texts: [`문장 ${index}`], at: index });
     expect(lines.map((line) => line.texts[0])).toEqual(["문장 2", "문장 3", "문장 4", "문장 5"]);
+  });
+});
+
+describe("끼어들기 B: 읽는 동안 들은 글 나누기", () => {
+  const LINES = [
+    "그래픽카드는 RTX 5070 을 추천해 드려요.",
+    "그래픽카드는 알티엑스 오공칠공을 추천해 드려요.",
+  ];
+
+  it("앞쪽 스피커 소리를 걷어 내고 그 뒤 고객 말을 남긴다", () => {
+    expect(splitOverheard("추천해 드려요 잠깐만요", LINES)).toEqual({
+      echo: "추천해 드려요",
+      customer: "잠깐만요",
+    });
+    // 받아쓰기가 조금 틀린 스피커 소리(추천해요)도 걷어 냅니다.
+    expect(splitOverheard("추천해요 아니요 그거 말고요", LINES).customer).toBe(
+      "아니요 그거 말고요",
+    );
+  });
+
+  it("읽는 글에 없는 말로 시작하면 전부 고객 말이고, 한 글자 답은 걷지 않는다", () => {
+    expect(splitOverheard("예산 바꿀게요", LINES)).toEqual({ echo: "", customer: "예산 바꿀게요" });
+    expect(splitOverheard("네", ["네, 잠시만요."])).toEqual({ echo: "", customer: "네" });
+  });
+
+  it("전부 스피커 소리면 고객 말이 없다", () => {
+    expect(splitOverheard("그래픽카드는 알티엑스", LINES).customer).toBe("");
+  });
+
+  it("띄어쓰기와 부호를 빼고 앞부분을 걷어 낸다", () => {
+    expect(dropCompactPrefix("추천해 드려요. 잠깐만요", "추천해드려요")).toBe("잠깐만요");
+    expect(dropCompactPrefix("추천해", "추천해드려요")).toBe("");
+    expect(dropCompactPrefix("잠깐만요", "추천해드려요")).toBeNull();
+    expect(dropCompactPrefix("그대로", "")).toBe("그대로");
+  });
+
+  it("넘겨받은 받아쓰기는 결과가 쌓여도 정한 앞부분만 걷어 낸다", () => {
+    const echo = { compact: "추천해드려요", lines: LINES };
+    // 끼어들 때는 잠정 글에 스피커 소리와 고객 말이 섞여 있었습니다.
+    expect(trimOverheard("", "추천해 드려요 잠깐", echo)).toEqual({
+      finalText: "",
+      interimText: "잠깐",
+    });
+    // 나중에 확정되면 확정 글 앞에서 걷어 냅니다.
+    expect(trimOverheard("추천해 드려요 잠깐만요", "", echo)).toEqual({
+      finalText: "잠깐만요",
+      interimText: "",
+    });
+    // 스피커 소리 일부만 확정됐으면 나머지는 잠정 글 앞에서 걷어 냅니다.
+    expect(trimOverheard("추천해", "드려요 잠깐만", echo)).toEqual({
+      finalText: "",
+      interimText: "잠깐만",
+    });
+    // 받아쓰기가 앞을 고쳐 쓰면 낱말 단위로 견줍니다.
+    expect(trimOverheard("추천해요 잠깐만요", "", echo).finalText).toBe("잠깐만요");
   });
 });

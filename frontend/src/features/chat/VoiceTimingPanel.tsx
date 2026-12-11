@@ -1,7 +1,13 @@
 /** ?voice-debug 에서만 보이는 턴 시간 표. 숫자만 보여 주고 받아쓴 글은 보여 주지 않습니다. */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AMBIENT_CANCELLED, AMBIENT_MS, type AmbientRun, type AmbientStats } from "./micActivity";
-import { SLOW_ENDPOINT_MS, summarize, voiceChecks, type TurnTimer } from "./turnTiming";
+import {
+  SLOW_ENDPOINT_MS,
+  summarize,
+  voiceChecks,
+  type TurnRecord,
+  type TurnTimer,
+} from "./turnTiming";
 
 const RULE_LABEL: Record<string, string> = {
   final: "끝맺음",
@@ -14,6 +20,20 @@ const RULE_LABEL: Record<string, string> = {
 
 function ms(value: number | null | undefined) {
   return value === null || value === undefined ? "-" : `${value}`;
+}
+
+/** 끼어든 턴: 목소리부터 읽기 멈춤까지(ms), 멈춘 사정, 넘겨받은 첫머리 글자 수. */
+function bargeDetail(record: TurnRecord) {
+  const { bargeVoice, bargeStop } = record.marks;
+  const stop =
+    bargeVoice !== undefined && bargeStop !== undefined
+      ? ` 멈춤 ${Math.round(bargeStop - bargeVoice)}`
+      : "";
+  const barge = record.barge;
+  if (!barge) return stop;
+  return `${stop}${barge.trigger === "text" ? "(다른 말)" : ""}${barge.ducked ? "(소리 줄임)" : ""}${
+    barge.carried > 0 ? ` 첫머리 ${barge.carried}자` : ""
+  }`;
 }
 
 /** 주변 소리 재기 한 번의 결과 줄. 소리 크기는 dBFS(0 이 가장 큼)입니다. */
@@ -32,10 +52,13 @@ function ambientLine(stats: AmbientStats, count: number) {
 export function VoiceTimingPanel({
   timer,
   eot = "a",
+  barge = "a",
   measureAmbient = null,
 }: {
   timer: TurnTimer;
   eot?: "a" | "b";
+  /** 끼어들기 방식(?barge=b 면 b). 내보내기에 같이 남깁니다. */
+  barge?: "a" | "b";
   measureAmbient?: ((durationMs: number) => AmbientRun) | null;
 }) {
   const records = useSyncExternalStore(timer.subscribe, timer.snapshot, timer.snapshot);
@@ -44,6 +67,8 @@ export function VoiceTimingPanel({
   const recent = records.slice(-5).reverse();
   const ambient = timer.ambient();
   const lastAmbient = ambient.at(-1);
+  /** 손님 목소리보다 한참 작은 말소리로 보고 말로 치지 않은 횟수(B4). */
+  const ambientTalk = timer.ambientTalk();
   /** 재는 중이면 남은 초, 아니면 null. */
   const [ambientLeft, setAmbientLeft] = useState<number | null>(null);
   const [ambientError, setAmbientError] = useState<string | null>(null);
@@ -77,7 +102,7 @@ export function VoiceTimingPanel({
   }
 
   function download() {
-    const blob = new Blob([timer.exportJson({ userAgent: navigator.userAgent, eot })], {
+    const blob = new Blob([timer.exportJson({ userAgent: navigator.userAgent, eot, barge })], {
       type: "application/json",
     });
     const url = URL.createObjectURL(blob);
@@ -92,7 +117,8 @@ export function VoiceTimingPanel({
     <section className="voice-timing" aria-label="음성 턴 시간 기록" data-testid="voice-timing">
       <div className="voice-timing-head">
         <h3>
-          턴 시간 기록 (ms, 최근 {records.length}턴{eot === "b" ? ", 말 끝 판정 B4" : ""})
+          턴 시간 기록 (ms, 최근 {records.length}턴{eot === "b" ? ", 말 끝 판정 B4" : ""}
+          {barge === "b" ? ", 끼어들기 B" : ""})
         </h3>
         <div>
           <button type="button" onClick={download} data-testid="voice-timing-export">
@@ -122,6 +148,11 @@ export function VoiceTimingPanel({
             : ambientError !== null
               ? `주변 소리를 재지 못했습니다. ${ambientError}`
               : lastAmbient && ambientLine(lastAmbient, ambient.length)}
+        </p>
+      )}
+      {ambientTalk > 0 && (
+        <p className="voice-timing-checks" data-testid="voice-ambient-talk">
+          손님 목소리보다 작은 주변 말소리 {ambientTalk}번(말로 치지 않음)
         </p>
       )}
       <table>
@@ -176,7 +207,7 @@ export function VoiceTimingPanel({
                   : ""}
                 {` · 첫 소리 ${ms(since(firstAudio))} · 내용 ${ms(since(firstContentAudio))}`}
                 {record.ack ? " · 즉시 반응" : ""}
-                {record.bargeIn ? " · 끼어듦" : ""}
+                {record.bargeIn ? ` · 끼어듦${bargeDetail(record)}` : ""}
               </li>
             );
           })}

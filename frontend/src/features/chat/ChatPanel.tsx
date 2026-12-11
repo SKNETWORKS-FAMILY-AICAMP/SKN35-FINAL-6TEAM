@@ -68,6 +68,7 @@ const PAGE_ENGINE: VoiceEngineOptions = {
   injectRecognition: PAGE_VOICE_FLAGS.inject,
   shapeSpeech: PAGE_VOICE_FLAGS.shape,
   eot: PAGE_VOICE_FLAGS.eot,
+  barge: PAGE_VOICE_FLAGS.barge,
 };
 // 바닥에서 이만큼 안쪽에 있으면 새 기록이 올 때 따라 내려갑니다.
 const FOLLOW_GAP = 48;
@@ -238,18 +239,19 @@ export function ChatPanel({
     reading: phase === "speaking",
     toggleMic: voice.toggleMic,
     stopReading: voice.stopReading,
-    talk: voice.serverTranscription
-      ? {
-          label: voice.talkStarting
-            ? "마이크 여는 중"
-            : voice.recording
-              ? "보내기"
-              : "누르고 말하기",
-          pressed: voice.recording,
-          disabled: voice.talkStarting || (!voice.recording && busy),
-          run: () => void voice.talk(),
-        }
-      : null,
+    talk:
+      voice.serverTranscription || voice.browserTalk
+        ? {
+            label: voice.talkStarting
+              ? "마이크 여는 중"
+              : voice.recording
+                ? "보내기"
+                : "누르고 말하기",
+            pressed: voice.recording,
+            disabled: voice.talkStarting || (!voice.recording && busy),
+            run: () => void voice.talk(),
+          }
+        : null,
   };
   const voiceActive = micEnabled || speechEnabled || voice.recording;
   // 말로 상담하는 동안에는 첫 화면 카드·안내 대신 대화를 챗봇처럼 크게 보여 줍니다.
@@ -709,6 +711,7 @@ export function ChatPanel({
         <VoiceTimingPanel
           timer={voice.timer}
           eot={voice.eot}
+          barge={voice.barge}
           measureAmbient={voice.measureAmbient}
         />
       )}

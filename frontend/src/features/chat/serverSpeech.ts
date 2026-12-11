@@ -22,6 +22,14 @@ export interface AudioSourceLike {
   stop(): void;
 }
 
+export interface GainNodeLike {
+  gain: {
+    value: number;
+    setTargetAtTime?(target: number, startTime: number, timeConstant: number): unknown;
+  };
+  connect(destination: unknown): unknown;
+}
+
 export interface AudioContextLike {
   readonly state: string;
   readonly currentTime: number;
@@ -29,6 +37,8 @@ export interface AudioContextLike {
   resume(): Promise<void>;
   decodeAudioData(data: ArrayBuffer): Promise<AudioBufferLike>;
   createBufferSource(): AudioSourceLike;
+  /** 있으면 소리를 줄이는 마디(끼어들기 B)를 거쳐 냅니다. */
+  createGain?(): GainNodeLike;
   close?(): Promise<void>;
 }
 
@@ -55,6 +65,10 @@ export const PROGRESS_MS = 300;
 /** 끝 신호가 오지 않을 때 음성 길이에 더해 기다리는 시간. */
 export const END_SLACK_MS = 2000;
 export const CIRCUIT_OPEN_MS = 60_000;
+/** 끼어들기 B 가 사람 소리를 잡았을 때 읽는 소리 크기(약 -10dB). */
+export const DUCK_GAIN = 0.3;
+/** 소리 크기를 바꿀 때 따라가는 시간 상수(초). 딸깍 소리가 나지 않을 만큼만 부드럽게 바꿉니다. */
+const DUCK_TIME_CONSTANT_S = 0.02;
 const FAILURES_TO_OPEN = 2;
 /** 미리 받는 답 문장 수 상한. 계속 들고 있는 고정 문장(즉시 반응·진행 안내)은 세지 않습니다. */
 const MAX_ENTRIES = 6;
@@ -100,6 +114,9 @@ export function createServerSpeech(options: ServerSpeechOptions): SpeechAdapter 
   const audioSupported = options.createContext !== undefined || audioConstructor() !== undefined;
   const entries = new Map<string, Entry>();
   let context: AudioContextLike | null | undefined;
+  /** 서버 음성이 거쳐 나가는 소리 크기 마디. 장치(context)마다 하나입니다. */
+  let output: { context: AudioContextLike; node: GainNodeLike } | null = null;
+  let ducked = false;
   let enabled = false;
   let failures = 0;
   let openUntil = 0;
@@ -116,6 +133,28 @@ export function createServerSpeech(options: ServerSpeechOptions): SpeechAdapter 
       }
     }
     return context;
+  }
+
+  /** 소리를 내보낼 곳. 소리 크기 마디를 만들 수 있으면 그것을 거칩니다. */
+  function destination(context: AudioContextLike): unknown {
+    if (!context.createGain) return context.destination;
+    if (output?.context !== context) {
+      const node = context.createGain();
+      node.connect(context.destination);
+      node.gain.value = ducked ? DUCK_GAIN : 1;
+      output = { context, node };
+    }
+    return output.node;
+  }
+
+  function setDuck(on: boolean) {
+    ducked = on;
+    if (!output) return;
+    const target = on ? DUCK_GAIN : 1;
+    const { gain } = output.node;
+    if (gain.setTargetAtTime)
+      gain.setTargetAtTime(target, output.context.currentTime, DUCK_TIME_CONSTANT_S);
+    else gain.value = target;
   }
 
   /** 회로: 닫힘이면 씀. 열린 시간이 지나면 시험 요청 하나만 보냅니다. */
@@ -327,7 +366,7 @@ export function createServerSpeech(options: ServerSpeechOptions): SpeechAdapter 
       if (context.state !== "running") return toBrowser();
       const node = context.createBufferSource();
       node.buffer = buffer;
-      node.connect(context.destination);
+      node.connect(destination(context));
       node.onended = () => {
         if (source !== node) return;
         source = null;
@@ -412,6 +451,7 @@ export function createServerSpeech(options: ServerSpeechOptions): SpeechAdapter 
     speak,
     prepare,
     cancelAll,
+    duck: setDuck,
     voiceLocality() {
       // 즉시 반응을 미리 받아 두므로 서버 경로는 기기 음성처럼 바로 읽힙니다.
       return available() ? "local" : (fallback.voiceLocality?.() ?? null);
@@ -425,6 +465,8 @@ export function createServerSpeech(options: ServerSpeechOptions): SpeechAdapter 
       for (const [text, entry] of entries) drop(text, entry);
       const opened = context;
       context = undefined;
+      output = null;
+      ducked = false;
       if (opened) void opened.close?.().catch(() => undefined);
       fallback.release?.();
     },

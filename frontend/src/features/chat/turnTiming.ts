@@ -28,7 +28,13 @@ export type TurnMark =
   /** 판정 뒤 2초 안에 목소리가 다시 난 시각. 판정 때 목소리가 이어지고 있었으면 판정 시각입니다. */
   | "voiceAfterEndpoint"
   /** 말 끝 판정 B4 가 받아쓰기를 일찍 멈춘 시각(?eot=b). */
-  | "flush";
+  | "flush"
+  /** 이 턴의 답을 읽는 중에 끼어든 사람 목소리가 시작된 시각(감지기). */
+  | "bargeVoice"
+  /** 끼어들어 읽기를 멈춘 시각. */
+  | "bargeStop"
+  /** 끼어들기 B(?barge=b)가 사람 소리로 보고 읽는 소리를 처음 줄인 시각. */
+  | "duck";
 
 /** 받아쓴 글 확인 결과. 글은 남기지 않고 상태와 시간만 남깁니다. */
 export interface CheckInfo {
@@ -68,6 +74,11 @@ export interface TurnRecord {
    * interim 은 브라우저가 확정하지 않아 잠정 글을 그대로 보낸 경우입니다. 아니면 null.
    */
   flush: { trigger: "voice" | "stall"; interim: boolean } | null;
+  /**
+   * 이 턴의 답을 읽다가 끼어들기로 멈춘 사정. trigger 는 voice(사람 소리가 이어짐) 또는 text(소리를 줄인 뒤 읽는 글과 다른 말이 들림),
+   * ducked 는 멈추기 전에 소리를 줄였는지, carried 는 멈출 때 이미 받아써 다음 말로 넘긴 글자 수(끼어들기 B)입니다. 글은 남기지 않습니다.
+   */
+  barge: { trigger: "voice" | "text"; ducked: boolean; carried: number } | null;
 }
 
 export interface IntervalSummary {
@@ -90,7 +101,8 @@ export type IntervalKey =
   | "server"
   | "reading"
   | "gap"
-  | "speechFetch";
+  | "speechFetch"
+  | "bargeStop";
 
 /** signed 구간은 음수도 셉니다. 목소리가 끝나기 전에 판정했으면 음수로 남아야 해서입니다. */
 const INTERVALS: {
@@ -130,6 +142,7 @@ const INTERVALS: {
   { key: "reading", label: "답 읽는 시간", from: "firstContentAudio", to: "readingDone" },
   { key: "gap", label: "문장 사이 공백" },
   { key: "speechFetch", label: "서버 음성 받기" },
+  { key: "bargeStop", label: "끼어든 목소리부터 읽기 멈춤", from: "bargeVoice", to: "bargeStop" },
 ];
 
 export const TURN_LIMIT = 50;
@@ -222,6 +235,8 @@ export function summarize(records: readonly TurnRecord[]): IntervalSummary[] {
 export class TurnTimer {
   private records: TurnRecord[] = [];
   private ambientRuns: readonly AmbientStats[] = [];
+  /** 손님 목소리보다 한참 작은 말소리(먼 주변 말소리)가 들린 횟수(B4). 턴 기록을 비우면 같이 비웁니다. */
+  private ambientTalkCount = 0;
   private listeners = new Set<() => void>();
   private version = 0;
   private snapshotCache: { version: number; records: readonly TurnRecord[] } = {
@@ -260,6 +275,7 @@ export class TurnTimer {
       flush: endpoint?.flush
         ? { trigger: endpoint.flush.trigger, interim: endpoint.flush.interim }
         : null,
+      barge: null,
     });
     if (this.records.length > this.limit) this.records.splice(0, this.records.length - this.limit);
     this.changed();
@@ -280,6 +296,14 @@ export class TurnTimer {
     const record = this.find(turnId);
     if (!record || record[flag]) return;
     record[flag] = true;
+    this.changed();
+  }
+
+  /** 끼어들기로 읽기를 멈춘 사정. 한 턴에 처음 것만 남깁니다. */
+  barge(turnId: number, info: NonNullable<TurnRecord["barge"]>): void {
+    const record = this.find(turnId);
+    if (!record || record.barge) return;
+    record.barge = { ...info };
     this.changed();
   }
 
@@ -328,8 +352,17 @@ export class TurnTimer {
 
   clear(): void {
     this.records = [];
+    this.ambientTalkCount = 0;
     this.changed();
   }
+
+  /** 먼 주변 말소리가 한 번 들렸습니다(B4). 시각과 소리는 남기지 않고 횟수만 셉니다. */
+  noteAmbientTalk(): void {
+    this.ambientTalkCount++;
+    this.changed();
+  }
+
+  ambientTalk = (): number => this.ambientTalkCount;
 
   /** 주변 소리 재기 결과를 남깁니다(최근 AMBIENT_LIMIT 번). 턴 기록을 비워도 남깁니다. */
   addAmbient(stats: AmbientStats): void {
@@ -352,6 +385,7 @@ export class TurnTimer {
             ? { ...record.check, mentions: record.check.mentions.map((m) => ({ ...m })) }
             : undefined,
           flush: record.flush ? { ...record.flush } : null,
+          barge: record.barge ? { ...record.barge } : null,
         })),
       };
     }
@@ -378,6 +412,7 @@ export class TurnTimer {
         summary: summarize(records),
         voiceChecks: voiceChecks(records),
         ambient: this.ambientRuns,
+        ambientTalk: this.ambientTalkCount,
         turns: records.map((record) => ({
           ...record,
           marks: Object.fromEntries(

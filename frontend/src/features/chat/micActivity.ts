@@ -22,14 +22,35 @@ export interface ActivityDetector {
     listener: (speaking: boolean, at: number, voiceAt?: number) => void,
     context: () => SpeakingContext,
     failed: (reason: string) => void,
+    options?: DetectorOptions,
   ): () => void;
   /** 마지막으로 큰 소리가 난 프레임의 시각(ms). 감지 중이 아니거나 아직 없으면 null. 말 끝 판정 B4 가 씁니다. */
   lastLoudAt?(): number | null;
+  /**
+   * since 뒤에 끝난(또는 이어지는) 말소리 구간을 손님 목소리로 배웁니다. 보낸 음성 턴마다 부릅니다.
+   * voiceFloor 로 켠 감지에서만 씁니다. 크기 값만 메모리에 두고 소리는 남기지 않습니다.
+   */
+  learnVoice?(since: number): void;
   /**
    * 주변 소리 재기(?voice-debug). 상담 마이크와 따로 마이크를 열어 정한 시간 동안 소리 크기만 보고,
    * 같은 판정기로 말소리로 잡힌 횟수를 셉니다. 소리는 남기지 않습니다.
    */
   measureAmbient?(durationMs: number): AmbientRun;
+}
+
+/**
+ * 끼어들기 B(?barge=b). 상담원이 읽는 중에는 사람 소리가 STAGED_GATE.duckMs 이어지면 duck(true) 로 소리를 줄이고,
+ * bargeMs 이어져야 끼어들기(listener 의 시작 신호)로 봅니다. 그 전에 소리가 그치면 duck(false) 가 옵니다.
+ */
+export interface DetectorOptions {
+  staged?: boolean;
+  duck?: (on: boolean, at: number, voiceAt: number) => void;
+  /**
+   * 손님 목소리 크기를 배워(learnVoice), 그보다 VOICE_MARGIN_DB 넘게 작은 소리는 말소리로 보지 않습니다.
+   * 그런 소리가 말소리만큼 이어지면 ambient 로 알립니다(먼 주변 말소리, TV).
+   */
+  voiceFloor?: boolean;
+  ambient?: (at: number) => void;
 }
 
 /** 주변 소리 재기 결과. 소리 크기(dBFS)와 판정 수만 담습니다. */
@@ -74,6 +95,12 @@ export interface GateOptions {
   releaseMs: number;
   /** 어떤 경우에도 이보다 작은 소리는 말로 보지 않습니다(dBFS). */
   minDb: number;
+  /** 상담원이 읽는 중에 사람 소리가 이만큼 이어지면 소리를 줄입니다(duck). 0 이면 하지 않습니다. */
+  duckMs: number;
+  /** 상담원이 읽는 중에는 사람 소리가 이만큼 이어져야 끼어들기로 봅니다. 0 이면 windowMs 를 씁니다. */
+  bargeMs: number;
+  /** 배운 손님 목소리보다 이만큼(dB) 넘게 작은 소리는 말소리로 보지 않습니다. 0 이면 배우지 않습니다. */
+  voiceMarginDb: number;
 }
 
 export const DEFAULT_GATE: GateOptions = {
@@ -85,7 +112,25 @@ export const DEFAULT_GATE: GateOptions = {
   echoMarginDb: 10,
   releaseMs: 400,
   minDb: -55,
+  duckMs: 0,
+  bargeMs: 0,
+  voiceMarginDb: 0,
 };
+
+/** 끼어들기 B: 150ms 에 소리를 줄이고 400ms 에 멈춥니다. 읽지 않을 때의 판정은 DEFAULT_GATE 와 같습니다. */
+export const STAGED_GATE: GateOptions = { ...DEFAULT_GATE, duckMs: 150, bargeMs: 400 };
+/** 소리를 줄인 뒤 사람 소리가 이만큼 없으면 되돌립니다. */
+export const UNDUCK_MS = 300;
+/** 끼어들기 B 가 재는 사람 소리 구간은 조용한 틈이 이보다 길면 끊긴 것으로 봅니다(음절 사이 틈은 이어짐). */
+export const RUN_GAP_MS = 120;
+/** 손님 목소리(최근 말의 가운데 크기)보다 이만큼 넘게 작은 소리는 말소리로 보지 않습니다(먼 주변 말소리, TV). */
+export const VOICE_MARGIN_DB = 20;
+/** 손님 목소리 크기는 이만큼의 말을 배운 뒤부터 씁니다. */
+export const VOICE_MIN_SAMPLES = 2;
+/** 최근 이만큼의 말로 손님 목소리 크기를 잡습니다. */
+const VOICE_SAMPLES = 5;
+/** 한 번 크게 말한 것이 기준을 끌어올리지 않게, 배운 말 가운데 가장 작은 것보다 이만큼은 낮게 둡니다. */
+const VOICE_LOWEST_MARGIN_DB = 10;
 
 export interface GateFrame {
   at: number;
@@ -94,7 +139,18 @@ export interface GateFrame {
   utteranceStartedAt: number | null;
 }
 
-export type GateEvent = "start" | "end" | null;
+/**
+ * duck·unduck 은 STAGED_GATE 처럼 duckMs 가 있을 때 상담원이 읽는 중에만 나옵니다.
+ * ambient 는 voiceMarginDb 가 있고 손님 목소리를 배운 뒤, 평소 문턱은 넘지만 손님 목소리보다 한참 작은 소리가
+ * 말소리만큼 이어질 때 구간마다 한 번 나옵니다(상담원이 읽지 않을 때만).
+ */
+export type GateEvent = "start" | "end" | "duck" | "unduck" | "ambient" | null;
+
+function median(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
 
 /** 바닥값을 천천히 따라가는 비율. 말소리일 때는 배우지 않습니다. */
 const FLOOR_ALPHA = 0.05;
@@ -127,7 +183,50 @@ export function createEnergyGate(options: GateOptions = DEFAULT_GATE) {
   let decidedUtterance: number | null = null;
   /** 이 문장은 보호 시간을 두지 않습니다. */
   let carryOver = false;
-  const window: { at: number; db: number; loud: boolean }[] = [];
+  /** 상담원이 읽는 중에 사람 소리로 보여 소리를 줄인 상태(STAGED_GATE). */
+  let ducked = false;
+  /** 끼어들기 B: 지금 이어지는 큰 소리 구간의 첫 프레임 시각. RUN_GAP_MS 넘게 조용하면 끊습니다. */
+  let runStart: number | null = null;
+  /** loud 는 손님 목소리 기준까지 넘은 프레임, base 는 평소 문턱만 넘은 프레임입니다(목소리를 배우기 전에는 같음). */
+  const window: { at: number; db: number; loud: boolean; base: boolean }[] = [];
+  /** 최근 손님 말의 가운데 크기(dB). */
+  const voiceSamples: number[] = [];
+  /** 지금 말소리 구간의 큰 프레임 크기와, 그 사이 상담원이 읽은 적이 있는지(그런 구간은 메아리가 섞여 배우지 않음). */
+  let segment: { dbs: number[]; speaking: boolean; learned: boolean } | null = null;
+  /** 마지막으로 끝난 말소리 구간. */
+  let lastSegment: { endAt: number; db: number; speaking: boolean; learned: boolean } | null = null;
+  /** 평소 문턱만 넘은 소리가 말소리만큼 이어져 ambient 를 알린 구간이 아직 이어지는지. */
+  let ambientOpen = false;
+  let lastBaseLoudAt = 0;
+
+  /** 기본 판정: 최근 windowMs 창이 차 있고 큰 프레임이 비율 이상이면 창 안 첫 큰 소리 시각, 아니면 null. */
+  function held(at: number, key: "loud" | "base" = "loud"): number | null {
+    const recent = window.filter((item) => at - item.at <= options.windowMs);
+    if (!recent.length || at - recent[0].at < options.windowMs * 0.9) return null;
+    const loud = recent.filter((item) => item[key]);
+    return loud.length && loud.length / recent.length >= options.ratio ? loud[0].at : null;
+  }
+
+  /** 손님 목소리 기준(dB). 배우지 않았거나 덜 배웠으면 null. */
+  function voiceFloor(): number | null {
+    if (options.voiceMarginDb <= 0 || voiceSamples.length < VOICE_MIN_SAMPLES) return null;
+    return Math.min(
+      median(voiceSamples) - options.voiceMarginDb,
+      Math.min(...voiceSamples) - VOICE_LOWEST_MARGIN_DB,
+    );
+  }
+
+  /**
+   * 지금 큰 소리 구간이 첫 큰 소리부터 마지막 큰 소리까지 length 넘게 이어졌고 그 사이 큰 프레임이 비율 이상이면
+   * 첫 큰 소리 시각, 아니면 null. 끝에 붙은 조용한 프레임은 이어진 시간으로 세지 않습니다.
+   */
+  function lasted(length: number): number | null {
+    if (runStart === null || lastLoudAt - runStart < length) return null;
+    const start = runStart;
+    const since = window.filter((item) => item.at >= start && item.at <= lastLoudAt);
+    const loud = since.filter((item) => item.loud).length;
+    return since.length && loud / since.length >= options.ratio ? start : null;
+  }
 
   function recentLoudShare(at: number): number {
     const recent = window.filter((item) => at - item.at <= CARRY_WINDOW_MS);
@@ -161,44 +260,124 @@ export function createEnergyGate(options: GateOptions = DEFAULT_GATE) {
         frame.speaking &&
         frame.utteranceStartedAt !== null &&
         frame.at - frame.utteranceStartedAt < options.utteranceGuardMs;
-      const loud = !warming && !guarded && frame.db > threshold(frame.speaking);
+      const base = !warming && !guarded && frame.db > threshold(frame.speaking);
+      const floor = voiceFloor();
+      const loud = base && (floor === null || frame.db > floor);
 
       if (!active) {
         // 바닥값은 말소리가 아닐 때만 배웁니다. 준비 시간과 문장 시작 직후에는 빨리 배웁니다.
         // 문장 시작 직후에 들리는 소리는 거의 우리 목소리가 되돌아온 것이라 그 크기를 기준으로 삼습니다.
+        // 손님 목소리보다 작아 말로 보지 않은 소리(base)도 바닥값으로는 배우지 않습니다.
         if (frame.speaking) {
-          if (guarded || !loud)
+          if (guarded || !base)
             echoFloor += (guarded ? FAST_ALPHA : FLOOR_ALPHA) * (frame.db - echoFloor);
-        } else if (!loud) {
+        } else if (!base) {
           idleFloor += (warming ? FAST_ALPHA : FLOOR_ALPHA) * (frame.db - idleFloor);
         }
       }
       if (warming || guarded) {
         window.length = 0;
+        runStart = null;
+        // 새 문장 첫머리(보호 시간)에는 줄인 소리를 되돌립니다. 그 문장 소리로 다시 판정합니다.
+        if (ducked) {
+          ducked = false;
+          return "unduck";
+        }
         return null;
       }
 
-      window.push({ at: frame.at, db: frame.db, loud });
-      while (window.length && frame.at - window[0].at > options.windowMs) window.shift();
-      if (loud) lastLoudAt = frame.at;
+      window.push({ at: frame.at, db: frame.db, loud, base });
+      const keep = Math.max(options.windowMs, options.bargeMs);
+      while (window.length && frame.at - window[0].at > keep) window.shift();
+      if (loud) {
+        runStart ??= frame.at;
+        lastLoudAt = frame.at;
+      } else if (runStart !== null && frame.at - lastLoudAt > RUN_GAP_MS) runStart = null;
+      if (base) lastBaseLoudAt = frame.at;
+      if (ambientOpen && frame.at - lastBaseLoudAt >= options.releaseMs) ambientOpen = false;
+      if (active && segment) {
+        if (loud) segment.dbs.push(frame.db);
+        if (frame.speaking) segment.speaking = true;
+      }
 
       if (!active) {
-        const span = window.length ? frame.at - window[0].at : 0;
-        const loudCount = window.filter((item) => item.loud).length;
-        if (span >= options.windowMs * 0.9 && loudCount / window.length >= options.ratio) {
+        // 상담원이 읽는 중에는 끼어들기 B 기준(사람 소리가 bargeMs 이어짐)을 씁니다. 읽지 않을 때는 그대로입니다.
+        const staged = frame.speaking && options.bargeMs > 0;
+        const run = staged ? lasted(options.bargeMs) : held(frame.at);
+        if (run !== null) {
           active = true;
-          edgeAt = window.find((item) => item.loud)?.at ?? frame.at;
+          ducked = false;
+          edgeAt = run;
+          segment = {
+            dbs: window.filter((item) => item.loud && item.at >= run).map((item) => item.db),
+            speaking: frame.speaking,
+            learned: false,
+          };
           return "start";
+        }
+        if (staged && options.duckMs > 0 && !ducked) {
+          const onset = lasted(options.duckMs);
+          if (onset !== null) {
+            ducked = true;
+            edgeAt = onset;
+            return "duck";
+          }
+        }
+        if (ducked && (!frame.speaking || frame.at - lastLoudAt >= UNDUCK_MS)) {
+          ducked = false;
+          return "unduck";
+        }
+        // 손님 목소리보다 한참 작은 소리가 말소리만큼 이어집니다(먼 주변 말소리). 구간마다 한 번 알립니다.
+        if (floor !== null && !frame.speaking && !ambientOpen && held(frame.at, "base") !== null) {
+          ambientOpen = true;
+          return "ambient";
         }
         return null;
       }
       if (frame.at - lastLoudAt >= options.releaseMs) {
         active = false;
         window.length = 0;
+        runStart = null;
         edgeAt = lastLoudAt;
+        if (segment?.dbs.length)
+          lastSegment = {
+            endAt: lastLoudAt,
+            db: median(segment.dbs),
+            speaking: segment.speaking,
+            learned: segment.learned,
+          };
+        segment = null;
         return "end";
       }
       return null;
+    },
+    /**
+     * since 뒤에 끝난(또는 아직 이어지는) 말소리 구간을 손님 목소리로 배웁니다. 상담원이 읽는 중에 들린 구간은
+     * 메아리가 섞여 배우지 않고, 한 구간은 한 번만 배웁니다.
+     */
+    learnVoice(since: number) {
+      if (options.voiceMarginDb <= 0) return;
+      let db: number | null = null;
+      if (active && segment && !segment.speaking && !segment.learned && segment.dbs.length) {
+        segment.learned = true;
+        db = median(segment.dbs);
+      } else if (
+        !active &&
+        lastSegment &&
+        !lastSegment.speaking &&
+        !lastSegment.learned &&
+        lastSegment.endAt >= since
+      ) {
+        lastSegment.learned = true;
+        db = lastSegment.db;
+      }
+      if (db === null) return;
+      voiceSamples.push(db);
+      if (voiceSamples.length > VOICE_SAMPLES) voiceSamples.shift();
+    },
+    /** 손님 목소리 기준(dB). 배우기 전이면 null. */
+    get voiceFloor() {
+      return voiceFloor();
     },
     get floors() {
       return { idleFloor, echoFloor };
@@ -374,19 +553,26 @@ export function createMicActivityDetector(): ActivityDetector {
   return {
     supported: support !== null,
     lastLoudAt: () => running?.lastLoudAt ?? null,
-    start(listener, context, failed) {
+    learnVoice: (since) => running?.learnVoice(since),
+    start(listener, context, failed, options) {
       if (!support) {
         failed("이 브라우저에서는 끼어들기를 쓸 수 없습니다.");
         return () => {};
       }
-      const gate = createEnergyGate();
+      const gate = createEnergyGate({
+        ...(options?.staged ? STAGED_GATE : DEFAULT_GATE),
+        voiceMarginDb: options?.voiceFloor ? VOICE_MARGIN_DB : 0,
+      });
       running = gate;
       const close = openMicLevels(
         support,
         (now, db) => {
           const { speaking, utteranceStartedAt } = context();
           const event = gate.update({ at: now, db, speaking, utteranceStartedAt });
-          if (event) listener(event === "start", now, gate.edgeAt ?? now);
+          if (event === "duck") options?.duck?.(true, now, gate.edgeAt ?? now);
+          else if (event === "unduck") options?.duck?.(false, now, now);
+          else if (event === "ambient") options?.ambient?.(now);
+          else if (event) listener(event === "start", now, gate.edgeAt ?? now);
         },
         () => failed("마이크를 열지 못해 끼어들기를 껐습니다. 그만 읽기 버튼으로 멈출 수 있어요."),
       );

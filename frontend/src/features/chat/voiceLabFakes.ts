@@ -10,6 +10,7 @@ import {
   summarizeAmbient,
   type ActivityDetector,
   type AmbientStats,
+  type DetectorOptions,
 } from "./micActivity";
 import type { ChatApi } from "./useChat";
 
@@ -85,6 +86,8 @@ export interface FakeSpeech extends SpeechAdapter {
   /** 지금 소리가 나는 문장이 있는지. */
   speaking(): boolean;
   spoken: SpokenEntry[];
+  /** 끼어들기 B 가 지금 읽는 소리를 줄였는지와, 줄인 횟수. */
+  ducks(): { on: boolean; count: number };
 }
 
 export function createFakeSpeech(onChange: () => void): FakeSpeech {
@@ -94,6 +97,7 @@ export function createFakeSpeech(onChange: () => void): FakeSpeech {
   let finishes = 0;
   let finalizeOnFinish = true;
   const spoken: SpokenEntry[] = [];
+  const duckState = { on: false, count: 0 };
   return {
     recognitionSupported: true,
     synthesisSupported: true,
@@ -124,6 +128,11 @@ export function createFakeSpeech(onChange: () => void): FakeSpeech {
       }, 0);
     },
     finished: () => finishes,
+    duck(on) {
+      if (on && !duckState.on) duckState.count++;
+      duckState.on = on;
+    },
+    ducks: () => ({ ...duckState }),
     keepInterimOnFinish(value) {
       finalizeOnFinish = !value;
     },
@@ -186,17 +195,46 @@ export interface FakeDetector extends ActivityDetector {
   userSpeaks(): boolean;
   /** 목소리가 시작되거나 끝난 신호 하나를 보냅니다(말 끝 판정 B4 시험). */
   voice(speaking: boolean): boolean;
+  /** 끼어들기 B: 읽는 중 사람 소리가 150ms 이어진 것처럼 소리 줄이기 신호를 보냅니다(false 면 되돌리기). */
+  duck(on: boolean): boolean;
+  /** B4: 손님 목소리보다 한참 작은 말소리가 들린 것처럼 신호를 보냅니다. 목소리 기준을 켠 감지에서만 받습니다. */
+  ambient(): boolean;
+  /** B4: 훅이 손님 목소리로 배우라고 한 횟수. */
+  learned(): number;
 }
 
 export function createFakeDetector(): FakeDetector {
   let listener: ((speaking: boolean, at: number, voiceAt?: number) => void) | null = null;
+  let options: DetectorOptions | undefined;
+  let learnedCount = 0;
   return {
     supported: true,
-    start(onActivity) {
+    learnVoice() {
+      if (listener && options?.voiceFloor) learnedCount++;
+    },
+    learned: () => learnedCount,
+    ambient() {
+      const heard = options?.ambient;
+      if (!listener || !heard) return false;
+      heard(Date.now());
+      return true;
+    },
+    start(onActivity, _context, _failed, startOptions) {
       listener = onActivity;
+      options = startOptions;
       return () => {
-        if (listener === onActivity) listener = null;
+        if (listener === onActivity) {
+          listener = null;
+          options = undefined;
+        }
       };
+    },
+    duck(on) {
+      const duck = options?.duck;
+      if (!listener || !duck) return false;
+      const at = Date.now();
+      duck(on, at, on ? at - 150 : at);
+      return true;
     },
     userSpeaks() {
       if (!listener) return false;
