@@ -2,6 +2,7 @@
 
 import os
 import threading
+from contextlib import closing
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -134,8 +135,11 @@ def signup(body: SignupIn, request: Request, response: Response, db=Depends(get_
 
 
 @router.post("/api/auth/logout", status_code=204)
-def logout(request: Request, response: Response, db=Depends(get_db)):
-    security.drop_session(db, request.cookies.get(security.session_cookie()))
+def logout(request: Request, response: Response):
+    token = request.cookies.get(security.session_cookie())
+    if token:
+        with closing(store.connect()) as db:
+            security.drop_session(db, token)
     secure = security.secure_cookie(request)
     response.delete_cookie(security.session_cookie(), path="/", secure=secure)
     # bw_admin_mode는 권한 판정에 쓰지 않지만 다음 화면에 남지 않도록 지운다.

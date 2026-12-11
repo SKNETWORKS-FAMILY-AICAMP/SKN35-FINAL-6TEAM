@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+import { adminRoutes } from "./adminRoutes.ts";
 
 // 로컬과 Docker 모두 같은 출처의 /api 를 호스트에서 실행하는 상담 API로 전달합니다.
 const apiTarget = process.env.VITE_API_PROXY_TARGET ?? "http://127.0.0.1:8000";
@@ -8,7 +9,7 @@ const apiTarget = process.env.VITE_API_PROXY_TARGET ?? "http://127.0.0.1:8000";
 const usePolling = process.env.CHOKIDAR_USEPOLLING === "true";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), adminRoutes],
   server: {
     port: 5173,
     strictPort: true,

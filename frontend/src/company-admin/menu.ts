@@ -69,6 +69,7 @@ const HIDDEN: MenuItem[] = [
 ];
 
 const ALL = [...MENU_GROUPS.flatMap((g) => g.items), ...HIDDEN];
+export const adminPagePaths = ["/admin", ...ALL.map(({ key }) => `/admin/${key}`)];
 
 export const findMenu = (key: PageKey): MenuItem => ALL.find((m) => m.key === key) ?? ALL[0];
 
