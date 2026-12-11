@@ -66,7 +66,7 @@ interface Props {
   /** 시작 단계에서는 대화 기록을 접어 두고 입력칸은 그대로 보여 줍니다. */
   compactWelcome?: boolean;
   inputPlaceholder?: string;
-  /** 음성 엔진 부품(실험 화면·시험용). 없으면 주소 플래그(?barge-in)와 브라우저 기본값을 씁니다. */
+  /** 음성 엔진 부품(실험 화면·시험용). 없으면 주소 플래그(?barge-in 은 끼어들기 스위치의 처음 값)와 브라우저 기본값을 씁니다. */
   voiceEngine?: VoiceEngineOptions;
   /** 턴 시간 표. 없으면 ?voice-debug 일 때만 보입니다. */
   showTimings?: boolean;
@@ -258,7 +258,8 @@ export function ChatPanel({
     onSend: send,
     onSpeechStart: captureSpeechScope,
     disabled,
-    paused,
+    // 설계 수정 중과 화면 명령이 도는 동안에는 듣지 않습니다. 그사이 한 말은 바뀐 화면에서 막히기 때문입니다.
+    paused: paused || executing,
     engine: voiceEngine,
     speechEndpoint: speechSession
       ? `/api/pc-consult/sessions/${encodeURIComponent(speechSession)}/speech`
@@ -278,9 +279,11 @@ export function ChatPanel({
   const phase =
     voice.state.phase === "speaking" && speakingKind === "ack" ? "sending" : voice.state.phase;
   const busy = disabled || paused || executing || state.pending !== null;
-  const hearing = phase === "listening" || phase === "transcribing";
+  // 답을 기다리는 동안 듣는 말도 받아쓰는 중으로 보입니다.
+  const hearing = phase === "listening" || phase === "transcribing" || voice.waitHearing;
   const hasVoiceText =
-    Boolean(finalText || interimText) && phase !== "sending" && phase !== "speaking";
+    Boolean(finalText || interimText) &&
+    (voice.waitHearing || (phase !== "sending" && phase !== "speaking"));
   const display = consoleDisplay(phase, officeRunStatus);
   // 화면에서 바로 처리한 말과 답(actions)도 대화의 일부로 셉니다.
   const messages = actions.length
@@ -313,6 +316,9 @@ export function ChatPanel({
     chatError: state.error,
     chatLimited: state.errorStatus === 429,
     bargeIn: voice.bargeIn,
+    waitHearing: voice.waitHearing,
+    quietReply: voice.state.awaitingReply && voice.state.silentReply,
+    queued: voice.state.queued !== null,
   });
   const bar: VoiceBarModel = {
     status,
@@ -466,17 +472,31 @@ export function ChatPanel({
         <div className="transcript-title">
           <h2>{intakeMode ? "상담 시작하기" : "음성 상담"}</h2>
         </div>
-        <button
-          type="button"
-          className="voice-reply-button"
-          data-testid="voice-reply"
-          aria-pressed={speechEnabled}
-          onClick={voice.toggleSpeech}
-          disabled={!voice.synthesisSupported}
-        >
-          <span>음성 답</span>
-          <span className="voice-reply-switch" aria-hidden="true" />
-        </button>
+        <div className="transcript-switches">
+          <button
+            type="button"
+            className="voice-reply-button"
+            data-testid="voice-barge-in"
+            aria-pressed={voice.bargeInSwitch}
+            onClick={voice.toggleBargeIn}
+            disabled={!voice.bargeInSupported}
+            title="답을 읽는 동안 말씀하시면 읽기를 멈춰요"
+          >
+            <span>끼어들기</span>
+            <span className="voice-reply-switch" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="voice-reply-button"
+            data-testid="voice-reply"
+            aria-pressed={speechEnabled}
+            onClick={voice.toggleSpeech}
+            disabled={!voice.synthesisSupported}
+          >
+            <span>음성 답</span>
+            <span className="voice-reply-switch" aria-hidden="true" />
+          </button>
+        </div>
       </header>
       <div className="transcript-voice-section">
         <div
@@ -562,7 +582,7 @@ export function ChatPanel({
                 " 누르고 말하기를 쓰면 그동안의 마이크 소리를 상담 서버를 거쳐 받아쓰기 서비스(OpenAI)로 보냅니다. 소리는 글로 바꾼 뒤 저장하지 않습니다."}
               {voice.serverCorrection &&
                 " 받아쓴 글은 보내기 전에 상담 서버를 거쳐 OpenAI 로 보내 잘못 받아쓴 낱말을 고칩니다. 상담 답을 만들 때와 같은 곳이고, 글은 저장하지 않습니다."}
-              {voice.bargeIn &&
+              {voice.bargeInSupported &&
                 " 끼어들기를 켜면 말소리를 알아채려고 마이크가 계속 켜져 있고, 소리 크기만 브라우저 안에서 확인합니다."}
             </p>
           </details>

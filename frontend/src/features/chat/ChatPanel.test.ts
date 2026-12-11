@@ -117,6 +117,27 @@ describe("상담 전사 화면", () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
+  it("끼어들기 스위치는 음성 답 스위치 옆에 있고, 처음 값은 엔진 설정을 따른다(기본 끔)", () => {
+    const switchOf = (markup: string) =>
+      markup.match(/<button[^>]*data-testid="voice-barge-in"[^>]*>/)?.[0] ?? "";
+    const plain = renderToStaticMarkup(
+      createElement(ChatPanel, { state, disabled: false, onSend: () => {} }),
+    );
+    expect(switchOf(plain)).toContain('aria-pressed="false"');
+    expect(plain.indexOf('data-testid="voice-barge-in"')).toBeLessThan(
+      plain.indexOf('data-testid="voice-reply"'),
+    );
+    const on = renderToStaticMarkup(
+      createElement(ChatPanel, {
+        state,
+        disabled: false,
+        onSend: () => {},
+        voiceEngine: { bargeIn: true },
+      }),
+    );
+    expect(switchOf(on)).toContain('aria-pressed="true"');
+  });
+
   it("실서버 화면은 팀 기록이 없으면 기존 대화 흐름 그대로이고 시연 문구를 싣지 않는다", () => {
     const markup = renderToStaticMarkup(
       createElement(ChatPanel, { state, disabled: false, onSend: () => {} }),

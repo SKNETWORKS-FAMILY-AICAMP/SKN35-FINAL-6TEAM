@@ -158,4 +158,27 @@ describe("음성 상태", () => {
     });
     expect(kind({ runStatus: "completed" })).toBe("awaiting");
   });
+
+  it("답을 기다리는 동안에도 듣는다는 것과 들은 말의 처리를 알린다", () => {
+    const waiting = { phase: "sending", micEnabled: true, waitHearing: true } as const;
+    expect(voiceStatus({ ...base, ...waiting })).toMatchObject({
+      kind: "answering",
+      detail: "마이크 켜짐 · 기다리는 동안 취소나 다음 질문을 말씀하셔도 돼요",
+    });
+    expect(voiceStatus({ ...base, ...waiting, heard: true })).toMatchObject({
+      kind: "recognizing",
+      label: "말씀 인식 중",
+    });
+    expect(voiceStatus({ ...base, ...waiting, quietReply: true })).toMatchObject({
+      kind: "listening",
+      detail: "앞 답은 오면 화면에만 둬요. 다음 질문을 말씀하셔도 돼요",
+    });
+    expect(voiceStatus({ ...base, ...waiting, quietReply: true, queued: true }).detail).toBe(
+      "앞 답이 오면 방금 말씀을 이어서 보내요",
+    );
+    // 듣지 못하는 동안(설계 수정으로 잠김)에는 예전처럼 답이 나온 뒤 다시 듣는다고 알립니다.
+    expect(voiceStatus({ ...base, phase: "sending", micEnabled: true }).detail).toBe(
+      "마이크 켜짐 · 답이 나오면 다시 들어요",
+    );
+  });
 });

@@ -89,6 +89,12 @@ export interface VoiceStatusInput {
   chatLimited: boolean;
   /** 읽는 동안 말소리로 끊을 수 있는지. 안내 문구에만 씁니다. */
   bargeIn: boolean;
+  /** 보낸 말의 답을 기다리는 동안에도 듣고 있는지. */
+  waitHearing?: boolean;
+  /** 기다리는 답을 소리 없이 화면에만 둘지(취소, 줄 세움, 너무 늦음, 그만 읽기). */
+  quietReply?: boolean;
+  /** 기다리는 동안 들은 새 질문을 앞 답 다음에 보내려고 줄 세웠는지. */
+  queued?: boolean;
 }
 
 export interface VoiceStatus {
@@ -102,6 +108,11 @@ function status(kind: VoiceStatusKind, detail: string, label = VOICE_STATUS_LABE
 }
 
 function waiting(input: VoiceStatusInput): VoiceStatus {
+  if (input.waitHearing && input.heard)
+    return status("recognizing", "답을 기다리는 동안에도 말씀을 들어요");
+  if (input.queued) return status("answering", "앞 답이 오면 방금 말씀을 이어서 보내요");
+  if (input.quietReply && input.waitHearing)
+    return status("listening", "앞 답은 오면 화면에만 둬요. 다음 질문을 말씀하셔도 돼요");
   if (input.understanding)
     return status("understanding", "받아쓴 말에서 상품 이름과 숫자를 확인하고 있어요");
   if (input.team)
@@ -114,7 +125,11 @@ function waiting(input: VoiceStatusInput): VoiceStatus {
     return status("working", "업무팀이 받은 작업을 처리하고 있어요");
   return status(
     "answering",
-    input.micEnabled ? "마이크 켜짐 · 답이 나오면 다시 들어요" : "상담 답을 만들고 있어요",
+    input.waitHearing
+      ? "마이크 켜짐 · 기다리는 동안 취소나 다음 질문을 말씀하셔도 돼요"
+      : input.micEnabled
+        ? "마이크 켜짐 · 답이 나오면 다시 들어요"
+        : "상담 답을 만들고 있어요",
   );
 }
 

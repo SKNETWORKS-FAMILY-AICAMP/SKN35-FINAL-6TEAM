@@ -10,6 +10,7 @@ import {
   PROGRESS_TEXT,
   initialVoiceState,
   isListening,
+  isWaitListening,
   voiceReducer,
   type VoiceState,
 } from "./voiceState";
@@ -137,14 +138,29 @@ describe("늦은 답", () => {
     expect(answer.speakingText).toBe("예산을 200만 원으로 바꿨어요.");
   });
 
-  it("안내 첫 문장에 끼어들면 둘째 문장을 읽지 않고 답은 화면에만 둔다", () => {
+  it("안내 첫 문장에 끼어들면 둘째 문장을 읽지 않고 기다리며 듣는다", () => {
     const state = sentVoiceTurn();
     const turnId = state.request?.id ?? -1;
     const progress = voiceReducer(state, { type: "progress_due", turnId });
     const cut = voiceReducer(progress, { type: "barge_in", speechId: progress.speechId });
     expect(cut.phase).toBe("sending");
-    expect(cut.silentReply).toBe(true);
+    expect(cut.silentReply).toBe(false);
+    expect(isWaitListening(cut)).toBe(true);
     expect(voiceReducer(cut, { type: "speech_ended", speechId: progress.speechId })).toBe(cut);
+  });
+
+  it("잠기면 기다리며 듣던 말만 버리고, 기다리던 답은 그대로 둔다", () => {
+    let state = sentVoiceTurn();
+    state = voiceReducer(state, {
+      type: "result",
+      recognitionId: state.recognitionId,
+      finalText: "",
+      interimText: "그럼 메모리",
+      now: 0,
+    });
+    const held = voiceReducer(state, { type: "hold" });
+    expect(held).toMatchObject({ phase: "sending", awaitingReply: true, interimText: "" });
+    expect(held.recognitionId).toBe(state.recognitionId + 1);
   });
 
   it("글로 보낸 턴에는 진행 안내를 읽지 않는다", () => {

@@ -3,6 +3,7 @@ import type { QuickReplyIn } from "../../api/client";
 import { createBrowserSpeech, microphonePermission, recognitionError } from "./browserSpeech";
 import type { SpeechAdapter } from "./browserSpeech";
 import type { ChatState } from "./chatState";
+import { isEcho, rememberSpoken, type SpokenLine } from "./echoGuard";
 import { endpointDelay, type EndpointPolicy } from "./endpointPolicy";
 import { createMicActivityDetector, type ActivityDetector } from "./micActivity";
 import { speakable, splitSentences } from "./sentenceSplitter";
@@ -13,7 +14,7 @@ import {
   createServerTranscriber,
   type Transcriber,
 } from "./serverTranscription";
-import { shapeForSpeech } from "./speechShaping";
+import { MORE_BEFORE_QUESTION, MORE_ON_SCREEN, shapeForSpeech } from "./speechShaping";
 import { toSpoken, type ReadingEntry } from "./speechText";
 import {
   createTranscriptChecker,
@@ -28,15 +29,20 @@ import { createTranscriptCorrector, type TranscriptCorrector } from "./transcrip
 import { TurnTimer, type TurnMark } from "./turnTiming";
 import { withInjectedRecognition } from "./voiceInject";
 import {
+  CANCEL_TEXT,
   LATE_AFTER_MS,
   LATE_TEXT,
   PROGRESS_AFTER_MS,
   PROGRESS_SENTENCES,
+  QUEUE_TEXT,
+  THANKS_TEXT,
   canAnnounce,
   createVoiceReducer,
   findVoiceReply,
+  heardWhileWaiting,
+  hears,
   initialVoiceState,
-  isListening,
+  isWaitListening,
   type SpeakingKind,
   type VoiceAction,
   type VoiceReplyBoundary,
@@ -46,7 +52,7 @@ import {
 export interface VoiceEngineOptions {
   speech?: SpeechAdapter;
   detector?: ActivityDetector;
-  /** 끼어들기. 자기 목소리 오인 비율을 재기 전까지 기본은 끔입니다. */
+  /** 끼어들기 스위치의 처음 값. 자기 목소리 오인 비율을 재기 전까지 기본은 끔입니다. */
   bargeIn?: boolean;
   timer?: TurnTimer;
   policy?: EndpointPolicy;
@@ -107,10 +113,30 @@ type ActiveTurn = VoiceReplyBoundary & { turnId: number };
  * 백엔드 app/voice/speech.py 의 ACK_TEXTS 와 같아야 합니다(답 전 세션이 서버 음성으로 읽을 수 있는 문장). */
 export const ACKS = ["네, 잠시만요.", "네, 확인할게요.", "네, 알겠어요.", "좋아요, 잠시만요."];
 /** 미리 받아 두는 고정 문장 전체. 백엔드 ACK_TEXTS 와 같습니다. */
-export const FIXED_PHRASES = [...ACKS, ...PROGRESS_SENTENCES, LATE_TEXT, CONFIRM_RETRY_TEXT];
+export const FIXED_PHRASES = [
+  ...ACKS,
+  ...PROGRESS_SENTENCES,
+  LATE_TEXT,
+  CONFIRM_RETRY_TEXT,
+  CANCEL_TEXT,
+  QUEUE_TEXT,
+  THANKS_TEXT,
+];
+/**
+ * 스피커 소리 거르기에서 정해 둔 말로 보는 문장. 고객이 그대로 따라 답할 보기가 없어 조각만 들려도 거릅니다.
+ * 확인 질문처럼 보기가 든 문장(CONFIRM_WHICH_TEXT 의 "첫 번째")은 넣지 않습니다.
+ */
+const ECHO_FIXED = new Set<string>([...FIXED_PHRASES, MORE_ON_SCREEN, MORE_BEFORE_QUESTION]);
 export const ACK_DELAY_MS = 350;
 /** 끼어든 직후 브라우저가 인식을 끊으면(aborted) 이 안에서 한 번만 다시 켭니다. */
 const RETRY_WINDOW_MS = 2000;
+/**
+ * 답이 왔을 때 고객이 막 말을 시작했고 받아쓴 글이 아직 없으면 이만큼까지 기다렸다가 읽습니다.
+ * 바로 읽으면 받아쓰기가 멈춰 그 말을 놓치고, 읽는 소리가 고객 말에 겹칩니다.
+ */
+export const REPLY_HOLD_MS = 1500;
+/** 확인 질문을 고객 말 뒤로 미룰 때 다시 보는 간격. */
+const ASK_RECHECK_MS = 100;
 /** 받아쓰기 일시 오류(연결 끊김) 뒤 다시 듣기까지 기다리는 시간. 넘으면 실패로 알립니다. */
 export const RECOGNITION_RETRY_MS = [1000, 2000, 4000];
 
@@ -169,7 +195,8 @@ export function useVoiceConsultation({
   );
   const [timer] = useState(() => engine?.timer ?? new TurnTimer());
   const [reducer] = useState(() => createVoiceReducer(engine?.policy ?? endpointDelay));
-  const bargeIn = engine?.bargeIn ?? false;
+  /** 끼어들기 스위치. 켜져 있어도 마이크를 켠 동안만 소리 크기를 봅니다. */
+  const [bargeIn, setBargeIn] = useState(engine?.bargeIn ?? false);
   const ackDelayOption = engine?.ackDelayMs;
   const progressAfter = engine?.progressAfterMs ?? PROGRESS_AFTER_MS;
   const lateAfter = engine?.lateAfterMs ?? LATE_AFTER_MS;
@@ -199,7 +226,15 @@ export function useVoiceConsultation({
   /** 아직 보내지 않은 말의 시작·끝 시각. 보낼 때 시간 기록으로 옮깁니다. */
   const draft = useRef<{ start?: number; end?: number; transcribed?: number }>({});
   const utteranceStartedAt = useRef<number | null>(null);
+  /** 방금 읽은 문장들. 같은 글이 다시 들리면 스피커 소리로 보고 보내지 않습니다. */
+  const spokenLines = useRef<SpokenLine[]>([]);
   const lastContentEnd = useRef<{ turn: number; at: number } | null>(null);
+  /**
+   * 기다리던 답이 온 시각. 고객이 말하는 중이라 답 읽기를 미루는 동안에도 남아,
+   * 미루기 상한(REPLY_HOLD_MS)을 재고 진행 안내와 늦은 답 처리를 막습니다.
+   */
+  const replyArrived = useRef<number | null>(null);
+  const [holdRevision, setHoldRevision] = useState(0);
   const bargedInAt = useRef(0);
   const retried = useRef(false);
   /** 받아쓰기 일시 오류로 다시 들은 횟수. 말을 받으면 0 으로 돌립니다. */
@@ -281,8 +316,9 @@ export function useVoiceConsultation({
       };
       activeTurn.current = turn;
       unsentVoiceTurn.current = byVoice ? turn : null;
-      stopRecognition.current();
-      cancelSpeech();
+      replyArrived.current = null;
+      // 받아쓰기와 읽기는 여기서 멈추지 않습니다. 음성 턴은 보낸 뒤에도 기다리며 듣고, 글로 보낼 때는
+      // beforeTextSend 가, 줄 세우지 않은 음성 턴은 보내기 효과가 읽기를 멈춥니다.
       const failed = () => {
         if (activeTurn.current !== turn) return;
         activeTurn.current = null;
@@ -325,7 +361,32 @@ export function useVoiceConsultation({
           failed();
         }
       };
-      const ask = (pending: PendingConfirm, question: string) => {
+      const settle = (finalText: string) => {
+        confirmRef.current = null;
+        setConfirming(null);
+        setTextSuggested(false);
+        send(finalText);
+      };
+      const ask = (pending: PendingConfirm, question: string, heldSince?: number) => {
+        if (!mounted.current || activeTurn.current !== turn) return;
+        const voice = current.current;
+        // 확인하는 사이 고객이 취소했거나 다음 질문을 했으면 묻지 않습니다. 듣지 못한 질문의 답으로
+        // 다음 말을 풀지 않게, 처음 요청을 들은 그대로 보냅니다(답은 화면에만 둡니다).
+        // 그만 읽기로 소리만 끈 턴은 확인 카드를 보이고 질문은 읽지 않습니다.
+        if (voice.cancelled || voice.queued) {
+          settle(pending.base);
+          return;
+        }
+        // 고객이 말하는 중이면 그 말을 먼저 가립니다. 질문을 바로 읽으면 받아쓰기가 멈춰 그 말(취소, 새 질문)을 놓칩니다.
+        // 받아쓴 글이 있으면 말이 끝날 때까지, 말소리만 있으면 REPLY_HOLD_MS 까지 기다립니다.
+        const since = heldSince ?? Date.now();
+        const talking =
+          heardWhileWaiting(voice) ||
+          (isWaitListening(voice) && voice.speechActive && Date.now() - since < REPLY_HOLD_MS);
+        if (talking) {
+          setTimeout(() => ask(pending, question, since), ASK_RECHECK_MS);
+          return;
+        }
         activeTurn.current = null;
         confirmRef.current = pending;
         setConfirming(pending);
@@ -333,12 +394,6 @@ export function useVoiceConsultation({
         timer.mark(turnId, "confirmAsked", Date.now());
         // 질문은 답처럼 문장마다 읽고, 읽은 뒤 다시 듣습니다. 상담 서버로는 아무것도 보내지 않습니다.
         answer(question);
-      };
-      const settle = (finalText: string) => {
-        confirmRef.current = null;
-        setConfirming(null);
-        setTextSuggested(false);
-        send(finalText);
       };
       // 확인 질문의 답을 풀지 못했습니다. 처음 요청(base)은 지키고 다시 묻습니다.
       const reask = (pending: PendingConfirm, vague: boolean) => {
@@ -425,7 +480,7 @@ export function useVoiceConsultation({
         send(fixed);
       });
     },
-    [adapter, cancelSpeech, chat.messages, checker, corrector, dispatch, onSend, spoken, timer],
+    [adapter, chat.messages, checker, corrector, dispatch, onSend, spoken, timer],
   );
 
   useEffect(() => {
@@ -468,7 +523,7 @@ export function useVoiceConsultation({
     if (!disabled) return;
     stopRecognition.current();
     // 듣던 말은 버리므로 그 시각도 버립니다. 답을 기다리는 중이면 이미 보낸 턴이라 그대로 둡니다.
-    if (isListening(current.current)) draft.current = {};
+    if (hears(current.current)) draft.current = {};
     dispatch({ type: "hold" });
   }, [disabled, dispatch]);
 
@@ -480,8 +535,14 @@ export function useVoiceConsultation({
     onSpeechStart?.();
   }, [onSpeechStart]);
 
+  // 평소 듣기와, 보낸 말의 답을 기다리며 듣기(그동안 상담 요청은 처리 중이라 chat.pending 이 있습니다).
+  // 설계 수정 중이나 화면 명령이 도는 동안(paused)에는 듣지 않습니다. 그사이 한 말은 바뀐 화면에서 막히기 때문입니다.
   const listening =
-    isListening(state) && !disabled && !paused && chat.pending === null && !recording;
+    hears(state) &&
+    !disabled &&
+    !paused &&
+    !recording &&
+    (chat.pending === null || state.awaitingReply);
   useEffect(() => {
     if (!listening) return;
     const recognitionId = state.recognitionId;
@@ -508,7 +569,13 @@ export function useVoiceConsultation({
         const now = Date.now();
         if (speaking) {
           begin();
-          draft.current.start ??= now;
+          // 받아쓴 글 없이 끝난 앞 소리(기침, 스피커 꼬리)의 시각은 이 말의 시작이 아닙니다.
+          const said = current.current.finalText || current.current.interimText;
+          if (said) draft.current.start ??= now;
+          else {
+            draft.current.start = now;
+            delete draft.current.end;
+          }
         } else if (draft.current.start !== undefined) draft.current.end = now;
         dispatch({ type: "activity", recognitionId, speaking, now });
       },
@@ -520,8 +587,7 @@ export function useVoiceConsultation({
         if (!erred) dispatch({ type: "recognition_ended", recognitionId, now: Date.now() });
       },
       failed: (error, retryable) => {
-        if (current.current.recognitionId !== recognitionId || !isListening(current.current))
-          return;
+        if (current.current.recognitionId !== recognitionId || !hears(current.current)) return;
         const attempt = transientRetries.current;
         if (retryable && attempt < RECOGNITION_RETRY_MS.length) {
           erred = true;
@@ -542,8 +608,7 @@ export function useVoiceConsultation({
         dispatch({ type: "failed", source: "recognition", error });
       },
       interrupted: () => {
-        if (current.current.recognitionId !== recognitionId || !isListening(current.current))
-          return;
+        if (current.current.recognitionId !== recognitionId || !hears(current.current)) return;
         // 끼어든 직후 다시 켠 인식이 끊긴 경우만 한 번 더 켭니다. 그 밖에는 예전처럼 실패로 알립니다.
         if (!retried.current && Date.now() - bargedInAt.current < RETRY_WINDOW_MS) {
           retried.current = true;
@@ -571,7 +636,13 @@ export function useVoiceConsultation({
     const recognitionId = state.recognitionId;
     const timeout = setTimeout(
       () => {
-        dispatch({ type: "silence", recognitionId, deadline, now: Date.now() });
+        const now = Date.now();
+        const heardAt = draft.current.start ?? now;
+        const echo = isEcho(current.current.finalText, spokenLines.current, heardAt);
+        const before = current.current.dropped;
+        dispatch({ type: "silence", recognitionId, deadline, now, echo });
+        // 보내지 않고 끝낸 말의 시각은 다음 말에 섞이지 않게 버립니다.
+        if (current.current.dropped !== before) draft.current = {};
       },
       Math.max(0, deadline - Date.now()),
     );
@@ -585,19 +656,25 @@ export function useVoiceConsultation({
     const sent = state.sentEndpoint?.turnId === request.id ? state.sentEndpoint : null;
     const push = sent?.rule === "push";
     const marks: Partial<Record<TurnMark, number>> = {};
-    if (draft.current.start !== undefined) marks.speechStart = draft.current.start;
-    if (draft.current.end !== undefined) marks.speechEnd = draft.current.end;
-    if (draft.current.transcribed !== undefined) marks.transcribed = draft.current.transcribed;
-    if (sent) marks.endpoint = sent.at;
+    // 줄 세운 턴은 말 끝에서 보내기까지 앞 답을 기다렸습니다. 말 시각을 넣지 않아 응답 시간 통계에 섞지 않습니다.
+    if (!request.queued) {
+      if (draft.current.start !== undefined) marks.speechStart = draft.current.start;
+      if (draft.current.end !== undefined) marks.speechEnd = draft.current.end;
+      if (draft.current.transcribed !== undefined) marks.transcribed = draft.current.transcribed;
+      if (sent) marks.endpoint = sent.at;
+    }
     timer.begin(
       request.id,
       push ? "push" : "voice",
       marks,
-      sent && !push ? { rule: sent.rule, delayMs: sent.delayMs } : null,
+      sent && !push && !request.queued ? { rule: sent.rule, delayMs: sent.delayMs } : null,
     );
+    if (request.queued) timer.flag(request.id, "queued");
     draft.current = {};
+    // 줄 세운 턴은 "네, 이어서 볼게요."를 아직 읽는 중일 수 있어 끊지 않습니다.
+    if (!request.queued) cancelSpeech();
     transmit(request.text, null, request.id, true);
-  }, [disabled, transmit, state.request, state.sentEndpoint, timer]);
+  }, [cancelSpeech, disabled, transmit, state.request, state.sentEndpoint, timer]);
 
   // 즉시 반응: 음성으로 보낸 턴의 답이 늦으면 짧은 말을 먼저 읽습니다.
   const ackDelay =
@@ -621,10 +698,14 @@ export function useVoiceConsultation({
   useEffect(() => {
     if (waitingTurn === null) return;
     const progress = setTimeout(() => {
+      // 답은 왔는데 고객 말 때문에 읽기를 미루는 중이면 진행 안내를 하지 않습니다.
+      if (replyArrived.current !== null) return;
       timer.flag(waitingTurn, "progress");
       dispatch({ type: "progress_due", turnId: waitingTurn });
     }, progressAfter);
     const late = setTimeout(() => {
+      // 90초 전에 온 답은 미루는 사이 90초를 넘겨도 늦은 답으로 보지 않습니다.
+      if (replyArrived.current !== null) return;
       timer.flag(waitingTurn, "late");
       dispatch({ type: "reply_late", turnId: waitingTurn });
     }, lateAfter);
@@ -634,6 +715,8 @@ export function useVoiceConsultation({
     };
   }, [dispatch, lateAfter, progressAfter, timer, waitingTurn]);
 
+  const waitHeard = heardWhileWaiting(state);
+  const waitTalking = isWaitListening(state) && state.speechActive;
   useEffect(() => {
     const fresh = chat.messages.filter(
       (message) => !seen.current.has(`${message.session_id}:${message.id}`),
@@ -665,10 +748,24 @@ export function useVoiceConsultation({
       return;
     }
     if (!current.current.awaitingReply) return;
+    const reply = turn ? findVoiceReply(chat.messages, turn, chat.pending) : null;
+    if (reply) replyArrived.current ??= Date.now();
+    // 기다리는 동안 고객이 말하는 중이면 그 말을 가린 뒤(맞장구, 취소, 새 질문)에 답을 처리합니다.
+    if (heardWhileWaiting(current.current)) return;
     // Speak a reply only for the active user submission.
     if (turn) {
-      const reply = findVoiceReply(chat.messages, turn, chat.pending);
       if (reply) {
+        const voice = current.current;
+        // 읽지 않을 답(취소, 줄 세움)도 미룹니다. 그 사이 받아쓴 말이 생기면 위에서 그 말을 먼저 가려,
+        // 듣기를 새로 시작하며 말머리를 잃는 일을 줄입니다.
+        if (isWaitListening(voice) && voice.speechActive && replyArrived.current !== null) {
+          const left = REPLY_HOLD_MS - (Date.now() - replyArrived.current);
+          if (left > 0) {
+            const timeout = setTimeout(() => setHoldRevision((revision) => revision + 1), left);
+            return () => clearTimeout(timeout);
+          }
+        }
+        replyArrived.current = null;
         activeTurn.current = null;
         timer.mark(turn.turnId, "firstReply", Date.now());
         // 화면 글은 그대로 두고, 읽을 글만 앞부분으로 줄입니다(되묻기는 첫 질문까지).
@@ -702,9 +799,12 @@ export function useVoiceConsultation({
     chat.pending,
     completionRevision,
     dispatch,
+    holdRevision,
     shapeSpeech,
     spoken,
     timer,
+    waitHeard,
+    waitTalking,
   ]);
 
   // 화면이 고객 말 없이 먼저 알리는 줄(후보가 나왔다, 견적이 나왔다)을 읽습니다.
@@ -731,6 +831,18 @@ export function useVoiceConsultation({
     const speechId = state.speechId;
     const kind = state.speakingKind;
     const turn = state.speakingTurn;
+    const text = state.speakingText;
+    let noted = false;
+    // 읽기를 끝냈거나 멈춘 시각과 글을 남깁니다. 그 뒤 같은 글이 들리면 스피커 소리로 봅니다.
+    const note = () => {
+      if (noted) return;
+      noted = true;
+      spokenLines.current = rememberSpoken(spokenLines.current, {
+        texts: [text, spoken(text)],
+        at: Date.now(),
+        fixed: kind === "ack" || ECHO_FIXED.has(text),
+      });
+    };
     stopRecognition.current();
     const stop = adapter.speak(
       spoken(state.speakingText),
@@ -750,6 +862,7 @@ export function useVoiceConsultation({
         },
         ended: () => {
           utteranceStartedAt.current = null;
+          note();
           if (kind === "content" && turn !== null) {
             const at = Date.now();
             lastContentEnd.current = { turn, at };
@@ -773,6 +886,7 @@ export function useVoiceConsultation({
     if (next) adapter.prepare?.(spoken(next));
     return () => {
       stop();
+      note();
       stopSpeech.current = noop;
     };
   }, [
@@ -859,6 +973,11 @@ export function useVoiceConsultation({
     if (current.current.speechEnabled) cancelSpeech();
     else unlock();
     dispatch({ type: "speech", enabled: !current.current.speechEnabled });
+  }
+
+  function toggleBargeIn() {
+    setBargeInError(null);
+    setBargeIn((on) => !on);
   }
 
   function stopReading() {
@@ -1037,7 +1156,13 @@ export function useVoiceConsultation({
       sentTurn !== state.turnId,
     /** 누르고 말하기로 녹음한 말을 글로 바꾸는 중인지. */
     converting,
+    /** 보낸 말의 답을 기다리는 동안에도 듣고 있는지. */
+    waitHearing: listening && state.awaitingReply,
     bargeIn: bargeIn && detector.supported && bargeInError === null,
+    /** 끼어들기 스위치 값(화면의 켬·끔). */
+    bargeInSwitch: bargeIn,
+    bargeInSupported: detector.supported,
+    toggleBargeIn,
     bargeInError,
     timer,
     toggleMic,
