@@ -4,7 +4,13 @@ import { createBrowserSpeech, microphonePermission, recognitionError } from "./b
 import type { SpeechAdapter } from "./browserSpeech";
 import type { ChatState } from "./chatState";
 import { isEcho, rememberSpoken, type SpokenLine } from "./echoGuard";
-import { endpointDelay, type EndpointPolicy } from "./endpointPolicy";
+import { planFlush } from "./endpointFlush";
+import {
+  endpointDelay,
+  endpointDelayB,
+  type EndpointDecision,
+  type EndpointPolicy,
+} from "./endpointPolicy";
 import { createMicActivityDetector, type ActivityDetector } from "./micActivity";
 import { speakable, splitSentences } from "./sentenceSplitter";
 import { createServerSpeech } from "./serverSpeech";
@@ -39,10 +45,12 @@ import {
   THANKS_TEXT,
   canAnnounce,
   createVoiceReducer,
+  endpointContext,
   findVoiceReply,
   heardWhileWaiting,
   hears,
   initialVoiceState,
+  isListening,
   isWaitListening,
   type SpeakingKind,
   type VoiceAction,
@@ -60,6 +68,12 @@ export interface VoiceEngineOptions {
    * 턴마다 실제 목소리가 끝난 시각을 시간 기록에 남깁니다. 소리는 남기지 않습니다.
    */
   measureVoice?: boolean;
+  /**
+   * 말 끝 판정 방식(?eot=b). b 는 B4 로, 소리 크기 감지기가 잡은 목소리 끝에서 어미 규칙이 허락하면
+   * 받아쓰기를 일찍 확정하고(어댑터의 finish), 상담원이 물은 뒤의 짧은 답도 바로 받습니다. 기본은 a.
+   * 어댑터에 finish 가 없거나 감지기를 못 쓰면 a 로 돕니다.
+   */
+  eot?: "a" | "b";
   timer?: TurnTimer;
   policy?: EndpointPolicy;
   /** 말 끝 판정 뒤 답이 이만큼 안 오면 즉시 반응을 읽습니다. null 이면 끕니다. */
@@ -195,7 +209,28 @@ export function useVoiceConsultation({
     createVoiceTrace((turnId, mark, at) => timer.mark(turnId, mark, at)),
   );
   const measureVoice = engine?.measureVoice === true;
-  const [reducer] = useState(() => createVoiceReducer(engine?.policy ?? endpointDelay));
+  /** 말 끝 판정 B4. 받아쓰기를 일찍 멈출 수 있고(finish) 소리 크기 감지기가 있을 때만 켭니다. */
+  const eotB = engine?.eot === "b" && adapter.finish !== undefined && detector.supported;
+  const [policy] = useState<EndpointPolicy>(
+    () => engine?.policy ?? (eotB ? endpointDelayB : endpointDelay),
+  );
+  const [reducer] = useState(() => createVoiceReducer(policy));
+  /**
+   * B4: 감지기가 보는 목소리 상태와 마지막 목소리 끝(실제 시각). 바뀔 때마다 판정을 다시 봅니다.
+   * 상담원이 읽는 중에 시작된 소리(overSpeech)는 스피커 소리일 수 있어 그 끝을 쓰지 않습니다. 끼어들기로 받은 말은 씁니다.
+   * 지금 이어지는 소리가 시작된 시각(start)은 주변 소리 상한을 잴 때 씁니다.
+   */
+  const voiceEdge = useRef<{
+    speaking: boolean;
+    start: number | null;
+    end: number | null;
+    overSpeech: boolean;
+  }>({ speaking: false, start: null, end: null, overSpeech: false });
+  const [edgeRevision, setEdgeRevision] = useState(0);
+  /** B4: 지금 받아쓴 글과, 그 글이 처음 생긴 시각과 마지막으로 바뀐 시각. */
+  const heardText = useRef<{ text: string; since: number; at: number } | null>(null);
+  /** B4: 일찍 멈춰 달라고 한 받아쓰기와 그 판정. 끝 신호가 오면 판정을 같이 넘깁니다. */
+  const flushing = useRef<{ recognitionId: number; decision: EndpointDecision } | null>(null);
   /** 끼어들기 스위치. 켜져 있어도 마이크를 켠 동안만 소리 크기를 봅니다. */
   const [bargeIn, setBargeIn] = useState(engine?.bargeIn ?? false);
   const ackDelayOption = engine?.ackDelayMs;
@@ -518,6 +553,14 @@ export function useVoiceConsultation({
           transientRetries.current = 0;
         }
         dispatch({ type: "result", recognitionId, finalText, interimText, now });
+        if (eotB) {
+          const voice = current.current;
+          const text = [voice.finalText, voice.interimText].filter(Boolean).join(" ");
+          const heard = heardText.current;
+          if (!text) heardText.current = null;
+          else if (!heard) heardText.current = { text, since: now, at: now };
+          else if (heard.text !== text) heardText.current = { ...heard, text, at: now };
+        }
       },
       activity: (speaking) => {
         const now = Date.now();
@@ -537,7 +580,17 @@ export function useVoiceConsultation({
       },
       ended: () => {
         // 일시 오류 뒤의 끝 신호는 무시합니다. 다시 듣기는 아래 타이머가 합니다.
-        if (!erred) dispatch({ type: "recognition_ended", recognitionId, now: Date.now() });
+        if (erred) return;
+        // B4 가 멈춘 받아쓰기면 그 판정을 같이 넘겨 들은 데까지를 바로 보냅니다.
+        const pending = flushing.current;
+        const flush = pending?.recognitionId === recognitionId ? pending.decision : undefined;
+        if (flush) flushing.current = null;
+        dispatch({
+          type: "recognition_ended",
+          recognitionId,
+          now: Date.now(),
+          ...(flush ? { flush } : {}),
+        });
       },
       failed: (error, retryable) => {
         if (current.current.recognitionId !== recognitionId || !hears(current.current)) return;
@@ -581,7 +634,7 @@ export function useVoiceConsultation({
       stop();
       stopRecognition.current = noop;
     };
-  }, [adapter, dispatch, listening, state.recognitionId]);
+  }, [adapter, dispatch, eotB, listening, state.recognitionId]);
 
   useEffect(() => {
     if (!listening || state.silenceAt === null) return;
@@ -602,6 +655,67 @@ export function useVoiceConsultation({
     return () => clearTimeout(timeout);
   }, [dispatch, listening, state.recognitionId, state.silenceAt]);
 
+  // 보낸 말이나 버린 말의 글 시각은 다음 말에 쓰지 않습니다.
+  useEffect(() => {
+    if (!state.finalText && !state.interimText) heardText.current = null;
+  }, [state.finalText, state.interimText]);
+
+  // 말 끝 판정 B4(?eot=b): 감지기가 잡은 목소리 끝에서 어미 규칙이 허락하면 받아쓰기를 일찍 확정합니다.
+  // 평소 듣기에서만 합니다. 답을 기다리며 듣는 말(맞장구, 취소, 새 질문)은 기본 판정에 맡깁니다.
+  // 일찍 확정한 끝에서는 받아쓰기를 다시 켜지 않고, 보내거나 버릴 때 한 번 새로 켭니다.
+  const flushable =
+    eotB &&
+    listening &&
+    isListening(state) &&
+    !state.endpoint?.flush &&
+    Boolean(state.finalText || state.interimText);
+  useEffect(() => {
+    if (!flushable) return;
+    const recognitionId = state.recognitionId;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      const voice = current.current;
+      const heard = heardText.current;
+      if (!heard || voice.recognitionId !== recognitionId || !isListening(voice)) return;
+      if (voice.endpoint?.flush || flushing.current?.recognitionId === recognitionId) return;
+      const plan = planFlush(
+        {
+          text: [voice.finalText, voice.interimText].filter(Boolean).join(" "),
+          textSince: heard.since,
+          textAt: heard.at,
+          speaking: voiceEdge.current.speaking,
+          speakingSince: voiceEdge.current.start,
+          voiceEnd: voiceEdge.current.end,
+          lastLoud: detector.lastLoudAt?.() ?? null,
+          context: endpointContext(voice),
+        },
+        policy,
+      );
+      if (!plan) return;
+      const now = Date.now();
+      if (plan.at > now) {
+        timeout = setTimeout(check, plan.at - now);
+        return;
+      }
+      flushing.current = {
+        recognitionId,
+        decision: { ...plan.decision, flush: { trigger: plan.trigger, at: now, interim: false } },
+      };
+      adapter.finish?.();
+    };
+    check();
+    return () => clearTimeout(timeout);
+  }, [
+    adapter,
+    detector,
+    edgeRevision,
+    flushable,
+    policy,
+    state.finalText,
+    state.interimText,
+    state.recognitionId,
+  ]);
+
   useEffect(() => {
     const request = state.request;
     if (!request || request.id <= lastSent.current || disabled) return;
@@ -615,6 +729,7 @@ export function useVoiceConsultation({
       if (draft.current.end !== undefined) marks.speechEnd = draft.current.end;
       if (draft.current.transcribed !== undefined) marks.transcribed = draft.current.transcribed;
       if (sent) marks.endpoint = sent.at;
+      if (sent?.flush) marks.flush = sent.flush.at;
     }
     // 실제 말 끝은 자동으로 판정한 음성 턴만 잽니다. 누르고 말하기와 줄 세운 턴은 앞 목소리만 버립니다.
     if (measureVoice) {
@@ -626,7 +741,9 @@ export function useVoiceConsultation({
       request.id,
       push ? "push" : "voice",
       marks,
-      sent && !push && !request.queued ? { rule: sent.rule, delayMs: sent.delayMs } : null,
+      sent && !push && !request.queued
+        ? { rule: sent.rule, delayMs: sent.delayMs, ...(sent.flush ? { flush: sent.flush } : {}) }
+        : null,
     );
     if (request.queued) timer.flag(request.id, "queued");
     draft.current = {};
@@ -877,13 +994,31 @@ export function useVoiceConsultation({
   // 끼어들기: 읽는 중에 사람 소리가 잡히면 읽기를 멈추고 다시 듣습니다.
   // 실제 말 끝 측정이 켜져 있으면 끼어들기를 꺼 두어도 감지기를 돌려 목소리 시각만 남깁니다.
   useEffect(() => {
-    if (!(bargeIn || measureVoice) || !state.micEnabled || !detector.supported) return;
+    if (!(bargeIn || measureVoice || eotB) || !state.micEnabled || !detector.supported) return;
     trace.reset();
     const stop = detector.start(
       (speaking, at, voiceAt) => {
         const now = current.current;
         if (measureVoice) trace.activity(speaking, voiceAt ?? at, now.phase === "speaking");
+        if (eotB) {
+          const edge = voiceEdge.current;
+          voiceEdge.current = speaking
+            ? {
+                speaking: true,
+                start: voiceAt ?? at,
+                end: edge.end,
+                overSpeech: now.phase === "speaking",
+              }
+            : {
+                speaking: false,
+                start: null,
+                end: edge.overSpeech ? edge.end : (voiceAt ?? at),
+                overSpeech: false,
+              };
+          setEdgeRevision((count) => count + 1);
+        }
         if (!bargeIn || !speaking || now.phase !== "speaking") return;
+        voiceEdge.current = { ...voiceEdge.current, overSpeech: false };
         if (now.speakingTurn !== null) timer.flag(now.speakingTurn, "bargeIn");
         // 끼어든 말은 상담원이 말하는 중에 시작했어도 사람 말이라, 그 끝을 다음 턴의 실제 말 끝으로 씁니다.
         trace.heard();
@@ -905,8 +1040,19 @@ export function useVoiceConsultation({
     return () => {
       stop();
       trace.reset();
+      voiceEdge.current = { speaking: false, start: null, end: null, overSpeech: false };
     };
-  }, [bargeIn, cancelSpeech, detector, dispatch, measureVoice, state.micEnabled, timer, trace]);
+  }, [
+    bargeIn,
+    cancelSpeech,
+    detector,
+    dispatch,
+    eotB,
+    measureVoice,
+    state.micEnabled,
+    timer,
+    trace,
+  ]);
 
   function toggleMic() {
     if (disabled) return;
@@ -1138,6 +1284,8 @@ export function useVoiceConsultation({
     toggleBargeIn,
     bargeInError,
     timer,
+    /** 실제로 도는 말 끝 판정 방식. 시간 기록을 내보낼 때 같이 남깁니다. */
+    eot: eotB ? ("b" as const) : ("a" as const),
     toggleMic,
     toggleSpeech,
     stopReading,
