@@ -21,7 +21,11 @@ export type TurnMark =
   /** 답의 마지막 문장을 다 읽은 시각. */
   | "readingDone"
   /** 상품 이름을 보내기 전에 고객에게 묻기 시작한 시각. 이 턴은 상담 서버로 보내지 않습니다. */
-  | "confirmAsked";
+  | "confirmAsked"
+  /** 측정 화면에서 마이크 소리 크기로 잡은 실제 목소리 끝. 판정 전의 마지막 목소리입니다(voiceTrace). */
+  | "voiceEnd"
+  /** 판정 뒤 2초 안에 목소리가 다시 난 시각. 판정 때 목소리가 이어지고 있었으면 판정 시각입니다. */
+  | "voiceAfterEndpoint";
 
 /** 받아쓴 글 확인 결과. 글은 남기지 않고 상태와 시간만 남깁니다. */
 export interface CheckInfo {
@@ -67,6 +71,9 @@ export interface IntervalSummary {
 }
 
 export type IntervalKey =
+  | "voiceToEndpoint"
+  | "voiceToSpeechEnd"
+  | "voiceToRequest"
   | "endpointWait"
   | "stt"
   | "correction"
@@ -77,7 +84,35 @@ export type IntervalKey =
   | "gap"
   | "speechFetch";
 
-const INTERVALS: { key: IntervalKey; label: string; from?: TurnMark; to?: TurnMark }[] = [
+/** signed 구간은 음수도 셉니다. 목소리가 끝나기 전에 판정했으면 음수로 남아야 해서입니다. */
+const INTERVALS: {
+  key: IntervalKey;
+  label: string;
+  from?: TurnMark;
+  to?: TurnMark;
+  signed?: boolean;
+}[] = [
+  {
+    key: "voiceToEndpoint",
+    label: "실제 말 끝 대기",
+    from: "voiceEnd",
+    to: "endpoint",
+    signed: true,
+  },
+  {
+    key: "voiceToSpeechEnd",
+    label: "받아쓰기 끝 신호 지연",
+    from: "voiceEnd",
+    to: "speechEnd",
+    signed: true,
+  },
+  {
+    key: "voiceToRequest",
+    label: "실제 말 끝부터 요청",
+    from: "voiceEnd",
+    to: "requestSent",
+    signed: true,
+  },
   { key: "endpointWait", label: "말 끝 대기", from: "speechEnd", to: "endpoint" },
   { key: "stt", label: "서버 받아쓰기", from: "speechEnd", to: "transcribed" },
   { key: "correction", label: "받아쓰기 교정", from: "correctionStart", to: "corrected" },
@@ -108,9 +143,45 @@ export function intervalValues(records: readonly TurnRecord[], key: IntervalKey)
   for (const record of records) {
     const from = record.marks[spec.from];
     const to = record.marks[spec.to];
-    if (from !== undefined && to !== undefined && to >= from) values.push(Math.round(to - from));
+    if (from !== undefined && to !== undefined && (spec.signed || to >= from))
+      values.push(Math.round(to - from));
   }
   return values;
+}
+
+/** 실제 목소리 끝보다 판정이 이만큼 넘게 늦으면 '판정 늦음'으로 셉니다. */
+export const SLOW_ENDPOINT_MS = 2000;
+
+export interface VoiceChecks {
+  /** 실제 목소리 끝을 잰 턴. */
+  measured: number;
+  /** 판정 뒤 2초 안에 목소리가 다시 난 턴(말을 끊었을 수 있음). */
+  cutoffSuspected: number;
+  /** 그 가운데 상담원 소리가 이미 나기 시작한 뒤였던 턴. 스피커 소리가 섞였을 수 있습니다. */
+  cutoffDuringAudio: number;
+  /** 실제 목소리 끝에서 판정까지 2초가 넘은 턴. */
+  slowEndpoint: number;
+}
+
+export function voiceChecks(records: readonly TurnRecord[]): VoiceChecks {
+  const checks: VoiceChecks = {
+    measured: 0,
+    cutoffSuspected: 0,
+    cutoffDuringAudio: 0,
+    slowEndpoint: 0,
+  };
+  for (const { marks } of records) {
+    if (marks.voiceEnd !== undefined) {
+      checks.measured++;
+      if (marks.endpoint !== undefined && marks.endpoint - marks.voiceEnd > SLOW_ENDPOINT_MS)
+        checks.slowEndpoint++;
+    }
+    const resumed = marks.voiceAfterEndpoint;
+    if (resumed === undefined) continue;
+    checks.cutoffSuspected++;
+    if (marks.firstAudio !== undefined && resumed >= marks.firstAudio) checks.cutoffDuringAudio++;
+  }
+  return checks;
 }
 
 export function summarize(records: readonly TurnRecord[]): IntervalSummary[] {
@@ -266,6 +337,7 @@ export class TurnTimer {
         format: "buildwise-voice-timing/1",
         meta,
         summary: summarize(records),
+        voiceChecks: voiceChecks(records),
         turns: records.map((record) => ({
           ...record,
           marks: Object.fromEntries(

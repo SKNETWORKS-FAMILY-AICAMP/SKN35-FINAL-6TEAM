@@ -159,6 +159,29 @@ test("끼어들기 스위치를 끄면 읽는 중에 말소리가 나도 끝까�
   await expect(page.locator('[data-testid="voice-lab-spoken"] li[data-cancelled]')).toHaveCount(0);
 });
 
+test("실제 말 끝 측정(voice-debug)은 끼어들기를 꺼도 목소리 끝 시각을 남기고, 읽기는 끝까지 한다", async ({
+  page,
+}) => {
+  await open(page, 100, "&voice-debug");
+  const toggle = page.getByTestId("voice-barge-in");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  // 감지기가 말소리(시작과 0.3초 뒤 끝)를 알린 뒤 받아쓴 글이 들어옵니다.
+  expect(await page.evaluate(() => window.__voiceLab?.userSpeaks() ?? false)).toBe(true);
+  await say(page, "그래픽카드 추천해 주세요");
+  await expect(spoken(page)).toHaveCount(LONG_SENTENCES, { timeout: 8000 });
+  await expect(page.locator('[data-testid="voice-lab-spoken"] li[data-cancelled]')).toHaveCount(0);
+  await expect(page.getByTestId("voice-timing-checks")).toContainText("실제 말 끝을 잰 턴 1");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByTestId("voice-timing-export").click(),
+  ]);
+  const parsed = JSON.parse(await readFile((await download.path()) as string, "utf-8"));
+  expect(parsed.voiceChecks.measured).toBe(1);
+  const { voiceEnd, endpoint } = parsed.turns[0].marks;
+  expect(voiceEnd).toBeLessThanOrEqual(endpoint);
+});
+
 test("즉시 반응 중에 말하면 반응만 멈추고 기다리며 듣는다", async ({ page }) => {
   await open(page, 2000);
   await say(page, "그래픽카드 추천해 주세요");

@@ -66,6 +66,14 @@ def tts(paths: list[Path]) -> list[str]:
     return out
 
 
+# 실제 목소리 끝(측정 화면의 소리 크기 감지기)에서 재는 구간. 목소리가 끝나기 전에 판정하면 음수라 버리지 않습니다.
+VOICE_INTERVALS = {
+    "실제 말 끝 대기": ("voiceEnd", "endpoint"),
+    "받아쓰기 끝 신호 지연": ("voiceEnd", "speechEnd"),
+    "실제 말 끝부터 요청": ("voiceEnd", "requestSent"),
+}
+SLOW_ENDPOINT_MS = 2000
+
 INTERVALS = {
     "말 끝 대기": ("speechEnd", "endpoint"),
     "서버 받아쓰기": ("speechEnd", "transcribed"),
@@ -80,14 +88,17 @@ def turns(paths: list[Path]) -> list[str]:
     records = [
         turn for path in paths for turn in json.loads(path.read_text(encoding="utf-8"))["turns"]
     ]
-    out = []
-    for name, (start, end) in INTERVALS.items():
-        values = [
+
+    def between(start: str, end: str) -> list[float]:
+        return [
             t["marks"][end] - t["marks"][start]
             for t in records
             if start in t["marks"] and end in t["marks"]
         ]
-        out.append(row(name, [v for v in values if v >= 0]))
+
+    out = [row(name, between(start, end)) for name, (start, end) in VOICE_INTERVALS.items()]
+    for name, (start, end) in INTERVALS.items():
+        out.append(row(name, [v for v in between(start, end) if v >= 0]))
     gaps = [g for t in records for g in t.get("sentenceGapsMs", [])]
     out.append(row("문장 사이 공백", gaps))
     flags = {
@@ -97,6 +108,24 @@ def turns(paths: list[Path]) -> list[str]:
     out.append(
         f"\n턴 {len(records)}개 · 즉시 반응 {flags['ack']} · 줄여 읽음 {flags['shortened']} · "
         f"진행 안내 {flags['progress']} · 90초 넘김 {flags['late']} · 끼어들기 {flags['bargeIn']}"
+    )
+    measured = [t for t in records if "voiceEnd" in t["marks"]]
+    slow = sum(
+        1
+        for t in measured
+        if "endpoint" in t["marks"]
+        and t["marks"]["endpoint"] - t["marks"]["voiceEnd"] > SLOW_ENDPOINT_MS
+    )
+    resumed = [t for t in records if "voiceAfterEndpoint" in t["marks"]]
+    during_audio = sum(
+        1
+        for t in resumed
+        if "firstAudio" in t["marks"]
+        and t["marks"]["voiceAfterEndpoint"] >= t["marks"]["firstAudio"]
+    )
+    out.append(
+        f"실제 말 끝을 잰 턴 {len(measured)}개 · 끊김 의심 {len(resumed)}"
+        f"(상담원 소리가 난 뒤 {during_audio}) · 판정 늦음(2초 넘게) {slow}"
     )
     return out
 
