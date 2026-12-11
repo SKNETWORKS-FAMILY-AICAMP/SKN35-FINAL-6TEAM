@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, type RefObject } from "react";
-import type { PcApi } from "../pc-consult/data/apiSource";
+import { PcConsultRequestError, type PcApi } from "../pc-consult/data/apiSource";
 import type { SelectionMap, Survey } from "../pc-consult/types";
 import { chatReducer, initialChatState } from "./chatState";
 
@@ -50,6 +50,7 @@ export function useChat(
           dispatch({
             type: "failed",
             error: cause instanceof Error ? cause.message : "답변을 받지 못했습니다.",
+            status: cause instanceof PcConsultRequestError ? cause.status : null,
           });
         return false;
       } finally {

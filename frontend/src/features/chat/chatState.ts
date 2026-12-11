@@ -12,6 +12,8 @@ export interface ChatState {
   messages: ChatMessage[];
   pending: string | null;
   error: string | null;
+  /** error 를 만든 HTTP 상태(있으면). 429 면 화면에 '이용 제한'으로 보입니다. */
+  errorStatus?: number | null;
 }
 
 export type ChatAction =
@@ -19,7 +21,7 @@ export type ChatAction =
   | { type: "answered"; messages: ChatMessage[] }
   | { type: "sent"; text: string }
   | { type: "received"; turn: ChatTurn }
-  | { type: "failed"; error: string };
+  | { type: "failed"; error: string; status?: number | null };
 
 export function initialChatState(): ChatState {
   return { messages: [], pending: null, error: null };
@@ -38,7 +40,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     case "answered":
       return { messages: merge(state.messages, action.messages), pending: null, error: null };
     case "sent":
-      return { ...state, pending: action.text, error: null };
+      return { ...state, pending: action.text, error: null, errorStatus: null };
     case "received":
       return {
         messages: merge(state.messages, [action.turn.user_message, action.turn.assistant_message]),
@@ -46,7 +48,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         error: null,
       };
     case "failed":
-      return { ...state, pending: null, error: action.error };
+      return { ...state, pending: null, error: action.error, errorStatus: action.status ?? null };
   }
 }
 

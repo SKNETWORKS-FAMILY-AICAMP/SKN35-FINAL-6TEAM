@@ -17,6 +17,7 @@ from app.api.pc_admin_auth import AdminSessions
 from app.api.pc_admin_ops import router as pc_admin_ops_router
 from app.api.pc_consult import router
 from app.api.pc_sessions import GuestSessions
+from app.api.voice import router as voice_router
 from app.contracts.schemas import HealthOut
 from app.db.connection import get_connection
 from app.domains.hardware.pc_consultation.parts_db import SHOP_COMPANY_ID
@@ -49,6 +50,7 @@ def create_app() -> FastAPI:
     app.state.pc_admin_sessions = AdminSessions()
     app.state.interior_admin_sessions = AdminSessions()
     app.include_router(router)
+    app.include_router(voice_router)
     app.include_router(customers.router)
     app.include_router(interior_consult_router)
     app.include_router(pc_admin_router)

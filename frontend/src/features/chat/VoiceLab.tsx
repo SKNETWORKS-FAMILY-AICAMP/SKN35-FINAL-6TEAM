@@ -2,11 +2,15 @@
  * 음성 엔진 실험 화면(개발 서버 전용, ?voice-lab). 백엔드 없이 말 끝 판정 · 즉시 반응 · 문장 단위 읽기 · 끼어들기를 돌려 봅니다.
  * ?voice-lab              진짜 마이크와 브라우저 받아쓰기·읽기, 가짜 대화 서버
  * ?voice-lab&fake-speech  받아쓰기·읽기·감지기까지 가짜(자동 시험용, window.__voiceLab)
+ * &fake-check            받아쓴 글 확인(상품 이름)을 가짜로(오공팔공 티아이는 확인 질문)
+ * &tts=server              읽기는 서버 음성 경로(/api/pc-consult/sessions/voice-lab/speech)와 실제 오디오로, 실패하면 위 읽기로
  */
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { SelectionMap, Survey } from "../pc-consult/types";
+import { createBrowserSpeech } from "./browserSpeech";
 import { ChatPanel } from "./ChatPanel";
-import { TurnTimer } from "./turnTiming";
+import { createServerSpeech } from "./serverSpeech";
+import { TurnTimer, type TurnRecord } from "./turnTiming";
 import { useChat } from "./useChat";
 import type { VoiceEngineOptions } from "./useVoiceConsultation";
 import {
@@ -16,8 +20,73 @@ import {
   type LabReplyLength,
   type LabSettings,
 } from "./voiceLabFakes";
+import type { CheckOutcome } from "./transcriptCheck";
 
 const FAKE = new URLSearchParams(window.location.search).has("fake-speech");
+const SERVER_TTS = new URLSearchParams(window.location.search).get("tts") === "server";
+/** 받아쓴 글 교정을 가짜로 끼웁니다(보성능 → 고성능, 1초). 끝단 시험용. */
+const FAKE_CORRECTION = new URLSearchParams(window.location.search).has("fake-correction");
+
+/** 받아쓴 글 확인을 가짜로 끼웁니다(?fake-check). 상담 서버의 /transcript-check 와 같은 모양을 돌려줍니다.
+ * "오공팔공 티아이"는 카탈로그에 없는 번호라 확인 질문, "오공칠공 티아이"는 RTX 5070 Ti 로 연결합니다.
+ * "확인 실패"가 든 말은 확인 요청이 실패한 것처럼 받아쓴 글을 그대로 돌려줍니다. */
+const FAKE_CHECK = new URLSearchParams(window.location.search).has("fake-check");
+
+function fakeChecker(text: string): Promise<CheckOutcome> {
+  const outcome = (
+    normalized: string,
+    confirm: CheckOutcome["confirm"],
+    product: string | null,
+  ) => ({
+    text: normalized,
+    confirm,
+    mentions: product
+      ? [{ heard: product, status: "linked" as const, kind: "gpu", product, candidates: [] }]
+      : [],
+    normalized,
+    llm: "off",
+    catalog: "ok",
+    serverMs: 2,
+    failed: false,
+  });
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      if (text.includes("오공팔공 티아이")) {
+        const normalized = text.replace("알티엑스 오공팔공 티아이", "RTX 5080 Ti");
+        const heard = "RTX 5080 Ti";
+        resolve(
+          outcome(
+            normalized,
+            {
+              heard,
+              question: `말씀하신 ${heard} 제품은 찾지 못했어요. RTX 5080, RTX 5070 Ti 중에 어느 쪽인가요?`,
+              options: ["RTX 5080", "RTX 5070 Ti"].map((label) => ({
+                label,
+                text: normalized.replace(heard, label),
+              })),
+            },
+            null,
+          ),
+        );
+      } else if (text.includes("확인 실패")) {
+        resolve({ ...outcome(text, null, null), llm: "off", catalog: "unknown", failed: true });
+      } else if (text.includes("오공칠공 티아이")) {
+        resolve(
+          outcome(text.replace(/(알티엑스 )?오공칠공 티아이/, "RTX 5070 Ti"), null, "RTX 5070 Ti"),
+        );
+      } else {
+        resolve(outcome(text, null, null));
+      }
+    }, 50);
+  });
+}
+
+function fakeCorrector(text: string): Promise<string> {
+  return new Promise((resolve) => {
+    setTimeout(() => resolve(text.replaceAll("보성능", "고성능")), 1000);
+  });
+}
+export const LAB_SPEECH_ENDPOINT = "/api/pc-consult/sessions/voice-lab/speech";
 const LATENCIES = [200, 1000, 2000, 4000];
 
 declare global {
@@ -28,6 +97,10 @@ declare global {
       speaking: () => boolean;
       setLatency: (ms: number) => void;
       setLength: (length: LabReplyLength) => void;
+      /** 켜면 답을 기다리는 동안 대화 칸을 잠급니다(설계 수정 중 잠김 흉내). */
+      setLock: (on: boolean) => void;
+      /** 턴마다 서버·브라우저로 읽은 문장 수. */
+      readings: () => TurnRecord["reading"][];
     };
   }
 }
@@ -39,6 +112,9 @@ export default function VoiceLab() {
     settingsRef.current = settings;
   }, [settings]);
   const [, refresh] = useReducer((count: number) => count + 1, 0);
+  // 설계 수정처럼 답을 받는 동안 대화 칸이 잠기는 경우를 흉내 냅니다.
+  const lockDuringReply = useRef(false);
+  const [locked, setLocked] = useState(false);
   const [api] = useState(() => createLabApi(() => settingsRef.current));
   const context = useRef<{ survey: Survey | null; selected: SelectionMap }>({
     survey: null,
@@ -48,14 +124,20 @@ export default function VoiceLab() {
   const [fakes] = useState(() =>
     FAKE ? { speech: createFakeSpeech(refresh), detector: createFakeDetector() } : null,
   );
-  const engine = useMemo<VoiceEngineOptions>(
-    () => ({
+  const engine = useMemo<VoiceEngineOptions>(() => {
+    const reading = fakes?.speech ?? createBrowserSpeech();
+    const speech = SERVER_TTS
+      ? createServerSpeech({ endpoint: LAB_SPEECH_ENDPOINT, fallback: reading })
+      : fakes?.speech;
+    return {
       bargeIn: true,
       timer: new TurnTimer(),
-      ...(fakes ? { speech: fakes.speech, detector: fakes.detector } : {}),
-    }),
-    [fakes],
-  );
+      ...(speech ? { speech } : {}),
+      ...(fakes ? { detector: fakes.detector } : {}),
+      ...(FAKE_CORRECTION ? { corrector: fakeCorrector } : {}),
+      ...(FAKE_CHECK ? { checker: fakeChecker } : {}),
+    };
+  }, [fakes]);
 
   useEffect(() => {
     if (!fakes) return;
@@ -65,11 +147,15 @@ export default function VoiceLab() {
       speaking: () => fakes.speech.speaking(),
       setLatency: (latencyMs) => setSettings((current) => ({ ...current, latencyMs })),
       setLength: (length) => setSettings((current) => ({ ...current, length })),
+      setLock: (on) => {
+        lockDuringReply.current = on;
+      },
+      readings: () => engine.timer?.snapshot().map((record) => record.reading) ?? [],
     };
     return () => {
       delete window.__voiceLab;
     };
-  }, [fakes]);
+  }, [engine, fakes]);
 
   return (
     <main className="voice-lab">
@@ -78,6 +164,7 @@ export default function VoiceLab() {
         <p>
           개발 서버 전용 화면입니다. 대화 서버는 가짜이고 답은 실험용 문장입니다.
           {FAKE ? " 받아쓰기와 읽기도 가짜입니다." : " 마이크와 읽기는 이 브라우저 것을 씁니다."}
+          {SERVER_TTS && " 읽기는 서버 음성 경로를 먼저 씁니다."}
         </p>
         <div className="voice-lab-controls">
           <label>
@@ -114,8 +201,15 @@ export default function VoiceLab() {
       </header>
       <ChatPanel
         state={chat}
-        disabled={false}
-        onSend={(text) => void sendChat(text)}
+        disabled={locked}
+        onSend={async (text) => {
+          if (lockDuringReply.current) setLocked(true);
+          try {
+            await sendChat(text);
+          } finally {
+            setLocked(false);
+          }
+        }}
         voiceEngine={engine}
         showTimings
       />

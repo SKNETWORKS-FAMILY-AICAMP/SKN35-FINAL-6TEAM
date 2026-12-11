@@ -22,11 +22,25 @@ import {
 } from "react";
 import type { ChatMessage, QuickReply, QuickReplyIn } from "../../api/client";
 import type { TeamNote } from "../office/officeNotes";
-import { STATUS_LABELS, TEAM_LABELS, type DisplayStatus } from "../office/officeState";
+import {
+  STATUS_LABELS,
+  TEAM_LABELS,
+  type DisplayStatus,
+  type TeamState,
+} from "../office/officeState";
+import type { Team } from "../../api/client";
 import { currentQuickReplies, type ChatState } from "./chatState";
-import { consoleDisplay, mergeTranscript, type ConsoleDisplay } from "./transcriptDisplay";
+import {
+  consoleDisplay,
+  mergeTranscript,
+  workingTeam,
+  type ConsoleDisplay,
+} from "./transcriptDisplay";
 import { conditionTags, formatMessageTime } from "./transcript";
 import { useVoiceConsultation, type VoiceEngineOptions } from "./useVoiceConsultation";
+import { MicrophoneIcon, VoiceBar } from "./VoiceBar";
+import { VoiceBarContext, type VoiceBarModel } from "./voiceBarContext";
+import { voiceStatus } from "./voiceStatus";
 import { PAGE_VOICE_FLAGS } from "./voiceFlags";
 import { VoiceTimingPanel } from "./VoiceTimingPanel";
 import "./transcript.css";
@@ -41,8 +55,12 @@ interface Props {
   notes?: TeamNote[];
   /** 오피스 실행 상태. 음성이 대기일 때 콘솔 표시 단계를 고르는 데만 씁니다. */
   officeRunStatus?: DisplayStatus;
+  /** 오피스 팀 상태(받은 이벤트). 답을 기다리는 동안 실제로 일하는 팀 이름을 보이는 데만 씁니다. */
+  officeTeams?: Partial<Record<Team, TeamState>>;
   /** 선택형 설문 등 상담 안에서 작성할 화면. 기존 음성·대화 상태는 유지합니다. */
   children?: ReactNode;
+  /** 작성 중인 설문이면 켭니다. 말로 상담하는 동안에도 내리지 않아 쓰던 값과 접은 상태가 남습니다. */
+  keepChildren?: boolean;
   /** 설문을 음성 상담 안에 넓게 펼치는 시작 단계 배치. */
   intakeMode?: boolean;
   /** 시작 단계에서는 대화 기록을 접어 두고 입력칸은 그대로 보여 줍니다. */
@@ -52,60 +70,27 @@ interface Props {
   voiceEngine?: VoiceEngineOptions;
   /** 턴 시간 표. 없으면 ?voice-debug 일 때만 보입니다. */
   showTimings?: boolean;
+  /** 실제 상담 세션 id. 있으면 서버 음성(켜져 있을 때)과 상품 이름 읽기 사전을 씁니다.
+   * 처음 값으로 읽기 경로를 정하므로, 세션이 바뀌면 key 로 다시 마운트해야 합니다. */
+  speechSession?: string;
 }
 
 const PLACEHOLDER = "예: 노트북 추천, 예산 300만 원";
 const EMPTY = "무엇을 도와드릴까요? 사려는 장비 · 예산 · 용도를 말씀해 주세요.";
 const NO_NOTES: TeamNote[] = [];
-const PAGE_ENGINE: VoiceEngineOptions = { bargeIn: PAGE_VOICE_FLAGS.bargeIn };
+const PAGE_ENGINE: VoiceEngineOptions = {
+  bargeIn: PAGE_VOICE_FLAGS.bargeIn,
+  tts: PAGE_VOICE_FLAGS.tts === "browser" ? "browser" : "auto",
+  injectRecognition: PAGE_VOICE_FLAGS.inject,
+  shapeSpeech: PAGE_VOICE_FLAGS.shape,
+};
 // 바닥에서 이만큼 안쪽에 있으면 새 기록이 올 때 따라 내려갑니다.
 const FOLLOW_GAP = 48;
 
-const DISPLAY_LABEL: Record<ConsoleDisplay, string> = {
-  idle: "음성 상담 대기",
-  listening: "듣는 중",
-  transcribing: "듣는 중 · 받아쓰는 중",
-  sending: "보내는 중 · 답변을 기다려요",
-  speaking: "AI 상담 직원이 읽는 중",
-  error: "음성 기능 확인 필요",
-  working: "팀이 작업 중이에요",
-  waiting: "고객 확인을 기다려요",
-  done: "답변 준비됨",
-};
-
-function displayDetail(display: ConsoleDisplay, micPaused: boolean, bargeIn: boolean): string {
-  if (micPaused) {
-    if (display !== "speaking") return "마이크 켜짐 · 듣기 일시정지";
-    return bargeIn
-      ? "마이크 켜짐 · 말씀하시면 읽기를 멈춰요"
-      : "마이크 켜짐 · 답 읽기가 끝나면 다시 들어요";
-  }
-  switch (display) {
-    case "listening":
-    case "transcribing":
-      return "말씀을 마치면 바로 보내요";
-    case "sending":
-      return "글과 선택지로도 이어갈 수 있어요";
-    case "speaking":
-      return "그만 읽기를 누르면 멈춰요";
-    case "error":
-      return "아래 안내를 확인해 주세요";
-    case "working":
-      return "상담 직원이 팀 결과를 기다려요";
-    case "waiting":
-      return "대화 기록의 질문에 답해 주세요";
-    case "done":
-      return "대화 기록에서 결과를 확인하세요";
-    default:
-      return "마이크로 말하거나 아래 칸에 적어 주세요";
-  }
-}
-
-function MicrophoneIcon() {
+function EndIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="8.5" y="2.5" width="7" height="12" rx="3.5" />
-      <path d="M5 10.5v1a7 7 0 0 0 14 0v-1M12 18.5v3M8.5 21.5h7" />
+      <path d="M6 6l12 12M18 6L6 18" />
     </svg>
   );
 }
@@ -180,20 +165,26 @@ export function ChatPanel({
   onSend,
   notes = NO_NOTES,
   officeRunStatus,
+  officeTeams,
   children,
+  keepChildren = false,
   intakeMode = false,
   compactWelcome = false,
   onWorkspaceCommand,
   inputPlaceholder = PLACEHOLDER,
   voiceEngine = PAGE_ENGINE,
   showTimings = PAGE_VOICE_FLAGS.debug,
+  speechSession,
 }: Props) {
-  const History = compactWelcome ? "details" : "div";
   const [text, setText] = useState("");
   const [draftAt, setDraftAt] = useState<string | null>(null);
   const [pendingAt, setPendingAt] = useState<string | null>(null);
   const [pinRequest, setPinRequest] = useState(false);
   const logRef = useRef<HTMLOListElement>(null);
+  const consoleRef = useRef<HTMLDivElement>(null);
+  /** 음성 칸이 화면 안에 보이는지. 휴대폰에서 아래로 내려 보면 아래쪽에 얇은 음성 줄을 띄웁니다. */
+  const [consoleInView, setConsoleInView] = useState(true);
+  const [mounted, setMounted] = useState(false);
   const following = useRef(true);
   const controls = useContext(ConsultControls);
   const commandPending = useRef(false);
@@ -269,9 +260,21 @@ export function ChatPanel({
     disabled,
     paused,
     engine: voiceEngine,
+    speechEndpoint: speechSession
+      ? `/api/pc-consult/sessions/${encodeURIComponent(speechSession)}/speech`
+      : undefined,
+    transcriptionEndpoint: speechSession
+      ? `/api/pc-consult/sessions/${encodeURIComponent(speechSession)}/transcription`
+      : undefined,
+    correctionEndpoint: speechSession
+      ? `/api/pc-consult/sessions/${encodeURIComponent(speechSession)}/transcript-correction`
+      : undefined,
+    checkEndpoint: speechSession
+      ? `/api/pc-consult/sessions/${encodeURIComponent(speechSession)}/transcript-check`
+      : undefined,
   });
   const { micEnabled, speechEnabled, finalText, interimText, speakingKind } = voice.state;
-  // 즉시 반응을 읽는 동안은 아직 답을 기다리는 중이라 '보내는 중'으로 보여 줍니다.
+  // 즉시 반응을 읽는 동안은 아직 답을 기다리는 중이라 표시판은 보내는 중 모양으로 둡니다(문구는 voiceStatus).
   const phase =
     voice.state.phase === "speaking" && speakingKind === "ack" ? "sending" : voice.state.phase;
   const busy = disabled || paused || executing || state.pending !== null;
@@ -279,10 +282,77 @@ export function ChatPanel({
   const hasVoiceText =
     Boolean(finalText || interimText) && phase !== "sending" && phase !== "speaking";
   const display = consoleDisplay(phase, officeRunStatus);
-  const detail = displayDetail(display, micEnabled && !hearing && phase !== "error", voice.bargeIn);
+  // 화면에서 바로 처리한 말과 답(actions)도 대화의 일부로 셉니다.
   const messages = actions.length
     ? [...state.messages, ...actions].sort((a, b) => a.created_at.localeCompare(b.created_at))
     : state.messages;
+  const lastRequest = messages.findLastIndex((message) => message.role === "user");
+  const answered =
+    lastRequest >= 0 &&
+    messages.slice(lastRequest + 1).some((message) => message.role === "assistant");
+  // 받은 신호만으로 지금 상태 하나를 정합니다. 진행률이나 남은 시간은 만들지 않습니다.
+  const status = voiceStatus({
+    phase: voice.state.phase,
+    speakingKind,
+    audible: voice.audible,
+    micEnabled,
+    preparing: voice.connecting || voice.talkStarting,
+    recording: voice.recording,
+    converting: voice.converting,
+    heard: Boolean(finalText || interimText) || voice.state.speechActive,
+    understanding: voice.understanding || voice.correcting !== null,
+    confirming: voice.confirming !== null,
+    team: workingTeam(officeTeams),
+    runStatus: officeRunStatus,
+    answered,
+    interruption: voice.state.interruption,
+    retry: voice.state.retry,
+    error: voice.state.error,
+    errorKind: voice.state.errorKind,
+    notice: voice.state.notice,
+    chatError: state.error,
+    chatLimited: state.errorStatus === 429,
+    bargeIn: voice.bargeIn,
+  });
+  const bar: VoiceBarModel = {
+    status,
+    heard: hearing ? [finalText, interimText].filter(Boolean).join(" ") : "",
+    micEnabled,
+    micDisabled: !voice.recognitionSupported || disabled,
+    reading: phase === "speaking",
+    toggleMic: voice.toggleMic,
+    stopReading: voice.stopReading,
+    talk: voice.serverTranscription
+      ? {
+          label: voice.talkStarting
+            ? "마이크 여는 중"
+            : voice.recording
+              ? "보내기"
+              : "누르고 말하기",
+          pressed: voice.recording,
+          disabled: voice.talkStarting || (!voice.recording && busy),
+          run: () => void voice.talk(),
+        }
+      : null,
+  };
+  const voiceActive = micEnabled || speechEnabled || voice.recording;
+  // 말로 상담하는 동안에는 첫 화면 카드·안내 대신 대화를 챗봇처럼 크게 보여 줍니다.
+  // 글로 보낸 턴은 답을 기다리는 동안에도 카드를 누를 수 있게 그대로 둡니다.
+  const spokenTurn = voice.state.sentEndpoint?.turnId === voice.state.turnId;
+  const voiceChat =
+    micEnabled ||
+    voice.recording ||
+    voice.correcting !== null ||
+    (spokenTurn && (phase === "sending" || phase === "speaking"));
+  // 첫 화면에서는 기록을 접어 두되, 고객이 한마디라도 하면 펼칩니다. 접힌 채로는 답이 온 것을 알 수 없습니다.
+  const talked = state.pending !== null || messages.some((message) => message.role === "user");
+  const folded = compactWelcome && !voiceChat && !talked;
+  const History = folded ? "details" : "div";
+  // 지금 읽고 있는 답. 즉시 반응을 읽는 동안은 표시하지 않습니다.
+  const readingId =
+    voice.state.phase === "speaking" && speakingKind === "content"
+      ? (messages.findLast((message) => message.role === "assistant")?.id ?? null)
+      : null;
   const entries = mergeTranscript(messages, notes);
   const chips = currentQuickReplies({ ...state, messages });
   // 팀 기록은 최근 12개까지라 개수가 그대로여도 새 기록이 올 수 있습니다. 마지막 seq 로 봅니다.
@@ -294,6 +364,15 @@ export function ChatPanel({
     if (hasVoiceText) setDraftAt((previous) => previous ?? new Date().toISOString());
     else setDraftAt(null);
   }, [hasVoiceText]);
+
+  useEffect(() => {
+    setMounted(true);
+    const element = consoleRef.current;
+    if (!element || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setConsoleInView(entry.isIntersecting));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     setPendingAt(state.pending === null ? null : new Date().toISOString());
@@ -381,6 +460,7 @@ export function ChatPanel({
       aria-label="음성 상담"
       data-mode="live"
       data-intake={intakeMode || undefined}
+      data-voice-chat={voiceChat || undefined}
     >
       <header className="transcript-header">
         <div className="transcript-title">
@@ -399,16 +479,20 @@ export function ChatPanel({
         </button>
       </header>
       <div className="transcript-voice-section">
-        <div className="voice-console" data-phase={phase} data-display={display}>
+        <div
+          ref={consoleRef}
+          className="voice-console"
+          data-phase={phase}
+          data-display={display}
+          data-status={status.kind}
+        >
           <VoiceCore display={display} />
           <div className="voice-console-copy">
             <p className="voice-indicator" role="status" data-testid="voice-status">
-              {display === "error" && state.error && state.error === voice.state.error
-                ? "상담 요청 실패"
-                : DISPLAY_LABEL[display]}
+              {status.label}
             </p>
-            <p className="voice-console-detail" title={detail}>
-              {detail}
+            <p className="voice-console-detail" title={status.detail}>
+              {status.detail}
             </p>
           </div>
           <div className="voice-controls">
@@ -440,14 +524,44 @@ export function ChatPanel({
                 </span>
               </button>
             )}
+            {bar.talk && phase !== "speaking" && (
+              <button
+                type="button"
+                className="voice-talk-button"
+                data-testid="voice-talk"
+                aria-pressed={bar.talk.pressed}
+                onClick={bar.talk.run}
+                disabled={bar.talk.disabled}
+              >
+                <MicrophoneIcon />
+                <span className="voice-button-text">{bar.talk.label}</span>
+              </button>
+            )}
+            {voiceActive && (
+              <button
+                type="button"
+                className="voice-end-button"
+                data-testid="voice-end"
+                onClick={voice.endVoice}
+              >
+                <EndIcon />
+                <span className="voice-button-text">음성 상담 끝내기</span>
+              </button>
+            )}
           </div>
         </div>
-        <div className="voice-notes">
+        <div className="voice-notes" data-voice-chat={voiceChat || undefined}>
           <details className="voice-privacy">
             <summary>음성 처리 안내</summary>
             <p>
               음성은 Chrome 음성 인식 서비스로 보내 글자로 바꿉니다. 녹음 파일은 만들거나 저장하지
-              않습니다.
+              않습니다. 음성 답은 AI 가 만든 목소리로 읽습니다.
+              {voice.serverVoice &&
+                " 서버 음성이 켜져 있어 답 글을 음성 합성 서비스로 보내 소리로 바꿉니다."}
+              {voice.serverTranscription &&
+                " 누르고 말하기를 쓰면 그동안의 마이크 소리를 상담 서버를 거쳐 받아쓰기 서비스(OpenAI)로 보냅니다. 소리는 글로 바꾼 뒤 저장하지 않습니다."}
+              {voice.serverCorrection &&
+                " 받아쓴 글은 보내기 전에 상담 서버를 거쳐 OpenAI 로 보내 잘못 받아쓴 낱말을 고칩니다. 상담 답을 만들 때와 같은 곳이고, 글은 저장하지 않습니다."}
               {voice.bargeIn &&
                 " 끼어들기를 켜면 말소리를 알아채려고 마이크가 계속 켜져 있고, 소리 크기만 브라우저 안에서 확인합니다."}
             </p>
@@ -469,17 +583,23 @@ export function ChatPanel({
           </p>
         )}
         {voice.bargeInError && <p className="voice-help">{voice.bargeInError}</p>}
+        {voice.textSuggested && (
+          <p className="voice-help" data-testid="voice-text-suggest">
+            말로는 상품 이름이 잘 전달되지 않고 있어요. 아래 입력칸에 적어 주시면 더 정확해요.
+          </p>
+        )}
         {voice.state.error && (
           <p className="voice-error" role="alert">
             {voice.state.error}
           </p>
         )}
-        {showTimings && <VoiceTimingPanel timer={voice.timer} />}
       </div>
-      {children}
+      {(keepChildren || !voiceChat) && (
+        <VoiceBarContext.Provider value={bar}>{children}</VoiceBarContext.Provider>
+      )}
       <div className="transcript-conversation">
         <History className="transcript-history">
-          {compactWelcome ? (
+          {folded ? (
             <summary className="transcript-log-heading">대화 기록 펼쳐 보기</summary>
           ) : (
             <h3 className="transcript-log-heading">대화 기록</h3>
@@ -528,11 +648,18 @@ export function ChatPanel({
                 ) : (
                   <li
                     key={`message-${entry.message.id}`}
-                    className={`chat-msg chat-${entry.message.role}`}
+                    className={`chat-msg chat-${entry.message.role}${
+                      entry.message.id === readingId ? " chat-reading" : ""
+                    }`}
                     data-testid={`chat-${entry.message.role}`}
                   >
                     <div className="transcript-meta">
                       <strong>{entry.message.role === "user" ? "고객" : "AI 상담 직원"}</strong>
+                      {entry.message.id === readingId && (
+                        <span className="transcript-reading" data-testid="voice-reading-mark">
+                          읽는 중
+                        </span>
+                      )}
                       <time dateTime={entry.message.created_at}>
                         {formatMessageTime(entry.message.created_at)}
                       </time>
@@ -579,6 +706,52 @@ export function ChatPanel({
                   <p className="transcript-content">{state.pending}</p>
                 </li>
               )}
+              {voice.correcting !== null && state.pending === null && (
+                <li className="chat-msg chat-user transcript-draft" data-testid="voice-correcting">
+                  <div className="transcript-meta">
+                    <strong>고객</strong>
+                    <span>받아쓴 글 다듬는 중</span>
+                  </div>
+                  <p className="transcript-content">{voice.correcting}</p>
+                </li>
+              )}
+              {voice.confirming !== null && state.pending === null && (
+                <li className="chat-msg chat-assistant voice-confirm" data-testid="voice-confirm">
+                  <div className="transcript-meta">
+                    <strong>상품 이름 확인</strong>
+                    <span>보내기 전에 확인해 주세요</span>
+                  </div>
+                  <p className="transcript-content">{voice.confirming.question}</p>
+                  <div className="chips" role="group" aria-label="상품 이름 후보">
+                    {voice.confirming.options.map((option) => (
+                      <button
+                        type="button"
+                        key={option.label}
+                        className="chip"
+                        disabled={busy}
+                        data-testid="voice-confirm-option"
+                        onClick={() => voice.chooseConfirm(option)}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className="chip"
+                      data-testid="voice-confirm-edit"
+                      onClick={() => {
+                        const base = voice.dismissConfirm();
+                        if (!base) return;
+                        // 채운 글은 지금 화면에서 고쳐 보내는 글이라, 입력칸에 친 것처럼 지금 화면을 잡습니다.
+                        typedScope.current = activeCommand?.current?.scope ?? null;
+                        setText(base);
+                      }}
+                    >
+                      직접 고치기
+                    </button>
+                  </div>
+                </li>
+              )}
               {hasVoiceText && (
                 <li className="chat-msg chat-user transcript-draft" data-testid="voice-transcript">
                   <div className="transcript-meta">
@@ -622,6 +795,16 @@ export function ChatPanel({
           </p>
         )}
       </div>
+      {showTimings && <VoiceTimingPanel timer={voice.timer} />}
+      {mounted &&
+        !consoleInView &&
+        (voiceActive || voice.state.awaitingReply) &&
+        createPortal(
+          <VoiceBarContext.Provider value={bar}>
+            <VoiceBar placement="dock" />
+          </VoiceBarContext.Provider>,
+          document.body,
+        )}
     </section>
   );
 }

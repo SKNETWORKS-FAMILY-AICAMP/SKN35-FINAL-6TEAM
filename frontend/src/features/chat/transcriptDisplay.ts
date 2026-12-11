@@ -1,6 +1,7 @@
 import type { ChatMessage } from "../../api/client";
 import type { TeamNote } from "../office/officeNotes";
-import type { DisplayStatus } from "../office/officeState";
+import type { Team } from "../../api/client";
+import type { DisplayStatus, TeamState } from "../office/officeState";
 import type { VoicePhase } from "./voiceState";
 
 export type TranscriptEntry =
@@ -43,6 +44,22 @@ export function mergeTranscript(
  * 진행률이나 남은 시간은 만들지 않습니다.
  */
 export type ConsoleDisplay = VoicePhase | "working" | "waiting" | "done";
+
+/**
+ * 지금 실제로 일하는 팀. 받은 task 이벤트(상태 running)만 봅니다. 여럿이면 가장 늦게 소식이 온 팀입니다.
+ * 없으면 null 이고, 그때는 팀 이름을 지어내지 않습니다.
+ */
+export function workingTeam(
+  teams: Partial<Record<Team, TeamState>> | undefined,
+): { team: Team; message: string } | null {
+  let best: { team: Team; message: string; seq: number } | null = null;
+  for (const [team, state] of Object.entries(teams ?? {}) as [Team, TeamState][]) {
+    if (state.status !== "running" && state.activeTasks <= 0) continue;
+    const seq = state.log.at(-1)?.seq ?? 0;
+    if (!best || seq > best.seq) best = { team, message: state.message, seq };
+  }
+  return best && { team: best.team, message: best.message };
+}
 
 export function consoleDisplay(
   phase: VoicePhase,

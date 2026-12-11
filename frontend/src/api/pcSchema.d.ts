@@ -658,6 +658,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pc-consult/sessions/{session_id}/speech": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Speech Status */
+        get: operations["speech_status_api_pc_consult_sessions__session_id__speech_get"];
+        put?: never;
+        /** Synthesize Speech */
+        post: operations["synthesize_speech_api_pc_consult_sessions__session_id__speech_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pc-consult/sessions/{session_id}/transcript-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check Spoken Transcript */
+        post: operations["check_spoken_transcript_api_pc_consult_sessions__session_id__transcript_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pc-consult/sessions/{session_id}/transcript-correction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Correct Transcript */
+        post: operations["correct_transcript_api_pc_consult_sessions__session_id__transcript_correction_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pc-consult/sessions/{session_id}/transcription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transcribe Speech */
+        post: operations["transcribe_speech_api_pc_consult_sessions__session_id__transcription_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pc-consult/sessions/{session_id}/validations": {
         parameters: {
             query?: never;
@@ -1844,6 +1913,29 @@ export interface components {
             /** Version */
             version: number;
         };
+        /**
+         * ReadingEntry
+         * @description 화면 글 `text` 를 읽을 때 `spoken` 으로 바꿉니다. prefix 면 바로 뒤 숫자를 한 자리씩 읽습니다.
+         *
+         *     unit 이면 이름이 아니라 수 바로 뒤에 오는 단위입니다("7,000MB/s" → "칠천 메가바이트 퍼 세컨드").
+         *     도메인이 프론트 공통 단위 표에 더하는 값입니다.
+         */
+        ReadingEntry: {
+            /**
+             * Prefix
+             * @default false
+             */
+            prefix: boolean;
+            /** Spoken */
+            spoken: string;
+            /** Text */
+            text: string;
+            /**
+             * Unit
+             * @default false
+             */
+            unit: boolean;
+        };
         /** RebalanceIn */
         RebalanceIn: {
             amount: components["schemas"]["Money"];
@@ -2001,6 +2093,39 @@ export interface components {
             /** Url */
             url: string;
         };
+        /** SpeechIn */
+        SpeechIn: {
+            /**
+             * Text
+             * @description 읽기용으로 바꾼 문장 하나
+             */
+            text: string;
+        };
+        /** SpeechStatusOut */
+        SpeechStatusOut: {
+            /**
+             * Correction
+             * @description 받아쓴 글 교정을 쓸 수 있는지. 꺼져 있어도 교정 경로는 원문을 그대로 돌려줍니다.
+             * @default false
+             */
+            correction: boolean;
+            /**
+             * Dictionary
+             * @description 이 매장 상품 이름을 읽는 법
+             */
+            dictionary: components["schemas"]["ReadingEntry"][];
+            /**
+             * Enabled
+             * @description 서버 음성 합성을 쓸 수 있는지. 아니면 브라우저 음성으로 읽습니다.
+             */
+            enabled: boolean;
+            /**
+             * Transcription
+             * @description 서버 받아쓰기(누르고 말하기)를 쓸 수 있는지. 아니면 브라우저 받아쓰기만 씁니다.
+             * @default false
+             */
+            transcription: boolean;
+        };
         StockQuantity: number;
         /** Survey */
         Survey: {
@@ -2080,6 +2205,146 @@ export interface components {
             teams: components["schemas"]["TeamStat"][];
         };
         Text: string;
+        /** TranscriptCheckOut */
+        TranscriptCheckOut: {
+            /** @description 있으면 보내지 말고 고객에게 먼저 확인합니다 */
+            confirm?: components["schemas"]["TranscriptConfirmOut"] | null;
+            /** Mentions */
+            mentions: components["schemas"]["TranscriptMentionOut"][];
+            /**
+             * Text
+             * @description 확인이 필요 없을 때 상담으로 보낼 글
+             */
+            text: string;
+            trace: components["schemas"]["TranscriptTraceOut"];
+        };
+        /** TranscriptConfirmOut */
+        TranscriptConfirmOut: {
+            /**
+             * Heard
+             * @description 확인이 필요한 언급
+             */
+            heard: string;
+            /**
+             * Options
+             * @description 고를 수 있는 후보. 비어 있으면 다시 말하거나 글로 고칩니다
+             */
+            options: components["schemas"]["TranscriptOptionOut"][];
+            /**
+             * Question
+             * @description 고객에게 읽어 줄 짧은 질문
+             */
+            question: string;
+        };
+        /** TranscriptCorrectionIn */
+        TranscriptCorrectionIn: {
+            /**
+             * Text
+             * @description 받아쓴 글
+             */
+            text: string;
+        };
+        /** TranscriptCorrectionOut */
+        TranscriptCorrectionOut: {
+            /**
+             * Corrected
+             * @description 받은 글과 다르게 고쳤는지
+             */
+            corrected: boolean;
+            /**
+             * Text
+             * @description 고친 글. 고치지 않았으면 받은 글 그대로입니다.
+             */
+            text: string;
+        };
+        /** TranscriptMentionOut */
+        TranscriptMentionOut: {
+            /**
+             * Candidates
+             * @description 변형 또는 확인 후보 표기
+             */
+            candidates?: string[];
+            /**
+             * Heard
+             * @description 정규화한 글에서 찾은 상품 언급
+             */
+            heard: string;
+            /**
+             * Kind
+             * @description gpu, cpu 같은 상품 종류
+             */
+            kind?: string | null;
+            /**
+             * Product
+             * @description 연결한 상품군의 표기(linked 일 때)
+             */
+            product?: string | null;
+            /**
+             * Status
+             * @description linked 하나로 연결, variants 같은 번호의 변형 여럿, confirm 보내기 전 확인 필요, unknown 카탈로그에 없음
+             * @enum {string}
+             */
+            status: "linked" | "variants" | "confirm" | "unknown";
+        };
+        /** TranscriptOptionOut */
+        TranscriptOptionOut: {
+            /**
+             * Label
+             * @description 버튼에 보일 상품 표기
+             */
+            label: string;
+            /**
+             * Text
+             * @description 이 후보를 고르면 보낼 글 전체
+             */
+            text: string;
+        };
+        /** TranscriptTraceOut */
+        TranscriptTraceOut: {
+            /**
+             * Catalog
+             * @description 카탈로그 색인 상태(ok, unavailable, no_catalog)
+             */
+            catalog: string;
+            /**
+             * Corrected
+             * @description LLM 교정 결과(부른 경우)
+             */
+            corrected?: string | null;
+            /** Dictionary Version */
+            dictionary_version: string;
+            /**
+             * Llm
+             * @description LLM 교정을 불렀는지
+             * @enum {string}
+             */
+            llm: "off" | "skipped" | "used" | "unchanged";
+            /**
+             * Normalized
+             * @description 표준 표기로 바꾼 글
+             */
+            normalized: string;
+            /**
+             * Original
+             * @description 받은 글
+             */
+            original: string;
+            /**
+             * Timings Ms
+             * @description 단계별 서버 시간(ms)
+             */
+            timings_ms: {
+                [key: string]: number;
+            };
+        };
+        /** TranscriptionOut */
+        TranscriptionOut: {
+            /**
+             * Text
+             * @description 받아쓴 글. 알아듣지 못했으면 빈 글입니다.
+             */
+            text: string;
+        };
         /** ValidationCheck */
         ValidationCheck: {
             /** Code */
@@ -4336,6 +4601,280 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    speech_status_api_pc_consult_sessions__session_id__speech_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeechStatusOut"];
+                };
+            };
+            /** @description 상담 세션이 없거나 만료됨 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    synthesize_speech_api_pc_consult_sessions__session_id__speech_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpeechIn"];
+            };
+        };
+        responses: {
+            /** @description 문장 하나의 음성(WAV) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "audio/wav": unknown;
+                };
+            };
+            /** @description 상담 세션이 없거나 만료됨 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 세션·하루·누적 합성 한도. Retry-After 초 뒤 다시 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 음성 합성 실패 또는 잘린 음성 */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 서버 음성 합성 꺼짐 또는 혼잡 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    check_spoken_transcript_api_pc_consult_sessions__session_id__transcript_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranscriptCorrectionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscriptCheckOut"];
+                };
+            };
+            /** @description 상담 세션이 없거나 만료됨 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 세션마다 분당 확인 횟수를 넘음. Retry-After 초 뒤 다시 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    correct_transcript_api_pc_consult_sessions__session_id__transcript_correction_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranscriptCorrectionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscriptCorrectionOut"];
+                };
+            };
+            /** @description 상담 세션이 없거나 만료됨 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transcribe_speech_api_pc_consult_sessions__session_id__transcription_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "audio/mp4": string;
+                "audio/mpeg": string;
+                "audio/ogg": string;
+                "audio/wav": string;
+                "audio/webm": string;
+                "audio/x-wav": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscriptionOut"];
+                };
+            };
+            /** @description 상담 세션이 없거나 만료됨 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 소리가 너무 김(30초·2MB 넘음) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 지원하지 않는 소리 형식 */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 세션 요청 빈도·하루 한도. Retry-After 초 뒤 다시 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 받아쓰기 실패 */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 서버 받아쓰기 꺼짐 또는 혼잡 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

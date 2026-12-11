@@ -17,6 +17,14 @@ export interface SentenceSplitter {
 
 // 문장부호(.!?…) 뒤 공백, 또는 줄바꿈. "2.5GHz", "1,500,000원"은 부호 뒤가 공백이 아니라 끊기지 않습니다.
 const BOUNDARY = /[.!?…]+["'”’)\]]*(?=\s)|\n+/gu;
+/** 마침표 뒤가 공백이어도 문장이 끝나지 않는 약어("Rev. A", "Ver. 2", "vs. RTX"). */
+const ABBREVIATION =
+  /(?:^|[\s(])(?:Rev|Ver|No|Vol|vs|etc|Inc|Corp|Ltd|Co|Mr|Ms|Dr|St|approx|Fig)\.$/iu;
+
+/** before 가 문장 끝에서 끝나는지. 약어 뒤 마침표는 끝으로 보지 않습니다. */
+export function endsSentence(before: string): boolean {
+  return !ABBREVIATION.test(before.trimEnd());
+}
 
 function normalize(text: string): string {
   return text.replace(/\s+/gu, " ").trim();
@@ -59,6 +67,7 @@ export function createSentenceSplitter(): SentenceSplitter {
       let start = 0;
       for (const match of buffer.matchAll(BOUNDARY)) {
         const end = match.index + match[0].length;
+        if (!match[0].startsWith("\n") && !endsSentence(buffer.slice(start, end))) continue;
         // 줄바꿈이 버퍼 끝에 붙어 있으면 다음 조각에서 줄바꿈이 더 올 수 있지만, 결과는 같으므로 바로 끊습니다.
         emit(buffer.slice(start, end), out);
         start = end;
@@ -91,6 +100,9 @@ export function speakable(sentence: string): string {
     sentence
       .replace(/https?:\/\/\S+/gu, "")
       .replace(/\[\d+\]/gu, "")
+      // 이름 속 밑줄 뒤에 번호가 오면 띄어 읽습니다("M.2_2"). 붙여 지우면 "M.22"가 됩니다.
+      // "PCI_E3"처럼 글자가 오면 지금처럼 붙여 "PCIE3"으로 읽습니다.
+      .replace(/(?<=[A-Za-z0-9.])_(?=\d)/gu, " ")
       .replace(/[*_`#>]+/gu, "")
       .replace(/^\s*[-•]\s+/gmu, "")
       .replace(/\s*·\s*/gu, ", ")
