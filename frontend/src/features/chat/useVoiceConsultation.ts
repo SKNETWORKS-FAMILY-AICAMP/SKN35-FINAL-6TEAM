@@ -183,6 +183,11 @@ export function useVoiceConsultation({
   const stopSpeech = useRef<() => void>(noop);
   const lastSent = useRef(0);
   const activeTurn = useRef<ActiveTurn | null>(null);
+  /**
+   * 보낼 글을 아직 확인하는 중인 음성 턴(상품 이름 확인, 받아쓴 글 교정). 그동안 새로 들린 말은 화면 범위를 다시
+   * 잡지 않습니다. 확인을 마치고 보내는 글은 처음 말을 시작한 화면에서 한 요청이기 때문입니다.
+   */
+  const unsentVoiceTurn = useRef<ActiveTurn | null>(null);
   const [completionRevision, setCompletionRevision] = useState(0);
   const seen = useRef(
     new Set(chat.messages.map((message) => `${message.session_id}:${message.id}`)),
@@ -255,7 +260,18 @@ export function useVoiceConsultation({
   );
 
   const transmit = useCallback(
-    (text: string, quickReply: QuickReplyIn | null, turnId: number, byVoice: boolean) => {
+    /**
+     * byVoice: 받아쓴 말이라 보내기 전에 검사와 교정을 거치는지.
+     * fromSpeech: 말로 한 요청인지. 화면 명령은 말을 시작한 화면과 견줍니다. 확인 카드에서 고른 후보처럼
+     * 검사 없이 보내는 말도 여기에 듭니다.
+     */
+    (
+      text: string,
+      quickReply: QuickReplyIn | null,
+      turnId: number,
+      byVoice: boolean,
+      fromSpeech = byVoice,
+    ) => {
       const turn: ActiveTurn = {
         afterId: chat.messages.reduce((id, message) => Math.max(id, message.id), 0),
         text,
@@ -264,6 +280,7 @@ export function useVoiceConsultation({
         turnId,
       };
       activeTurn.current = turn;
+      unsentVoiceTurn.current = byVoice ? turn : null;
       stopRecognition.current();
       cancelSpeech();
       const failed = () => {
@@ -285,11 +302,12 @@ export function useVoiceConsultation({
       };
       const send = (finalText: string) => {
         if (!mounted.current || activeTurn.current !== turn) return;
+        if (unsentVoiceTurn.current === turn) unsentVoiceTurn.current = null;
         turn.text = finalText;
         setSentTurn(turnId);
         timer.mark(turnId, "requestSent", Date.now());
         try {
-          void Promise.resolve(onSend(finalText, quickReply, byVoice))
+          void Promise.resolve(onSend(finalText, quickReply, fromSpeech))
             .then((screenReply) => {
               if (!mounted.current || activeTurn.current !== turn) return;
               // 화면이 바로 처리한 말이면 상담 서버 답을 기다리지 않고 화면이 준 답을 읽습니다.
@@ -454,6 +472,14 @@ export function useVoiceConsultation({
     dispatch({ type: "hold" });
   }, [disabled, dispatch]);
 
+  // 말을 시작한 화면을 화면 명령에 알립니다. 확인 질문이 걸려 있거나 보낼 글을 확인하는 중이면 알리지 않습니다.
+  // 그 답이나 확인을 마친 글은 처음 말을 시작한 화면의 요청이라 그 화면과 견줘야 합니다.
+  const markSpeechStart = useCallback(() => {
+    const unsent = unsentVoiceTurn.current;
+    if (confirmRef.current || (unsent && unsent === activeTurn.current)) return;
+    onSpeechStart?.();
+  }, [onSpeechStart]);
+
   const listening =
     isListening(state) && !disabled && !paused && chat.pending === null && !recording;
   useEffect(() => {
@@ -464,7 +490,7 @@ export function useVoiceConsultation({
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let started = false;
     const begin = () => {
-      if (!started) onSpeechStart?.();
+      if (!started) markSpeechStart();
       started = true;
     };
     const stop = adapter.listen({
@@ -537,7 +563,7 @@ export function useVoiceConsultation({
       stop();
       stopRecognition.current = noop;
     };
-  }, [adapter, dispatch, listening, state.recognitionId, onSpeechStart]);
+  }, [adapter, dispatch, listening, state.recognitionId, markSpeechStart]);
 
   useEffect(() => {
     if (!listening || state.silenceAt === null) return;
@@ -879,7 +905,7 @@ export function useVoiceConsultation({
         dispatch({ type: "speech", enabled: true });
       setTalkStarting(true);
       // 누른 때 보던 화면을 말의 대상으로 잡습니다. 보내기 전에 화면이 바뀌면 화면 명령이 다시 묻습니다.
-      onSpeechStart?.();
+      markSpeechStart();
       dispatch({ type: "notice", text: "마이크를 여는 중이에요." });
       try {
         await transcriber.start(() => void finishTalk());
@@ -953,9 +979,12 @@ export function useVoiceConsultation({
     dispatch({ type: "manual_send" });
   }
 
-  /** 확인 카드에서 후보를 고르면 그 글을 보냅니다(다시 확인하지 않습니다). */
+  /**
+   * 확인 카드에서 후보를 고르면 그 글을 보냅니다(다시 확인하지 않습니다). 말로 한 요청이라 화면 명령은 처음 말을
+   * 시작한 화면과 견줍니다.
+   */
   function chooseConfirm(option: CheckOption) {
-    sendText(option.text, null);
+    sendText(option.text, null, true);
   }
 
   /** '직접 고치기': 질문을 거두고, 고칠 글을 돌려줍니다(화면이 입력칸에 채웁니다). */
@@ -966,14 +995,14 @@ export function useVoiceConsultation({
     return pending?.base ?? null;
   }
 
-  function sendText(text: string, quickReply: QuickReplyIn | null) {
+  function sendText(text: string, quickReply: QuickReplyIn | null, fromSpeech = false) {
     if (disabled || chat.pending !== null || !text.trim()) return;
     // 전송 클릭·Enter 안에서 소리 재생을 허용받아 둡니다(마이크 없이 글만 쓰는 경우).
     if (current.current.speechEnabled) unlock();
     beforeTextSend();
     const turnId = current.current.turnId;
     timer.begin(turnId, "text");
-    transmit(text, quickReply, turnId, false);
+    transmit(text, quickReply, turnId, false, fromSpeech);
   }
 
   return {
