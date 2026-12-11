@@ -1,4 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
+import { useScreenCommand } from "../../chat/screenCommands";
+import { surveyFields } from "../quoteIntake";
 import type { ConsultDataSource } from "../data/ConsultDataSource";
 import {
   CATEGORY_LABELS,
@@ -26,9 +28,8 @@ export function BudgetScreen({
   const [preview, setPreview] = useState<CandidateResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const value = Number(amount);
+  async function previewAmount(value: number) {
+    if (busy) return;
     if (!Number.isSafeInteger(value) || value <= 0) {
       setError("1원 이상의 금액을 숫자로 입력해 주세요.");
       return;
@@ -55,12 +56,39 @@ export function BudgetScreen({
       setBusy(false);
     }
   }
+  useScreenCommand((text) => {
+    if (busy) return;
+    if (/^(?:취소|거절|후보로 돌아가기)$/.test(text)) {
+      onCancel();
+      return "기존 구성을 유지합니다.";
+    }
+    if (
+      proposal &&
+      preview &&
+      /^(?:(?:이 한도|대체안)(?:으로)?\s*)?적용(?:할게요?|해\s*줘)?$/.test(text)
+    ) {
+      onApply(proposal);
+      return "새 예산 배분안을 적용했습니다.";
+    }
+    if (!/^(?:예산(?:은|을)?\s*)?[\d,.]+\s*(?:만|천)?\s*원(?:으로|이요|이에요)?$/.test(text))
+      return;
+    const value = surveyFields(text).budget;
+    if (!value) return "부품 예산을 원 단위로 말씀해 주세요.";
+    setAmount(String(value));
+    return previewAmount(value).then(() => "예산 조정 결과를 확인해 주세요.");
+  });
   return (
     <section className="pc-budget-screen">
       <p className="pc-eyebrow">예산 다시 나누기</p>
       <h1>원하는 부품에 조금 더.</h1>
       <p className="pc-muted">전체 예산을 보면서 다른 부품의 배분을 조정합니다.</p>
-      <form className="pc-panel pc-form" onSubmit={submit}>
+      <form
+        className="pc-panel pc-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void previewAmount(Number(amount));
+        }}
+      >
         <label className="pc-field">
           <span>{CATEGORY_LABELS[request.category]}에 얼마까지 쓰시겠어요?</span>
           <div className="pc-money-input">

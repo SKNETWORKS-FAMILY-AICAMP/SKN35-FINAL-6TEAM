@@ -51,11 +51,52 @@ async function enterConsultation(page: Page, waitForReply?: Promise<void>) {
   return plans;
 }
 
+test("게임 용도와 GPU 예산, 전체 예산을 차례로 말하면 설문에서 부품 선택으로 넘어간다", async ({
+  page,
+}) => {
+  const plans = await enterConsultation(page);
+  const input = page.getByTestId("chat-input");
+  await input.fill("컴퓨터 하나 사려고 하는데 고사양 게임을 1080p로 하고 싶어요");
+  await input.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("checkbox", { name: /고사양 게임/ })).toBeChecked();
+  await input.fill("GPU 예산은 200만 원이고 성능이 우선이야");
+  await input.press("Enter");
+  await expect(dialog.locator("#pc-budget")).toHaveValue("");
+  expect(plans).toHaveLength(0);
+  await input.fill("전체 예산은 300만 원이야");
+  await input.press("Enter");
+  await expect(page.getByRole("heading", { name: "내 PC 구성" })).toBeVisible();
+  expect(plans).toEqual([
+    expect.objectContaining({
+      mode: "new",
+      budget: 3000000,
+      purposes: ["gaming"],
+      resolution: "fhd",
+      problemNote: expect.stringContaining("200만 원"),
+    }),
+  ]);
+});
+
+test("예산부터 말하면 나중에 고른 상담 유형에도 그 금액이 남는다", async ({ page }) => {
+  const plans = await enterConsultation(page);
+  const input = page.getByTestId("chat-input");
+  await input.fill("전체 예산은 500만원이야");
+  await input.press("Enter");
+  await expect(page.locator(".screen-command-feedback")).toContainText("새 PC 조립");
+  await page.getByRole("button", { name: /새 PC 구성하기/ }).click();
+  await expect(page.getByRole("dialog").locator("#pc-budget")).toHaveValue("5,000,000");
+  await input.fill("영상 편집용이야");
+  await input.press("Enter");
+  await expect(page.getByRole("heading", { name: "내 PC 구성" })).toBeVisible();
+  expect(plans).toEqual([expect.objectContaining({ budget: 5000000, purposes: ["video"] })]);
+});
+
 test("채팅에서 확인된 조건을 설문에 채우고 고객이 확인한 값으로 설계를 요청한다", async ({
   page,
 }) => {
   const plans = await enterConsultation(page);
-  await page.getByTestId("chat-input").fill("150만 원 안에서 게임용 PC 맞춰줘");
+  await page.getByTestId("chat-input").fill("150만 원 안에서 게임용 PC 맞춰줘. 설문 먼저 확인할게");
   await page.getByTestId("chat-send").click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.locator("#pc-budget")).toHaveValue("1,500,000");
@@ -76,7 +117,7 @@ test("대화 응답을 기다리는 동안 고객이 작성한 설문을 보존�
   });
   await enterConsultation(page, waitForReply);
   const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/messages"));
-  await page.getByTestId("chat-input").fill("150만원으로 게임용 새 PC 견적 맞춰줘");
+  await page.getByTestId("chat-input").fill("새 PC와 기존 부품 교체는 어떻게 달라요?");
   await page.getByTestId("chat-send").click();
   await sent;
   await page.getByRole("button", { name: /기존 PC 부품 교체/ }).click();

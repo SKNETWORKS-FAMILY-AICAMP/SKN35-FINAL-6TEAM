@@ -31,6 +31,7 @@ class Design(Decision):
     steps: list[Step]
     clarification: str
     requires_ssd: bool
+    required_gpu_chipset: str | None
 
 
 class Assessment(Decision):
@@ -139,7 +140,147 @@ def choose_cooling(survey, selected, candidates, fans, eligible_fans):
     return CoolingChoice.model_validate(cache[key])
 
 
+class GoalPick(Decision):
+    index: int | None
+    reason: str
+    citations: list[str]
+    spec_fields: list[str]
+
+
+def recommend(survey, role, options, budget):
+    """Choose among server-validated options using comparable specs and retrieved evidence."""
+    shared = {doc["chunk_key"]: doc for doc in survey["_design"].get("documents", [])}
+    docs = shared.copy()
+    ranked_parts = []
+    for index, opt in enumerate(options):
+        row = opt["part"]
+        specs = row["specs"]
+        citations = set()
+        assessment = None
+        for check in opt["validation"]["checks"]:
+            if check["code"] == "DESIGN_GOAL" and check.get("sources"):
+                assessment = check["message"]
+            for doc in check.get("sources", []):
+                if doc.get("chunk_key") and doc.get("url", "").startswith("https://"):
+                    docs[doc["chunk_key"]] = doc
+                    citations.add(doc["chunk_key"])
+        by_url = {}
+        for field, value in specs.items():
+            url = specs.get(field + "_source_url")
+            if value is not None and isinstance(url, str) and url.startswith("https://"):
+                by_url.setdefault(url, []).append(field)
+        for url, fields in by_url.items():
+            key = f"CATALOG-{row['part_id']}-{fields[0]}"
+            docs[key] = {
+                "chunk_key": key,
+                "title": row["name"] + " 제조사 사양",
+                "url": url,
+                "text": f"{row['name']} · " + ", ".join(fields),
+            }
+            citations.add(key)
+        ranked_parts.append(
+            {
+                **part(row),
+                "index": index,
+                "price": row["current_price"],
+                "specs": {
+                    k: v
+                    for k, v in specs.items()
+                    if v is not None and not k.startswith("_") and not k.endswith("_source_url")
+                },
+                "evidence_keys": sorted(citations),
+                "verified_goal": assessment,
+            }
+        )
+    names = " ".join(dict.fromkeys(o["part"]["name"] for o in options))
+    shared.update({d["chunk_key"]: d for d in documents(f"{purpose(survey)} {role} {names[:550]}")})
+    docs.update(shared)
+    docs = {k: d for k, d in docs.items() if d.get("url", "").startswith("https://")}
+    if not docs:
+        return
+    data = {
+        "goal": purpose(survey),
+        "role": role,
+        "resolution": survey["resolution"],
+        "fps": survey["frameRate"],
+        "work": survey["workScale"],
+        "request": survey.get("problemNote", ""),
+        "preference": survey.get("_preferences", {}).get(role),
+        "budget": budget,
+        "options": ranked_parts,
+        "documents": list(docs.values()),
+    }
+    cache = survey.setdefault("_assessments", {})
+    key = (
+        "goal:" + hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()
+    )
+    pick = (
+        GoalPick.model_validate(cache[key])
+        if key in cache
+        else generate(
+            GoalPick,
+            "예산 내 검증 후보 중 고객의 작업·게임 성능과 요청에 가장 적합한 하나를 고른다. "
+            "가격이나 판매량을 성능으로 간주하지 않는다. 유용성이 같을 때만 낮은 가격을 우선한다. "
+            "options의 index를 그대로 쓰고, 후보별 evidence_keys는 이 상품의 검증·제조사 자료다. "
+            "승자의 실제 specs 필드명과 그 비교를 뒷받침하는 documents의 chunk_key를 그대로 반환한다. "
+            "verified_goal은 이 후보가 고객 목표에 맞는지 출처와 대조한 결과다. "
+            "근거가 있는 후보끼리 우선 비교하고, 게임별 실측값이 없으면 정확한 FPS를 보장하지 않는다. "
+            "게임 FPS를 직접 비교할 수 없는 보드·메모리 등은 목표 구성 지원, 규격·용량·확장성과 예산으로 판단한다. "
+            "근거가 부족하면 index=null, 한국어 이유 한 문장을 반환한다.",
+            data,
+        )
+    )
+    if pick.index is None:
+        cache[key] = pick.model_dump()
+        return
+    if (
+        not 0 <= pick.index < len(options)
+        or not pick.reason.strip()
+        or set(pick.citations) - docs.keys()
+    ):
+        raise advisor.AdvisorError("추천 후보의 제품과 검색 근거를 확인할 수 없습니다.")
+    index = pick.index
+    target = options[index]
+    option = ranked_parts[index]
+    eligible_docs = (shared.keys() | set(option["evidence_keys"])) & docs.keys()
+
+    def grounded(decision):
+        return (
+            decision.index == index
+            and decision.reason.strip()
+            and bool(decision.citations)
+            and set(decision.citations) <= eligible_docs
+            and bool(decision.spec_fields)
+            and set(decision.spec_fields) <= option["specs"].keys()
+        )
+
+    if not grounded(pick):
+        if not eligible_docs or not option["specs"]:
+            return
+        pick = generate(
+            GoalPick,
+            "앞서 비교한 후보의 실제 사양과 검색 문서만으로 고객의 요구를 검증한다. "
+            "적합하면 options에 주어진 index, 근거가 되는 사양 키와 문서 키, 이유를 쓴다. "
+            "다른 제품의 측정값을 가져오지 않는다. 근거가 부족하면 index=null로 답한다.",
+            {**data, "options": [option], "documents": [docs[k] for k in sorted(eligible_docs)]},
+        )
+        if not grounded(pick):
+            return
+    cache[key] = pick.model_dump()
+    target.update(recommended=True, reason=pick.reason)
+    target["validation"]["checks"].append(
+        {
+            "code": "DESIGN_RANK",
+            "status": "PASS",
+            "message": pick.reason,
+            "sources": [docs[k] for k in dict.fromkeys(pick.citations)],
+        }
+    )
+    options.insert(0, options.pop(index))
+
+
 class Preference(Decision):
+    apply_recommended_build: bool
     category: Category | None
     requirement: str
     clarification: str
@@ -164,11 +305,21 @@ def generate(schema, instruction, data):
         }
         evidence = {s["chunk_key"] for s in data["documents"]}
         properties = output_schema["$defs"]["Assessment"]["properties"]
+        properties["index"]["enum"] = [i for i, _ in data["candidates"]]
         for name, allowed in (("spec_fields", fields), ("citations", evidence)):
             if allowed:
                 properties[name]["items"]["enum"] = sorted(allowed)
             else:
                 properties[name]["maxItems"] = 0
+    if schema is GoalPick:
+        properties = output_schema["properties"]
+        properties["index"]["anyOf"][0]["enum"] = [opt["index"] for opt in data["options"]]
+        properties["citations"]["items"]["enum"] = [doc["chunk_key"] for doc in data["documents"]]
+        fields = sorted({k for opt in data["options"] for k in opt["specs"]})
+        if fields:
+            properties["spec_fields"]["items"]["enum"] = fields
+        else:
+            properties["spec_fields"]["maxItems"] = 0
     if schema is GpuDesign:
         properties = output_schema["$defs"]["GpuFit"]["properties"]
         properties["index"]["enum"] = [index for index, _ in data["families"]]
@@ -242,8 +393,23 @@ def _gaming_references(survey):
     ]
 
 
+def _chipset_key(name):
+    if not isinstance(name, str):
+        return ""
+    name = re.sub(r"^(?:(?:nvidia|geforce|amd|radeon|intel)\s*)+", "", name.strip().lower())
+    return "".join(name.split())
+
+
 def below_minimum(survey, row):
     role = row["category"]
+    design = survey["_design"]
+    if (
+        role == "gpu"
+        and (chipset := design.get("required_gpu_chipset"))
+        and survey.get("_preferences", {}).get("gpu") == design.get("gpu_preference_at_design")
+        and _chipset_key(row["specs"].get("chipset")) != _chipset_key(chipset)
+    ):
+        return f"고객이 지정한 GPU 칩셋 {chipset}과 일치하지 않습니다."
     if (
         role == "storage"
         and survey["_design"].get("requires_ssd")
@@ -361,6 +527,9 @@ def design(survey, owned):
         "진단한 교체 필요 분류만 순서대로 제시한다. 각 분류의 용도와 고객이 직접 지정한 목표를 reason에 쓰고 "
         "전체 예산과 목표 성능을 고려해 상대 예산 가중치(양의 정수)를 정한다. "
         "requires_ssd에는 현대 게임·편집의 주 드라이브처럼 설문 목표에 SSD가 필요한지 판단한다. "
+        "required_gpu_chipset에는 고객이 구매할 GPU 칩셋 하나를 직접 지정한 경우에만 정식 칩셋명을 쓴다. "
+        "Ti·SUPER·XT 같은 접미사를 정확히 보존한다. 사양 하한, 비교, 예시, 보유품, "
+        "여러 대안 또는 미지정은 null이다. 제조사나 VRAM 용량을 칩셋명에 덧붙이지 않는다. "
         "단순 자료 보관과 백업은 용도를 구분한다. "
         "minimum_spec은 해당 역할의 screen_fields 단위로, 고객 용도상 명백히 부족한 후보를 "
         "거르는 보수적인 정수 하한이다. 적절한 하한이나 필드가 없으면 null. 코어나 VRAM만으로 "
@@ -394,6 +563,8 @@ def design(survey, owned):
         "weights": {s.category: s.budget_weight for s in result.steps},
         "documents": sources,
         "requires_ssd": result.requires_ssd,
+        "required_gpu_chipset": result.required_gpu_chipset,
+        "gpu_preference_at_design": survey.get("_preferences", {}).get("gpu"),
         "minimum_specs": {
             s.category: s.minimum_spec
             for s in result.steps
@@ -402,7 +573,7 @@ def design(survey, owned):
     }
 
 
-def assess(survey, role, rows, original, *, selected_cpu=None):
+def assess(survey, role, rows, original, *, selected_cpu=None, memory_support=None):
     design = survey["_design"]
     docs = {s["chunk_key"]: s for s in design["documents"]}
     compare = survey["mode"] == "replacement"
@@ -430,11 +601,19 @@ def assess(survey, role, rows, original, *, selected_cpu=None):
                 docs[source["chunk_key"]] = source
     cache = survey.setdefault("_assessments", {})
 
-    def fingerprint(row):
-        data = json.dumps([context, part(row)], ensure_ascii=False, sort_keys=True, default=str)
+    def review_part(row):
+        candidate = part(row)
+        if sources := (memory_support or {}).get(row.get("id")):
+            docs.update({s["chunk_key"]: s for s in sources})
+            candidate["memory_qvl"] = [s["chunk_key"] for s in sources]
+        return candidate
+
+    def fingerprint(candidate):
+        data = json.dumps([context, candidate], ensure_ascii=False, sort_keys=True, default=str)
         return hashlib.sha256(data.encode()).hexdigest()
 
-    keys = [fingerprint(r) for r in rows]
+    candidates = [review_part(row) for row in rows]
+    keys = [fingerprint(candidate) for candidate in candidates]
     if not compare and not preference and not context["note"].strip():
         for key, row in zip(keys, rows, strict=True):
             if (
@@ -463,7 +642,8 @@ def assess(survey, role, rows, original, *, selected_cpu=None):
                         f"설계 용량 기준 {minimum} GB, 이 메모리 구성은 {capacity} GB입니다.",
                         [],
                     )
-    missing = {k: part(r) for k, r in zip(keys, rows, strict=True) if k not in cache}
+    unverified = {}
+    missing = {k: r for k, r in zip(keys, candidates, strict=True) if k not in cache}
     if missing:
         parts = list(missing.values())
         models = [p["model_number"] or p["name"] for p in parts]
@@ -481,6 +661,8 @@ def assess(survey, role, rows, original, *, selected_cpu=None):
             "보드·RAM·저장소·냉각·전원·케이스에는 FPS 실측을 요구하지 않는다. GPU도 "
             "실측 또는 근거 있는 동급 비교로 적합성을 판단하되 특정 프레임 달성을 보장하지 않는다. "
             "참고 문서가 다른 게임 또는 제품에 관한 것이면 이 후보의 측정 결과로 인용하지 않는다. "
+            "memory_qvl은 해당 보드·CPU 계열·RAM 키트의 제조사 호환 근거다. 속도와 BIOS 조건은 "
+            "유지하고, ECC라는 이유만으로 이 조합을 미지원으로 추정하지 않는다. "
             "합격 조건은 고객 설문과 명시한 선호다. 신규 조립이면 향상 비교를 하지 말고 "
             "improves=false여도 suitable은 독립적으로 판정한다. "
             "GPU의 카탈로그 실측값이 고객이 지정한 게임·해상도·옵션의 목표 FPS를 충족하면 게임 성능은 충족한다. "
@@ -498,14 +680,26 @@ def assess(survey, role, rows, original, *, selected_cpu=None):
         if len(result.decisions) != len(parts) or set(by_index) != set(range(len(parts))):
             raise advisor.AdvisorError("설계 AI가 후보 전체를 검토하지 못했습니다.")
         fresh = {}
+        qvl_keys = {k for candidate in candidates for k in candidate.get("memory_qvl", [])}
         for i, key in enumerate(missing):
             d = by_index[i]
             if (
                 not d.reason.strip()
                 or set(d.citations) - docs.keys()
+                or any(
+                    cited not in parts[i].get("memory_qvl", [])
+                    for cited in d.citations
+                    if cited in qvl_keys
+                )
                 or any(parts[i]["specs"].get(f) is None for f in d.spec_fields)
             ):
-                raise advisor.AdvisorError("설계 AI가 제시한 후보 판단 근거를 확인할 수 없습니다.")
+                # 다른 상품의 사양을 인용한 행은 재사용하지 않고 확인할 수 있는 다른 후보는 계속 평가한다.
+                unverified[key] = (
+                    False,
+                    "이 후보에 인용된 사양이나 문서 근거를 확인할 수 없습니다.",
+                    [],
+                )
+                continue
             supported = bool(d.spec_fields or d.citations)
             change_evidence = bool(d.citations)
             if compare and not change_evidence:
@@ -521,5 +715,7 @@ def assess(survey, role, rows, original, *, selected_cpu=None):
             if compare and d.improves and not change_evidence:
                 reason = "기존 부품과 비교해 성능이 향상되는 사양 또는 문서 근거가 없습니다."
             fresh[key] = (bool(accepted), reason, [docs[k] for k in d.citations])
+        if unverified.keys() == set(keys):
+            raise advisor.AdvisorError("설계 AI가 제시한 후보 판단 근거를 확인할 수 없습니다.")
         cache.update(fresh)
-    return [cache[k] for k in keys]
+    return [unverified[k] if k in unverified else cache[k] for k in keys]

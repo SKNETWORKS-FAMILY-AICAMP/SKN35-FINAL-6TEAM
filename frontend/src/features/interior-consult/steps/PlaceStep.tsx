@@ -1,3 +1,4 @@
+import { useScreenCommand, nextStep } from "../../chat/screenCommands";
 import { useState, type Dispatch } from "react";
 import {
   autoArrange,
@@ -11,7 +12,7 @@ import {
 } from "../arrange";
 import { RoleIcon } from "../RoleIcon";
 import { canOpen, type ConsultAction, type ConsultState } from "../state";
-import { cm, sizeText } from "../types";
+import { cm, sizeText, ROLE_LABELS } from "../types";
 import { CmField, StepHeading } from "./fields";
 
 const SIDES = { north: "위", east: "오른쪽", south: "아래", west: "왼쪽" } as const;
@@ -49,6 +50,43 @@ export function PlaceStep({
     );
   }
 
+  useScreenCommand((text) => {
+    const rotation =
+      /^(침대|책상|의자|옷장|소파|테이블)(?:을|를)?\s*(?:90도\s*)?돌려\s*(?:줘|주세요)$/.exec(text);
+    const slide =
+      /^(침대|책상|의자|옷장|소파|테이블)(?:을|를)?\s*(왼쪽|오른쪽|위|아래)(?:으로|로)?\s*(\d{1,3})\s*(?:cm|센티(?:미터)?)\s*(?:옮겨|이동해)\s*(?:줘|주세요)$/.exec(
+        text,
+      );
+    const target = rotation ?? slide;
+    if (target) {
+      const item = items.find((i) => ROLE_LABELS[i.role] === target[1]);
+      if (!item || item === chair) return "방에서 개별로 움직일 수 있는 가구를 말씀해 주세요.";
+      const delta = slide ? Number(slide[3]) * 10 : 0;
+      const direction = slide?.[2];
+      const moved = rotation
+        ? turned(room, item)
+        : clampTo(room, {
+            ...item,
+            x: item.x + (direction === "왼쪽" ? -delta : direction === "오른쪽" ? delta : 0),
+            y: item.y + (direction === "위" ? -delta : direction === "아래" ? delta : 0),
+          });
+      dispatch({ type: "MOVE", item: moved });
+      onSelect(item.id);
+      return item.label + " 배치를 반영했습니다.";
+    }
+    if (/^자동\s*배치(?:해\s*(?:줘|주세요)|하기)?$/.test(text)) {
+      arrange();
+      return "배치 검사 결과를 확인해 주세요.";
+    }
+    if (
+      (nextStep.test(text) ||
+        /^(?:이대로\s*)?견적(?:을)?\s*(?:보기|보여\s*(?:줘|주세요))$/.test(text)) &&
+      canOpen(state, "quote")
+    ) {
+      dispatch({ type: "GO", step: "quote" });
+      return "선택한 가구의 견적을 표시합니다.";
+    }
+  });
   return (
     <div className="ic-step">
       <StepHeading title="배치 확인">
