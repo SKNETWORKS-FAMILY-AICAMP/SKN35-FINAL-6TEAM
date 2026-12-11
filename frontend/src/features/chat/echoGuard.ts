@@ -108,3 +108,139 @@ export function rememberSpoken(
 ): SpokenLine[] {
   return [...lines, line].slice(-limit);
 }
+
+// --- 끼어들기 B(?barge=b): 상담원이 읽는 동안에도 받아쓰기를 켜 둡니다. ---
+// 그 받아쓰기에는 스피커 소리(지금 읽는 문장)가 먼저 잡히고, 고객이 끼어든 말은 그 뒤에 붙습니다.
+
+/** 읽는 동안 들은 낱말이 읽는 글과 이만큼 겹치면(두 글자 묶음) 스피커 소리로 봅니다. 받아쓰기가 조금 틀린 경우입니다. */
+const OVERHEARD_OVERLAP = 0.6;
+/** compactSpeech 가 지우는 글자. */
+const COMPACT_DROPPED = /[\s.,!?~…·'"“”‘’()[\]-]/;
+
+/**
+ * 엿듣는 동안 읽은 문장들, 읽은 차례대로. 문장마다 화면 글과 읽은 글(숫자를 한글로 바꾼 것)을 둡니다.
+ * 받아쓰기는 둘 중 어느 꼴로도 나옵니다. 글 하나만 주면 그 글 하나로 된 문장입니다.
+ */
+export type ReadSentences = readonly (string | readonly string[])[];
+
+function compactSentences(read: ReadSentences): string[][] {
+  return read.map((sentence) =>
+    (typeof sentence === "string" ? [sentence] : sentence).map(compactSpeech).filter(Boolean),
+  );
+}
+
+function echoWord(word: string, forms: readonly string[]): boolean {
+  return forms.some(
+    (text) => text.includes(word) || (word.length >= 3 && overlap(word, text) >= OVERHEARD_OVERLAP),
+  );
+}
+
+/** 두 낱말이 읽은 글에서 붙어 있습니다. 한 문장 안이거나, 앞 문장의 끝과 바로 다음 문장의 첫머리입니다. */
+function adjacent(first: string, second: string, sentences: readonly string[][]): boolean {
+  const both = first + second;
+  if (sentences.some((forms) => forms.some((text) => text.includes(both)))) return true;
+  return sentences.some(
+    (forms, index) =>
+      index + 1 < sentences.length &&
+      forms.some((text) => text.endsWith(first)) &&
+      sentences[index + 1].some((text) => text.startsWith(second)),
+  );
+}
+
+/**
+ * 읽는 동안 들은 글을 앞쪽 스피커 소리와 그 뒤 고객 말로 나눕니다. 앞에서부터 읽은 글에 든 낱말을 걷어 내고,
+ * 처음으로 읽은 글에 없는 낱말부터를 고객 말로 봅니다. 고객이 읽은 글의 낱말로 말을 시작하면 그 낱말은 걷힐 수 있습니다.
+ * 한 글자 낱말('네', '볼', '수')은 어디에나 있어서 따로 보지 않고, 앞이나 뒤 낱말과 붙은 꼴이 읽은 글에 있을 때만
+ * 스피커 소리로 봅니다. 그래서 "네, 잠시만요."의 '네'는 걷고, 읽기 뒤에 고객이 답한 '네'는 남깁니다.
+ */
+export function splitOverheard(
+  heard: string,
+  read: ReadSentences,
+): { echo: string; customer: string } {
+  const words = heard
+    .trim()
+    .split(/\s+/)
+    .filter((word) => compactSpeech(word));
+  const compact = words.map(compactSpeech);
+  const sentences = compactSentences(read);
+  const forms = sentences.flat();
+  let index = 0;
+  while (index < words.length) {
+    const word = compact[index];
+    const echo =
+      word.length >= 2
+        ? echoWord(word, forms)
+        : (index > 0 && adjacent(compact[index - 1], word, sentences)) ||
+          (index + 1 < words.length && adjacent(word, compact[index + 1], sentences));
+    if (!echo) break;
+    index++;
+  }
+  return { echo: words.slice(0, index).join(" "), customer: words.slice(index).join(" ") };
+}
+
+/**
+ * text 의 앞에서 compactSpeech 꼴로 prefix 만큼을 걷어 낸 나머지. text 가 prefix 보다 짧고 앞이 맞으면 빈 글,
+ * 앞이 다르면 null 입니다.
+ */
+export function dropCompactPrefix(text: string, prefix: string): string | null {
+  const want = [...prefix];
+  if (!want.length) return text;
+  const chars = [...text.normalize("NFC")];
+  let matched = 0;
+  for (let index = 0; index < chars.length; index++) {
+    const char = chars[index];
+    if (COMPACT_DROPPED.test(char)) continue;
+    if (char.toLowerCase() !== want[matched]) return null;
+    matched++;
+    if (matched === want.length) {
+      let rest = index + 1;
+      while (rest < chars.length && COMPACT_DROPPED.test(chars[rest])) rest++;
+      return chars.slice(rest).join("");
+    }
+  }
+  return "";
+}
+
+/** 끼어들 때 정한 스피커 소리 앞부분. 넘겨받은 받아쓰기의 결과마다 이만큼을 걷어 냅니다. */
+export interface OverheardEcho {
+  /** 걷어 낼 앞부분(compactSpeech 꼴). */
+  compact: string;
+  /** 앞부분을 다시 잴 때와, 앞부분이 맞지 않을 때(받아쓰기가 앞을 고쳐 씀) 낱말 단위로 견줄 읽은 문장들. */
+  lines: ReadSentences;
+}
+
+/**
+ * 넘겨받은 뒤 결과마다 앞쪽 스피커 소리를 다시 잽니다. 받아쓰기는 소리보다 늦게 나와서, 멈추기 직전에 나간 소리가
+ * 멈춘 뒤의 결과에 붙어 옵니다. 앞부분은 늘기만 합니다.
+ */
+export function growOverheard(
+  echo: OverheardEcho,
+  finalText: string,
+  interimText: string,
+): OverheardEcho {
+  const heard = [finalText, interimText].filter(Boolean).join(" ");
+  const fresh = compactSpeech(splitOverheard(heard, echo.lines).echo);
+  return fresh.length > echo.compact.length ? { ...echo, compact: fresh } : echo;
+}
+
+/**
+ * 넘겨받은 받아쓰기의 확정 글과 잠정 글에서 스피커 소리 앞부분을 걷어 냅니다. 받아쓰기 결과는 쌓이므로
+ * 앞부분은 확정 글 앞에 있거나, 확정 글이 짧으면 나머지가 잠정 글 앞에 있습니다.
+ */
+export function trimOverheard(
+  finalText: string,
+  interimText: string,
+  echo: OverheardEcho,
+): { finalText: string; interimText: string } {
+  const finalCompact = [...compactSpeech(finalText)];
+  const want = [...echo.compact];
+  const fallback = (text: string) => splitOverheard(text, echo.lines).customer;
+  if (finalCompact.length >= want.length) {
+    const rest = dropCompactPrefix(finalText, echo.compact);
+    return { finalText: rest ?? fallback(finalText), interimText };
+  }
+  const head = dropCompactPrefix(finalText, want.slice(0, finalCompact.length).join(""));
+  if (head === null) return { finalText: fallback(finalText), interimText: fallback(interimText) };
+  const tail = dropCompactPrefix(interimText, want.slice(finalCompact.length).join(""));
+  return { finalText: head, interimText: tail ?? fallback(interimText) };
+}

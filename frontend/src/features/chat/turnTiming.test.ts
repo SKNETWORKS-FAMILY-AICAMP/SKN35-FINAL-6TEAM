@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { TurnTimer, intervalValues, percentile, summarize, voiceChecks } from "./turnTiming";
+import type { AmbientStats } from "./micActivity";
+import {
+  AMBIENT_LIMIT,
+  TurnTimer,
+  intervalValues,
+  percentile,
+  summarize,
+  voiceChecks,
+} from "./turnTiming";
 
 describe("percentile", () => {
   it("uses nearest rank and handles empty and single values", () => {
@@ -102,6 +110,7 @@ describe("TurnTimer", () => {
     expect(Object.keys(parsed.turns[0]).sort()).toEqual(
       [
         "ack",
+        "barge",
         "bargeIn",
         "endpointDelayMs",
         "endpointRule",
@@ -197,6 +206,56 @@ describe("실제 말 끝 측정", () => {
       endpointDelayMs: 600,
       flush: { trigger: "voice", interim: false },
       marks: { voiceEnd: 0, flush: 600, endpoint: 650 },
+    });
+  });
+});
+
+describe("주변 소리 재기 기록", () => {
+  const stats = (starts: number): AmbientStats => ({
+    seconds: 30,
+    floorDb: -62,
+    medianDb: -61.5,
+    p90Db: -58,
+    thresholdDb: -55,
+    starts,
+    speechMs: starts * 600,
+  });
+
+  it("턴 기록과 따로 남고, 비워도 지워지지 않으며, 내보내기에 실린다", () => {
+    const timer = new TurnTimer();
+    let changes = 0;
+    timer.subscribe(() => changes++);
+    timer.addAmbient(stats(1));
+    expect(changes).toBe(1);
+    timer.clear();
+    expect(timer.ambient()).toEqual([stats(1)]);
+    const parsed = JSON.parse(timer.exportJson({ eot: "a" }));
+    expect(parsed.ambient).toEqual([stats(1)]);
+    expect(parsed.turns).toEqual([]);
+  });
+
+  it(`최근 ${AMBIENT_LIMIT}번만 둔다`, () => {
+    const timer = new TurnTimer();
+    for (let starts = 0; starts < AMBIENT_LIMIT + 2; starts++) timer.addAmbient(stats(starts));
+    expect(timer.ambient().map((run) => run.starts)).toEqual([2, 3, 4, 5, 6]);
+  });
+});
+
+describe("끼어들기 기록", () => {
+  it("끼어든 목소리부터 읽기 멈춤까지를 재고, 멈춘 사정은 처음 것만 남긴다", () => {
+    const timer = new TurnTimer();
+    timer.begin(1, "voice", { endpoint: 0 });
+    timer.mark(1, "duck", 1150);
+    timer.mark(1, "bargeVoice", 1000);
+    timer.mark(1, "bargeStop", 1420);
+    timer.barge(1, { trigger: "text", ducked: true, carried: 4 });
+    timer.barge(1, { trigger: "voice", ducked: false, carried: 0 });
+    const records = timer.snapshot();
+    expect(records[0].barge).toEqual({ trigger: "text", ducked: true, carried: 4 });
+    expect(intervalValues(records, "bargeStop")).toEqual([420]);
+    expect(summarize(records).find((row) => row.key === "bargeStop")).toMatchObject({
+      n: 1,
+      p50: 420,
     });
   });
 });
