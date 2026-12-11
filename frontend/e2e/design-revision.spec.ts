@@ -17,6 +17,7 @@ test("설계 중 예산과 CPU를 바꾸면 새 CPU로 보드를 조회하고 �
   const quotes: Array<{ cpu: number; motherboard: number }> = [];
   const messages: Array<{ id: number; role: string; content: string; created_at: string }> = [];
   let confirmed = false;
+  let intelRequested = false;
   await page.route("**/api/pc-consult/sessions**", async (route) => {
     const path = new URL(route.request().url()).pathname.split("/").at(-1);
     const body = route.request().postDataJSON();
@@ -27,6 +28,7 @@ test("설계 중 예산과 CPU를 바꾸면 새 CPU로 보드를 조회하고 �
         return route.fulfill({ contentType: "text/event-stream", body: ": test\n\n" });
       case "messages": {
         if (!body) return route.fulfill({ json: messages });
+        if (body.text === "CPU를 AMD에서 인텔로 바꾸고 싶어") intelRequested = true;
         const pair = [
           ["user", body.text],
           ["assistant", "테스트 요청 접수"],
@@ -57,7 +59,7 @@ test("설계 중 예산과 CPU를 바꾸면 새 CPU로 보드를 조회하고 �
       case "candidates": {
         if (body.category === "motherboard") boardInputs.push(body.selected.cpu);
         const byCategory = {
-          cpu: [amd, intel],
+          cpu: intelRequested ? [intel] : [amd, intel],
           motherboard: [body.selected.cpu === intel.part_id ? intelBoard : amdBoard],
           storage: [storage],
         };

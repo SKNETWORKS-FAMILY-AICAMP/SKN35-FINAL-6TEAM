@@ -71,7 +71,9 @@ async function openConsultation(page: Page) {
             passed: parts.map((part, index) => ({
               part,
               validation: { status: "PASS", checks: [], basis: "api" },
-              recommended: index === 0,
+              // 다시 설계는 추천 표시가 붙은 후보만 자동으로 담고, 브랜드를 바꾸면 그 브랜드 후보만 남습니다.
+              // 그래서 시험 서버는 CPU 브랜드마다 추천을 하나씩 둡니다.
+              recommended: index === 0 || part === intel,
               reason: "시험 후보",
             })),
             needsReview: [],

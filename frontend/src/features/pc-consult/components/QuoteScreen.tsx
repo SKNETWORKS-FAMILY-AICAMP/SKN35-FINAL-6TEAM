@@ -1,3 +1,4 @@
+import { approval, consent, payment, useScreenCommand } from "../../chat/screenCommands";
 import { useRef, useState, type FormEvent } from "react";
 import {
   CATEGORY_LABELS,
@@ -19,7 +20,7 @@ interface Props {
   error: string | null;
   products?: ProductVisualMap;
   onEdit: (category: Category, color: string, note: string) => void;
-  onConfirm: (acceptConditions: boolean) => void;
+  onConfirm: (acceptConditions: boolean) => void | Promise<string>;
   onSaved: () => void;
 }
 
@@ -45,6 +46,26 @@ export function QuoteScreen({
     quote.validation.status === "FAIL" ||
     (quote.validation.workflow_status != null && quote.validation.workflow_status !== "completed");
   const isLatest = quote.version === latest.version;
+  useScreenCommand(
+    (text) => {
+      if (confirming && /^(?:취소|돌아가기)$/.test(text)) {
+        setConfirming(false);
+        return "견적 승인을 취소했습니다.";
+      }
+      if ((!approval.test(text) && !(confirming && consent.test(text))) || editing) return;
+      if (!isLatest || pending || blocked || latest.handoff?.required || latest.status !== "DRAFT")
+        return "현재 승인 가능한 최신 견적을 확인해 주세요.";
+      const agreed = confirming && (acceptConditions || consent.test(text));
+      if (latest.validation.status !== "PASS" && !agreed) {
+        setConfirming(true);
+        return "표시된 호환 조건을 확인하고 동의하시면 ‘조건에 동의할게’라고 말씀해 주세요.";
+      }
+      setConfirming(false);
+      return onConfirm(agreed) ?? "현재 견적의 승인을 요청했습니다.";
+    },
+    true,
+    [quote.quote_id, viewVersion, confirming].join("|"),
+  );
   function edit(event: FormEvent) {
     event.preventDefault();
     if (editing) {
@@ -309,7 +330,11 @@ export function QuoteScreen({
         </Modal>
       )}
       {confirming && (
-        <Modal title={`견적 v${latest.version}을 확정할까요?`} onClose={() => setConfirming(false)}>
+        <Modal
+          consultationInput
+          title={`견적 v${latest.version}을 확정할까요?`}
+          onClose={() => setConfirming(false)}
+        >
           <p>총 {latest.items.length}개 부품을 승인합니다.</p>
           <strong className="pc-confirm-total">{won(latest.total_amount)}</strong>
           <p className="pc-footnote">
@@ -419,12 +444,16 @@ export function SavedScreen({
 }
 
 export function PaymentScreen({
+  saved = false,
+  onPayment,
   receipt,
   products = {},
   onQuote,
   purchase,
   onHome,
 }: {
+  saved?: boolean;
+  onPayment?: () => void;
   receipt: SaveReceipt;
   products?: ProductVisualMap;
   onQuote: () => void;
@@ -442,12 +471,26 @@ export function PaymentScreen({
     try {
       if (purchase) await purchase(receipt.quote.quote_id);
       setPhase("complete");
+      return "모의 결제가 완료되었습니다.";
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "구매 내역을 저장하지 못했습니다.");
       submitting.current = false;
       setPhase("ready");
     }
   }
+  useScreenCommand(
+    (text) => {
+      if (!payment.test(text) || phase !== "ready" || submitting.current) return;
+      if (saved) onPayment?.();
+      return pay().then((message) => message ?? "결제 결과를 확인해 주세요.");
+    },
+    true,
+    receipt.quote.quote_id,
+  );
+  if (saved && onPayment)
+    return (
+      <SavedScreen receipt={receipt} products={products} onQuote={onQuote} onPayment={onPayment} />
+    );
   return (
     <section className="pc-payment">
       <p className="pc-eyebrow">승인 완료 · 견적 v{receipt.quote.version}</p>

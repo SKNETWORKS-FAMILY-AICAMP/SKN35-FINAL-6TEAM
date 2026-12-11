@@ -1059,3 +1059,24 @@ body:has(dialog[open]) .voice-bar[data-placement="dock"] {
 .voice-notes[data-voice-chat] {
   display: none;
 }
+.screen-command-slot:not(:empty) {
+  padding: 10px 18px;
+  background: var(--panel);
+  flex-shrink: 0;
+}
+.screen-command-slot .chat-form {
+  display: flex;
+  gap: 8px;
+}
+.screen-command-slot .chat-form input {
+  min-width: 0;
+  flex: 1;
+}
+.screen-command-slot .chat-form svg {
+  width: 20px;
+  height: 20px;
+}
+.screen-command-feedback {
+  margin: 4px 0;
+  font-size: 0.9rem;
+}

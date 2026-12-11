@@ -1265,6 +1265,18 @@
       },
       "FurnitureAnswerOut": {
         "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "const": "apply_recommended_build",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          },
           "kind": {
             "description": "quote는 상품 DB 계산, policy는 판매 정책 문서, consultation은 상담 자료, screen은 화면에서 계산한 답입니다.",
             "enum": [
@@ -3810,6 +3822,18 @@
       },
       "ReplyOut": {
         "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "const": "apply_recommended_build",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          },
           "messages": {
             "items": {
               "$ref": "#/components/schemas/MessageOut"
