@@ -1,11 +1,26 @@
 /**
  * 음성 받아쓰기 · 글 입력 · 선택지를 같은 상담 흐름에서 표시합니다.
- * 상담 직원의 답은 서버(규칙 기반)가 만든 것만 보여 주고,
+ * 상담 답변과 현재 화면에서 실제로 처리한 선택을 한 대화에 표시하고,
  * 업무팀의 작업은 상담 직원의 말과 섞지 않고 팀 작업 기록 한 줄로 따로 그립니다.
  */
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { QuickReply, QuickReplyIn } from "../../api/client";
+import {
+  ConsultControls,
+  approval,
+  payment,
+  commandText,
+  type ScreenCommand,
+} from "./screenCommands";
+import {
+  useContext,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import type { ChatMessage, QuickReply, QuickReplyIn } from "../../api/client";
 import type { TeamNote } from "../office/officeNotes";
 import {
   STATUS_LABELS,
@@ -33,6 +48,8 @@ import "./transcript.css";
 interface Props {
   state: ChatState;
   disabled: boolean;
+  paused?: boolean;
+  onWorkspaceCommand?: ScreenCommand;
   onSend: (text: string, quickReply: QuickReplyIn | null) => void | Promise<void>;
   /** 팀 작업 기록(오피스 상태에서 파생). 대화 말풍선 사이에 시각 순으로 끼웁니다. */
   notes?: TeamNote[];
@@ -144,6 +161,7 @@ function TeamNoteRow({ note }: { note: TeamNote }) {
 export function ChatPanel({
   state,
   disabled,
+  paused = false,
   onSend,
   notes = NO_NOTES,
   officeRunStatus,
@@ -152,6 +170,7 @@ export function ChatPanel({
   keepChildren = false,
   intakeMode = false,
   compactWelcome = false,
+  onWorkspaceCommand,
   inputPlaceholder = PLACEHOLDER,
   voiceEngine = PAGE_ENGINE,
   showTimings = PAGE_VOICE_FLAGS.debug,
@@ -167,10 +186,79 @@ export function ChatPanel({
   const [consoleInView, setConsoleInView] = useState(true);
   const [mounted, setMounted] = useState(false);
   const following = useRef(true);
+  const controls = useContext(ConsultControls);
+  const commandPending = useRef(false);
+  const [executing, setExecuting] = useState(false);
+  const [actions, setActions] = useState<ChatMessage[]>([]);
+  const [feedback, setFeedback] = useState<{
+    text: string;
+    previousError: ChatState | null;
+  } | null>(null);
+  const activeCommand = controls?.active;
+  const speechScope = useRef<object | null>(null);
+  const typedScope = useRef<object | null>(null);
+  const captureSpeechScope = useCallback(() => {
+    speechScope.current = activeCommand?.current?.scope ?? null;
+  }, [activeCommand]);
+  async function send(input: string, chip: QuickReplyIn | null, spoken: boolean) {
+    if (paused) return "변경한 조건으로 설계 중입니다. 새 후보가 나오면 선택해 주세요.";
+    if (commandPending.current) return;
+    const text = commandText(input);
+    const modal = document.querySelector("dialog[open]:modal");
+    const canAct = !modal || (controls?.inputHost && modal.contains(controls.inputHost));
+    const changed =
+      (spoken ? speechScope.current : typedScope.current) !==
+      (activeCommand?.current?.scope ?? null);
+    const action =
+      !chip && changed
+        ? "입력하는 동안 화면이 바뀌었습니다. 현재 후보나 견적을 확인하고 다시 말씀해 주세요."
+        : canAct
+          ? (activeCommand?.current?.run(text) ?? (!modal ? onWorkspaceCommand?.(text) : undefined))
+          : undefined;
+    const reply =
+      action ??
+      (controls && (approval.test(text) || payment.test(text))
+        ? "현재 화면에서 실행할 수 없습니다. 견적과 승인 상태를 확인해 주세요."
+        : undefined);
+    if (reply === undefined || !controls) {
+      setFeedback(null);
+      return onSend(input, chip);
+    }
+    commandPending.current = true;
+    setExecuting(true);
+    try {
+      const result = await reply;
+      setFeedback({ text: result, previousError: state.error ? state : null });
+      const at = new Date().toISOString();
+      setActions((previous) => [
+        ...previous,
+        ...(
+          [
+            ["user", input],
+            ["assistant", result],
+          ] as const
+        ).map(([role, content], i) => ({
+          id: -(previous.length + i + 1),
+          session_id: controls.sessionId,
+          role,
+          content,
+          created_at: at,
+          nlu: null,
+          quick_replies: [],
+        })),
+      ]);
+      return result;
+    } finally {
+      commandPending.current = false;
+      setExecuting(false);
+    }
+  }
   const voice = useVoiceConsultation({
     chat: state,
-    onSend,
+    onSend: send,
+    onSpeechStart: captureSpeechScope,
     disabled,
+    paused,
     engine: voiceEngine,
     speechEndpoint: speechSession
       ? `/api/pc-consult/sessions/${encodeURIComponent(speechSession)}/speech`
@@ -189,16 +277,19 @@ export function ChatPanel({
   // 즉시 반응을 읽는 동안은 아직 답을 기다리는 중이라 표시판은 보내는 중 모양으로 둡니다(문구는 voiceStatus).
   const phase =
     voice.state.phase === "speaking" && speakingKind === "ack" ? "sending" : voice.state.phase;
-  const chips = currentQuickReplies(state);
-  const busy = disabled || state.pending !== null;
+  const busy = disabled || paused || executing || state.pending !== null;
   const hearing = phase === "listening" || phase === "transcribing";
   const hasVoiceText =
     Boolean(finalText || interimText) && phase !== "sending" && phase !== "speaking";
   const display = consoleDisplay(phase, officeRunStatus);
-  const lastRequest = state.messages.findLastIndex((message) => message.role === "user");
+  // 화면에서 바로 처리한 말과 답(actions)도 대화의 일부로 셉니다.
+  const messages = actions.length
+    ? [...state.messages, ...actions].sort((a, b) => a.created_at.localeCompare(b.created_at))
+    : state.messages;
+  const lastRequest = messages.findLastIndex((message) => message.role === "user");
   const answered =
     lastRequest >= 0 &&
-    state.messages.slice(lastRequest + 1).some((message) => message.role === "assistant");
+    messages.slice(lastRequest + 1).some((message) => message.role === "assistant");
   // 받은 신호만으로 지금 상태 하나를 정합니다. 진행률이나 남은 시간은 만들지 않습니다.
   const status = voiceStatus({
     phase: voice.state.phase,
@@ -254,19 +345,19 @@ export function ChatPanel({
     voice.correcting !== null ||
     (spokenTurn && (phase === "sending" || phase === "speaking"));
   // 첫 화면에서는 기록을 접어 두되, 고객이 한마디라도 하면 펼칩니다. 접힌 채로는 답이 온 것을 알 수 없습니다.
-  const talked =
-    state.pending !== null || state.messages.some((message) => message.role === "user");
+  const talked = state.pending !== null || messages.some((message) => message.role === "user");
   const folded = compactWelcome && !voiceChat && !talked;
   const History = folded ? "details" : "div";
   // 지금 읽고 있는 답. 즉시 반응을 읽는 동안은 표시하지 않습니다.
   const readingId =
     voice.state.phase === "speaking" && speakingKind === "content"
-      ? (state.messages.findLast((message) => message.role === "assistant")?.id ?? null)
+      ? (messages.findLast((message) => message.role === "assistant")?.id ?? null)
       : null;
-  const entries = mergeTranscript(state.messages, notes);
+  const entries = mergeTranscript(messages, notes);
+  const chips = currentQuickReplies({ ...state, messages });
   // 팀 기록은 최근 12개까지라 개수가 그대로여도 새 기록이 올 수 있습니다. 마지막 seq 로 봅니다.
   const lastNoteSeq = notes.at(-1)?.seq ?? 0;
-  const latestRequest = state.messages.findLast((message) => message.role === "user") ?? null;
+  const latestRequest = messages.findLast((message) => message.role === "user") ?? null;
   const latestTags = latestRequest ? conditionTags(latestRequest) : [];
 
   useEffect(() => {
@@ -306,14 +397,7 @@ export function ChatPanel({
     if (!log) return;
     if (following.current) log.scrollTop = log.scrollHeight;
     updateLogPosition();
-  }, [
-    state.messages.length,
-    lastNoteSeq,
-    state.pending,
-    finalText,
-    interimText,
-    updateLogPosition,
-  ]);
+  }, [messages.length, lastNoteSeq, state.pending, finalText, interimText, updateLogPosition]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -329,6 +413,46 @@ export function ChatPanel({
     voice.sendText(chip.label, picked);
   }
 
+  const composer = (
+    <>
+      <form className="chat-form" onSubmit={submit}>
+        {controls?.inputHost && (
+          <button
+            type="button"
+            aria-label={micEnabled ? "마이크 끄기" : "마이크 켜기"}
+            aria-pressed={micEnabled}
+            disabled={!voice.recognitionSupported || disabled}
+            onClick={voice.toggleMic}
+          >
+            <MicrophoneIcon />
+          </button>
+        )}
+        <input
+          value={text}
+          onChange={(event) => {
+            if (!text) typedScope.current = activeCommand?.current?.scope ?? null;
+            setText(event.target.value);
+          }}
+          placeholder={inputPlaceholder}
+          maxLength={500}
+          aria-label="채팅 입력"
+          disabled={disabled}
+          data-testid="chat-input"
+        />
+        <button type="submit" disabled={busy || text.trim() === ""} data-testid="chat-send">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="m12 5 7 7M12 5l-7 7M12 5v15" />
+          </svg>
+          <span className="transcript-sr-only">보내기</span>
+        </button>
+      </form>
+      {feedback && (
+        <p className="screen-command-feedback" role="status">
+          {feedback.text}
+        </p>
+      )}
+    </>
+  );
   return (
     <section
       id="conversation"
@@ -661,24 +785,8 @@ export function ChatPanel({
             ))}
           </div>
         )}
-        <form className="chat-form" onSubmit={submit}>
-          <input
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            placeholder={inputPlaceholder}
-            maxLength={500}
-            aria-label="채팅 입력"
-            disabled={disabled}
-            data-testid="chat-input"
-          />
-          <button type="submit" disabled={busy || text.trim() === ""} data-testid="chat-send">
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="m12 5 7 7M12 5l-7 7M12 5v15" />
-            </svg>
-            <span className="transcript-sr-only">보내기</span>
-          </button>
-        </form>
-        {state.error && (
+        {controls?.inputHost ? createPortal(composer, controls.inputHost) : composer}
+        {state.error && feedback?.previousError !== state && voice.state.error !== state.error && (
           <p className="error" role="alert">
             {state.error}
           </p>

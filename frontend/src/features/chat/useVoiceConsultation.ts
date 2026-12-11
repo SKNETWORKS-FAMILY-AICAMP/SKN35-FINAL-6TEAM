@@ -71,8 +71,16 @@ export interface VoiceEngineOptions {
 
 interface Options {
   chat: ChatState;
-  onSend: (text: string, quickReply: QuickReplyIn | null) => void | Promise<unknown>;
+  /** 음성 턴의 말이 처음 들린 때. 화면 명령이 그때의 화면을 기억해 둡니다. */
+  onSpeechStart?: () => void;
+  /** spoken: 말로 한 턴인지. 글을 돌려주면 화면이 바로 처리한 것이라 그 글을 답으로 읽습니다. */
+  onSend: (
+    text: string,
+    quickReply: QuickReplyIn | null,
+    spoken: boolean,
+  ) => void | Promise<unknown>;
   disabled: boolean;
+  paused?: boolean;
   engine?: VoiceEngineOptions;
   /** 상담 세션의 음성 경로. 있으면 서버 음성과 상품 이름 사전을 씁니다. */
   speechEndpoint?: string;
@@ -111,7 +119,9 @@ const noop = () => {};
 export function useVoiceConsultation({
   chat,
   onSend,
+  onSpeechStart,
   disabled,
+  paused,
   engine,
   speechEndpoint,
   transcriptionEndpoint,
@@ -245,7 +255,7 @@ export function useVoiceConsultation({
   );
 
   const transmit = useCallback(
-    (text: string, quickReply: QuickReplyIn | null, turnId: number, correct = false) => {
+    (text: string, quickReply: QuickReplyIn | null, turnId: number, byVoice: boolean) => {
       const turn: ActiveTurn = {
         afterId: chat.messages.reduce((id, message) => Math.max(id, message.id), 0),
         text,
@@ -265,15 +275,29 @@ export function useVoiceConsultation({
           error: "메시지를 보내지 못했습니다. 연결을 확인하고 글로 다시 보내 주세요.",
         });
       };
+      // 상담 서버를 거치지 않은 답(확인 질문, 화면 명령의 결과)을 답처럼 문장마다 읽습니다.
+      const answer = (text: string) => {
+        const sentences = splitSentences(text).map(speakable).filter(Boolean);
+        if (current.current.speechEnabled && !current.current.silentReply) {
+          for (const sentence of sentences.slice(0, 2)) adapter.prepare?.(spoken(sentence));
+        }
+        dispatch({ type: "reply", text, sentences });
+      };
       const send = (finalText: string) => {
         if (!mounted.current || activeTurn.current !== turn) return;
         turn.text = finalText;
         setSentTurn(turnId);
         timer.mark(turnId, "requestSent", Date.now());
         try {
-          void Promise.resolve(onSend(finalText, quickReply))
-            .then(() => {
+          void Promise.resolve(onSend(finalText, quickReply, byVoice))
+            .then((screenReply) => {
               if (!mounted.current || activeTurn.current !== turn) return;
+              // 화면이 바로 처리한 말이면 상담 서버 답을 기다리지 않고 화면이 준 답을 읽습니다.
+              if (typeof screenReply === "string") {
+                activeTurn.current = null;
+                answer(screenReply);
+                return;
+              }
               turn.completed = true;
               // Also observe a fast response whose pending state React batched away.
               setCompletionRevision((revision) => revision + 1);
@@ -290,11 +314,7 @@ export function useVoiceConsultation({
         if (pending.retries > 0) setTextSuggested(true);
         timer.mark(turnId, "confirmAsked", Date.now());
         // 질문은 답처럼 문장마다 읽고, 읽은 뒤 다시 듣습니다. 상담 서버로는 아무것도 보내지 않습니다.
-        const sentences = splitSentences(question).map(speakable).filter(Boolean);
-        if (current.current.speechEnabled && !current.current.silentReply) {
-          for (const sentence of sentences.slice(0, 2)) adapter.prepare?.(spoken(sentence));
-        }
-        dispatch({ type: "reply", text: question, sentences });
+        answer(question);
       };
       const settle = (finalText: string) => {
         confirmRef.current = null;
@@ -318,7 +338,7 @@ export function useVoiceConsultation({
               : CONFIRM_RETRY_TEXT;
         ask({ ...pending, retries: pending.retries + 1 }, question);
       };
-      if (!correct) {
+      if (!byVoice) {
         if (confirmRef.current) {
           confirmRef.current = null;
           setConfirming(null);
@@ -434,17 +454,24 @@ export function useVoiceConsultation({
     dispatch({ type: "hold" });
   }, [disabled, dispatch]);
 
-  const listening = isListening(state) && !disabled && chat.pending === null && !recording;
+  const listening =
+    isListening(state) && !disabled && !paused && chat.pending === null && !recording;
   useEffect(() => {
     if (!listening) return;
     const recognitionId = state.recognitionId;
     stopSpeech.current();
     let erred = false;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let started = false;
+    const begin = () => {
+      if (!started) onSpeechStart?.();
+      started = true;
+    };
     const stop = adapter.listen({
       result: (finalText, interimText) => {
         const now = Date.now();
         if (finalText || interimText) {
+          begin();
           draft.current.start ??= now;
           draft.current.end = now;
           transientRetries.current = 0;
@@ -453,8 +480,10 @@ export function useVoiceConsultation({
       },
       activity: (speaking) => {
         const now = Date.now();
-        if (speaking) draft.current.start ??= now;
-        else if (draft.current.start !== undefined) draft.current.end = now;
+        if (speaking) {
+          begin();
+          draft.current.start ??= now;
+        } else if (draft.current.start !== undefined) draft.current.end = now;
         dispatch({ type: "activity", recognitionId, speaking, now });
       },
       ready: () => {
@@ -508,7 +537,7 @@ export function useVoiceConsultation({
       stop();
       stopRecognition.current = noop;
     };
-  }, [adapter, dispatch, listening, state.recognitionId]);
+  }, [adapter, dispatch, listening, state.recognitionId, onSpeechStart]);
 
   useEffect(() => {
     if (!listening || state.silenceAt === null) return;
@@ -849,6 +878,8 @@ export function useVoiceConsultation({
       if (!current.current.speechEnabled && adapter.synthesisSupported)
         dispatch({ type: "speech", enabled: true });
       setTalkStarting(true);
+      // 누른 때 보던 화면을 말의 대상으로 잡습니다. 보내기 전에 화면이 바뀌면 화면 명령이 다시 묻습니다.
+      onSpeechStart?.();
       dispatch({ type: "notice", text: "마이크를 여는 중이에요." });
       try {
         await transcriber.start(() => void finishTalk());
@@ -942,7 +973,7 @@ export function useVoiceConsultation({
     beforeTextSend();
     const turnId = current.current.turnId;
     timer.begin(turnId, "text");
-    transmit(text, quickReply, turnId);
+    transmit(text, quickReply, turnId, false);
   }
 
   return {

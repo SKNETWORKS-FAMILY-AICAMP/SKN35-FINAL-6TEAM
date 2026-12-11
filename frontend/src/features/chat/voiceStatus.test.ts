@@ -95,6 +95,12 @@ describe("음성 상태", () => {
     );
     expect(
       voiceStatus({ ...base, chatError: "상담 서버가 요청을 처리하지 못했습니다." }).label,
+    ).toBe("상담 요청 실패");
+    // 음성 쪽이 넘겨받은 오류가 상담 요청 실패면 같은 이름으로, 받아쓰기 오류는 연결 오류로 알립니다.
+    const failed = "상담 서버가 요청을 처리하지 못했습니다.";
+    expect(voiceStatus({ ...base, error: failed, chatError: failed }).label).toBe("상담 요청 실패");
+    expect(
+      voiceStatus({ ...base, error: "마이크를 열 수 없습니다.", chatError: failed }).label,
     ).toBe("연결 오류");
     // 듣는 중이면 지난 대화 오류보다 지금 듣는 상태를 보입니다.
     expect(kind({ ...listeningMic, chatError: "상담 서버가 요청을 처리하지 못했습니다." })).toBe(

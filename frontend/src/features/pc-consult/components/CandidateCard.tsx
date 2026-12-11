@@ -31,7 +31,7 @@ export function CandidateCard({
     >
       {recommended && (
         <div className="pc-recommendation">
-          <span>✦ AI 추천</span>
+          <span>{validation?.basis === "demo" ? "시연 추천" : "AI 추천"}</span>
         </div>
       )}
       <div className="pc-candidate-main">
@@ -44,9 +44,15 @@ export function CandidateCard({
           </span>
           <h3>{part.name}</h3>
           {description && <p>{description}</p>}
-          {recommended && part.category === "cooler" && candidate.reason && (
-            <p>{candidate.reason}</p>
-          )}
+          {recommended && candidate.reason && <p>{candidate.reason}</p>}
+          {recommended &&
+            validation?.checks
+              .find((check) => check.code === "DESIGN_RANK")
+              ?.sources?.map((ref) => (
+                <a key={ref.url + ref.title} href={ref.url} target="_blank" rel="noreferrer">
+                  {ref.title}
+                </a>
+              ))}
           <PartSpecs part={part} />
           <div className="pc-product-meta">
             <span>{part.specs.color ? `색상: ${String(part.specs.color)}` : "색상 정보 없음"}</span>

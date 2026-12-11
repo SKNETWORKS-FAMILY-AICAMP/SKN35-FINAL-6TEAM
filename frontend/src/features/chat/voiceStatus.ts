@@ -118,8 +118,18 @@ function waiting(input: VoiceStatusInput): VoiceStatus {
   );
 }
 
+// 상담 서버 요청이 실패한 것은 마이크나 받아쓰기 연결 오류와 다른 이름으로 알립니다.
+const REQUEST_FAILED = "상담 요청 실패";
+
 export function voiceStatus(input: VoiceStatusInput): VoiceStatus {
-  if (input.error) return status(input.errorKind === "limit" ? "limited" : "error", input.error);
+  if (input.error) {
+    if (input.errorKind === "limit") return status("limited", input.error);
+    return status(
+      "error",
+      input.error,
+      input.error === input.chatError ? REQUEST_FAILED : undefined,
+    );
+  }
   if (input.retry)
     return status(
       "retrying",
@@ -157,7 +167,10 @@ export function voiceStatus(input: VoiceStatusInput): VoiceStatus {
     return status("listening", "말씀을 마치면 바로 보내요");
   }
 
-  if (input.chatError) return status(input.chatLimited ? "limited" : "error", input.chatError);
+  if (input.chatError)
+    return input.chatLimited
+      ? status("limited", input.chatError)
+      : status("error", input.chatError, REQUEST_FAILED);
   if (input.interruption === "stopped")
     return status("stopped", input.notice ?? "읽기를 멈췄어요. 마이크를 누르거나 글로 이어 가세요");
   if (input.confirming)

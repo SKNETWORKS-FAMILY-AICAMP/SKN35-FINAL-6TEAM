@@ -34,13 +34,15 @@ export function useChat(
     };
   }, [api]);
   const sendChat = useCallback(
-    async (text: string) => {
+    async (text: string, onRecommendation?: () => void) => {
       if (sending.current || !text.trim()) return false;
       sending.current = true;
       dispatch({ type: "sent", text });
       try {
         const { survey, selected } = context.current;
-        const messages = await api.send(text, survey, selected);
+        const messages = await api.send(text, survey, selected, () => {
+          if (active.current) onRecommendation?.();
+        });
         if (active.current) dispatch({ type: "answered", messages });
         return active.current;
       } catch (cause) {

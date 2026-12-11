@@ -1197,6 +1197,8 @@ export interface components {
         };
         /** FurnitureAnswerOut */
         FurnitureAnswerOut: {
+            /** Action */
+            action?: "apply_recommended_build" | null;
             /**
              * Kind
              * @description quote는 상품 DB 계산, policy는 판매 정책 문서, consultation은 상담 자료, screen은 화면에서 계산한 답입니다.
@@ -2021,6 +2023,8 @@ export interface components {
         };
         /** ReplyOut */
         ReplyOut: {
+            /** Action */
+            action?: "apply_recommended_build" | null;
             /** Messages */
             messages: components["schemas"]["MessageOut"][];
             /** Sources */
