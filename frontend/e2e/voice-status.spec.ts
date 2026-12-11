@@ -47,7 +47,12 @@ async function hear(page: Page, text: string) {
 
 async function openLive(
   page: Page,
-  options: { messageStatus?: number; transcription?: string } = {},
+  options: {
+    messageStatus?: number;
+    transcription?: string;
+    /** 상품 이름 확인(transcript-check)의 답. 없으면 그 요청은 끊겨 받아쓴 글을 그대로 보냅니다. */
+    check?: (text: string) => object;
+  } = {},
 ) {
   const sent: string[] = [];
   const uploads: string[] = [];
@@ -64,6 +69,9 @@ async function openLive(
     }
     const body = route.request().postDataJSON();
     switch (path) {
+      case "transcript-check":
+        if (options.check) return route.fulfill({ json: options.check(body.text) });
+        break;
       case "sessions":
         return route.fulfill({ json: { session_id: "status-test" } });
       case "stream":
@@ -182,6 +190,87 @@ test("조건 입력 창에서 조건을 말하면 화면이 설문을 채워 후
   // 화면이 받은 답도 소리로 읽고, 다 읽으면 다시 듣습니다.
   await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 8000 });
   expect(server.sent).toEqual([]);
+});
+
+/** 받아쓴 글에 "오공칠공"이 있으면 상품 이름을 묻습니다. 후보는 options 로 정합니다. */
+function confirmFor(options: Array<{ label: string; text: string }>) {
+  return (text: string) =>
+    text.includes("오공칠공")
+      ? {
+          text: "RTX 5070 가격 알려 주세요",
+          confirm: { heard: "알티엑스 오공칠공", question: "어느 제품인가요?", options },
+        }
+      : { text };
+}
+
+test("상담 화면에서 상품 이름 확인 카드의 후보를 누르면 말을 시작한 화면 그대로 보낸다", async ({
+  page,
+}) => {
+  await fakeRecognition(page);
+  const server = await openLive(page, {
+    check: confirmFor([
+      { label: "RTX 5070", text: "RTX 5070 가격 알려 주세요" },
+      { label: "RTX 5070 Ti", text: "RTX 5070 Ti 가격 알려 주세요" },
+    ]),
+  });
+  await startSelection(page);
+  await page.getByTestId("voice-mic").click();
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+
+  await hear(page, "알티엑스 오공칠공 가격 알려 주세요");
+  const card = page.getByTestId("voice-confirm");
+  await expect(card).toBeVisible({ timeout: 8000 });
+  await card.getByTestId("voice-confirm-option").filter({ hasText: "RTX 5070 Ti" }).click();
+  await expect.poll(() => server.sent).toEqual(["RTX 5070 Ti 가격 알려 주세요"]);
+  await expect(page.getByText("입력하는 동안 화면이 바뀌었습니다")).toHaveCount(0);
+});
+
+test("확인 질문 뒤 화면이 바뀐 다음 '네'라고 하면 처음 요청을 새 화면에서 실행하지 않고 다시 말해 달라고 한다", async ({
+  page,
+}) => {
+  await fakeRecognition(page);
+  const server = await openLive(page, {
+    check: confirmFor([{ label: "RTX 5070 Ti", text: "RTX 5070 Ti 가격 알려 주세요" }]),
+  });
+  await startSelection(page);
+  await page.getByTestId("voice-mic").click();
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+
+  await hear(page, "알티엑스 오공칠공 가격 알려 주세요");
+  await expect(page.getByTestId("voice-confirm")).toBeVisible({ timeout: 8000 });
+  // 질문을 다 읽고 다시 들을 때까지 기다린 뒤, CPU 를 골라 다음 단계로 넘어갑니다(화면이 바뀜).
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 8000 });
+  await page.locator(".pc-candidate").first().getByRole("button", { name: /선택/ }).click();
+  await expect(page.locator('.pc-steps [aria-current="step"]')).not.toContainText("CPU");
+
+  await hear(page, "네");
+  await expect(page.getByText("입력하는 동안 화면이 바뀌었습니다").last()).toBeVisible({
+    timeout: 8000,
+  });
+  expect(server.sent).toEqual([]);
+});
+
+test("확인 카드의 '직접 고치기'로 채운 글은 입력칸에서 보내면 그대로 간다", async ({ page }) => {
+  await fakeRecognition(page);
+  const server = await openLive(page, {
+    check: confirmFor([
+      { label: "RTX 5070", text: "RTX 5070 가격 알려 주세요" },
+      { label: "RTX 5070 Ti", text: "RTX 5070 Ti 가격 알려 주세요" },
+    ]),
+  });
+  await startSelection(page);
+  await page.getByTestId("voice-mic").click();
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+
+  await hear(page, "알티엑스 오공칠공 가격 알려 주세요");
+  const card = page.getByTestId("voice-confirm");
+  await expect(card).toBeVisible({ timeout: 8000 });
+  await card.getByTestId("voice-confirm-edit").click();
+  const input = page.getByTestId("chat-input");
+  await expect(input).toHaveValue("RTX 5070 가격 알려 주세요");
+  await input.press("Enter");
+  await expect.poll(() => server.sent).toEqual(["RTX 5070 가격 알려 주세요"]);
+  await expect(page.getByText("입력하는 동안 화면이 바뀌었습니다")).toHaveCount(0);
 });
 
 test("휴대폰 폭에서 음성 칸이 화면 밖이면 아래쪽에 음성 줄이 뜨고, 거기서 마이크를 끈다", async ({

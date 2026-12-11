@@ -760,7 +760,10 @@ export function ChatPanel({
                       data-testid="voice-confirm-edit"
                       onClick={() => {
                         const base = voice.dismissConfirm();
-                        if (base) setText(base);
+                        if (!base) return;
+                        // 채운 글은 지금 화면에서 고쳐 보내는 글이라, 입력칸에 친 것처럼 지금 화면을 잡습니다.
+                        typedScope.current = activeCommand?.current?.scope ?? null;
+                        setText(base);
                       }}
                     >
                       직접 고치기
