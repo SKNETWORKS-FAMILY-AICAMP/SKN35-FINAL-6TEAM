@@ -23,6 +23,8 @@ export interface ConsultDataSource {
   getDemoSurvey?(): Promise<Survey>;
   purchase?(quoteId: string): Promise<Purchase>;
   purchases?(offset: number, limit: number): Promise<Purchase[]>;
+  /** 서버에 붙은 상담만 끝낼 수 있습니다. */
+  complete?(): Promise<void>;
   searchParts(category: Category, query: string): Promise<Part[]>;
   planConsultation(survey: Survey): Promise<ConsultPlan>;
   getCandidates(

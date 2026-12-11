@@ -571,6 +571,13 @@ def messages(customer: Buyer, session_id: UUID):
     return _db(records.transcript, customer, session_id)
 
 
+@router.post(
+    "/sessions/{session_id}/complete", status_code=204, dependencies=[Depends(_check_request)]
+)
+def complete(customer: Buyer, session_id: UUID) -> None:
+    _db(records.complete, customer, session_id)
+
+
 @router.post("/quotes/confirm", response_model=UUID, dependencies=[Depends(_check_request)])
 def confirm(customer: Buyer, body: c.FurniturePurchaseIn):
     return _db(records.confirm, customer, body)

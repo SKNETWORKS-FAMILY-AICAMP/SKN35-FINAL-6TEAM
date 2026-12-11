@@ -31,6 +31,16 @@ export const apiSource: InteriorSource = {
     if (!data) throw new SourceError(response.status, "상담 기록을 불러올 수 없습니다.");
     return data;
   },
+  async complete(sessionId) {
+    const { response } = await api.POST("/api/interior-consult/sessions/{session_id}/complete", {
+      params: {
+        path: { session_id: sessionId },
+        header: { "X-Buildwise-Customer-Request": "1" },
+      },
+    });
+    if (!response.ok && response.status !== 404)
+      throw new SourceError(response.status, "상담을 끝내지 못했습니다. 다시 시도해 주세요.");
+  },
   async confirm(input) {
     const { data, response } = await api.POST("/api/interior-consult/quotes/confirm", {
       params: { header: { "X-Buildwise-Customer-Request": "1" } },

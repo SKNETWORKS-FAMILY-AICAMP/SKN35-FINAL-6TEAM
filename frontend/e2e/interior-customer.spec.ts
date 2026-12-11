@@ -487,9 +487,41 @@ test("로그인한 고객은 판매점 상품을 고르고, 상담 자료가 없
   await page.getByRole("button", { name: "동의하고 결제하기" }).click();
   await expect(page.getByRole("dialog")).toContainText("결제가 성공적으로 되었습니다!");
   await page.getByRole("button", { name: "홈으로 가기" }).click();
+
+  const past = { session_id: "5f0c1f0e-0000-4000-8000-000000000001", status: "completed" };
+  const saidAt = "2026-11-30T03:00:00Z";
+  await page.route("**/api/customers/interior/consultations", (route) =>
+    route.fulfill({ json: [{ ...past, created_at: saidAt, first_message: "침대를 찾아요" }] }),
+  );
+  await page.route("**/api/customers/interior/consultations/*/messages", (route) =>
+    route.fulfill({ json: [{ role: "assistant", content: "지난 답변", created_at: saidAt }] }),
+  );
+  await page.route("**/api/customers/interior/profile", (route) =>
+    route.fulfill({ json: { ...session, joined_at: saidAt } }),
+  );
   await page.getByRole("button", { name: "마이페이지" }).click();
-  await expect(page.getByRole("dialog")).toContainText("가상 침대");
-  await expect(page.getByRole("dialog")).toContainText("120,000원");
+  const myPage = page.getByRole("dialog", { name: "마이페이지" });
+  await expect(myPage).toContainText("상담 완료");
+  await myPage.getByRole("button", { name: /침대를 찾아요/ }).click();
+  await expect(myPage).toContainText("지난 답변");
+  await myPage.getByRole("button", { name: "구매 내역" }).click();
+  await expect(myPage).toContainText("가상 침대");
+  await expect(myPage).toContainText("120,000원");
+  await myPage.getByRole("button", { name: "내 정보" }).click();
+  await expect(myPage).toContainText(session.login_id);
+  await myPage.getByRole("button", { name: "창 닫기" }).click();
+
+  const completed: string[] = [];
+  await page.route("**/api/interior-consult/sessions/*/complete", (route) => {
+    completed.push(route.request().url());
+    return route.fulfill({ status: 204 });
+  });
+  await page.getByRole("button", { name: "상담 완료", exact: true }).click();
+  await page.getByRole("button", { name: "상담 끝내기" }).click();
+  await page.getByRole("button", { name: "새 상담 시작" }).click();
+  await expect(page.getByRole("heading", { name: "방 크기부터 알려 주세요" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(completed).toHaveLength(1);
 });
 
 test("상담이 길어져도 화면은 늘지 않고, 접었다 펴면 대화가 남는다", async ({ page }) => {

@@ -22,6 +22,7 @@ import {
 import { ChatPanel } from "../chat/ChatPanel";
 import type { ChatState } from "../chat/chatState";
 import { ConsultDock } from "../consult-shell/ConsultDock";
+import { CompleteConsultation } from "../customer/CompleteConsultation";
 import { OfficeBoard } from "../office/OfficeBoard";
 import { teamNotesForOffice } from "../office/officeNotes";
 import type { OfficeState } from "../office/officeState";
@@ -54,7 +55,6 @@ import { seriesName, typeText } from "./productText";
 import { PickStep, ProductPhoto, type Shelf } from "./steps/PickStep";
 import { PlaceStep } from "./steps/PlaceStep";
 import { QuoteStep } from "./steps/QuoteStep";
-import { FurnitureHistory } from "./steps/FurnitureHistory";
 import { RoomStep } from "./steps/RoomStep";
 import { cm, ROLE_LABELS, won, type Product, type Role } from "./types";
 import { useInteriorOffice } from "./useInteriorOffice";
@@ -337,7 +337,6 @@ export function InteriorConsult({
 }) {
   const [state, dispatch] = useReducer(reducer, owner, (key) => loadDraft(key) ?? initialState());
   const controls = useConsultControls(state.sessionId);
-  const [historyOpen, setHistoryOpen] = useState(false);
   const [view, setView] = useState<RoomView>("solid");
   const [corner, setCorner] = useState(0);
   const [side, setSide] = useState<"room" | "office">("room");
@@ -608,6 +607,21 @@ export function InteriorConsult({
         ? verdict.issues[0].text
         : "걸리는 곳이 없습니다.";
 
+  const restart = () => {
+    dispatch({ type: "RESET" });
+    setSelectedId(null);
+    setLoaded({});
+    setTab(null);
+  };
+  const complete = async () => {
+    try {
+      await source.complete?.(state.sessionId);
+    } catch (cause) {
+      if (cause instanceof SourceError && cause.status === 401) onExpired();
+      throw cause;
+    }
+  };
+
   return (
     <ConsultControls.Provider value={controls}>
       <div className="layout integrated-workspace ic-layout consult-fill" data-step={step}>
@@ -620,22 +634,7 @@ export function InteriorConsult({
               <strong>{companyName}</strong>의 가구 상담실
             </span>
           </div>
-          {source.purchases && (
-            <button
-              type="button"
-              className="pc-button pc-secondary"
-              onClick={() => setHistoryOpen(true)}
-            >
-              마이페이지
-            </button>
-          )}
-          {historyOpen && source.purchases && (
-            <FurnitureHistory
-              load={source.purchases}
-              onClose={() => setHistoryOpen(false)}
-              onExpired={onExpired}
-            />
-          )}
+          {source.complete && <CompleteConsultation complete={complete} onRestart={restart} />}
           <span className="consultation-presence">
             <i aria-hidden="true" /> 배치와 금액은 규칙으로 계산합니다
           </span>
@@ -737,12 +736,7 @@ export function InteriorConsult({
                 setLoaded({});
                 dispatch({ type: "GO", step: "pick" });
               }}
-              onHome={() => {
-                dispatch({ type: "RESET" });
-                setSelectedId(null);
-                setLoaded({});
-                setTab(null);
-              }}
+              onHome={restart}
               onConfirm={(quoteId) => {
                 if (stateRef.current !== state) return false;
                 dispatch({ type: "CONFIRM", at: now(), quoteId });

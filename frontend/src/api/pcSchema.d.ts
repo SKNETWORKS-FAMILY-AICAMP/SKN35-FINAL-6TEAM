@@ -4,6 +4,57 @@
  */
 
 export interface paths {
+    "/api/customers/{storefront}/consultations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Consultations */
+        get: operations["read_consultations_api_customers__storefront__consultations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/customers/{storefront}/consultations/{session_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Consultation Messages */
+        get: operations["read_consultation_messages_api_customers__storefront__consultations__session_id__messages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/customers/{storefront}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Profile */
+        get: operations["read_profile_api_customers__storefront__profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/customers/{storefront}/session": {
         parameters: {
             query?: never;
@@ -190,6 +241,23 @@ export interface paths {
         put?: never;
         /** Confirm */
         post: operations["confirm_api_interior_consult_quotes_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/interior-consult/sessions/{session_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete */
+        post: operations["complete_api_interior_consult_sessions__session_id__complete_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -498,6 +566,23 @@ export interface paths {
         put?: never;
         /** Candidates */
         post: operations["candidates_api_pc_consult_sessions__session_id__candidates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pc-consult/sessions/{session_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete Session */
+        post: operations["complete_session_api_pc_consult_sessions__session_id__complete_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -908,6 +993,32 @@ export interface components {
             /** Validations */
             validations: components["schemas"]["ValidationRow"][];
         };
+        /** ConsultationMessageOut */
+        ConsultationMessageOut: {
+            /** Content */
+            content: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Role */
+            role: string;
+        };
+        /** ConsultationOut */
+        ConsultationOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** First Message */
+            first_message: string | null;
+            /** Session Id */
+            session_id: string;
+            /** Status */
+            status: string;
+        };
         /** ConsultationPage */
         ConsultationPage: {
             /** Items */
@@ -1006,6 +1117,18 @@ export interface components {
              * Format: password
              */
             password: string;
+        };
+        /** CustomerProfileOut */
+        CustomerProfileOut: {
+            /** Company Name */
+            company_name: string;
+            /**
+             * Joined At
+             * Format: date-time
+             */
+            joined_at: string;
+            /** Login Id */
+            login_id: string;
         };
         /** CustomerSessionOut */
         CustomerSessionOut: {
@@ -2184,6 +2307,163 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    read_consultations_api_customers__storefront__consultations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storefront: "pc" | "interior";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsultationOut"][];
+                };
+            };
+            /** @description 로그인이 필요하거나 아이디·비밀번호가 일치하지 않습니다. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 이 판매사를 찾을 수 없습니다. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 고객 계정 DB에 연결할 수 없습니다. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_consultation_messages_api_customers__storefront__consultations__session_id__messages_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storefront: "pc" | "interior";
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsultationMessageOut"][];
+                };
+            };
+            /** @description 로그인이 필요하거나 아이디·비밀번호가 일치하지 않습니다. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 이 판매사를 찾을 수 없습니다. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 고객 계정 DB에 연결할 수 없습니다. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_profile_api_customers__storefront__profile_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storefront: "pc" | "interior";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerProfileOut"];
+                };
+            };
+            /** @description 로그인이 필요하거나 아이디·비밀번호가 일치하지 않습니다. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 이 판매사를 찾을 수 없습니다. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 고객 계정 DB에 연결할 수 없습니다. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     read_session_api_customers__storefront__session_get: {
         parameters: {
             query?: never;
@@ -2964,6 +3244,51 @@ export interface operations {
                 content: {
                     "application/json": string;
                 };
+            };
+            /** @description 가구 판매점 고객 로그인이 필요합니다. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 상품 DB나 상담 자료 색인을 쓸 수 없습니다. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    complete_api_interior_consult_sessions__session_id__complete_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Buildwise-Customer-Request"?: string | null;
+            };
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description 가구 판매점 고객 로그인이 필요합니다. */
             401: {
@@ -3995,6 +4320,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CandidatesOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    complete_session_api_pc_consult_sessions__session_id__complete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

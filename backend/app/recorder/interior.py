@@ -23,14 +23,35 @@ def _session(cur, customer, session_id):
         params,
     )
     cur.execute(
-        "SELECT requirements FROM buildwise_interior.consultation_sessions"
+        "SELECT requirements,status FROM buildwise_interior.consultation_sessions"
         " WHERE company_id=%s AND session_id=%s AND customer_id=%s FOR UPDATE",
         params,
     )
     session = cur.fetchone()
     if session is None:
         raise HTTPException(404, "상담을 찾을 수 없습니다.")
+    status = session["status"] if isinstance(session, dict) else session[1]
+    if status == "completed":
+        raise HTTPException(409, "끝낸 상담입니다. 새 상담을 시작해 주세요.")
     return session
+
+
+def complete(customer, session_id):
+    """Close an open consultation. A confirmed quote keeps its own status."""
+    scope = (customer.company_id, str(session_id), customer.account_id)
+    owned = " WHERE company_id=%s AND session_id=%s AND customer_id=%s"
+    with closing(get_pooled_connection()) as conn, conn.cursor() as cur:
+        cur.execute(
+            "UPDATE buildwise_interior.consultation_sessions SET status='completed'"
+            + owned
+            + " AND status='active'",
+            scope,
+        )
+        if not cur.rowcount:
+            cur.execute("SELECT 1 FROM buildwise_interior.consultation_sessions" + owned, scope)
+            if cur.fetchone() is None:
+                raise HTTPException(404, "상담을 찾을 수 없습니다.")
+        conn.commit()
 
 
 def record(customer, body, respond):

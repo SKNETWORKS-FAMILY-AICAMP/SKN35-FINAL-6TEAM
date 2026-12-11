@@ -3,6 +3,7 @@ import { ConsultControls, useConsultControls } from "../chat/screenCommands";
 import { ChatPanel } from "../chat/ChatPanel";
 import { useChat } from "../chat/useChat";
 import { ConsultDock } from "../consult-shell/ConsultDock";
+import { CompleteConsultation } from "../customer/CompleteConsultation";
 import { OfficeBoard } from "../office/OfficeBoard";
 import { teamNotesForOffice } from "../office/officeNotes";
 import type { OfficeState } from "../office/officeState";
@@ -211,6 +212,9 @@ export function IntegratedWorkspace({
                     <strong>{policy?.companyName ?? "BUILDWISE"}</strong>의 PC 상담실
                   </span>
                 </div>
+                {docked && source.complete && onPurchaseHome && (
+                  <CompleteConsultation complete={source.complete} onRestart={onPurchaseHome} />
+                )}
                 <span className="consultation-presence">
                   <i aria-hidden="true" /> 네 팀과 함께 구성하세요
                 </span>

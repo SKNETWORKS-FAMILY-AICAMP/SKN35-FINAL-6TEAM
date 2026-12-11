@@ -48,9 +48,12 @@ def _read_session(request: Request, session_id: str, *, revalidate: bool = True)
 
 
 @contextmanager
-def _visit_session(request: Request, session_id: str):
+def _visit_session(request: Request, session_id: str, *, closing_it: bool = False):
     with _sessions(request).visit(session_id, request.cookies.get(COOKIE)) as session:
         _check_owner(request, session, revalidate=True)
+        # 끝낸 상담은 읽기만 합니다.
+        if session.closed and request.method != "GET" and not closing_it:
+            raise HTTPException(409, "끝낸 상담입니다. 새 상담을 시작해 주세요.")
         try:
             yield session
         except (MySQLError, OSError) as exc:
@@ -127,6 +130,14 @@ def create_session(
     )
     response.headers["Cache-Control"] = "no-store"
     return c.SessionOut(session_id=session.log.id)
+
+
+@router.post("/sessions/{session_id}/complete", status_code=204)
+def complete_session(request: Request, session_id: str) -> None:
+    with _visit_session(request, session_id, closing_it=True) as session:
+        if not session.closed and session.log.record is not None:
+            session.log.record("close", dict)
+        session.closed = True
 
 
 @router.get("/sessions/{session_id}/parts", response_model=list[c.Part])

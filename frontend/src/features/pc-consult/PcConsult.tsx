@@ -835,7 +835,7 @@ export function PcConsult({
                   className="pc-button pc-secondary"
                   onClick={() => setHistoryOpen(true)}
                 >
-                  {state.screen === "type" ? "마이페이지" : "구매 이력에서 부품 불러오기"}
+                  구매 이력에서 부품 불러오기
                 </button>
               )}
             {historyOpen && source.purchases && (

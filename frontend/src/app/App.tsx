@@ -14,6 +14,7 @@ import { IntegratedWorkspace, LiveWorkspace } from "../features/pc-consult/Integ
 import { createCompanySource } from "../features/pc-consult/data/snapshotSource";
 import { DEFAULT_COMPANY_POLICIES } from "../features/pc-consult/data/companyPolicy";
 import { CompanyAdminFrame } from "../company-admin/CompanyAdminFrame";
+import { MyPage } from "../features/customer/MyPage";
 import { clearDraft } from "../features/interior-consult/state";
 import { apiSource } from "../features/interior-consult/data/apiSource";
 import { snapshotSource } from "../features/interior-consult/data/snapshotSource";
@@ -110,6 +111,7 @@ function Shell() {
   const [customerMessage, setCustomerMessage] = useState("");
   const [logoutPending, setLogoutPending] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+  const [myPageOpen, setMyPageOpen] = useState(false);
   const [selectedCompany, setSelectedCompany] = useState<AdminDomain>(
     () => adminDomainFor(window.location.hash) ?? "pc",
   );
@@ -179,6 +181,7 @@ function Shell() {
     setInteriorExample(false);
     setCustomerEntry(null);
     setLogoutError("");
+    setMyPageOpen(false);
     setStatus(null);
     setDemoRun((run) => run + 1);
     setDemo(FORCE_DEMO);
@@ -395,6 +398,11 @@ function Shell() {
                       : "개인 상담"}
                 </span>
               )}
+              {customerEntry && (
+                <button type="button" onClick={() => setMyPageOpen(true)}>
+                  마이페이지
+                </button>
+              )}
               <button type="button" disabled={logoutPending} onClick={() => void logout()}>
                 {logoutPending ? "로그아웃 중" : "로그아웃"}
               </button>
@@ -430,6 +438,18 @@ function Shell() {
           )}
         </header>
         {logoutError && <p role="alert">{logoutError}</p>}
+        {myPageOpen && customerEntry && (
+          <MyPage
+            storefront={customerEntry.storefront}
+            onClose={() => setMyPageOpen(false)}
+            onExpired={() =>
+              showCustomerLogin(
+                customerEntry.storefront,
+                "로그인이 만료되었습니다. 다시 로그인해 주세요.",
+              )
+            }
+          />
+        )}
         {interior ? (
           <Suspense
             fallback={

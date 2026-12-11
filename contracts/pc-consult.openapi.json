@@ -672,6 +672,66 @@
         "title": "ConsultationDetailOut",
         "type": "object"
       },
+      "ConsultationMessageOut": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "content",
+          "created_at"
+        ],
+        "title": "ConsultationMessageOut",
+        "type": "object"
+      },
+      "ConsultationOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "first_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Message"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "status",
+          "created_at",
+          "first_message"
+        ],
+        "title": "ConsultationOut",
+        "type": "object"
+      },
       "ConsultationPage": {
         "properties": {
           "items": {
@@ -924,6 +984,30 @@
           "password"
         ],
         "title": "CustomerLoginIn",
+        "type": "object"
+      },
+      "CustomerProfileOut": {
+        "properties": {
+          "company_name": {
+            "title": "Company Name",
+            "type": "string"
+          },
+          "joined_at": {
+            "format": "date-time",
+            "title": "Joined At",
+            "type": "string"
+          },
+          "login_id": {
+            "title": "Login Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "login_id",
+          "company_name",
+          "joined_at"
+        ],
+        "title": "CustomerProfileOut",
         "type": "object"
       },
       "CustomerSessionOut": {
@@ -4539,6 +4623,189 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/customers/{storefront}/consultations": {
+      "get": {
+        "operationId": "read_consultations_api_customers__storefront__consultations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "storefront",
+            "required": true,
+            "schema": {
+              "enum": [
+                "pc",
+                "interior"
+              ],
+              "title": "Storefront",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ConsultationOut"
+                  },
+                  "title": "Response Read Consultations Api Customers  Storefront  Consultations Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "로그인이 필요하거나 아이디·비밀번호가 일치하지 않습니다."
+          },
+          "404": {
+            "description": "이 판매사를 찾을 수 없습니다."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "고객 계정 DB에 연결할 수 없습니다."
+          }
+        },
+        "summary": "Read Consultations",
+        "tags": [
+          "고객 계정"
+        ]
+      }
+    },
+    "/api/customers/{storefront}/consultations/{session_id}/messages": {
+      "get": {
+        "operationId": "read_consultation_messages_api_customers__storefront__consultations__session_id__messages_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "storefront",
+            "required": true,
+            "schema": {
+              "enum": [
+                "pc",
+                "interior"
+              ],
+              "title": "Storefront",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ConsultationMessageOut"
+                  },
+                  "title": "Response Read Consultation Messages Api Customers  Storefront  Consultations  Session Id  Messages Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "로그인이 필요하거나 아이디·비밀번호가 일치하지 않습니다."
+          },
+          "404": {
+            "description": "이 판매사를 찾을 수 없습니다."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "고객 계정 DB에 연결할 수 없습니다."
+          }
+        },
+        "summary": "Read Consultation Messages",
+        "tags": [
+          "고객 계정"
+        ]
+      }
+    },
+    "/api/customers/{storefront}/profile": {
+      "get": {
+        "operationId": "read_profile_api_customers__storefront__profile_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "storefront",
+            "required": true,
+            "schema": {
+              "enum": [
+                "pc",
+                "interior"
+              ],
+              "title": "Storefront",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "로그인이 필요하거나 아이디·비밀번호가 일치하지 않습니다."
+          },
+          "404": {
+            "description": "이 판매사를 찾을 수 없습니다."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "고객 계정 DB에 연결할 수 없습니다."
+          }
+        },
+        "summary": "Read Profile",
+        "tags": [
+          "고객 계정"
+        ]
+      }
+    },
     "/api/customers/{storefront}/session": {
       "delete": {
         "operationId": "logout_api_customers__storefront__session_delete",
@@ -5512,6 +5779,64 @@
           }
         },
         "summary": "Confirm",
+        "tags": [
+          "가구 상담"
+        ]
+      }
+    },
+    "/api/interior-consult/sessions/{session_id}/complete": {
+      "post": {
+        "operationId": "complete_api_interior_consult_sessions__session_id__complete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Buildwise-Customer-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Buildwise-Customer-Request"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "가구 판매점 고객 로그인이 필요합니다."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "상품 DB나 상담 자료 색인을 쓸 수 없습니다."
+          }
+        },
+        "summary": "Complete",
         "tags": [
           "가구 상담"
         ]
@@ -6808,6 +7133,41 @@
           }
         },
         "summary": "Candidates",
+        "tags": [
+          "PC 상담"
+        ]
+      }
+    },
+    "/api/pc-consult/sessions/{session_id}/complete": {
+      "post": {
+        "operationId": "complete_session_api_pc_consult_sessions__session_id__complete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Complete Session",
         "tags": [
           "PC 상담"
         ]

@@ -1,16 +1,13 @@
 import { useEffect, useState } from "react";
-import { Modal } from "../../pc-consult/components/ui";
 import { SourceError, type Purchase, type InteriorSource } from "../data/source";
 import { cm, won } from "../types";
 
-export function FurnitureHistory({
+export function FurniturePurchaseList({
   load,
   onExpired,
-  onClose,
 }: {
   load: NonNullable<InteriorSource["purchases"]>;
   onExpired: () => void;
-  onClose: () => void;
 }) {
   const [page, setPage] = useState(0);
   const [attempt, setAttempt] = useState(0);
@@ -34,7 +31,7 @@ export function FurnitureHistory({
     };
   }, [load, onExpired, page, attempt]);
   return (
-    <Modal title="마이페이지 · 구매 내역" onClose={onClose}>
+    <>
       {error ? (
         <p role="alert">
           {error}{" "}
@@ -77,6 +74,6 @@ export function FurnitureHistory({
           다음
         </button>
       )}
-    </Modal>
+    </>
   );
 }

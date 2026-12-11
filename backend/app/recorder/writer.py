@@ -302,6 +302,7 @@ class Writer:
             "session": cls._op_session,
             "messages": cls._op_messages,
             "requirements": cls._op_requirements,
+            "close": cls._op_close,
         }
         with (
             closing(get_pooled_connection()) as connection,
@@ -343,6 +344,15 @@ class Writer:
             " current_requirement_version=%s, status='active'"
             " WHERE company_id=%s AND session_id=%s AND current_requirement_version < %s",
             (_json(survey), version, company_id, session_id, version),
+        )
+
+    @staticmethod
+    def _op_close(cursor, company_id, session_id, payload, state) -> None:
+        # 견적이 확정된 상담은 운영 조회가 확정으로 읽으므로 덮어쓰지 않습니다.
+        cursor.execute(
+            "UPDATE consultation_sessions SET status='completed'"
+            " WHERE company_id=%s AND session_id=%s AND status='active'",
+            (company_id, session_id),
         )
 
     def _op_event(self, cursor, company_id, session_id, event, state) -> None:

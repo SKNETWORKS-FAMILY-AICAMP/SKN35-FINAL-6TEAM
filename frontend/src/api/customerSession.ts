@@ -64,3 +64,39 @@ export async function logoutCustomer(storefront: CustomerStorefront) {
   });
   if (!response.ok) throw new CustomerRequestError(response.status);
 }
+export type CustomerProfile = components["schemas"]["CustomerProfileOut"];
+export type Consultation = components["schemas"]["ConsultationOut"];
+export type ConsultationMessage = components["schemas"]["ConsultationMessageOut"];
+
+function requireData<T>({ data, response }: { data?: T; response: Response }): T {
+  if (!response.ok || data === undefined) throw new CustomerRequestError(response.status);
+  return data;
+}
+
+export async function getCustomerProfile(storefront: CustomerStorefront) {
+  return requireData(
+    await api.GET("/api/customers/{storefront}/profile", { params: { path: { storefront } } }),
+  );
+}
+
+export async function getConsultations(storefront: CustomerStorefront) {
+  return requireData(
+    await api.GET("/api/customers/{storefront}/consultations", {
+      params: { path: { storefront } },
+    }),
+  );
+}
+
+export async function getConsultationMessages(storefront: CustomerStorefront, sessionId: string) {
+  return requireData(
+    await api.GET("/api/customers/{storefront}/consultations/{session_id}/messages", {
+      params: { path: { storefront, session_id: sessionId } },
+    }),
+  );
+}
+
+export async function getPcPurchases(offset: number, limit: number) {
+  return requireData(
+    await api.GET("/api/pc-consult/purchases", { params: { query: { offset, limit } } }),
+  );
+}

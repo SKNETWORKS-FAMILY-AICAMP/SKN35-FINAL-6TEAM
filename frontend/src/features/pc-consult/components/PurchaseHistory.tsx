@@ -5,14 +5,31 @@ import { Modal } from "./ui";
 
 const PAGE_SIZE = 10;
 
+type Load = (offset: number, limit: number) => Promise<Purchase[]>;
+
 export function PurchaseHistory({
   load,
   onClose,
   onUse,
 }: {
-  load: (offset: number, limit: number) => Promise<Purchase[]>;
+  load: Load;
   onClose: () => void;
   onUse: (owned: Survey["owned"]) => void;
+}) {
+  return (
+    <Modal title="구매 내역" onClose={onClose}>
+      <PurchaseList load={load} onUse={onUse} />
+    </Modal>
+  );
+}
+
+export function PurchaseList({
+  load,
+  onUse,
+}: {
+  load: Load;
+  /** 상담 중에 열었을 때만 지난 구성을 가져다 쓴다 */
+  onUse?: (owned: Survey["owned"]) => void;
 }) {
   const [page, setPage] = useState(0);
   const [attempt, setAttempt] = useState(0);
@@ -36,7 +53,7 @@ export function PurchaseHistory({
     };
   }, [load, page, attempt]);
   return (
-    <Modal title="마이페이지 · 구매 내역" onClose={onClose}>
+    <>
       {error ? (
         <div role="alert">
           {error}{" "}
@@ -73,22 +90,24 @@ export function PurchaseHistory({
               </li>
             ))}
           </ul>
-          <button
-            className="pc-button pc-secondary"
-            type="button"
-            onClick={() =>
-              onUse(
-                Object.fromEntries(
-                  Object.entries(row.configuration).map(([category, item]) => [
-                    category,
-                    { ...item, part: null },
-                  ]),
-                ),
-              )
-            }
-          >
-            이 구성으로 부품 교체 상담
-          </button>
+          {onUse && (
+            <button
+              className="pc-button pc-secondary"
+              type="button"
+              onClick={() =>
+                onUse(
+                  Object.fromEntries(
+                    Object.entries(row.configuration).map(([category, item]) => [
+                      category,
+                      { ...item, part: null },
+                    ]),
+                  ),
+                )
+              }
+            >
+              이 구성으로 부품 교체 상담
+            </button>
+          )}
         </section>
       ))}
       <div className="pc-actions">
@@ -103,6 +122,6 @@ export function PurchaseHistory({
           </button>
         )}
       </div>
-    </Modal>
+    </>
   );
 }

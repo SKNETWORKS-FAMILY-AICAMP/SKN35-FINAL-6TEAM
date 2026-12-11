@@ -1,6 +1,8 @@
 """Customer authentication and consultation ownership through the public API."""
 
+from datetime import UTC, datetime
 from unittest.mock import MagicMock
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -96,6 +98,8 @@ def client(monkeypatch, customer_database):
     from app.recorder.writer import Writer
 
     def record_session(operation, company_id, session_id, payload):
+        if operation == "close":
+            return
         assert operation == "session" and company_id == PC_COMPANY["company_id"] and session_id
         assert any(
             row[0] == payload["customer_id"] for row in customer_database["hardware"].values()
@@ -278,3 +282,68 @@ def test_consultation_uses_pc_cookie_and_requires_owner_for_existing_session(cli
     assert client.get(owned_path).status_code == 404
     assert client.post(PC_SESSION, json=LOGIN, headers=WRITE).status_code == 200
     assert client.get(owned_path).json() == []
+
+
+def test_my_page_reads_only_the_signed_in_customer(client, monkeypatch):
+    for path in ("profile", "consultations", f"consultations/{uuid4()}/messages"):
+        assert client.get(f"{PREFIX}/pc/{path}").status_code == 401
+    joined = datetime(2026, 11, 2, 3, 0, tzinfo=UTC)
+    listing = MagicMock(return_value=[("session-1", "completed", joined, "가" * 60)])
+    transcript = MagicMock(return_value=None)
+    monkeypatch.setattr(customer_accounts, "joined_at", lambda store, account: joined)
+    monkeypatch.setattr(customer_accounts, "consultations", listing)
+    monkeypatch.setattr(customer_accounts, "consultation_messages", transcript)
+    assert client.post(PC_SIGNUP, json=LOGIN, headers=WRITE).status_code == 201
+
+    profile = client.get(f"{PREFIX}/pc/profile")
+    assert profile.json() == {
+        "login_id": LOGIN["login_id"],
+        "company_name": PC_COMPANY["company_name"],
+        "joined_at": "2026-11-02T03:00:00Z",
+    }
+    assert profile.headers["Cache-Control"] == "no-store"
+    [row] = client.get(f"{PREFIX}/pc/consultations").json()
+    assert row["first_message"] == "가" * 40 and row["status"] == "completed"
+    assert listing.call_args.args[1] == 1
+    other = str(uuid4())
+    assert client.get(f"{PREFIX}/pc/consultations/{other}/messages").status_code == 404
+    assert transcript.call_args.args[1:] == (1, other)
+    assert client.get(f"{PREFIX}/interior/profile").status_code == 401
+
+
+def test_past_messages_are_looked_up_only_inside_the_account(monkeypatch):
+    connection = MagicMock()
+    cursor = connection.cursor.return_value.__enter__.return_value
+    cursor.fetchone.return_value = None
+    monkeypatch.setattr(customer_accounts, "get_connection", lambda: connection)
+    store = customer_accounts.Storefront(company_id=7, domain="interior")
+    assert customer_accounts.consultation_messages(store, 3, "session-x") is None
+    cursor.execute.assert_called_once()
+    sql, params = cursor.execute.call_args.args
+    assert "company_id=%s AND customer_id=%s" in sql and params == (7, 3, "session-x")
+
+
+def test_completed_pc_consultation_is_read_only(client, monkeypatch):
+    from app.recorder.writer import Writer
+
+    assert client.post(PC_SIGNUP, json=LOGIN, headers=WRITE).status_code == 201
+    session = client.post(CONSULTATIONS, headers=REQUIRED).json()["session_id"]
+    written = MagicMock()
+    monkeypatch.setattr(Writer, "write_customer_record", written)
+    path = f"{CONSULTATIONS}/{session}"
+    for _ in range(2):
+        assert client.post(f"{path}/complete").status_code == 204
+    written.assert_called_once()
+    assert written.call_args.args[:3] == ("close", PC_COMPANY["company_id"], session)
+    assert client.get(f"{path}/messages").json() == []
+    assert client.post(f"{path}/messages", json={"text": "한 번 더"}).status_code == 409
+
+
+def test_closing_a_record_leaves_a_confirmed_quote_alone():
+    from app.recorder.writer import Writer
+
+    cursor = MagicMock()
+    Writer._op_close(cursor, 1, "session-1", {}, {})
+    sql, params = cursor.execute.call_args.args
+    assert "SET status='completed'" in sql and "status='active'" in sql
+    assert params == (1, "session-1")

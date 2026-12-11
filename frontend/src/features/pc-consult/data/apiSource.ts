@@ -142,6 +142,15 @@ export function createApiSource(sessionId: string, signedIn = false) {
         }),
       ),
   };
+  source.complete = async () => {
+    const { response } = await api.POST(`${route}/complete`, { params });
+    // 서버에서 이미 사라진 상담이면 새 상담으로 넘어가면 됩니다.
+    if (!response.ok && response.status !== 404)
+      throw new PcConsultRequestError(
+        response.status,
+        "상담을 끝내지 못했습니다. 다시 시도해 주세요.",
+      );
+  };
   if (signedIn) {
     source.purchase = (quote_id) =>
       result(api.POST(`${route}/purchases`, { params, body: { quote_id } }));

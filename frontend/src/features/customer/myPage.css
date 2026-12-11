@@ -1,0 +1,84 @@
+.pc-modal.my-page {
+  width: min(640px, calc(100vw - 24px));
+  min-height: min(520px, calc(100svh - 48px));
+}
+.my-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.my-tabs button {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  background: var(--panel);
+  cursor: pointer;
+}
+.my-tabs button[aria-pressed="true"] {
+  border-color: var(--accent);
+  font-weight: 700;
+  color: var(--accent);
+}
+.my-list,
+.my-messages {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.my-list > li > button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  text-align: left;
+  color: var(--text);
+  background: var(--panel);
+  cursor: pointer;
+}
+.my-list time {
+  font-size: var(--fs-12);
+  color: var(--muted);
+}
+.my-status {
+  font-size: var(--fs-12);
+  font-weight: 700;
+  color: var(--accent);
+}
+.my-first {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.my-messages {
+  margin: 8px 0 4px;
+}
+.my-messages li {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--bg);
+}
+.my-messages p {
+  margin: 4px 0 0;
+  white-space: pre-line;
+}
+.my-profile {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 10px 20px;
+  margin: 0;
+}
+.my-profile dt {
+  color: var(--muted);
+}
+.my-profile dd {
+  margin: 0;
+  font-weight: 700;
+}
