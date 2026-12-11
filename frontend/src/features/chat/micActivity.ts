@@ -25,7 +25,37 @@ export interface ActivityDetector {
   ): () => void;
   /** 마지막으로 큰 소리가 난 프레임의 시각(ms). 감지 중이 아니거나 아직 없으면 null. 말 끝 판정 B4 가 씁니다. */
   lastLoudAt?(): number | null;
+  /**
+   * 주변 소리 재기(?voice-debug). 상담 마이크와 따로 마이크를 열어 정한 시간 동안 소리 크기만 보고,
+   * 같은 판정기로 말소리로 잡힌 횟수를 셉니다. 소리는 남기지 않습니다.
+   */
+  measureAmbient?(durationMs: number): AmbientRun;
 }
+
+/** 주변 소리 재기 결과. 소리 크기(dBFS)와 판정 수만 담습니다. */
+export interface AmbientStats {
+  /** 잰 시간(초). */
+  seconds: number;
+  /** 판정기가 배운 평소 바닥값. */
+  floorDb: number | null;
+  /** 준비 시간 뒤 프레임 소리 크기의 가운데값과 90번째 값. */
+  medianDb: number | null;
+  p90Db: number | null;
+  /** 이보다 큰 소리가 이어지면 말소리로 봅니다(바닥값과 여유, 최솟값으로 정함). */
+  thresholdDb: number | null;
+  /** 말하지 않았는데 말소리로 잡힌 횟수와 그 시간(ms). */
+  starts: number;
+  speechMs: number;
+}
+
+export interface AmbientRun {
+  result: Promise<AmbientStats>;
+  /** 재기를 멈추고 마이크를 닫습니다. result 는 실패로 끝납니다. */
+  cancel(): void;
+}
+
+/** 실측 대본의 '가만히 30초'. */
+export const AMBIENT_MS = 30_000;
 
 export interface GateOptions {
   /** 마이크를 켠 뒤 바닥값만 배우는 시간. */
@@ -173,6 +203,10 @@ export function createEnergyGate(options: GateOptions = DEFAULT_GATE) {
     get floors() {
       return { idleFloor, echoFloor };
     },
+    /** 상담원이 말하지 않을 때 말소리로 보는 문턱(dBFS). */
+    get idleThreshold() {
+      return threshold(false);
+    },
     get edgeAt() {
       return edgeAt;
     },
@@ -184,76 +218,183 @@ export function createEnergyGate(options: GateOptions = DEFAULT_GATE) {
 
 const FRAME_INTERVAL_MS = 25;
 
-/** getUserMedia + AnalyserNode. 숨은 탭에서도 돌도록 rAF 대신 setInterval 로 잽니다. */
-export function createMicActivityDetector(): ActivityDetector {
+function round1(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+/**
+ * 주변 소리 재기의 순수 판정. 끼어들기와 B4 가 쓰는 판정기(createEnergyGate)에 상담원이 말하지 않는 프레임으로 넣습니다.
+ * 소리 크기 분포는 준비 시간(바닥값만 배우는 때) 뒤의 프레임으로 셉니다.
+ */
+export function summarizeAmbient(
+  frames: readonly { at: number; db: number }[],
+  options: GateOptions = DEFAULT_GATE,
+): AmbientStats {
+  const gate = createEnergyGate(options);
+  let starts = 0;
+  let speechMs = 0;
+  let since: number | null = null;
+  for (const { at, db } of frames) {
+    const event = gate.update({ at, db, speaking: false, utteranceStartedAt: null });
+    if (event === "start") {
+      starts++;
+      since = gate.edgeAt ?? at;
+    } else if (event === "end" && since !== null) {
+      speechMs += (gate.edgeAt ?? at) - since;
+      since = null;
+    }
+  }
+  const first = frames.at(0)?.at;
+  const last = frames.at(-1)?.at;
+  if (since !== null && last !== undefined) speechMs += last - since;
+  const levels =
+    first === undefined
+      ? []
+      : frames
+          .filter(({ at }) => at - first >= options.warmupMs)
+          .map(({ db }) => db)
+          .sort((a, b) => a - b);
+  const pick = (share: number) =>
+    levels.length
+      ? round1(levels[Math.min(levels.length - 1, Math.floor(share * levels.length))])
+      : null;
+  const measured = levels.length > 0;
+  return {
+    seconds: first !== undefined && last !== undefined ? round1((last - first) / 1000) : 0,
+    floorDb: measured ? round1(gate.floors.idleFloor) : null,
+    medianDb: pick(0.5),
+    p90Db: pick(0.9),
+    thresholdDb: measured ? round1(gate.idleThreshold) : null,
+    starts,
+    speechMs: Math.round(speechMs),
+  };
+}
+
+interface MicSupport {
+  media: MediaDevices;
+  AudioContextClass: typeof AudioContext;
+}
+
+function micSupport(): MicSupport | null {
   const media = typeof navigator === "undefined" ? undefined : navigator.mediaDevices;
   const AudioContextClass =
     typeof window === "undefined"
       ? undefined
       : (window.AudioContext ??
         (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext);
-  const supported = !!media?.getUserMedia && !!AudioContextClass;
+  return media?.getUserMedia && AudioContextClass ? { media, AudioContextClass } : null;
+}
+
+/**
+ * 마이크를 열어 FRAME_INTERVAL_MS 마다 소리 크기(dBFS)를 넘깁니다. 돌려준 함수로 닫습니다.
+ * 숨은 탭에서도 돌도록 rAF 대신 setInterval 로 잽니다. 소리는 크기만 보고 남기지 않습니다.
+ */
+function openMicLevels(
+  support: MicSupport,
+  onFrame: (at: number, db: number) => void,
+  failed: () => void,
+): () => void {
+  let cancelled = false;
+  let stream: MediaStream | null = null;
+  let audio: AudioContext | null = null;
+  let timer: ReturnType<typeof setInterval> | null = null;
+  support.media
+    .getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false },
+    })
+    .then((opened) => {
+      if (cancelled) {
+        // 정리한 뒤에 열린 스트림은 바로 닫아 마이크 표시등이 남지 않게 합니다.
+        opened.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      stream = opened;
+      audio = new support.AudioContextClass();
+      void audio.resume().catch(() => {});
+      const analyser = audio.createAnalyser();
+      analyser.fftSize = 1024;
+      audio.createMediaStreamSource(opened).connect(analyser);
+      const samples = new Float32Array(analyser.fftSize);
+      timer = setInterval(() => {
+        if (cancelled) return;
+        analyser.getFloatTimeDomainData(samples);
+        onFrame(Date.now(), rmsToDb(samples));
+      }, FRAME_INTERVAL_MS);
+    })
+    .catch(() => {
+      if (!cancelled) failed();
+    });
+  return () => {
+    cancelled = true;
+    if (timer) clearInterval(timer);
+    stream?.getTracks().forEach((track) => track.stop());
+    void audio?.close().catch(() => {});
+    stream = null;
+    audio = null;
+  };
+}
+
+/** 재기를 멈췄을 때 result 가 끝나는 오류 문구. 화면은 이 경우 오류를 띄우지 않습니다. */
+export const AMBIENT_CANCELLED = "cancelled";
+
+/** 정한 시간 동안 소리 크기만 모아 summarizeAmbient 로 판정합니다. 시간은 첫 프레임부터 잽니다(권한 묻는 시간 제외). */
+function measureAmbientWith(support: MicSupport, durationMs: number): AmbientRun {
+  const frames: { at: number; db: number }[] = [];
+  let settle: { resolve: (stats: AmbientStats) => void; reject: (error: Error) => void } | null =
+    null;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  let close: () => void = () => {};
+  const result = new Promise<AmbientStats>((resolve, reject) => {
+    settle = { resolve, reject };
+  });
+  const finish = (error?: Error) => {
+    const done = settle;
+    if (!done) return;
+    settle = null;
+    clearTimeout(timeout);
+    close();
+    if (error) done.reject(error);
+    else done.resolve(summarizeAmbient(frames));
+  };
+  close = openMicLevels(
+    support,
+    (at, db) => {
+      if (!frames.length) timeout = setTimeout(() => finish(), durationMs);
+      frames.push({ at, db });
+    },
+    () => finish(new Error("마이크를 열지 못했습니다.")),
+  );
+  return { result, cancel: () => finish(new Error(AMBIENT_CANCELLED)) };
+}
+
+export function createMicActivityDetector(): ActivityDetector {
+  const support = micSupport();
   /** 지금 도는 판정기. 감지를 다시 켜면 새것으로 바뀝니다. */
   let running: ReturnType<typeof createEnergyGate> | null = null;
   return {
-    supported,
+    supported: support !== null,
     lastLoudAt: () => running?.lastLoudAt ?? null,
     start(listener, context, failed) {
-      if (!supported || !media || !AudioContextClass) {
+      if (!support) {
         failed("이 브라우저에서는 끼어들기를 쓸 수 없습니다.");
         return () => {};
       }
-      let cancelled = false;
-      let stream: MediaStream | null = null;
-      let audio: AudioContext | null = null;
-      let timer: ReturnType<typeof setInterval> | null = null;
       const gate = createEnergyGate();
       running = gate;
-      const stop = () => {
-        cancelled = true;
+      const close = openMicLevels(
+        support,
+        (now, db) => {
+          const { speaking, utteranceStartedAt } = context();
+          const event = gate.update({ at: now, db, speaking, utteranceStartedAt });
+          if (event) listener(event === "start", now, gate.edgeAt ?? now);
+        },
+        () => failed("마이크를 열지 못해 끼어들기를 껐습니다. 그만 읽기 버튼으로 멈출 수 있어요."),
+      );
+      return () => {
         if (running === gate) running = null;
-        if (timer) clearInterval(timer);
-        stream?.getTracks().forEach((track) => track.stop());
-        void audio?.close().catch(() => {});
-        stream = null;
-        audio = null;
+        close();
       };
-      media
-        .getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false },
-        })
-        .then((opened) => {
-          if (cancelled) {
-            // 정리한 뒤에 열린 스트림은 바로 닫아 마이크 표시등이 남지 않게 합니다.
-            opened.getTracks().forEach((track) => track.stop());
-            return;
-          }
-          stream = opened;
-          audio = new AudioContextClass();
-          void audio.resume().catch(() => {});
-          const analyser = audio.createAnalyser();
-          analyser.fftSize = 1024;
-          audio.createMediaStreamSource(opened).connect(analyser);
-          const samples = new Float32Array(analyser.fftSize);
-          timer = setInterval(() => {
-            if (cancelled) return;
-            analyser.getFloatTimeDomainData(samples);
-            const now = Date.now();
-            const { speaking, utteranceStartedAt } = context();
-            const event = gate.update({
-              at: now,
-              db: rmsToDb(samples),
-              speaking,
-              utteranceStartedAt,
-            });
-            if (event) listener(event === "start", now, gate.edgeAt ?? now);
-          }, FRAME_INTERVAL_MS);
-        })
-        .catch(() => {
-          if (!cancelled)
-            failed("마이크를 열지 못해 끼어들기를 껐습니다. 그만 읽기 버튼으로 멈출 수 있어요.");
-        });
-      return stop;
     },
+    ...(support ? { measureAmbient: (ms: number) => measureAmbientWith(support, ms) } : {}),
   };
 }

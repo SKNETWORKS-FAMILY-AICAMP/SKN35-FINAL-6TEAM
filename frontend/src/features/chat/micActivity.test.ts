@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_GATE, createEnergyGate, rmsToDb, type GateEvent } from "./micActivity";
+import {
+  DEFAULT_GATE,
+  createEnergyGate,
+  rmsToDb,
+  summarizeAmbient,
+  type GateEvent,
+} from "./micActivity";
 
 const FRAME = 25;
 
@@ -144,5 +150,56 @@ describe("createEnergyGate", () => {
     const events = run(gate, 1000, 1400, (at) => (at >= 1100 && at < 1150 ? -20 : -60));
     expect(events).toEqual([]);
     expect(gate.lastLoudAt).toBe(1125);
+  });
+});
+
+describe("주변 소리 재기(summarizeAmbient)", () => {
+  function frames(to: number, db: (at: number) => number) {
+    const list: { at: number; db: number }[] = [];
+    for (let at = 0; at <= to; at += FRAME) list.push({ at, db: db(at) });
+    return list;
+  }
+  const quiet = (at: number) => -62 + ((at / FRAME) % 3) - 1;
+
+  it("조용한 방은 말소리로 잡지 않고, 바닥값과 말소리 문턱을 알려 준다", () => {
+    const stats = summarizeAmbient(frames(30_000, quiet));
+    expect(stats).toMatchObject({ seconds: 30, starts: 0, speechMs: 0 });
+    expect(stats.medianDb).toBeCloseTo(-62, 0);
+    expect(stats.floorDb).toBeCloseTo(-62, 0);
+    // 바닥값 위로 15dB(평소 여유)입니다. -55dB 보다 작게 잡지는 않습니다.
+    expect(stats.thresholdDb).toBeCloseTo(-62 + DEFAULT_GATE.idleMarginDb, 0);
+  });
+
+  it("말소리 크기의 소리가 이어지면 그 횟수와 시간을 센다", () => {
+    const stats = summarizeAmbient(
+      frames(30_000, (at) => (at >= 15_000 && at < 15_600 ? -35 : quiet(at))),
+    );
+    expect(stats.starts).toBe(1);
+    // 첫 큰 프레임(15000)부터 마지막 큰 프레임(15575)까지입니다.
+    expect(stats.speechMs).toBe(575);
+    expect(stats.p90Db).toBeLessThan(-55);
+  });
+
+  it("말소리가 이어지는 중에 재기가 끝나면 끝까지를 말소리 시간으로 센다", () => {
+    const stats = summarizeAmbient(frames(10_000, (at) => (at >= 9_000 ? -30 : quiet(at))));
+    expect(stats.starts).toBe(1);
+    expect(stats.speechMs).toBe(1000);
+  });
+
+  it("준비 시간의 큰 소리는 세지 않는다", () => {
+    const stats = summarizeAmbient(frames(5_000, (at) => (at < 400 ? -20 : quiet(at))));
+    expect(stats.starts).toBe(0);
+  });
+
+  it("프레임이 없으면 크기 값을 비워 둔다", () => {
+    expect(summarizeAmbient([])).toEqual({
+      seconds: 0,
+      floorDb: null,
+      medianDb: null,
+      p90Db: null,
+      thresholdDb: null,
+      starts: 0,
+      speechMs: 0,
+    });
   });
 });

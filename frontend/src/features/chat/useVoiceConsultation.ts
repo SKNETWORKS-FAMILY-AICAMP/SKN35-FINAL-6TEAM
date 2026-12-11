@@ -1243,6 +1243,8 @@ export function useVoiceConsultation({
     transmit(text, quickReply, turnId);
   }
 
+  const ambientProbe = detector.measureAmbient;
+
   return {
     state,
     recognitionSupported: adapter.recognitionSupported,
@@ -1284,6 +1286,8 @@ export function useVoiceConsultation({
     toggleBargeIn,
     bargeInError,
     timer,
+    /** 주변 소리 재기(측정 화면). 감지기가 지원하지 않으면 null. */
+    measureAmbient: ambientProbe ? (ms: number) => ambientProbe.call(detector, ms) : null,
     /** 실제로 도는 말 끝 판정 방식. 시간 기록을 내보낼 때 같이 남깁니다. */
     eot: eotB ? ("b" as const) : ("a" as const),
     toggleMic,

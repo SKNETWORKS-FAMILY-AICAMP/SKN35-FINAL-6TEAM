@@ -705,7 +705,13 @@ export function ChatPanel({
           </p>
         )}
       </div>
-      {showTimings && <VoiceTimingPanel timer={voice.timer} eot={voice.eot} />}
+      {showTimings && (
+        <VoiceTimingPanel
+          timer={voice.timer}
+          eot={voice.eot}
+          measureAmbient={voice.measureAmbient}
+        />
+      )}
       {mounted &&
         !consoleInView &&
         (voiceActive || voice.state.awaitingReply) &&

@@ -15,7 +15,7 @@ import { ChatPanel } from "./ChatPanel";
 import { createServerSpeech } from "./serverSpeech";
 import { TurnTimer, type TurnRecord } from "./turnTiming";
 import { useChat } from "./useChat";
-import { createMicActivityDetector, type ActivityDetector } from "./micActivity";
+import { createMicActivityDetector, type ActivityDetector, type AmbientStats } from "./micActivity";
 import type { VoiceEngineOptions } from "./useVoiceConsultation";
 import {
   createFakeDetector,
@@ -46,9 +46,11 @@ interface DetectorLog {
 
 function loggedDetector(log: DetectorLog): ActivityDetector {
   const real = createMicActivityDetector();
+  const measureAmbient = real.measureAmbient;
   return {
     supported: real.supported,
     lastLoudAt: () => real.lastLoudAt?.() ?? null,
+    ...(measureAmbient ? { measureAmbient } : {}),
     start(listener, context, failed) {
       log.startedAt = Date.now();
       return real.start(
@@ -145,6 +147,8 @@ declare global {
       readings: () => TurnRecord["reading"][];
       /** &real-detector 일 때 감지기를 켠 시각과 말소리 신호. */
       activity: () => DetectorLog;
+      /** 감지기로 주변 소리를 ms 동안 잽니다(&real-detector 면 진짜 마이크). 잴 수 없으면 null. */
+      ambient: (ms: number) => Promise<AmbientStats | null>;
     };
   }
 }
@@ -213,6 +217,7 @@ export default function VoiceLab() {
       },
       readings: () => engine.timer?.snapshot().map((record) => record.reading) ?? [],
       activity: () => ({ startedAt: detectorLog.startedAt, events: [...detectorLog.events] }),
+      ambient: (ms) => fakes.detector.measureAmbient?.(ms).result ?? Promise.resolve(null),
     };
     return () => {
       delete window.__voiceLab;

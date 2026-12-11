@@ -1,5 +1,6 @@
 /** ?voice-debug 에서만 보이는 턴 시간 표. 숫자만 보여 주고 받아쓴 글은 보여 주지 않습니다. */
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { AMBIENT_CANCELLED, AMBIENT_MS, type AmbientRun, type AmbientStats } from "./micActivity";
 import { SLOW_ENDPOINT_MS, summarize, voiceChecks, type TurnTimer } from "./turnTiming";
 
 const RULE_LABEL: Record<string, string> = {
@@ -15,12 +16,65 @@ function ms(value: number | null | undefined) {
   return value === null || value === undefined ? "-" : `${value}`;
 }
 
-/** eot 는 이 화면에서 도는 말 끝 판정 방식입니다(?eot=b 면 b). 내보내기에 같이 남겨 두 방식을 견줍니다. */
-export function VoiceTimingPanel({ timer, eot = "a" }: { timer: TurnTimer; eot?: "a" | "b" }) {
+/** 주변 소리 재기 한 번의 결과 줄. 소리 크기는 dBFS(0 이 가장 큼)입니다. */
+function ambientLine(stats: AmbientStats, count: number) {
+  return (
+    `주변 소리 ${count}번째(${stats.seconds}초): 바닥 ${ms(stats.floorDb)}dB · 가운데 ${ms(stats.medianDb)} · ` +
+    `90% ${ms(stats.p90Db)} · 말소리 문턱 ${ms(stats.thresholdDb)} · ` +
+    `말하지 않았는데 말소리로 잡힘 ${stats.starts}번(${(stats.speechMs / 1000).toFixed(1)}초)`
+  );
+}
+
+/**
+ * eot 는 이 화면에서 도는 말 끝 판정 방식입니다(?eot=b 면 b). 내보내기에 같이 남겨 두 방식을 견줍니다.
+ * measureAmbient 가 있으면 '주변 소리 재기' 단추를 띄웁니다(실측 대본의 가만히 30초).
+ */
+export function VoiceTimingPanel({
+  timer,
+  eot = "a",
+  measureAmbient = null,
+}: {
+  timer: TurnTimer;
+  eot?: "a" | "b";
+  measureAmbient?: ((durationMs: number) => AmbientRun) | null;
+}) {
   const records = useSyncExternalStore(timer.subscribe, timer.snapshot, timer.snapshot);
   const rows = summarize(records);
   const checks = voiceChecks(records);
   const recent = records.slice(-5).reverse();
+  const ambient = timer.ambient();
+  const lastAmbient = ambient.at(-1);
+  /** 재는 중이면 남은 초, 아니면 null. */
+  const [ambientLeft, setAmbientLeft] = useState<number | null>(null);
+  const [ambientError, setAmbientError] = useState<string | null>(null);
+  const ambientRun = useRef<AmbientRun | null>(null);
+  useEffect(() => () => ambientRun.current?.cancel(), []);
+
+  function toggleAmbient() {
+    if (!measureAmbient) return;
+    if (ambientRun.current) {
+      ambientRun.current.cancel();
+      return;
+    }
+    setAmbientError(null);
+    const run = measureAmbient(AMBIENT_MS);
+    ambientRun.current = run;
+    const startedAt = Date.now();
+    const left = () => Math.max(0, Math.ceil((AMBIENT_MS - (Date.now() - startedAt)) / 1000));
+    setAmbientLeft(left());
+    const tick = setInterval(() => setAmbientLeft(left()), 500);
+    run.result
+      .then((stats) => timer.addAmbient(stats))
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        if (message !== AMBIENT_CANCELLED) setAmbientError(message);
+      })
+      .finally(() => {
+        clearInterval(tick);
+        if (ambientRun.current === run) ambientRun.current = null;
+        setAmbientLeft(null);
+      });
+  }
 
   function download() {
     const blob = new Blob([timer.exportJson({ userAgent: navigator.userAgent, eot })], {
@@ -47,8 +101,29 @@ export function VoiceTimingPanel({ timer, eot = "a" }: { timer: TurnTimer; eot?:
           <button type="button" onClick={() => timer.clear()}>
             비우기
           </button>
+          {measureAmbient && (
+            <button
+              type="button"
+              onClick={toggleAmbient}
+              aria-pressed={ambientLeft !== null}
+              data-testid="voice-ambient-start"
+            >
+              {ambientLeft === null
+                ? `주변 소리 재기(${AMBIENT_MS / 1000}초)`
+                : `재는 중 ${ambientLeft}초 · 멈추기`}
+            </button>
+          )}
         </div>
       </div>
+      {(ambientLeft !== null || ambientError !== null || lastAmbient !== undefined) && (
+        <p className="voice-timing-checks" data-testid="voice-ambient">
+          {ambientLeft !== null
+            ? `주변 소리를 재는 중입니다. ${ambientLeft}초 동안 말하지 마세요.`
+            : ambientError !== null
+              ? `주변 소리를 재지 못했습니다. ${ambientError}`
+              : lastAmbient && ambientLine(lastAmbient, ambient.length)}
+        </p>
+      )}
       <table>
         <thead>
           <tr>

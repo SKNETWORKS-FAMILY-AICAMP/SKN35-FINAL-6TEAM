@@ -5,7 +5,12 @@
  */
 import type { ChatMessage } from "../../api/client";
 import type { RecognitionCallbacks, SpeakCallbacks, SpeechAdapter } from "./browserSpeech";
-import type { ActivityDetector } from "./micActivity";
+import {
+  AMBIENT_CANCELLED,
+  summarizeAmbient,
+  type ActivityDetector,
+  type AmbientStats,
+} from "./micActivity";
 import type { ChatApi } from "./useChat";
 
 const SESSION = "voice-lab";
@@ -205,6 +210,27 @@ export function createFakeDetector(): FakeDetector {
       const at = Date.now();
       listener(speaking, at, at);
       return true;
+    },
+    // 조용한 방(-62dB 안팎)에 0.6초짜리 말소리 하나가 섞인 소리 크기를 같은 판정기로 셉니다. 실제 시간은 기다리지 않습니다.
+    measureAmbient(durationMs) {
+      const frames: { at: number; db: number }[] = [];
+      for (let at = 0; at <= durationMs; at += 25) {
+        const burst = at >= durationMs / 2 && at < durationMs / 2 + 600;
+        frames.push({ at, db: burst ? -35 : -62 + ((at / 25) % 3) - 1 });
+      }
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let fail: ((error: Error) => void) | null = null;
+      const result = new Promise<AmbientStats>((resolve, reject) => {
+        fail = reject;
+        timer = setTimeout(() => resolve(summarizeAmbient(frames)), 50);
+      });
+      return {
+        result,
+        cancel() {
+          clearTimeout(timer);
+          fail?.(new Error(AMBIENT_CANCELLED));
+        },
+      };
     },
   };
 }

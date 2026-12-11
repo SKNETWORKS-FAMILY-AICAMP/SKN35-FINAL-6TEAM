@@ -241,3 +241,50 @@ test("조용한 소리만 넣으면 말소리로 보지 않고 답을 끝까지 
     await browser.close();
   }
 });
+
+/** 주변 소리 재기를 진짜 감지기로 ms 동안 돌립니다. 마이크(받아쓰기)는 켜지 않습니다. */
+async function measureAmbient(page: Page, ms: number) {
+  await page.goto("/?voice-lab&fake-speech&real-detector");
+  await page.waitForFunction(() => window.__voiceLab !== undefined);
+  return page.evaluate((value) => window.__voiceLab?.ambient(value) ?? null, ms);
+}
+
+test("주변 소리 재기는 가짜 마이크의 말소리 구간을 한 번 잡고 그 길이를 잰다", async ({
+  playwright,
+  channel,
+  baseURL,
+}) => {
+  const browser = await chromeWithMic(playwright.chromium, channel, SPEECH_FILE);
+  try {
+    const page = await browser.newPage({ baseURL });
+    // 조용함 2초, 말소리, 조용함 1초까지만 잽니다(다음 바퀴의 말소리 전).
+    const stats = await measureAmbient(page, (QUIET_BEFORE_S + SPEECH_S + 1) * 1000);
+    expect(stats).not.toBeNull();
+    expect(stats?.starts).toBe(1);
+    // 첫 큰 프레임부터 마지막 큰 프레임까지입니다. 음절 사이 틈은 이어진 말소리로 봅니다.
+    expect(stats?.speechMs).toBeGreaterThan(SPEECH_S * 1000 * 0.6);
+    expect(stats?.speechMs).toBeLessThan(SPEECH_S * 1000 + 500);
+    expect(stats?.floorDb ?? 0).toBeLessThan(stats?.thresholdDb ?? 0);
+    expect(stats?.thresholdDb ?? 0).toBeGreaterThanOrEqual(-55);
+    test.info().annotations.push({ type: "주변 소리", description: JSON.stringify(stats) });
+  } finally {
+    await browser.close();
+  }
+});
+
+test("주변 소리 재기는 조용한 소리를 말소리로 잡지 않는다", async ({
+  playwright,
+  channel,
+  baseURL,
+}) => {
+  const browser = await chromeWithMic(playwright.chromium, channel, QUIET_FILE);
+  try {
+    const page = await browser.newPage({ baseURL });
+    const stats = await measureAmbient(page, (QUIET_BEFORE_S + SPEECH_S + 1) * 1000);
+    expect(stats).toMatchObject({ starts: 0, speechMs: 0 });
+    expect(stats?.medianDb ?? 0).toBeLessThan(-55);
+    test.info().annotations.push({ type: "주변 소리", description: JSON.stringify(stats) });
+  } finally {
+    await browser.close();
+  }
+});

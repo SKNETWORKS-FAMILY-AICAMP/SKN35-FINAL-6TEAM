@@ -4,6 +4,7 @@
  */
 import type { SpeakInfo } from "./browserSpeech";
 import type { EndpointRule } from "./endpointPolicy";
+import type { AmbientStats } from "./micActivity";
 
 export type TurnMark =
   | "speechStart"
@@ -132,6 +133,8 @@ const INTERVALS: {
 ];
 
 export const TURN_LIMIT = 50;
+/** 주변 소리 재기 결과는 최근 이만큼만 둡니다. */
+export const AMBIENT_LIMIT = 5;
 
 /** 가장 가까운 순위 방식 백분위. 값이 없으면 null. */
 export function percentile(values: readonly number[], p: number): number | null {
@@ -218,6 +221,7 @@ export function summarize(records: readonly TurnRecord[]): IntervalSummary[] {
 
 export class TurnTimer {
   private records: TurnRecord[] = [];
+  private ambientRuns: readonly AmbientStats[] = [];
   private listeners = new Set<() => void>();
   private version = 0;
   private snapshotCache: { version: number; records: readonly TurnRecord[] } = {
@@ -327,6 +331,14 @@ export class TurnTimer {
     this.changed();
   }
 
+  /** 주변 소리 재기 결과를 남깁니다(최근 AMBIENT_LIMIT 번). 턴 기록을 비워도 남깁니다. */
+  addAmbient(stats: AmbientStats): void {
+    this.ambientRuns = [...this.ambientRuns, { ...stats }].slice(-AMBIENT_LIMIT);
+    this.changed();
+  }
+
+  ambient = (): readonly AmbientStats[] => this.ambientRuns;
+
   snapshot = (): readonly TurnRecord[] => {
     if (this.snapshotCache.version !== this.version) {
       this.snapshotCache = {
@@ -365,6 +377,7 @@ export class TurnTimer {
         meta,
         summary: summarize(records),
         voiceChecks: voiceChecks(records),
+        ambient: this.ambientRuns,
         turns: records.map((record) => ({
           ...record,
           marks: Object.fromEntries(

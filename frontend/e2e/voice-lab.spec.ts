@@ -32,6 +32,15 @@ declare global {
       setLock: (on: boolean) => void;
       readings: () => { server: number; browser: number; fallback: number; fetchMs: number[] }[];
       activity: () => { startedAt: number | null; events: { speaking: boolean; at: number }[] };
+      ambient: (ms: number) => Promise<{
+        seconds: number;
+        floorDb: number | null;
+        medianDb: number | null;
+        p90Db: number | null;
+        thresholdDb: number | null;
+        starts: number;
+        speechMs: number;
+      } | null>;
     };
   }
 }
@@ -576,6 +585,26 @@ test("턴 시간 기록을 글 없이 JSON 으로 내보낸다", async ({ page }
   expect(parsed.turns[0].marks).toHaveProperty("firstContentAudio");
   expect(body).not.toContain("그래픽카드");
   expect(body).not.toContain("실험용 답");
+});
+
+test("주변 소리 재기는 소리 크기와 말소리로 잡힌 횟수만 남기고 내보내기에 싣는다", async ({
+  page,
+}) => {
+  await open(page, 100);
+  // 가짜 감지기는 조용한 방(-62dB 안팎)에 0.6초 말소리 하나를 섞어 바로 판정합니다.
+  await page.getByTestId("voice-ambient-start").click();
+  await expect(page.getByTestId("voice-ambient")).toContainText(
+    "말하지 않았는데 말소리로 잡힘 1번",
+  );
+  await expect(page.getByTestId("voice-ambient-start")).toHaveText("주변 소리 재기(30초)");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByTestId("voice-timing-export").click(),
+  ]);
+  const parsed = JSON.parse(await readFile((await download.path()) as string, "utf-8"));
+  expect(parsed.ambient).toHaveLength(1);
+  expect(parsed.ambient[0]).toMatchObject({ seconds: 30, starts: 1 });
+  expect(parsed.ambient[0].floorDb).toBeLessThan(parsed.ambient[0].thresholdDb);
 });
 
 for (const width of [1440, 390]) {
