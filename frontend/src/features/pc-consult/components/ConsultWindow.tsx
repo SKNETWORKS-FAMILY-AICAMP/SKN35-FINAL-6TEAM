@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { ConsultControls } from "../../chat/screenCommands";
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { VoiceBar } from "../../chat/VoiceBar";
 import "./consultWindow.css";
 
@@ -32,6 +33,7 @@ function ActiveConsultWindow({
   title: string;
   children: ReactNode;
 }) {
+  const controls = useContext(ConsultControls);
   const id = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -167,6 +169,7 @@ function ActiveConsultWindow({
         {/* 창이 화면 전체를 막는 동안에도 음성 상태를 보고 마이크를 쓸 수 있게 합니다. */}
         <VoiceBar placement="window" />
         <div className="pc-window-content">{children}</div>
+        {!folded && <div className="screen-command-slot" ref={controls?.setInputHost} />}
       </dialog>
     </>
   );

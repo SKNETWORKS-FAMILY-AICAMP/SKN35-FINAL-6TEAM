@@ -20,7 +20,7 @@ import type {
 export type ConsultScreen =
   "start" | "type" | "survey" | "review" | "selection" | "budget" | "quote" | "saved" | "payment";
 
-type ActivePlan = ConsultPlan & { fixedBudgetCategory?: Category };
+type ActivePlan = ConsultPlan & { fixedBudgetCategory?: Category; gpuBudgetLimit?: number };
 
 export function surveyErrors(survey: Survey) {
   const errors: Partial<Record<"budget" | "purposes" | "owned" | "problems", string>> = {};
@@ -51,7 +51,10 @@ export function categoryBudget(
   const reserve = plan.steps
     .filter((step) => step !== category && !selected[step])
     .reduce((sum, step) => sum + plan.allocations[step], 0);
-  return Math.max(0, remaining - reserve);
+  return Math.min(
+    Math.max(0, remaining - reserve),
+    category === "gpu" ? (plan.gpuBudgetLimit ?? Infinity) : Infinity,
+  );
 }
 
 export interface ConsultState {
@@ -95,7 +98,7 @@ export type ConsultEvent =
   | {
       type: "START";
       survey: Survey;
-      plan: ConsultPlan;
+      plan: ActivePlan;
       consultationId: string;
       revision?: DesignRevision;
     }
@@ -113,6 +116,7 @@ export type ConsultEvent =
     }
   // spoken: 말로 부탁한 화면 동작. 대화 칸에는 고객이 실제로 한 말과 답이 따로 남습니다.
   | { type: "VISIT_STEP"; index: number; spoken?: true }
+  | { type: "GPU_BUDGET"; allocations: ConsultPlan["allocations"]; amount: number }
   | { type: "OPEN_BUDGET" }
   | { type: "BUDGET_PROPOSAL"; proposal: BudgetProposal; amount?: number }
   | { type: "ACCEPT_BUDGET" }
@@ -187,7 +191,7 @@ export function isSelectionComplete(state: ConsultState): boolean {
   );
 }
 
-function blankSurvey(mode: ConsultMode): Survey {
+export function blankSurvey(mode: ConsultMode): Survey {
   return {
     mode,
     budget: 1500000,
@@ -428,6 +432,18 @@ export function consultReducer(state: ConsultState, event: ConsultEvent): Consul
         conditions: { color: "", note: "" },
       };
     }
+    case "GPU_BUDGET":
+      if (state.screen !== "selection" || !state.plan || state.selected.gpu) return state;
+      return {
+        ...withoutRequest(state),
+        plan: {
+          ...state.plan,
+          allocations: event.allocations,
+          fixedBudgetCategory: "gpu",
+          gpuBudgetLimit: event.amount,
+        },
+        candidates: null,
+      };
     case "OPEN_BUDGET":
       if (state.survey?.mode !== "new" || state.screen !== "selection") return state;
       return { ...withoutRequest(state), screen: "budget", budgetProposal: null };
@@ -466,6 +482,10 @@ export function consultReducer(state: ConsultState, event: ConsultEvent): Consul
           ...state.plan,
           allocations: { ...state.budgetProposal.allocations },
           fixedBudgetCategory: currentCategory(state) ?? undefined,
+          gpuBudgetLimit:
+            currentCategory(state) === "gpu"
+              ? state.budgetProposal.allocations.gpu
+              : state.plan.gpuBudgetLimit,
         },
         budgetProposal: null,
         candidates: null,
