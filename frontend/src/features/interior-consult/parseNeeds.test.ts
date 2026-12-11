@@ -90,3 +90,12 @@ describe("글에서 조건 읽기", () => {
     expect(parseNeeds("통로는 70cm 이상이면 좋겠어요").passage).toBe(700);
   });
 });
+
+it("방 입력에서 쉼표 쌍은 cm로 읽고 금액이나 가구 치수는 방에 넣지 않는다", () => {
+  expect(parseNeeds("300,600").room).toEqual({ width: 3000, depth: 6000 });
+  expect(parseNeeds("3000,6000mm").room).toEqual({ width: 3000, depth: 6000 });
+  expect(parseNeeds("300,600원").room).toBeNull();
+  expect(
+    parseNeeds("300,600", false, { question: "책상 살래", reply: "책상 치수를 알려주세요" }).room,
+  ).toBeNull();
+});

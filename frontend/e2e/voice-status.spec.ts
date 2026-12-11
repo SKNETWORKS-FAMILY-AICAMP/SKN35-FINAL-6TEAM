@@ -154,14 +154,34 @@ test("조건 입력 창이 화면을 막아도 창 안의 음성 줄로 상태�
   // 창 안 줄과 음성 칸은 같은 마이크입니다.
   await expect(page.getByTestId("voice-mic")).toHaveAttribute("aria-pressed", "true");
 
-  await hear(page, "게임용으로 맞춰 주세요");
-  await expect.poll(() => server.sent).toEqual(["게임용으로 맞춰 주세요"]);
+  // 설문 답이 아닌 질문은 상담 서버로 갑니다(설문 답은 화면이 받습니다. 아래 시험).
+  await hear(page, "게임용이면 예산은 얼마 정도 잡아야 해요");
+  await expect.poll(() => server.sent).toEqual(["게임용이면 예산은 얼마 정도 잡아야 해요"]);
   await expect(page.getByTestId("chat-assistant").last()).toContainText("조건을 반영했어요");
   await expect(bar).toHaveAttribute("data-status", "listening", { timeout: 5000 });
 
   await bar.getByRole("button", { name: "마이크 끄기" }).click();
   await expect(bar).toHaveAttribute("data-status", "awaiting");
   await expect(bar).toContainText("추가 질문 대기");
+});
+
+test("조건 입력 창에서 조건을 말하면 화면이 설문을 채워 후보로 넘어가고 상담 서버에는 보내지 않는다", async ({
+  page,
+}) => {
+  await fakeRecognition(page);
+  const server = await openLive(page);
+  await page.locator(".pc-type-new").click();
+  const bar = page.getByTestId("voice-bar-window");
+  await bar.getByRole("button", { name: "마이크 켜기" }).click();
+  await expect(bar).toContainText("듣는 중");
+
+  await hear(page, "게임용으로 맞춰 주세요");
+  await expect(page.getByTestId("chat-user").last()).toContainText("게임용으로 맞춰 주세요");
+  await expect(page.getByTestId("chat-assistant").last()).toContainText("조건을 반영했습니다");
+  await expect(page.locator('.pc-steps [aria-current="step"]')).toContainText("CPU");
+  // 화면이 받은 답도 소리로 읽고, 다 읽으면 다시 듣습니다.
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 8000 });
+  expect(server.sent).toEqual([]);
 });
 
 test("휴대폰 폭에서 음성 칸이 화면 밖이면 아래쪽에 음성 줄이 뜨고, 거기서 마이크를 끈다", async ({
@@ -199,11 +219,11 @@ test("상담 서버가 대화 한도로 거절하면 이용 제한과 그 이유
   await expect(page.locator(".voice-console-detail")).toContainText("대화 한도");
 });
 
-test("상담 서버가 요청을 처리하지 못하면 연결 오류로 보인다", async ({ page }) => {
+test("상담 서버가 요청을 처리하지 못하면 상담 요청 실패로 보인다", async ({ page }) => {
   await openLive(page, { messageStatus: 500 });
   await page.getByTestId("chat-input").fill("안녕하세요");
   await page.getByTestId("chat-send").click();
-  await expect(page.getByTestId("voice-status")).toHaveText("연결 오류");
+  await expect(page.getByTestId("voice-status")).toHaveText("상담 요청 실패");
   await expect(page.locator(".voice-console")).toHaveAttribute("data-status", "error");
 });
 
@@ -267,7 +287,9 @@ test.describe("브라우저 음성 인식이 없는 환경", () => {
       for (const name of ["SpeechRecognition", "webkitSpeechRecognition"])
         Object.defineProperty(window, name, { value: undefined, configurable: true });
     });
-    const server = await openLive(page, { transcription: "게임용으로 맞춰 주세요" });
+    const server = await openLive(page, {
+      transcription: "게임용이면 예산은 얼마 정도 잡아야 해요",
+    });
     await page.locator(".pc-type-new").click();
     const bar = page.getByTestId("voice-bar-window");
     // 켤 수 없는 마이크 단추 대신 누르고 말하기만 둡니다.
@@ -279,7 +301,7 @@ test.describe("브라우저 음성 인식이 없는 환경", () => {
     await expect(bar).toContainText("보내기를 누르세요");
     await page.waitForTimeout(1200);
     await bar.getByRole("button", { name: "보내기" }).click();
-    await expect.poll(() => server.sent).toEqual(["게임용으로 맞춰 주세요"]);
+    await expect.poll(() => server.sent).toEqual(["게임용이면 예산은 얼마 정도 잡아야 해요"]);
     expect(server.uploads).toHaveLength(1);
     expect(server.uploads[0]).toMatch(/^audio\//);
     await expect(page.getByTestId("chat-assistant").last()).toContainText("조건을 반영했어요");
