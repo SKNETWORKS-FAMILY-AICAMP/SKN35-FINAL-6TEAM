@@ -1,7 +1,7 @@
 """팀 연동 모드: 팀 TiDB(dev_database)를 읽어서 어드민 전용 로컬 DB에 채운다 (읽기 복사).
 
 - 시연(demo) 입장은 더미 DB, 팀 관리자 로그인(team) 입장은 이 모드의 별도 DB(admin_team.sqlite3)를 쓴다.
-- TiDB 는 읽기만 한다(SELECT). TiDB 에 표를 만들거나 쓰지 않는다. admin_ 표와 업무 기록은 로컬 DB 에 둔다.
+- 수집은 읽기 전용이다. 연결된 티켓의 상태 변경은 별도 인증된 처리 요청에서만 원본에 반영한다.
 - 팀 관리자 로그인 쿠키(bw_pc_admin, 경로 /api/pc-admin)로 본인 확인을 하므로 이 API 도 같은 경로 아래에 둔다.
 - 팀 TiDB 에 고객·견적이 아직 없으면 화면이 비어 보이는 것이 정상이다(부품만 채워짐).
 """
@@ -113,8 +113,8 @@ def _team_session(request: Request, response: Response, domain: str):
     if identity is None:
         raise HTTPException(401, "팀 관리자 로그인이 필요합니다.")
     store.set_mode("team")
-    if store.is_mysql_backend() and identity.company_id != store.current_company_id():
-        # MySQL 어드민의 팀 VIEW는 빌드와이즈 판매점 하나만 보여 준다. 다른 회사 관리자는 막는다.
+    if identity.company_id != store.current_company_id():
+        # 판매점별 저장소와 이슈 상태 변경은 같은 기업만 허용한다.
         raise HTTPException(403, "이 어드민은 빌드와이즈 판매점 전용입니다.")
     try:
         current = (

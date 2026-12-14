@@ -1,10 +1,12 @@
 """Customer-owned furniture conversations and simulated purchase receipts."""
 
 import json
+import logging
 from contextlib import closing
 from datetime import UTC, datetime
 
 from fastapi import HTTPException
+from mysql.connector import Error as MySQLError
 
 from app.contracts import interior_consult as c
 from app.db.connection import get_pooled_connection
@@ -13,6 +15,9 @@ from app.domains.interior.consultation import quote_catalog
 from app.domains.interior.consultation.followup import QuoteHistory
 from app.domains.interior.consultation.quote_dialogue import update_desk_preferences, update_owned
 from app.recorder.privacy import mask, mask_tree
+from app.recorder.writer import open_system_failure
+
+log = logging.getLogger(__name__)
 
 
 def _session(cur, customer, session_id):
@@ -31,6 +36,32 @@ def _session(cur, customer, session_id):
     if session is None:
         raise HTTPException(404, "상담을 찾을 수 없습니다.")
     return session
+
+
+def _record_failure(customer, turn):
+    company, session, _ = turn
+    try:
+        with closing(get_pooled_connection()) as conn, conn.cursor() as cur:
+            # 세션을 잠그고 소유권을 재확인한다. 동시에 요청한 답변이 이미 저장됐으면 제외한다.
+            cur.execute(
+                "SELECT 1 FROM buildwise_interior.consultation_sessions"
+                " WHERE company_id=%s AND session_id=%s AND customer_id=%s FOR UPDATE",
+                (company, session, customer.account_id),
+            )
+            if cur.fetchone() is None:
+                return
+            cur.execute(
+                "SELECT 1 FROM buildwise_interior.consultation_messages"
+                " WHERE company_id=%s AND session_id=%s AND turn_id=%s AND role='assistant'",
+                turn,
+            )
+            if cur.fetchone() is None:
+                open_system_failure(
+                    cur, company, session, "가구 상담 답변 생성 실패", interior=True
+                )
+            conn.commit()
+    except (MySQLError, OSError, ValueError) as failure:
+        log.warning("가구 상담 오류 접수 실패 (%s)", type(failure).__name__)
 
 
 def record(customer, body, respond):
@@ -105,7 +136,12 @@ def record(customer, body, respond):
         history = QuoteHistory(history, snapshot)
         conn.commit()
     # Keep the question even if the answer engine is unavailable. Release the DB lock during search.
-    answer = respond(history, c.FurnitureMemory.model_validate(memory) if memory else None)
+    try:
+        answer = respond(history, c.FurnitureMemory.model_validate(memory) if memory else None)
+    except Exception as error:
+        if not isinstance(error, HTTPException) or error.status_code >= 500:
+            _record_failure(customer, turn)
+        raise
     metadata = mask_tree(answer.model_dump(mode="json", exclude={"text"}))
     metadata["quote_context"] = history.snapshot
     with closing(get_pooled_connection()) as conn, conn.cursor() as cur:
