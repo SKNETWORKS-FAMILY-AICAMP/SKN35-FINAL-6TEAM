@@ -196,6 +196,78 @@
       ]
     },
     {
+      "id": "unit-all-connection-pool-016",
+      "label": "DB 연결 풀의 대여·반납·끊긴 연결 처리",
+      "targetRoot": "project",
+      "testPath": "backend/tests/hardware_data/test_connection_pool.py",
+      "requirementId": "ALL",
+      "subject": "connection-pool",
+      "sequence": "016",
+      "requiredProjectPaths": [
+        "backend/tests/hardware_data/test_connection_pool.py"
+      ]
+    },
+    {
+      "id": "unit-all-cooling-rules-017",
+      "label": "쿨러 열성능 근거의 적용 범위",
+      "targetRoot": "project",
+      "testPath": "backend/tests/hardware_workflow/test_consultation_cooling_documents.py",
+      "requirementId": "ALL",
+      "subject": "cooling-rules",
+      "sequence": "017",
+      "requiredProjectPaths": [
+        "backend/tests/hardware_workflow/test_consultation_cooling_documents.py"
+      ]
+    },
+    {
+      "id": "unit-all-fit-rules-018",
+      "label": "카탈로그 치수·저장장치 호환 판정",
+      "targetRoot": "project",
+      "testPath": "backend/tests/hardware_workflow/test_consultation_fit_documents.py",
+      "requirementId": "ALL",
+      "subject": "fit-rules",
+      "sequence": "018",
+      "requiredProjectPaths": [
+        "backend/tests/hardware_workflow/test_consultation_fit_documents.py"
+      ]
+    },
+    {
+      "id": "unit-all-memory-rules-019",
+      "label": "메모리 슬롯·QVL 근거 적용",
+      "targetRoot": "project",
+      "testPath": "backend/tests/hardware_workflow/test_consultation_memory_document.py",
+      "requirementId": "ALL",
+      "subject": "memory-rules",
+      "sequence": "019",
+      "requiredProjectPaths": [
+        "backend/tests/hardware_workflow/test_consultation_memory_document.py"
+      ]
+    },
+    {
+      "id": "unit-all-power-rules-020",
+      "label": "전원 공급 용량·치수 규칙",
+      "targetRoot": "project",
+      "testPath": "backend/tests/hardware_workflow/test_consultation_power_documents.py",
+      "requirementId": "ALL",
+      "subject": "power-rules",
+      "sequence": "020",
+      "requiredProjectPaths": [
+        "backend/tests/hardware_workflow/test_consultation_power_documents.py"
+      ]
+    },
+    {
+      "id": "unit-all-interior-quote-rules-021",
+      "label": "인테리어 치수·가격·예산 경계",
+      "targetRoot": "project",
+      "testPath": "backend/tests/unit/test_interior_quote_rules.py",
+      "requirementId": "ALL",
+      "subject": "interior-quote-rules",
+      "sequence": "021",
+      "requiredProjectPaths": [
+        "backend/tests/unit/test_interior_quote_rules.py"
+      ]
+    },
+    {
       "id": "unit-all-consultation-api-call-022",
       "label": "상담 외부 API 호출 경로 (모의 전송)",
       "targetRoot": "project",
