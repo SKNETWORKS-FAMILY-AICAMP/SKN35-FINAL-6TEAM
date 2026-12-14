@@ -199,12 +199,12 @@
       "id": "unit-all-connection-pool-016",
       "label": "DB 연결 풀의 대여·반납·끊긴 연결 처리",
       "targetRoot": "project",
-      "testPath": "backend/tests/hardware_data/test_connection_pool.py",
+      "testPath": "backend/tests/db/test_connection_pool.py",
       "requirementId": "ALL",
       "subject": "connection-pool",
       "sequence": "016",
       "requiredProjectPaths": [
-        "backend/tests/hardware_data/test_connection_pool.py"
+        "backend/tests/db/test_connection_pool.py"
       ]
     },
     {
