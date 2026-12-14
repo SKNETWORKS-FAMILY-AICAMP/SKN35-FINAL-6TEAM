@@ -113,6 +113,9 @@ def _team_session(request: Request, response: Response, domain: str):
     if identity is None:
         raise HTTPException(401, "팀 관리자 로그인이 필요합니다.")
     store.set_mode("team")
+    if store.is_mysql_backend() and identity.company_id != store.current_company_id():
+        # MySQL 어드민의 팀 VIEW는 빌드와이즈 판매점 하나만 보여 준다. 다른 회사 관리자는 막는다.
+        raise HTTPException(403, "이 어드민은 빌드와이즈 판매점 전용입니다.")
     try:
         current = (
             interior_admin._read_admin(identity) if interior else pc_admin_auth.read_admin(identity)
@@ -140,16 +143,19 @@ def _team_session(request: Request, response: Response, domain: str):
         security.session_cookie(),
         session,
         httponly=True,
+        secure=security.secure_cookie(request),
         samesite="lax",
         max_age=security.SESSION_HOURS * 3600,
         path="/",
     )
-    response.set_cookie(MODE_COOKIE, "team", samesite="lax", path="/")
+    response.set_cookie(
+        MODE_COOKIE, "team", samesite="lax", path="/", secure=security.secure_cookie(request)
+    )
     return {**staff, "team_counts": counts}
 
 
 def mode_for_request(path: str, cookies: dict[str, str]) -> str:
-    """요청 하나가 쓸 데이터 모드. 로그인 진입점은 경로로 정하고, 그 뒤는 쿠키를 따른다."""
+    """요청 하나가 쓸 데이터 모드. bw_admin_mode는 인증 권한이 아닌 데이터 모드 선택에만 쓴다."""
     if path in (
         f"{TEAM_PREFIX}/company-admin-session",
         "/api/interior-admin/company-admin-session",

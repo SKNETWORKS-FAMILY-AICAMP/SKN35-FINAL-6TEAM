@@ -14,6 +14,10 @@ STATUSES = {"RUNNING", "WAITING_APPROVAL", "ESCALATED", "COMPLETED", "REJECTED",
 
 
 def init_schema(db) -> None:
+    if store.is_mysql_backend(db):
+        # MySQL DDL은 버전 migration으로만 적용한다.
+        store.init_schema(db)
+        return
     db.executescript(SCHEMA.read_text(encoding="utf-8"))
 
 

@@ -24,6 +24,12 @@ SK네트웍스 Family AI 캠프 35기 최종 프로젝트 6팀.
 uv run --directory backend --no-sync uvicorn app.admin.server:app --host 127.0.0.1 --port 8000
 ```
 
+이 실행 명령은 고객 상담 API와 BUILDWISE 어드민 API를 함께 제공합니다. 고객 상담 API만 실행하려면 아래 명령을 사용합니다.
+
+```sh
+uv run --directory backend --no-sync uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
 두 번째 터미널에서 화면을 실행한 뒤 [PC 상담](http://localhost:5173)을 엽니다. Vite가 같은 출처의 `/api` 요청을 백엔드에 전달합니다. [API 문서](http://127.0.0.1:8000/docs)에서 현재 상담 계약을 확인할 수 있습니다.
 
 ```bash

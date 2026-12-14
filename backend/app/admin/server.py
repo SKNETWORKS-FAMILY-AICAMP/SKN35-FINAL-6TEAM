@@ -6,6 +6,7 @@
 """
 
 import asyncio
+import os
 from contextlib import asynccontextmanager, suppress
 
 from app.admin import center, interior_views, store, team_mode
@@ -30,13 +31,18 @@ def build():
                 audit.init_schema(connection)
             finally:
                 connection.close()
-            task = asyncio.create_task(poller.run())
+            task = (
+                asyncio.create_task(poller.run())
+                if os.environ.get("ADMIN_INTAKE_POLL", "1").strip() != "0"
+                else None
+            )
             try:
                 yield
             finally:
-                task.cancel()
-                with suppress(asyncio.CancelledError):
-                    await task
+                if task is not None:
+                    task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await task
 
     application.router.lifespan_context = lifespan
 
@@ -49,14 +55,9 @@ def build():
         if request.url.path.startswith("/api/interior-admin/"):
             domain = "interior"
         store.set_storefront(domain)
-        explicit_mode = request.headers.get("X-Buildwise-Mode") or request.query_params.get(
-            "admin_mode"
-        )
-        store.set_mode(
-            explicit_mode
-            if explicit_mode in ("team", "demo")
-            else team_mode.mode_for_request(request.url.path, request.cookies)
-        )
+        # 데이터 모드는 인증된 팀 세션 쿠키와 로그인 진입 경로만으로 정한다.
+        # 헤더·쿼리는 브라우저에서 임의로 보낼 수 있으므로 권한으로 사용하지 않는다.
+        store.set_mode(team_mode.mode_for_request(request.url.path, request.cookies))
         return await call_next(request)
 
     application.include_router(interior_views.router)
