@@ -355,3 +355,13 @@
 
 - PC RAG 검색 평가의 '비교 문단 없음' 의미와 남은 기대 문단 지정 필요 항목을 확인했다. 추가 검색 실행이나 점수 변경은 하지 않았다.
 - 전날 평가·DB 확인 범위를 작업일지에 기록했다. 저장소의 기존 관리자 코드·데이터·테스트 인벤토리 변경은 이번 작업에서 생성한 변경으로 확인되지 않아 커밋 대상에서 제외한다.
+
+## 2026-12-14
+
+### 단위 테스트 기대 조건 갱신 및 DB 테스트 분류
+
+- **케이스·기대 조건 정리**: 냉각·장착·메모리 검증 코드에서 판정값, 치수, QVL 근거 적용 범위를 확인하도록 보강했다. 확인된 22행만 N/T에서 Pass로 변경했다. 제조사 원문 대조처럼 근거가 부족한 행은 N/T로 유지했다.
+- **OpenAI 호출 경로**: 모의 전송으로 `POST /v1/responses` 요청 1회와 정상 응답 처리를 확인하는 `022` 단위 테스트를 추가했다. [전체 단위 테스트 1214 시트](https://docs.google.com/spreadsheets/d/1wPrgCfCfKqmtO3YYnI8UcK0ZTauXGHet6sk0IWTKthI/edit#gid=266991133)에는 `ALL-1021`을 Pass로 기록했다. 반영 당시 집계는 Pass 867·N/T 153·Fail 0·Blocked 0이다.
+- **ALL 등록 및 경로 이동**: 연결 풀·냉각·장착·메모리·전력·인테리어 견적 테스트 `016`~`021`을 등록했다. 연결 풀 `016`은 `backend/tests/db/test_connection_pool.py`로 옮겼으며 기존 테스트 ID와 검증 코드는 유지했다.
+- **로컬 실행 결과**: ALL에 등록된 RAG 로더·매핑·검색 및 하드웨어 판정 선택 실행은 95건 통과했다. DB 테스트 이동 후 `016`~`021`을 다시 실행해 52건이 모두 통과했다. 연결 풀은 모의 MySQL 드라이버로만 검사했다. 실제 DB·OpenAI 서버·운영 키는 검증하지 않았고, 별도 실행으로 분류된 DPR·KorQuAD 평가는 ALL 집계에서 제외했다.
+- **원격 반영**: [OpenAI 호출 테스트](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN35-FINAL-6TEAM/commit/de03f13969125444e66058d643d700b3756fb22d) · [단위 테스트 등록](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN35-FINAL-6TEAM/commit/b82addc56be6de7529b1d11f6313847b43b485bc) · [연결 풀 테스트 경로 이동](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN35-FINAL-6TEAM/commit/8cfd53c820a479289b21eccfbc565d4906baecd8). 무관한 로컬 변경과 생성 리포트는 포함하지 않았다.
