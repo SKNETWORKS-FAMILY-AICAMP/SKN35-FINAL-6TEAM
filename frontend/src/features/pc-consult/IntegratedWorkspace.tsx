@@ -28,7 +28,7 @@ import "./consultationLayout.css";
 export interface LiveConsultation {
   office: OfficeState;
   chat: ChatState;
-  onSend: (text: string) => Promise<boolean>;
+  onSend: (text: string, onRecommendation?: () => void) => Promise<boolean>;
   onContext: (survey: Survey | null, selected: SelectionMap) => void;
 }
 
@@ -124,7 +124,15 @@ export function IntegratedWorkspace({
         initialSurvey={initialSurvey}
         requestedDiscountPercent={requestedDiscountPercent}
         onStateChange={rememberState}
-        renderLayout={(content, intake, summary, screen, revise, revisionPending) => (
+        renderLayout={(
+          content,
+          intake,
+          summary,
+          screen,
+          revise,
+          revisionPending,
+          onWorkspaceCommand,
+        ) => (
           <div
             className="layout integrated-workspace"
             data-layout={intake ? "intake" : "selection"}
@@ -153,6 +161,7 @@ export function IntegratedWorkspace({
                 state={displayedChat}
                 disabled={false}
                 paused={revisionPending}
+                onWorkspaceCommand={onWorkspaceCommand}
                 onSend={async (text) => {
                   const change =
                     ["selection", "budget", "quote"].includes(screen) &&
@@ -160,7 +169,22 @@ export function IntegratedWorkspace({
                       ? designRevision(text)
                       : null;
                   const record = async () => {
-                    if (live) return live.onSend(text);
+                    if (live) {
+                      const owner = controls.active.current;
+                      const selection = consultState.current;
+                      return live.onSend(text, () => {
+                        const current = controls.active.current;
+                        if (
+                          !change &&
+                          owner?.applyRecommendation &&
+                          current?.scope === owner.scope &&
+                          consultState.current?.plan === selection?.plan &&
+                          consultState.current?.selected === selection?.selected &&
+                          !document.querySelector("dialog[open]:modal")
+                        )
+                          current.applyRecommendation?.();
+                      });
+                    }
                     setChat((current) =>
                       appendConsultMessage(current, text, new Date().toISOString()),
                     );

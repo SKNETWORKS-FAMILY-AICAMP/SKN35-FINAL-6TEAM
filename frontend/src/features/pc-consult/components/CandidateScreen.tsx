@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { chooseShown, consent, useScreenCommand } from "../../chat/screenCommands";
+import {
+  acceptRecommendation,
+  delegatesBuild,
+  chooseShown,
+  consent,
+  useScreenCommand,
+} from "../../chat/screenCommands";
 import { CoolingPicker } from "./CoolingPicker";
 import type { FanSelection, Part } from "../types";
 import {
@@ -20,6 +26,7 @@ interface Props {
   pending: boolean;
   error: string | null;
   budget: number;
+  onRecommend: () => string;
   onChoose: (candidate: Candidate, allowUnknown?: boolean, fans?: FanSelection[]) => void | boolean;
   selectedCooler?: Part;
   onRetry: () => void;
@@ -38,6 +45,7 @@ export function CandidateScreen({
   pending,
   error,
   budget,
+  onRecommend,
   onChoose,
   selectedCooler,
   onRetry,
@@ -79,6 +87,8 @@ export function CandidateScreen({
   const [reviewOpen, setReviewOpen] = useState(false);
   useScreenCommand(
     (text) => {
+      if (!warning && (acceptRecommendation.test(text) || delegatesBuild(text)))
+        return onRecommend();
       if (text === "다시 시도" && error) {
         onRetry();
         return "후보를 다시 요청했습니다.";
@@ -131,6 +141,7 @@ export function CandidateScreen({
         },
         label,
         (c) => !!c.recommended && c.validation.status !== "UNKNOWN",
+        true,
       );
     },
     !cooling || !!warning,
@@ -142,6 +153,9 @@ export function CandidateScreen({
         ? (result?.needsReview.slice(0, unknownVisible) ?? []).map((c) => c.part.source_key)
         : []),
     ].join("|"),
+    !warning && !pending && !error && result?.basis === "api" && !result.handoff?.required
+      ? onRecommend
+      : undefined,
   );
   const phase = progress?.phase;
   const message =
@@ -267,6 +281,7 @@ export function CandidateScreen({
             )}
             {cooling ? (
               <CoolingPicker
+                onRecommend={onRecommend}
                 result={result}
                 visible={visible}
                 onMore={() => setVisible((count) => count + 10)}

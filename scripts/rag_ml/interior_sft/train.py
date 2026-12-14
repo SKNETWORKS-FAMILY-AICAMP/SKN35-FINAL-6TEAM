@@ -33,7 +33,7 @@ def write_json(path, data):
     tmp.replace(path)
 
 
-def dataset(tok, data_dir=ROOT, *, consultation=False):
+def dataset(tok, data_dir=ROOT, *, consultation=False, max_length=LIMIT):
     samples, sizes, omit, used, rare = [], [], [], [], []
     targets = 0
     for line in (data_dir / "train.jsonl").open(encoding="utf8"):
@@ -54,7 +54,7 @@ def dataset(tok, data_dir=ROOT, *, consultation=False):
             and len(ids) - len(prefix) >= 2
         )
         sizes.append(len(ids))
-        if len(ids) > LIMIT:
+        if len(ids) > max_length:
             omit.append(dict(id=r["id"], tokens=len(ids), reason="full_example_over_limit"))
             continue
         used.append(r["id"])
@@ -66,7 +66,7 @@ def dataset(tok, data_dir=ROOT, *, consultation=False):
     write_json(
         data_dir / "token_audit.json",
         dict(
-            max_length=LIMIT,
+            max_length=max_length,
             quantiles={
                 str(p): sizes[round((len(sizes) - 1) * p / 100)] for p in [0, 50, 90, 95, 99, 100]
             },
@@ -95,6 +95,7 @@ def main():
         "--intent-data", help="Prepared request-resolution data under the local SFT directory"
     )
     parser.add_argument("--lr", type=float, default=LR)
+    parser.add_argument("--max-length", type=int, default=LIMIT)
     args = parser.parse_args()
     out = ROOT / args.output
     out.mkdir(parents=True, exist_ok=args.resume)
@@ -114,7 +115,9 @@ def main():
         ]
     else:
         files = ["train.jsonl", "validation.jsonl", "heldout.jsonl", "token_audit.json"]
-    samples = dataset(tok, data_dir, consultation=bool(args.intent_data))
+    samples = dataset(
+        tok, data_dir, consultation=bool(args.intent_data), max_length=args.max_length
+    )
     if not samples:
         raise ValueError("No complete training examples")
     fingerprint = [
@@ -126,7 +129,7 @@ def main():
         revision=REV,
         quantization="bitsandbytes NF4 double quantization",
         compute_dtype="bfloat16",
-        max_length=LIMIT,
+        max_length=args.max_length,
         epoch=1,
         batch_size=1,
         gradient_accumulation_steps=1,

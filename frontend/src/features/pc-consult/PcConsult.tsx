@@ -15,6 +15,7 @@ import { PaymentScreen, QuoteScreen } from "./components/QuoteScreen";
 import { SummaryPanel } from "./components/SummaryPanel";
 import type { ProductVisualMap } from "./components/PartVisual";
 import {
+  blankSurvey,
   categoryBudget,
   consultReducer,
   currentCategory,
@@ -27,9 +28,15 @@ import {
 } from "./state";
 import { CATEGORY_LABELS, selectionLines, type CandidateRequest, type Survey } from "./types";
 import { PurchaseHistory } from "./components/PurchaseHistory";
-import type { DesignRevision } from "./designRevision";
-import { commandText, nextStep, useScreenCommand } from "../chat/screenCommands";
-import { quoteIntake, surveyAnswer } from "./quoteIntake";
+import { designRevision, spokenGpuBudget, type DesignRevision } from "./designRevision";
+import {
+  acceptRecommendation,
+  commandText,
+  nextStep,
+  useScreenCommand,
+  type ScreenCommand,
+} from "../chat/screenCommands";
+import { quoteIntake, replacementIntake, surveyAnswer } from "./quoteIntake";
 import "./pcConsult.css";
 
 export function PcConsult({
@@ -64,6 +71,7 @@ export function PcConsult({
     screen: ConsultState["screen"],
     revise: (change: DesignRevision, record: () => Promise<boolean>) => Promise<void>,
     revisionPending: boolean,
+    onWorkspaceCommand: ScreenCommand,
   ) => ReactNode;
   initialSurvey?: Survey;
   requestedDiscountPercent?: number;
@@ -110,10 +118,20 @@ export function PcConsult({
     transition.current = onTransition;
     acceptedTransition.current = onAcceptedTransition;
   }, [onTransition, onAcceptedTransition]);
+  const [bulk, setBulk] = useState(false);
+  const bulkActive = useRef(false);
   const dispatch = useCallback((event: ConsultEvent) => {
     const previous = stateRef.current;
     const next = consultReducer(previous, event);
     if (previous === next) return false;
+    if (
+      bulkActive.current &&
+      !["REQUEST", "PROGRESS", "CANDIDATES", "QUOTE_REQUEST", "ERROR"].includes(event.type) &&
+      !(event.type === "SELECT" && event.automatic)
+    ) {
+      bulkActive.current = false;
+      setBulk(false);
+    }
     stateRef.current = next;
     rawDispatch(event);
     acceptedTransition.current?.(event, previous, next);
@@ -131,6 +149,7 @@ export function PcConsult({
     rawDispatch(event);
     acceptedTransition.current?.(event, previous, next);
   }, []);
+  const pendingIntake = useRef<Survey | null>(null);
   const [draft, setDraft] = useState<Survey | null>(null);
   useEffect(() => {
     if (state.screen === "survey" || state.screen === "review") {
@@ -236,6 +255,9 @@ export function PcConsult({
 
   useEffect(() => {
     if (replanning || state.screen !== "selection" || !state.awaitingSelection || !request) return;
+    // 추천 수락 답변이 대화에 추가되어도 고객에게 이미 표시한 후보는 다시 뽑지 않습니다.
+    if (bulkActive.current && stateRef.current.candidates && stateRef.current.requestId === null)
+      return;
     const requestId = ++requestSequence.current;
     let active = true;
     dispatch({ type: "REQUEST", requestId });
@@ -251,6 +273,7 @@ export function PcConsult({
           if (
             !active ||
             replanLock.current ||
+            bulkActive.current ||
             !current.revision ||
             current.quotes.length ||
             current.selected[request.category] ||
@@ -258,7 +281,7 @@ export function PcConsult({
             result.handoff?.required
           )
             return;
-          const candidate = result.passed.find((item) => item.recommended) ?? result.passed[0];
+          const candidate = result.passed.find((item) => item.recommended);
           if (candidate && ["PASS", "CONDITIONAL"].includes(candidate.validation.status))
             dispatch({
               type: "SELECT",
@@ -292,6 +315,65 @@ export function PcConsult({
   ]);
 
   useEffect(() => {
+    if (
+      !bulk ||
+      !bulkActive.current ||
+      state.candidates !== stateRef.current.candidates ||
+      stateRef.current.screen !== "selection" ||
+      state.screen !== "selection" ||
+      !category ||
+      !request ||
+      !state.candidates ||
+      state.requestId !== null
+    )
+      return;
+    const result = state.candidates;
+    const locked = state.editingCategory === category ? undefined : state.selected[category];
+    const pick = locked
+      ? result.passed.find(
+          (c) =>
+            c.part.source_key === locked.source_key &&
+            c.part.current_price === locked.current_price,
+        )
+      : result.passed.find((c) => c.recommended && c.part.specs.cooling_type !== "case_fan");
+    const fan =
+      category === "cooler"
+        ? result.passed.find((c) => c.recommended && c.part.specs.cooling_type === "case_fan")
+        : undefined;
+    const fans = locked?.cooling?.fans ?? (fan ? [{ part: fan.part, quantity: 1 }] : []);
+    const fanTotal = fans.reduce(
+      (sum, entry) => sum + (entry.part.current_price ?? Infinity) * entry.quantity,
+      0,
+    );
+    if (
+      !result.handoff?.required &&
+      result.basis === "api" &&
+      pick &&
+      ["PASS", "CONDITIONAL"].includes(pick.validation.status) &&
+      (pick.part.current_price ?? Infinity) + fanTotal <= request.budget &&
+      (locked ||
+        pick.validation.checks.some(
+          (c) => c.code === "DESIGN_RANK" && c.sources?.length && c.status === "PASS",
+        )) &&
+      dispatch({
+        type: "SELECT",
+        candidate: pick,
+        automatic: true,
+        ...(category === "cooler" ? { fans } : {}),
+      })
+    )
+      return;
+    setRevisionError(
+      result.basis === "demo"
+        ? "RAG 추천은 판매점에 로그인한 상담에서 이용할 수 있습니다."
+        : CATEGORY_LABELS[category] +
+            "의 예산·호환성·추천 근거를 모두 확인하지 못했습니다. 해당 후보를 확인해 주세요.",
+    );
+    bulkActive.current = false;
+    setBulk(false);
+  }, [bulk, state, category, request, dispatch]);
+
+  useEffect(() => {
     if (replanning || state.screen !== "selection" || !complete || !state.survey) return;
     const requestId = ++requestSequence.current;
     let active = true;
@@ -306,7 +388,23 @@ export function PcConsult({
       })
       .then(
         (result) => {
-          if (active) void deliver({ type: "QUOTE_READY", requestId, quote: result });
+          if (!active) return;
+          if (
+            bulkActive.current &&
+            (result.handoff?.required ||
+              !["PASS", "CONDITIONAL"].includes(result.validation.status) ||
+              ["needs_revision", "needs_input"].includes(result.validation.workflow_status ?? ""))
+          ) {
+            dispatch({
+              type: "ERROR",
+              requestId,
+              message: "최종 조합 검증을 통과하지 못했습니다. 부품 선택을 확인해 주세요.",
+            });
+            return;
+          }
+          bulkActive.current = false;
+          setBulk(false);
+          void deliver({ type: "QUOTE_READY", requestId, quote: result });
         },
         (failure: unknown) => {
           if (active)
@@ -350,13 +448,58 @@ export function PcConsult({
   }, [state.screen, category, embedded]);
 
   const planning = useRef(false);
-  async function start(survey = state.survey) {
+  async function start(survey = state.survey, resolveSpoken = false) {
     if (!survey || planning.current) return;
     const previous = stateRef.current;
     planning.current = true;
     setStarting(true);
     setStartError("");
     try {
+      if (resolveSpoken && survey.mode === "replacement") {
+        const owned = { ...survey.owned };
+        for (const entry of Object.values(owned)) {
+          if (entry.part || entry.part_id) continue;
+          const query = entry.name
+            .replace(/^(?:라이젠|ryzen)\s*(?:[3579]\s+)?(?=\d{4})/i, "")
+            .replace(/^(rtx|gtx|rx)\s*(?=\d)/i, "$1 ");
+          const matches = await source.searchParts(entry.category, query);
+          const key = (name: string) =>
+            name
+              .toLowerCase()
+              .replace(/라이젠/g, "ryzen")
+              .replace(/^(?:amd|nvidia|intel)\s*/, "")
+              .replace(/^geforce\s*/, "")
+              .replace(/[\s-]/g, "");
+          const wanted = key(entry.name);
+          const exact = matches.filter((p) =>
+            [p.name, p.specs.model_number, p.specs.chipset].some((n) => {
+              if (typeof n !== "string") return false;
+              const model = key(n);
+              return (
+                model === wanted ||
+                (/^ryzen\d{4}[a-z0-9]*$/.test(wanted) &&
+                  model.replace(/^ryzen[3579](?=\d{4})/, "ryzen") === wanted)
+              );
+            }),
+          );
+          const match = exact.length === 1 ? exact[0] : null;
+          if (stateRef.current !== previous) return;
+          if (match)
+            owned[entry.category] = { category: entry.category, name: match.name, part: match };
+          else {
+            setDraft({ ...survey, owned });
+            dispatch({ type: "EDIT_SURVEY" });
+            setStartError(
+              entry.name +
+                (matches.length
+                  ? "의 정확한 모델을 검색 결과에서 골라 주세요."
+                  : "의 판매점 사양을 찾지 못했습니다. 보유 부품의 모델명을 확인해 주세요."),
+            );
+            return;
+          }
+        }
+        survey = { ...survey, owned };
+      }
       const plan = await source.planConsultation(survey);
       if (stateRef.current !== previous) return;
       const consultationId = newConsultationId();
@@ -376,30 +519,38 @@ export function PcConsult({
         : `demo-${Date.now()}-${Math.random().toString(36).slice(2)}`)
     );
   }
+  function chooseMode(mode: Survey["mode"], spoken?: string, owned?: Survey["owned"]) {
+    const pending = pendingIntake.current;
+    pendingIntake.current = null;
+    const initial = { ...blankSurvey(mode), ...pending, mode, ...(owned && { owned }) };
+    if (spoken && !pending) initial.budget = 0;
+    const survey = spoken ? (surveyAnswer(spoken, initial) ?? initial) : initial;
+    dispatch({ type: "CHOOSE_MODE", mode, intake: survey });
+    setDraft(survey);
+    return survey;
+  }
   useScreenCommand(
     (text) => {
       if (historyOpen || starting) return;
       if (state.screen === "type") {
-        const intake = quoteIntake(text);
-        if (intake) {
-          setDraft(null);
-          dispatch({ type: "CHOOSE_MODE", mode: "new", intake });
-          const survey = stateRef.current.survey!;
+        const replacement = replacementIntake(text);
+        const intake = replacement ? null : quoteIntake(text);
+        if (replacement || intake) {
+          const survey = chooseMode(replacement ? "replacement" : "new", text);
           const missing = Object.values(surveyErrors(survey));
           if (missing.length) return missing.join(" ");
           if (/설문.{0,8}(?:먼저|확인)|먼저.{0,8}확인/.test(text))
             return "설문에서 입력한 조건을 확인해 주세요.";
           dispatch({ type: "SURVEY_REVIEW", survey });
-          return start(survey).then(designReply);
+          return start(survey, true).then(designReply);
         }
-        if (
-          /^(?:기존\s*)?(?:pc|컴퓨터)?\s*부품\s*교체(?:\s*상담)?(?:할게요?|하고\s*싶어(?:요)?|하기|해\s*줘)?$/i.test(
-            text,
-          )
-        ) {
-          setDraft(null);
-          dispatch({ type: "CHOOSE_MODE", mode: "replacement" });
-          return "보유 부품과 교체하려는 이유를 말씀해 주세요.";
+        const pending = surveyAnswer(
+          text,
+          pendingIntake.current ?? { ...blankSurvey("new"), budget: 0 },
+        );
+        if (pending) {
+          pendingIntake.current = pending;
+          return "말씀하신 조건을 기억했어요. 새 PC 조립인지, 기존 PC 부품 교체인지 알려주세요.";
         }
         return;
       }
@@ -416,7 +567,7 @@ export function PcConsult({
         return missing.join(" ");
       }
       dispatch({ type: "SURVEY_REVIEW", survey });
-      return start(survey).then(designReply);
+      return start(survey, true).then(designReply);
     },
     ["type", "survey", "review"].includes(state.screen),
     state.screen,
@@ -426,6 +577,78 @@ export function PcConsult({
       ? "조건을 반영했습니다. 부품 후보를 확인해 주세요."
       : "설문과 설계 결과를 확인해 주세요.";
   }
+  const pendingGpuBudget = useRef<{
+    plan: ConsultState["plan"];
+    step: number;
+    amount: number;
+  } | null>(null);
+  const workspaceCommand: ScreenCommand = (text) => {
+    const current = stateRef.current;
+    if (acceptRecommendation.test(text)) {
+      if (current.screen === "quote" || current.receipt)
+        return "선택한 부품은 이미 견적에 담겨 있습니다.";
+      if (current.screen === "selection" && isSelectionComplete(current))
+        return current.error ?? "선택한 구성의 견적을 확인하고 있습니다.";
+      return "부품 후보를 고르는 화면에서 AI 추천을 선택할 수 있습니다.";
+    }
+    if (
+      current.survey &&
+      ["selection", "quote"].includes(current.screen) &&
+      designRevision(text)?.resolution === current.survey.resolution
+    )
+      return "이미 해당 해상도가 적용된 구성입니다. 현재 견적과 선택한 부품을 유지합니다.";
+    if (
+      current.screen !== "selection" ||
+      current.survey?.mode !== "new" ||
+      !request ||
+      !current.plan ||
+      bulkActive.current ||
+      current.editingCategory
+    )
+      return;
+    const pending = pendingGpuBudget.current;
+    pendingGpuBudget.current = null;
+    const asked = spokenGpuBudget(text);
+    if (asked && !asked.explicit) {
+      pendingGpuBudget.current = {
+        plan: current.plan,
+        step: current.stepIndex,
+        amount: asked.amount,
+      };
+      return `GPU에 최대 ${asked.amount.toLocaleString("ko-KR")}원을 쓴다는 뜻인가요?`;
+    }
+    const amount =
+      asked?.amount ??
+      (pending?.plan === current.plan &&
+      pending.step === current.stepIndex &&
+      /^(?:(?:어어?|응|네)\s*)?(?:맞아(?:요)?|맞습니다|그래(?:요)?)$|^(?:응|네)$/.test(text)
+        ? pending.amount
+        : undefined);
+    if (!amount) return;
+    if (current.selected.gpu)
+      return "이미 선택한 GPU가 있습니다. GPU 단계에서 예산을 변경해 주세요.";
+    if (amount > current.survey.budget)
+      return "GPU 한도가 전체 예산보다 큽니다. 전체 예산 이내의 금액을 말씀해 주세요.";
+    return source
+      .rebalance({ ...request, category: "gpu", selected: current.selected }, amount)
+      .then((proposal) => {
+        const active = stateRef.current;
+        if (
+          active.plan !== current.plan ||
+          active.selected !== current.selected ||
+          active.screen !== current.screen ||
+          active.stepIndex !== current.stepIndex
+        )
+          return "화면이 바뀌었습니다. 현재 구성에서 GPU 예산을 다시 알려주세요.";
+        if (!proposal.feasible || proposal.alternatives.length)
+          return "현재 선택한 부품과 전체 예산으로는 이 금액을 배정할 수 없습니다. 예산 조정 화면에서 대안을 확인해 주세요.";
+        dispatch({ type: "GPU_BUDGET", allocations: proposal.allocations, amount });
+        return `전체 예산은 유지하고 GPU 한도를 ${amount.toLocaleString("ko-KR")}원으로 적용했습니다.`;
+      })
+      .catch((failure: unknown) =>
+        failure instanceof Error ? failure.message : "GPU 예산을 조정하지 못했습니다.",
+      );
+  };
   async function revise(change: DesignRevision, record: () => Promise<boolean>) {
     const current = stateRef.current;
     if (
@@ -451,13 +674,17 @@ export function PcConsult({
         );
         return;
       }
-      const survey = { ...current.survey, budget: change.budget ?? current.survey.budget };
+      const survey = {
+        ...current.survey,
+        budget: change.budget ?? current.survey.budget,
+        resolution: change.resolution ?? current.survey.resolution,
+      };
       const plan = await source.planConsultation(survey);
       const consultationId = newConsultationId();
       dispatch({
         type: "START",
         survey,
-        plan,
+        plan: { ...plan, gpuBudgetLimit: current.plan?.gpuBudgetLimit },
         consultationId,
         revision: { ...current.revision, ...change },
       });
@@ -619,21 +846,14 @@ export function PcConsult({
                   if (state.screen === "survey" && state.survey?.mode === "replacement") {
                     setDraft({ ...(draft ?? state.survey), owned });
                   } else {
-                    setDraft(null);
-                    dispatch({ type: "CHOOSE_MODE", mode: "replacement", owned });
+                    chooseMode("replacement", undefined, owned);
                   }
                   setHistoryOpen(false);
                 }}
               />
             )}
-            {state.screen === "type" && (
-              <TypeScreen
-                onChoose={(mode) => {
-                  setDraft(null);
-                  dispatch({ type: "CHOOSE_MODE", mode });
-                }}
-              />
-            )}
+            {state.screen === "type" && <TypeScreen onChoose={(mode) => chooseMode(mode)} />}
+            {state.screen === "survey" && startError && <p role="alert">{startError}</p>}
             {state.screen === "survey" && state.survey && (
               <SurveyScreen
                 survey={draft ?? state.survey}
@@ -704,6 +924,13 @@ export function PcConsult({
                     error={state.error}
                     budget={request.budget}
                     selectedCooler={state.selected.cooler}
+                    onRecommend={() => {
+                      if (state.error) return state.error;
+                      setRevisionError("");
+                      bulkActive.current = true;
+                      setBulk(true);
+                      return "이미 고른 부품은 유지하고 나머지 추천 부품과 최종 조합을 검증하고 있습니다.";
+                    }}
                     onChoose={(candidate, allowUnknown, fans) =>
                       dispatch({ type: "SELECT", candidate, allowUnknown, fans })
                     }
@@ -793,6 +1020,7 @@ export function PcConsult({
         state.screen,
         revise,
         replanning,
+        workspaceCommand,
       )
     : screen;
 }

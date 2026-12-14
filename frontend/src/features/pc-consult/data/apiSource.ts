@@ -158,7 +158,12 @@ export function createApiSource(sessionId: string, signedIn = false) {
     async messages() {
       return (await result(api.GET(`${route}/messages`, { params }))).map(toMessage);
     },
-    async send(text: string, survey: Survey | null, selected: SelectionMap) {
+    async send(
+      text: string,
+      survey: Survey | null,
+      selected: SelectionMap,
+      onRecommendation?: () => void,
+    ) {
       const reply = await result(
         api.POST(`${route}/messages`, {
           params,
@@ -170,6 +175,7 @@ export function createApiSource(sessionId: string, signedIn = false) {
           },
         }),
       );
+      if (reply.action === "apply_recommended_build") onRecommendation?.();
       return reply.messages.map(toMessage);
     },
     subscribe(onEvent: (event: AgentEvent) => void, onState: (state: ConnectionState) => void) {

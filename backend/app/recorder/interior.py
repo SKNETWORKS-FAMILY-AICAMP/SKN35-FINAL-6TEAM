@@ -10,6 +10,8 @@ from app.contracts import interior_consult as c
 from app.db.connection import get_pooled_connection
 from app.db.reference_quotes import effective_policy, price_quote
 from app.domains.interior.consultation import quote_catalog
+from app.domains.interior.consultation.followup import QuoteHistory
+from app.domains.interior.consultation.quote_dialogue import update_desk_preferences, update_owned
 from app.recorder.privacy import mask, mask_tree
 
 
@@ -65,34 +67,66 @@ def record(customer, body, respond):
             )
         # Only completed earlier turns from this customer-owned session can inform a reply.
         cur.execute(
-            "SELECT u.content,a.content,a.reply_metadata FROM buildwise_interior.consultation_messages u"
+            "SELECT u.content,a.content,a.reply_metadata,u.message_id FROM buildwise_interior.consultation_messages u"
             " JOIN buildwise_interior.consultation_messages a USING(company_id,session_id,turn_id)"
             " WHERE u.company_id=%s AND u.session_id=%s AND u.role='user' AND a.role='assistant'"
             " AND u.message_id < (SELECT message_id FROM buildwise_interior.consultation_messages"
             " WHERE company_id=%s AND session_id=%s AND turn_id=%s AND role='user')"
-            " ORDER BY u.message_id DESC LIMIT 12",
+            " ORDER BY u.message_id DESC LIMIT 100",
             (*scope, *turn),
         )
         completed = cur.fetchall()
         history = [
             {"role": role, "content": text[:1200]}
-            for question_text, answer_text, _ in reversed(completed)
+            for question_text, answer_text, _, _ in reversed(completed[:12])
             for role, text in (("user", question_text), ("assistant", answer_text))
         ]
         memory = next(
             (
                 value
-                for _, _, meta in completed
+                for _, _, meta, _ in completed
                 if meta and (value := json.loads(meta).get("memory"))
             ),
             None,
         )
+        # Old transcripts have no private snapshot. Recover explicit customer statements
+        # across the session, including turns outside the model's recent-message window.
+        snapshot = json.loads(completed[0][2] or "{}").get("quote_context") if completed else None
+        if snapshot is None:
+            owned = []
+            for old_question, _, _, _ in reversed(completed):
+                owned = update_owned(owned, old_question)
+            snapshot = {"owned": owned, "offered": {}}
+        if "desk_preferences" not in snapshot:
+            preferences = {}
+            for old_question, _, _, _ in reversed(completed):
+                preferences = update_desk_preferences(preferences, old_question)
+            snapshot["desk_preferences"] = preferences
+        history = QuoteHistory(history, snapshot)
         conn.commit()
     # Keep the question even if the answer engine is unavailable. Release the DB lock during search.
     answer = respond(history, c.FurnitureMemory.model_validate(memory) if memory else None)
     metadata = mask_tree(answer.model_dump(mode="json", exclude={"text"}))
+    metadata["quote_context"] = history.snapshot
     with closing(get_pooled_connection()) as conn, conn.cursor() as cur:
         _session(cur, customer, body.session_id)
+        # An overlapping request must not publish a snapshot built on stale input.
+        cur.execute(
+            "SELECT u.turn_id,u.message_id FROM buildwise_interior.consultation_messages u"
+            " JOIN buildwise_interior.consultation_messages a USING(company_id,session_id,turn_id)"
+            " WHERE u.company_id=%s AND u.session_id=%s AND u.role='user' AND a.role='assistant'"
+            " ORDER BY u.message_id DESC LIMIT 1",
+            scope,
+        )
+        latest = cur.fetchone()
+        if (
+            latest
+            and str(latest[0]) != str(body.turn_id)
+            and latest[1] != (completed[0][3] if completed else None)
+        ):
+            raise HTTPException(
+                409, "다른 상담 답변이 먼저 완료됐습니다. 최신 대화에서 다시 요청해 주세요."
+            )
         cur.execute(
             "INSERT INTO buildwise_interior.consultation_messages"
             " (company_id,session_id,turn_id,channel,role,content,reply_metadata)"

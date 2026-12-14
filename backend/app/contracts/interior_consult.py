@@ -102,6 +102,7 @@ class FurnitureSourceOut(BaseModel):
 
 
 class FurnitureAnswerOut(BaseModel):
+    action: Literal["apply_recommended_build"] | None = None
     kind: Literal["quote", "policy", "consultation", "screen"] = Field(
         description="quote는 상품 DB 계산, policy는 판매 정책 문서, consultation은 상담 자료, screen은 화면에서 계산한 답입니다."
     )

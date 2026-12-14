@@ -470,7 +470,12 @@ def test_short_answer_reaches_advisor_with_original_survey_and_question(offline,
 
     def classifier(schema, instruction, data):
         assert data["survey"]["budget"] == survey["budget"] and data["history"] == history
-        return schema(category=None, requirement="", clarification="용도와 예산을 알려주세요.")
+        return schema(
+            apply_recommended_build=False,
+            category=None,
+            requirement="",
+            clarification="용도와 예산을 알려주세요.",
+        )
 
     def provider(_key, request):
         data = json.loads(request["input"])

@@ -132,7 +132,7 @@ def test_radeon_discussion_uses_selected_parts_and_the_cpu_shortlist(
     indexed = {row["id"]: row for row in catalog_snapshot.parts}
     indexed[401]["specs"]["chipset"] = "Radeon RX 6600"
     indexed[201]["specs"]["socket"] = "AM5"
-    survey = {**SURVEY, "mode": "new", "owned": {}}
+    survey = {**SURVEY, "mode": "new", "budget": 1_200_000, "owned": {}}
     client = TestClient(create_app())
     session = client.post("/api/pc-consult/sessions").json()["session_id"]
     path = f"/api/pc-consult/sessions/{session}"
@@ -156,6 +156,46 @@ def test_radeon_discussion_uses_selected_parts_and_the_cpu_shortlist(
     assert context["selected"]["gpu"]["specs"]["chipset"] == "Radeon RX 6600"
     assert first["reason"] == context["shortlists"]["cpu"]["reason"]
     assert first["part"]["name"] in context["shortlists"]["cpu"]["shown"]
+
+
+def test_delegated_build_action_requires_an_active_shortlist(
+    catalog_snapshot, pc_model, monkeypatch
+):
+    designer = service.designer
+    generate = designer.generate
+    observed_steps = []
+
+    def classify(schema, instruction, data):
+        if schema is designer.Preference:
+            observed_steps.append(data["candidate_step"])
+            return schema(
+                apply_recommended_build=True,
+                category=None,
+                requirement="전체 선택을 위임",
+                clarification="",
+            )
+        return generate(schema, instruction, data)
+
+    monkeypatch.setattr(designer, "enabled", lambda: True)
+    monkeypatch.setattr(designer, "generate", classify)
+    monkeypatch.setattr(service, "_read", lambda **_: catalog_snapshot)
+    client = TestClient(create_app())
+    session = client.post("/api/pc-consult/sessions").json()["session_id"]
+    path = f"/api/pc-consult/sessions/{session}"
+    survey = {**SURVEY, "mode": "new", "budget": 1_200_000, "owned": {}}
+    message = {"text": "조건에 맞는 조합 선택은 맡길게요"}
+    assert client.post(path + "/plan", json={"survey": survey}).is_success
+    assert client.post(path + "/messages", json=message).json()["action"] is None
+    candidates = client.post(
+        path + "/candidates",
+        json={"survey": survey, "selected": {}, "category": "cpu", "budget": 500_000},
+    )
+    assert candidates.json()["passed"]
+    assert (
+        client.post(path + "/messages", json=message).json()["action"] == "apply_recommended_build"
+    )
+    assert observed_steps == [None, "cpu"]
+    assert all("action" not in row for row in client.get(path + "/messages").json())
 
 
 def test_messages_cite_the_reviewed_product_scope_before_general_search(monkeypatch, pc_model):
@@ -426,7 +466,7 @@ def test_chat_filters_real_candidate_flow_and_keeps_sessions_isolated(
     assert choices(client, url, "gpu") == {401, 402, 403, 404, 405}
     why = client.post(url + "/messages", json={"text": "이 GPU는 왜 추천해요?"}).json()
     scope = pc_model[-1]["current"]["shortlists"]["gpu"]
-    assert indexed[401]["name"] in scope["shown"] and "최저가" in scope["reason"]
+    assert indexed[401]["name"] in scope["shown"] and "가상 성능 자료" in scope["reason"]
     assert why["text"] == f"모델이 작성한 답변 {len(pc_model)}"
     empty = client.post(
         url + "/candidates",
@@ -653,7 +693,9 @@ def test_survey_and_clarification_follow_the_customer_from_chat_to_plan(
         if schema is designer.Design:
             plans.append(data)
             if len(plans) == 1:
-                return schema(steps=[], clarification=clarify, requires_ssd=False)
+                return schema(
+                    steps=[], clarification=clarify, requires_ssd=False, required_gpu_chipset=None
+                )
         return generate(schema, instruction, data)
 
     monkeypatch.setattr(designer, "generate", model)

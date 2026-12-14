@@ -112,7 +112,9 @@ export function QuoteStep({
     true,
     [state.quoteId, quote.total, dialog, ...quote.lines.map((line) => line.product.sku)].join("|"),
   );
-  const own = ROLES.filter((role) => state.own[role]);
+  const own = ROLES.filter(
+    (role) => state.own[role] && state.items.some((item) => item.role === role),
+  );
   const bed = quote.lines.some((line) => line.role === "bed");
   const folding = quote.lines.some((line) => unfolds(line.product));
   const { room } = state;

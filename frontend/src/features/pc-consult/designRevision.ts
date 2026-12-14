@@ -1,8 +1,30 @@
-import type { CandidateResult } from "./types";
+import type { CandidateResult, Survey } from "./types";
 
 export interface DesignRevision {
   budget?: number;
+  resolution?: Survey["resolution"];
   cpuBrand?: "Intel" | "AMD";
+}
+
+/** 단위를 생략한 금액은 현재 구성에 적용하기 전에 원 단위로 다시 확인한다. */
+export function spokenGpuBudget(text: string) {
+  const match =
+    /^(?:gpu|그래픽\s*카드|글카)\s*(?:에는?|는|은)?\s*(?:예산[은는이가]?)?\s*(?:한\s*)?(\d+(?:,\d{3})*(?:\.\d+)?)\s*(만\s*원?|천\s*원|원)?\s*(?:정도|까지)?\s*(?:이야|이에요|예요|으로|로|써도\s*(?:돼|되요|됩니다)|쓸게(?:요)?|해\s*줘)?$/.exec(
+      text,
+    );
+  if (!match) return null;
+  const value = Number(match[1].replaceAll(",", ""));
+  const unit = match[2]?.trim();
+  const amount =
+    value *
+    (unit?.startsWith("만") || (!unit && value < 10000)
+      ? 10000
+      : unit?.startsWith("천")
+        ? 1000
+        : 1);
+  return Number.isSafeInteger(amount) && amount > 0 && amount <= 1_000_000_000
+    ? { amount, explicit: Boolean(unit) }
+    : null;
 }
 
 /** Only explicit requests change a design. Comparisons and hypothetical budgets stay in chat. */
@@ -33,12 +55,22 @@ export function designRevision(text: string): DesignRevision | null {
         revision.budget = budget;
     }
   }
+  const display =
+    /^(1080p|fhd|1440p|qhd|2160p|4k)\s*(?:으?로)\s*(?:맞춰\s*줘|해\s*줘|바꿔\s*줘)(?:\s*그럼)?[.!]?$/i.exec(
+      input,
+    );
+  if (display)
+    revision.resolution = /^(1080p|fhd)$/i.test(display[1])
+      ? "fhd"
+      : /^(1440p|qhd)$/i.test(display[1])
+        ? "qhd"
+        : "4k";
   const target = input.match(
     /(인텔|intel|amd|에이엠디)(?:\s*(?:cpu|씨피유))?\s*(?:으?로(?:만)?|걸로)\s*(?:다시\s*)?(?:바꾸고\s*싶(?:어요|어)|바꾸자|(?:바꿔|교체해|변경해|구성해|설계해|짜|해)\s*(?:주세요|줘|줄래요?|주라)|(?:재설계|재견적)해\s*줘)(?=$|[\s.!?,])/i,
   );
   if (target && !/(?:gpu|그래픽카드)/i.test(input))
     revision.cpuBrand = /인텔|intel/i.test(target[1]) ? "Intel" : "AMD";
-  return revision.budget || revision.cpuBrand ? revision : null;
+  return revision.budget || revision.cpuBrand || revision.resolution ? revision : null;
 }
 
 export function cpuCandidates(

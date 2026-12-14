@@ -68,6 +68,18 @@ def test_invalid_model_evidence_cannot_enter_a_quote(survey, monkeypatch, change
     assert not survey["_assessments"]
 
 
+def test_invalid_row_in_batch_does_not_discard_a_verified_candidate(survey, monkeypatch):
+    result = verdict()
+    result.decisions.append(
+        result.decisions[0].model_copy(update={"index": 1, "spec_fields": ["absent"]})
+    )
+    monkeypatch.setattr(designer, "generate", Mock(return_value=result))
+    valid, invalid = designer.assess(survey, "gpu", [card(155), card(90)], card(65))
+    assert valid[0]
+    assert not invalid[0] and not invalid[2]
+    assert list(survey["_assessments"].values()) == [valid]
+
+
 def test_unidentified_owned_part_or_absent_evidence_never_recommended(survey, monkeypatch):
     provider = Mock(return_value=verdict(spec_fields=[]))
     monkeypatch.setattr(designer, "generate", provider)
@@ -151,6 +163,28 @@ def test_verified_new_build_ram_cannot_be_vetoed_for_unrequested_channel_count(s
     monkeypatch.setattr(designer, "generate", provider)
     assert designer.assess(survey, "ram", [row], None)[0][0]
     provider.assert_not_called()
+
+
+def test_ram_assessment_carries_the_matching_qvl_and_rechecks_when_it_changes(survey, monkeypatch):
+    survey.update(mode="new", problemNote="게임용")
+    candidate = {"id": 1, "name": "fixture DIMM", "specs": {"capacity_gb": 32}}
+    source = {
+        "chunk_key": "fixture-qvl",
+        "url": "https://example.test/qvl",
+        "title": "시험 보드 QVL",
+    }
+    provider = Mock(
+        return_value=verdict(spec_fields=["capacity_gb"], citations=[source["chunk_key"]])
+    )
+    monkeypatch.setattr(designer, "generate", provider)
+    monkeypatch.setattr(designer, "documents", lambda _: [])
+    result = designer.assess(survey, "ram", [candidate], None, memory_support={1: [source]})
+    assert result[0][0] and result[0][2] == [source]
+    request = provider.call_args.args[2]
+    assert request["candidates"][0][1]["memory_qvl"] == [source["chunk_key"]]
+    provider.return_value = verdict(suitable=False, spec_fields=["capacity_gb"], citations=[])
+    assert not designer.assess(survey, "ram", [candidate], None, memory_support={2: [source]})[0][0]
+    assert "memory_qvl" not in provider.call_args.args[2]["candidates"][0][1]
 
 
 def test_gpu_design_considers_chipsets_across_the_price_order(survey, monkeypatch):

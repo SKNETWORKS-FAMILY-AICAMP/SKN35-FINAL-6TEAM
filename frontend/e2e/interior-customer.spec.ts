@@ -228,6 +228,11 @@ test("로그인한 고객은 판매점 상품을 고르고, 상담 자료가 없
       });
     }
     expect(body.memory.requirements.active).toBe(true);
+    if (questions.length === 3)
+      return route.fulfill({
+        status: 503,
+        json: { detail: "상담 자료를 아직 연결하지 않았습니다." },
+      });
     return route.fulfill({ status: 503, json: { detail: "secret" } });
   });
 
@@ -257,6 +262,13 @@ test("로그인한 고객은 판매점 상품을 고르고, 상담 자료가 없
     "상담 모델, 자료 또는 대화 저장소",
   );
   await expect(page.getByText("secret")).toHaveCount(0);
+
+  await input.fill("당연히 400,600 cm지");
+  await input.press("Enter");
+  await expect(page.getByTestId("voice-status")).toHaveText("상담 요청 실패");
+  await expect(page.locator(".transcript-conversation").getByRole("alert")).toContainText(
+    "상담 자료를 불러오지 못했어요",
+  );
 
   await expect(page.getByRole("heading", { name: "배치 확인", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "이대로 견적 보기" }).click();

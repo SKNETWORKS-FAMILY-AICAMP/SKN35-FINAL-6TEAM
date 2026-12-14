@@ -281,7 +281,7 @@ export function RoomStep({
                       <CmField
                         key={key}
                         label={label}
-                        value={own[key]}
+                        value={own[key] ?? null}
                         min={200}
                         max={4000}
                         onChange={(value) =>
@@ -290,7 +290,9 @@ export function RoomStep({
                       />
                     ))}
                     <p className="ic-hint">
-                      처음 값은 흔한 크기입니다. 집에 있는 것을 재서 바꿔 주세요.
+                      {own.width && own.depth && own.height
+                        ? "집에서 잰 크기와 다르면 고쳐 주세요. 직접 버튼을 눌렀을 때의 처음 값은 예시입니다."
+                        : "너비·깊이·높이를 입력하면 이 가구도 방에 표시됩니다."}
                     </p>
                   </div>
                 )}

@@ -220,6 +220,7 @@ class MessageOut(BaseModel):
 
 
 class ReplyOut(BaseModel):
+    action: Literal["apply_recommended_build"] | None = None
     text: str
     sources: list[Source]
     messages: list[MessageOut]

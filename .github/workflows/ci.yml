@@ -24,6 +24,8 @@ env:
 jobs:
   backend:
     name: 백엔드
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -45,6 +47,8 @@ jobs:
 
   contract:
     name: 계약
+    needs: changes
+    if: needs.changes.outputs.contract == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -68,6 +72,8 @@ jobs:
 
   frontend:
     name: 프론트
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -95,12 +101,15 @@ jobs:
 
   windows:
     name: 윈도우
+    needs: changes
+    if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.powershell == 'true'
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
       # 윈도우 러너는 기본으로 줄바꿈을 CRLF 로 바꿔 받습니다 → .gitattributes 가 제대로 막는지 같이 확인됩니다.
       - uses: actions/checkout@v7
       - name: PowerShell 5.1 로 scripts/*.ps1 구문 · BOM 검사
+        if: needs.changes.outputs.powershell == 'true'
         shell: powershell
         run: |
           Write-Host "PowerShell $($PSVersionTable.PSVersion)"
@@ -123,19 +132,23 @@ jobs:
           }
           if ($failed -gt 0) { exit 1 }
       - uses: astral-sh/setup-uv@v10.3.3
+        if: needs.changes.outputs.backend == 'true'
         with:
           version: ${{ env.UV_VERSION }}
       - name: 백엔드 테스트 (윈도우 경로 · 인코딩)
+        if: needs.changes.outputs.backend == 'true'
         working-directory: backend
         run: |
           uv sync --frozen
           uv run --frozen pytest -q -k "not test_api_contract_has_no_breaking_changes and not test_environment_contract_has_no_breaking_changes"
       - uses: actions/setup-node@v7
+        if: needs.changes.outputs.frontend == 'true'
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: 프론트 포맷 · 테스트 · 빌드 (윈도우)
+        if: needs.changes.outputs.frontend == 'true'
         working-directory: frontend
         run: |
           npm ci --no-audit --no-fund
@@ -143,37 +156,123 @@ jobs:
           npm test
           npm run build
 
-  secrets:
-    name: 비밀값
+  changes:
+    name: 변경 범위
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.changes.outputs.backend }}
+      frontend: ${{ steps.changes.outputs.frontend }}
+      contract: ${{ steps.changes.outputs.contract }}
+      powershell: ${{ steps.changes.outputs.powershell }}
+      revisions: ${{ steps.changes.outputs.revisions }}
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: 2
+          sparse-checkout: .github
+      - name: 변경 범위와 실행할 검사 선택
+        id: changes
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            pull_request)
+              # 테스트할 병합 결과에서 대상 브랜치 대비 바뀐 경로만 선택한다.
+              base="$BASE_SHA"
+              revisions="--remerge-diff $BASE_SHA..$HEAD_SHA"
+              ;;
+            push)
+              if [[ "$BASE_SHA" =~ ^0+$ ]]; then
+                # 새 main에는 이전 트리가 없다. 최초로 게시되는 파일을 검사한다.
+                base=$(git hash-object -w -t tree /dev/null)
+                revisions=snapshot
+              else
+                base="$BASE_SHA"
+                # 여러 커밋이 한 번에 푸시되면 이전 트리만 추가로 받는다.
+                if ! git cat-file -e "$base^{commit}"; then
+                  git fetch --no-tags --depth=1 origin "$base"
+                fi
+                revisions="--remerge-diff $BASE_SHA..$HEAD_SHA"
+              fi
+              ;;
+            workflow_dispatch)
+              # 수동 실행은 선택한 커밋 하나만 첫 부모와 비교한다.
+              if ! base=$(git rev-parse --verify --quiet "$HEAD_SHA^1"); then
+                base=$(git hash-object -w -t tree /dev/null)
+              fi
+              revisions="--max-count=1 --root --diff-merges=first-parent $HEAD_SHA"
+              ;;
+          esac
+          echo "revisions=$revisions" >> "$GITHUB_OUTPUT"
+          paths="$RUNNER_TEMP/ci-paths"
+          git diff --name-only --no-renames -z "$base" "$GITHUB_SHA" -- > "$paths"
+          backend=false frontend=false contract=false powershell=false
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              .github/workflows/ci.yml|.gitattributes|.editorconfig)
+                backend=true frontend=true contract=true powershell=true ;;
+              contracts/*) backend=true frontend=true contract=true ;;
+              backend/app/contracts/*|backend/app/api/*|backend/app/export_contracts.py)
+                backend=true contract=true ;;
+              data/fixtures/interior_layout_cases.json) backend=true frontend=true ;;
+              backend/*|data/*|docs/database/interior-catalog-sources.jsonl|docs/김경민/파인튜닝데이터/*.jsonl|scripts/*.py|pyproject.toml|uv.lock|.python-version|.env.example|compose.yaml|main.py)
+                backend=true ;;
+              frontend/package*.json|frontend/src/api/schema.d.ts|frontend/src/api/pcSchema.d.ts)
+                frontend=true contract=true ;;
+              frontend/*) frontend=true ;;
+            esac
+            case "$path" in scripts/*.ps1) powershell=true ;; esac
+            case "$path" in scripts/gen-contracts.*) contract=true ;; esac
+          done < "$paths"
+          printf '%s\n' "backend=$backend" "frontend=$frontend" "contract=$contract" "powershell=$powershell" >> "$GITHUB_OUTPUT"
+
+  secrets:
+    name: 비밀값
+    needs: changes
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: 변경 범위 계산 실패 시 검사 중단
+        if: needs.changes.result != 'success'
+        run: exit 1
+      - uses: actions/checkout@v7
+        with:
+          # 커밋 범위 검사에는 부모 이력이 필요하다. 작업 트리에는 규칙 파일만 받는다.
+          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && 2 || needs.changes.outputs.revisions == 'snapshot' && 1 || 0 }}
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.gitleaks.toml
+            /.gitleaksignore
       - name: gitleaks 설치 (체크섬 확인)
+        working-directory: ${{ runner.temp }}
         run: |
           base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
           curl -sSfL "$base/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o gitleaks.tar.gz
           curl -sSfL "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt" -o checksums.txt
           grep "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" checksums.txt | sed 's/gitleaks_.*$/gitleaks.tar.gz/' | sha256sum --check
           tar -xzf gitleaks.tar.gz gitleaks
-      - name: 비밀값 검사 (PR·푸시의 새 커밋, 수동 실행·규칙 변경은 전체 이력)
+      - name: 비밀값 검사 (PR·푸시의 변경분, 수동 실행은 선택한 커밋)
         shell: bash
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.after }}
+          REVISIONS: ${{ needs.changes.outputs.revisions }}
+          BEFORE_SHA: ${{ github.event.before }}
         run: |
-          revisions="--all"
-          # PR에서는 병합 예정 결과(GITHUB_SHA)의 규칙을 비교하고, PR 자체 커밋(HEAD_SHA)을 스캔한다.
-          if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ && -n "$HEAD_SHA" && ! "$HEAD_SHA" =~ ^0+$ ]] &&
-             git diff --quiet "$BASE_SHA" "$GITHUB_SHA" -- .gitleaks.toml .gitleaksignore &&
-             git diff --quiet -G '^[[:space:]]*GITLEAKS_VERSION:' "$BASE_SHA" "$GITHUB_SHA" -- .github/workflows/ci.yml; then
-            revisions="$BASE_SHA..$HEAD_SHA"
+          echo "Gitleaks 검사 범위 ${REVISIONS:?변경 범위가 비어 있습니다}"
+          if [[ "$REVISIONS" == snapshot ]]; then
+            git sparse-checkout disable
+            scan=(dir)
+          else
+            # 강제 푸시 이전 커밋이 현재 브랜치들에서 도달되지 않을 수도 있다.
+            if [[ -n "$BEFORE_SHA" ]] && ! git cat-file -e "$BEFORE_SHA^{commit}"; then
+              git fetch --no-tags origin "$BEFORE_SHA"
+            fi
+            scan=(git "--log-opts=$REVISIONS --diff-filter=tuxdb")
           fi
-          echo "Gitleaks 검사 범위 $revisions"
           # Gitleaks 8.30.1은 Git 이력을 읽지 못해도 종료 코드 0을 반환할 수 있다.
           log="$RUNNER_TEMP/gitleaks.log"
-          ./gitleaks git --no-banner --log-level error --redact --verbose --exit-code 1 \
-            --log-opts="--full-history --remerge-diff --diff-filter=tuxdb $revisions" . 2>&1 | tee "$log"
+          "$RUNNER_TEMP/gitleaks" "${scan[@]}" --no-banner --log-level error --redact --verbose --exit-code 1 . 2>&1 | tee "$log"
           test ! -s "$log"

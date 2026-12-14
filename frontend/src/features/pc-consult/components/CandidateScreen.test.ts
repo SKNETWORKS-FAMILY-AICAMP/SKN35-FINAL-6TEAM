@@ -53,6 +53,7 @@ function renderCandidates(
       error: null,
       budget: 1000000,
       onChoose: vi.fn(),
+      onRecommend: vi.fn(),
       onRetry: vi.fn(),
       onBudget: vi.fn(),
       onBack: vi.fn(),
