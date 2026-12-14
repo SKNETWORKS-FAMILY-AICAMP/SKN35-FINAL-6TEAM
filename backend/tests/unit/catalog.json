@@ -194,6 +194,18 @@
       "requiredProjectPaths": [
         "backend/tests/unit/auth/test_domain_connections.py"
       ]
+    },
+    {
+      "id": "unit-all-consultation-api-call-022",
+      "label": "상담 외부 API 호출 경로 (모의 전송)",
+      "targetRoot": "project",
+      "testPath": "backend/tests/unit/test_consultation_llm.py",
+      "requirementId": "ALL",
+      "subject": "consultation-api-call",
+      "sequence": "022",
+      "requiredProjectPaths": [
+        "backend/tests/unit/test_consultation_llm.py"
+      ]
     }
   ],
   "classifiedElsewhere": [
