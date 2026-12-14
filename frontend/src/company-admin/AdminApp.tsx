@@ -12,7 +12,7 @@ import { CenterPage } from "./pages/CenterPage";
 import { CompanyHome } from "./pages/CompanyHome";
 import { PendingPage } from "./pages/PendingPage";
 import { ApprovePage } from "./pages/ApprovePage";
-import { QuotesPage } from "./pages/QuotesPage";
+import { PurchasesPage } from "./pages/PurchasesPage";
 import { StockPage } from "./pages/StockPage";
 import { OrdersPage } from "./pages/OrdersPage";
 import { FeedbackPage } from "./pages/FeedbackPage";
@@ -287,8 +287,8 @@ export function AdminApp() {
               </p>
               <p className="adm-muted">권한은 화면과 API 양쪽에서 막혀 있습니다(API는 403).</p>
             </div>
-          ) : adminStorefront === "interior" && (page === "stock" || page === "quotes") ? (
-            <FurnitureDataPage kind={page === "stock" ? "catalog" : "purchases"} {...props} />
+          ) : adminStorefront === "interior" && page === "stock" ? (
+            <FurnitureDataPage kind="catalog" {...props} />
           ) : menu.pending ? (
             <PendingPage menu={menu} />
           ) : page === "home" ? (
@@ -298,7 +298,7 @@ export function AdminApp() {
           ) : page === "approve" ? (
             <ApprovePage {...props} />
           ) : page === "quotes" ? (
-            <QuotesPage {...props} />
+            <PurchasesPage {...props} />
           ) : page === "stock" ? (
             <StockPage {...props} />
           ) : page === "orders" ? (

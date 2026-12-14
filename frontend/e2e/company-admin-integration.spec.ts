@@ -60,3 +60,57 @@ test("PC 기업 어드민에서 로그아웃하면 바깥 로그인 폼으로 �
   await expect(page).toHaveURL(/\/#login$/);
   expect(logouts).toEqual(["기업", "직원"]);
 });
+
+for (const storefront of ["pc", "interior"]) {
+  test(`${storefront} 구매·견적에서 영수증을 조회해도 처리 업무를 시작하지 않는다`, async ({
+    page,
+  }) => {
+    const writes: string[] = [];
+    const interior = storefront === "interior";
+    const payment = {
+      quote_id: "qa-receipt",
+      user_id: 21,
+      session_id: "qa-session",
+      paid_at: "2026-12-10T15:00:00.000Z",
+      total_amount: 20000,
+      items: [{ name: "시험 상품", quantity: 2, unit_price: 10000, category: "기타" }],
+    };
+    await page.route("/api/**", (route) => {
+      const request = route.request();
+      const { pathname, searchParams } = new URL(request.url());
+      if (pathname === `/api/${storefront}-admin/company-admin-session`) {
+        return route.fulfill({ json: { display_name: "시험 직원", role: "ADMIN" } });
+      }
+      if (request.method() !== "GET") writes.push(pathname);
+      if (pathname === "/api/admin/work/quotes") {
+        if (searchParams.get("view") !== "payments") return route.fulfill({ json: [] });
+        const payments =
+          searchParams.get("search") === "오류"
+            ? [{ ...payment, quote_id: "qa-오류", total_amount: 21000 }]
+            : [payment];
+        return route.fulfill({ json: { payments, has_more: false } });
+      }
+      if (pathname === "/api/admin/interior/purchases") {
+        return route.fulfill({ json: [{ request_id: "qa-request" }] });
+      }
+      return route.fulfill({ status: 204 });
+    });
+
+    await page.goto(`/admin/quotes?storefront=${storefront}&mode=team`);
+    await expect(page.getByText("qa-receipt")).toBeVisible();
+    await expect(page.getByText("qa-session")).toBeVisible();
+    await expect(page.locator("time")).toHaveText(/2026\. 12\. 11\. 00:00:00/);
+    await expect(page.getByRole("table", { name: "구매 상품" })).toContainText("20,000원");
+    await expect(page.getByText("일치", { exact: true })).toBeVisible();
+    await page.getByRole("searchbox", { name: "고객·견적·결제 번호 검색" }).fill("오류");
+    await expect(page.getByText("확인 필요", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "다시 처리" })).toHaveCount(0);
+    await page
+      .getByRole("button", { name: interior ? "구매 요청" : "견적 처리", exact: true })
+      .click();
+    await expect(
+      page.getByText(interior ? "qa-request" : "조건에 맞는 견적이 없습니다."),
+    ).toBeVisible();
+    expect(writes).toEqual([]);
+  });
+}

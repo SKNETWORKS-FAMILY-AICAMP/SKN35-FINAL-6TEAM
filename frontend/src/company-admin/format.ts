@@ -1,5 +1,6 @@
 // 표시용 이름·숫자·시간 형식 (컴포넌트 파일과 분리해 React Fast Refresh 규칙을 지킨다)
 import type { DeptCode, Priority, TicketStatus, TicketType } from "./types";
+import { ROLE_LABELS } from "../features/interior-consult/types";
 
 export const TYPE_LABEL: Record<TicketType, string> = {
   INQUIRY: "문의",
@@ -38,6 +39,7 @@ export const DEPT_SHORT: Record<DeptCode, string> = {
 };
 
 export const CATEGORY_LABEL: Record<string, string> = {
+  ...ROLE_LABELS,
   cpu: "CPU",
   motherboard: "메인보드",
   ram: "메모리",

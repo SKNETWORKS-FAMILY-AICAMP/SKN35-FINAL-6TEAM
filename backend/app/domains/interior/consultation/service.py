@@ -56,6 +56,9 @@ _SMASTAD = re.compile(
     rf"\s*(?:(?:의|라는)\s*)?{_LOFT_BED.pattern}(?:\s*프레임)?"
 )
 _SMASTAD_SKU = re.compile(r"(?<![\d.])304[.\s]?540[.\s]?37(?!\d)")
+_BED_SERIES = re.compile(r"(?<![a-z0-9])(?:sm[aå]stad(?![a-z0-9])|스모스타드)")
+_RAIL_SERIES = re.compile(r"(?<![a-z0-9])(?:vidga(?![a-z0-9])|비드가)")
+_MEASURE = re.compile(r"(?<![\d.])\d+(?:\.\d+)?\s*(?:mm|cm|kg)\b", re.I | re.ASCII)
 _IKEA_SKU = re.compile(r"(?<![\d.])\d{3}[.\s]?\d{3}[.\s]?\d{2}(?!\d)")
 _BED_INSTALLATION = re.compile(
     r"(?:설치|조립)(?!\s*(?:비|료|서비스|(?:를\s*)?해\s*주))|천장|매트리스|하부|연령|치수|높이|두께"
@@ -68,6 +71,29 @@ _REJECTED_MODEL = re.compile(
 
 def _names_product(pattern: re.Pattern[str], question: str) -> bool:
     return any(not _REJECTED_MODEL.match(question, m.end()) for m in pattern.finditer(question))
+
+
+def measures(text: str) -> set[str]:
+    return {"".join(v.split()).casefold() for v in _MEASURE.findall(text)}
+
+
+def unrelated_spec(answer: str, context: str, cards: list[Evidence]) -> bool:
+    """모델명이 생략돼도 다른 제품 전용 문서에서만 가져온 수치는 걸러낸다."""
+    context = unicodedata.normalize("NFKC", context).casefold()
+    answer = unicodedata.normalize("NFKC", answer).casefold()
+
+    numeric = measures(answer) - measures(context)
+    unrelated = set()
+    supported = set()
+    for models in ((_PAX,), (_BED_SERIES, _SMASTAD_SKU), (_RAIL_SERIES,)):
+        requested = any(_names_product(m, context) for m in models)
+        if not requested and any(m.search(answer) for m in models):
+            return True
+        if numeric:
+            for card in cards:
+                if any(m.search(card.title.casefold()) for m in models):
+                    (supported if requested else unrelated).update(measures(card.text))
+    return bool(numeric & (unrelated - supported))
 
 
 def purchase_topics(question: str) -> list[str]:

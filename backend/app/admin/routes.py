@@ -7,9 +7,11 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
+from mysql.connector import Error as MySQLError
 from pydantic import BaseModel, Field
 
 from app.admin import events, llm, scenarios, security, service, store
+from app.admin.intake.issues import IssueConflict
 from app.admin.security import current_staff, get_db, require_admin
 
 router = APIRouter()
@@ -256,7 +258,14 @@ def ticket_patch(
         changes.pop("status", None)
     if changes.get("department") is None:
         changes.pop("department", None)
-    return _handle(service.update_ticket, db, staff, ticket_id, changes)
+    try:
+        return _handle(service.update_ticket, db, staff, ticket_id, changes)
+    except IssueConflict as error:
+        raise HTTPException(409, str(error)) from None
+    except (MySQLError, OSError) as error:
+        raise HTTPException(
+            503, "처리 결과를 확인하지 못했습니다. 새로고침 후 다시 시도해 주세요."
+        ) from error
 
 
 # ---------- 부서 · 2D 오피스 ----------
