@@ -1616,6 +1616,53 @@
 .bw .v2 #view-stock {
   container-type: inline-size;
 }
+.bw .stock-workspace {
+  --text: #161b22;
+  --muted: #4e5968;
+  --panel: #fff;
+  --line: #d3d7de;
+  --accent: #1b64da;
+  --surface-soft: #f2f4f6;
+  width: 100%;
+  padding: 0;
+}
+.bw .stock-card {
+  padding: 12px;
+}
+.bw .stock-card h2 {
+  font-size: 16px;
+  margin-bottom: 8px;
+}
+.bw .stock-search {
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.bw .stock-search label {
+  flex-basis: 240px;
+}
+.bw .stock-workspace input,
+.bw .stock-workspace button {
+  min-height: 34px;
+  border-radius: 3px;
+  border-color: #b0b8c1;
+  padding: 4px 10px;
+}
+.bw .stock-table-wrap :is(th, td) {
+  padding: 7px 10px;
+}
+.bw .stock-table-wrap :is(th, td):first-child {
+  width: 12rem;
+  white-space: nowrap;
+}
+.bw .stock-table-wrap th[scope="row"] {
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.bw .stock-table-wrap :is(th, td):last-child {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .bw .v2 .cshead input[type="search"] {
   font: inherit;
   border: 1px solid #b0b8c1;

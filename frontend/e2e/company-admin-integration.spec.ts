@@ -1,5 +1,135 @@
 import { expect, test } from "@playwright/test";
 
+test("PC 기업 홈과 재고 현황에 부품 DB 수량을 표시하고 발주 기록은 따로 조회한다", async ({
+  page,
+}) => {
+  const cursor = "9007199254740993";
+  const writes: string[] = [];
+  await page.route("/api/**", (route) => {
+    const request = route.request();
+    const { pathname, searchParams } = new URL(request.url());
+    if (pathname === "/api/pc-admin/company-admin-session") {
+      return route.fulfill({ json: { display_name: "시험 관리자", role: "ADMIN" } });
+    }
+    if (request.method() !== "GET") writes.push(pathname);
+    if (pathname === "/api/admin/dashboard") {
+      const cards = {
+        consultations_live: 0,
+        open_tickets: 0,
+        orders_today: 0,
+        sales_today: 0,
+        abuse_open: 0,
+      };
+      return route.fulfill({ json: { cards, todo: [], last_seq: 0 } });
+    }
+    if (pathname === "/api/admin/stats/sales") {
+      return route.fulfill({ json: { trend: [{ label: "시험일", revenue: 0, orders: 0 }] } });
+    }
+    if (pathname === "/api/admin/work/runs" || pathname === "/api/admin/work/stock") {
+      return route.fulfill({ json: [] });
+    }
+    if (pathname === "/api/pc-admin/catalog/health") {
+      return route.fulfill({
+        json: {
+          total: 6,
+          categories: [
+            { stock_known: 3, in_stock: 3 },
+            { stock_known: 2, in_stock: 0 },
+          ],
+        },
+      });
+    }
+    if (pathname === "/api/pc-admin/parts") {
+      const next = searchParams.get("after") === cursor;
+      const search = searchParams.get("query") === "시험 GPU";
+      const items = [
+        { part_id: "1", name: "시험 CPU", stock_quantity: 0 },
+        { part_id: cursor, name: "시험 RAM", stock_quantity: null },
+      ];
+      if (next || search) {
+        return route.fulfill({
+          json: {
+            items: [{ part_id: "9007199254740994", name: "시험 GPU", stock_quantity: 34 }],
+            next_after: null,
+          },
+        });
+      }
+      return route.fulfill({ json: { items, next_after: cursor } });
+    }
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto("/admin?storefront=pc&mode=team");
+  await expect(page.getByText("재고 있음3종")).toBeVisible();
+  await expect(page.getByText("품절2종")).toBeVisible();
+  await expect(page.getByText("수량 미확인1종")).toBeVisible();
+  await page.getByRole("button", { name: /부품 재고 6종/ }).click();
+  const table = page.getByRole("table", { name: "상품 재고 목록" });
+  await expect(table.getByRole("row", { name: /시험 CPU/ })).toContainText("0개");
+  await expect(table.getByRole("row", { name: /시험 RAM/ })).toContainText("미확인");
+  await expect(table.getByRole("button")).toHaveCount(0);
+  await page.getByRole("button", { name: "다음", exact: true }).click();
+  await expect(table.getByRole("row", { name: /시험 GPU/ })).toContainText("34개");
+  await page.getByRole("button", { name: "이전", exact: true }).click();
+  await expect(table).toContainText("시험 CPU");
+  await page.getByRole("searchbox", { name: "상품 검색" }).fill("시험 GPU");
+  await page.getByRole("button", { name: "검색", exact: true }).click();
+  await expect(table).toContainText("시험 GPU");
+  await page.getByRole("button", { name: "발주·변동 기록" }).click();
+  await expect(page.getByText(/재고에 등록된 부품이 없습니다/)).toBeVisible();
+  expect(writes).toEqual([]);
+});
+
+test("PC 재고 조회 실패 시 다시 시도하고 기업 세션이 만료되면 재고를 숨긴다", async ({ page }) => {
+  let status = 503;
+  await page.route("/api/**", (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/api/pc-admin/company-admin-session") {
+      return route.fulfill({ json: { display_name: "시험 관리자", role: "ADMIN" } });
+    }
+    if (pathname === "/api/pc-admin/parts") {
+      if (status !== 200) return route.fulfill({ status });
+      return route.fulfill({
+        json: { items: [{ part_id: "1", name: "시험 CPU", stock_quantity: 8 }], next_after: null },
+      });
+    }
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto("/admin/stock?storefront=pc&mode=team");
+  await expect(page.getByRole("alert")).toContainText("상품 목록을 불러오지 못했습니다.");
+  status = 200;
+  await page.getByRole("button", { name: "다시 시도" }).click();
+  await expect(page.getByRole("table")).toContainText("8개");
+  status = 401;
+  await page.getByRole("button", { name: "새로고침" }).click();
+  await expect(page.getByRole("alert")).toContainText("기업 로그인이 만료되었습니다.");
+  await expect(page.getByRole("table")).toHaveCount(0);
+});
+
+test("PC 시연과 견적의 부품 링크는 기존 변동 기록을 열고 부품 DB를 읽지 않는다", async ({
+  page,
+}) => {
+  const parts: string[] = [];
+  await page.route("/api/**", (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/api/pc-admin/company-admin-session" || pathname === "/api/auth/me") {
+      return route.fulfill({ json: { display_name: "시험 관리자", role: "ADMIN" } });
+    }
+    if (pathname === "/api/pc-admin/parts") parts.push(pathname);
+    if (pathname === "/api/admin/work/stock") return route.fulfill({ json: [] });
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto("/admin/stock?storefront=pc&mode=team&part=14");
+  await expect(page.getByRole("button", { name: "발주·변동 기록" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByText(/재고에 등록된 부품이 없습니다/)).toBeVisible();
+  await page.goto("/admin/stock?storefront=pc&mode=demo");
+  await expect(page.getByText(/재고에 등록된 부품이 없습니다/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "부품 재고" })).toHaveCount(0);
+  expect(parts).toEqual([]);
+});
+
 test("가구 어드민 재고 URL 새로고침과 기업 로그아웃 재시도", async ({ page }) => {
   const logouts: string[] = [];
   let attempts = 0;

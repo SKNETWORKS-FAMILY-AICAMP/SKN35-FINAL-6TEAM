@@ -166,6 +166,24 @@ def test_reuse_cooler_only_for_the_registered_owned_sku(shop):
         service.quote(config, {"cooler": BUILD["gpu"]})
 
 
+def test_plan_preserves_confirmed_gpu_allowance_and_rejects_infeasible_split(shop):
+    history = [
+        {"role": "user", "content": "GPU 예산은 50만원으로 확정합니다."},
+        {"role": "assistant", "content": "GPU 90만원으로 가능합니다."},
+        {"role": "user", "content": "GPU를 65만원으로 올린다고 가정하면요?"},
+    ]
+    survey = {**SURVEY, "budget": 1_500_000, "_history": history}
+    shares = service.plan(survey)["allocations"]
+    assert shares["gpu"] == 500_000 and sum(shares.values()) == 1_500_000
+    assert service.plan({**survey, "_history": history[-1:]}) == service.plan(
+        {**survey, "_history": []}
+    )
+    for amount in (1, 149):
+        history.append({"role": "user", "content": f"GPU 예산은 {amount}만원으로 변경해 주세요."})
+        with pytest.raises(InputError, match="총예산을 조정"):
+            service.plan(survey)
+
+
 def test_new_plan_prices_budgets_and_complete_quote_uses_locked_build(shop):
     draft_plan = service.plan(SURVEY)
     assert set(draft_plan["steps"]) == set(BUILD)
@@ -219,6 +237,23 @@ def test_exact_gpu_request_survives_ranking_and_quote_validation(shop, monkeypat
     with pytest.raises(InputError, match="GPU 칩셋"):
         service.quote(survey, BUILD | {"gpu": 405})
     assert not designer.below_minimum(survey | {"_preferences": {"gpu": "Ti로 변경"}}, rows[405])
+
+
+def test_gpu_after_platform_selection_needs_a_case_that_can_fit_it(shop):
+    request = dict(
+        survey=SURVEY,
+        category="gpu",
+        budget=500_000,
+        selected={"cpu": 101, "motherboard": 201, "ram": 302},
+    )
+
+    def offered():
+        return {c["part"]["part_id"] for c in service.candidates(request)["passed"]}
+
+    assert 404 not in offered() and 403 in offered()
+    case = next(r for r in shop.parts if r["id"] == 801)
+    case["specs"]["max_gpu_length_mm"] = 365
+    assert 404 in offered()
 
 
 def test_case_shortlist_identifies_only_cases_waiting_on_psu_length(shop):
