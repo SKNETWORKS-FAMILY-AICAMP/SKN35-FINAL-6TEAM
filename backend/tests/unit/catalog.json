@@ -360,6 +360,171 @@
       "testPath": "backend/tests/module/test_domain_switch.py",
       "testType": "module",
       "reason": "PC↔가구 변경 이후 쿠키·기업·상품·상담 접근 범위 검증"
+    },
+    {
+      "testPath": "backend/tests/rag/test_routing.py",
+      "testType": "module",
+      "reason": "검색 라우팅·문서 필터 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/rag/test_domain_finetune.py",
+      "testType": "module",
+      "reason": "도메인별 학습 분리·평가 입력 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/rag/test_training.py",
+      "testType": "module",
+      "reason": "학습 자료의 배치·라벨 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/hardware_data/test_fit_specs.py",
+      "testType": "module",
+      "reason": "제조사 사양 → 검증 필드·판정 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/interior/test_interior_consult_api.py",
+      "testType": "module",
+      "reason": "가구 상담 API·서비스 연동 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/interior/test_quote_followup.py",
+      "testType": "module",
+      "reason": "가구 견적 후속 질문·가격 재조회 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/companies/test_policy_consultation.py",
+      "testType": "module",
+      "reason": "판매사 정책 문의 → 주제 선택·공개 근거 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/companies/test_policy_documents.py",
+      "testType": "module",
+      "reason": "판매사 정책 등록·발행 → 파일·메타데이터·실패 정리 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/hardware_data/test_issue_history.py",
+      "testType": "module",
+      "reason": "이슈 상태·배정·메모 변경 → 기업별 이력과 트랜잭션 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/hardware_data/test_reference_quotes.py",
+      "testType": "module",
+      "reason": "견적·판매 정책 → 항목·금액·버전 유지 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/hardware_workflow/test_consultation_designer.py",
+      "testType": "module",
+      "reason": "설계 요청·검토 근거 → 후보와 재설계 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/hardware_workflow/test_consultation_recorder.py",
+      "testType": "module",
+      "reason": "상담·메시지·견적 → 저장 순서·개인정보 마스킹·오류 복구 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/hardware_workflow/test_pc_accounts.py",
+      "testType": "module",
+      "reason": "PC 계정·게스트 세션 → 기업 범위와 상담 소유권 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/hardware_workflow/test_pc_consult_api.py",
+      "testType": "module",
+      "reason": "PC 상담 요청 → 검색·재설계·견적·SSE 응답 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/hardware_workflow/test_pc_purchases.py",
+      "testType": "module",
+      "reason": "PC 구매 동의 → 중복 제한·소유권·부분 저장 방지 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/interior/test_customer_history.py",
+      "testType": "module",
+      "reason": "가구 구매·상담 이력 → 인증·요청 헤더·입력 검증. 쓰기·롤백 노드는 모듈 카탈로그에서 별도 제외. (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/interior/test_quote_catalog.py",
+      "testType": "module",
+      "reason": "가구 견적 조건 → 판매점 재고·예산·배치 적합 상품 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/interior/test_quote_dialogue.py",
+      "testType": "module",
+      "reason": "가구 견적 대화 → 조건 기억·상품과 금액 응답 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/interior/test_survey_recommendation.py",
+      "testType": "module",
+      "reason": "방 조건·예산·상품 후보 → 추천 결정과 상담 응답 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/admin/test_policy_rag.py",
+      "testType": "rag",
+      "reason": "정책 RAG 색인·기업별 검색 범위. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/hardware_workflow/test_hardware_rag_sources.py",
+      "testType": "rag",
+      "reason": "하드웨어 RAG 자료·출처. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/interior/test_bge_training.py",
+      "testType": "rag",
+      "reason": "가구 임베딩 학습과 체크포인트. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/interior/test_consultation.py",
+      "testType": "rag",
+      "reason": "가구 RAG 색인·검색·상담 재생. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/interior/test_interior_expanded_corpus.py",
+      "testType": "rag",
+      "reason": "가구 RAG 확장 코퍼스. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/interior/test_interior_index.py",
+      "testType": "rag",
+      "reason": "가구 RAG 색인 생성·호환성. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/rag/test_chunker_and_ingestion.py",
+      "testType": "rag",
+      "reason": "문서 분할·적재. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/rag/test_dual_adapter_dpr.py",
+      "testType": "rag",
+      "reason": "듀얼 어댑터 DPR 평가 경계. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/rag/test_embeddings_and_reranker.py",
+      "testType": "rag",
+      "reason": "임베딩·재순위 처리. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/rag/test_finetune_dataset_and_pipeline.py",
+      "testType": "rag",
+      "reason": "학습 데이터·평가 파이프라인. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/rag/test_korquad.py",
+      "testType": "rag",
+      "reason": "한국어 토크나이저·학습 데이터. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/rag/test_local_dpr.py",
+      "testType": "rag",
+      "reason": "로컬 DPR 학습·체크포인트. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/rag/test_st_finetune.py",
+      "testType": "rag",
+      "reason": "학습 배치·평가 지표. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/companies/test_policy_documents_mysql.py",
+      "testType": "isolated-db",
+      "reason": "폐기 가능한 별도 MySQL 인스턴스가 필요한 문서 저장·복구 검증. 공유 DB용 실행기 제외."
     }
   ]
 }

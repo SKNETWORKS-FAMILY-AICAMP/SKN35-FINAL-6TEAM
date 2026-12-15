@@ -365,3 +365,12 @@
 - **ALL 등록 및 경로 이동**: 연결 풀·냉각·장착·메모리·전력·인테리어 견적 테스트 `016`~`021`을 등록했다. 연결 풀 `016`은 `backend/tests/db/test_connection_pool.py`로 옮겼으며 기존 테스트 ID와 검증 코드는 유지했다.
 - **로컬 실행 결과**: ALL에 등록된 RAG 로더·매핑·검색 및 하드웨어 판정 선택 실행은 95건 통과했다. DB 테스트 이동 후 `016`~`021`을 다시 실행해 52건이 모두 통과했다. 연결 풀은 모의 MySQL 드라이버로만 검사했다. 실제 DB·OpenAI 서버·운영 키는 검증하지 않았고, 별도 실행으로 분류된 DPR·KorQuAD 평가는 ALL 집계에서 제외했다.
 - **원격 반영**: [OpenAI 호출 테스트](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN35-FINAL-6TEAM/commit/de03f13969125444e66058d643d700b3756fb22d) · [단위 테스트 등록](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN35-FINAL-6TEAM/commit/b82addc56be6de7529b1d11f6313847b43b485bc) · [연결 풀 테스트 경로 이동](https://github.com/SKNETWORKS-FAMILY-AICAMP/SKN35-FINAL-6TEAM/commit/8cfd53c820a479289b21eccfbc565d4906baecd8). 무관한 로컬 변경과 생성 리포트는 포함하지 않았다.
+
+## 2026-12-15
+
+### RAG 검색·에이전트 신규 평가 케이스 작성
+
+- **작업 범위**: [RAG&Agent_1215](https://docs.google.com/spreadsheets/d/1d666wD3W1ucsoXwoeq3a3eCl8fOje6OSQ1og3E1GNSs/edit#gid=689920541)의 PC RAG 검색 85건, PC 에이전트 판단·답변 7건, 인테리어 RAG 검색 14건, 인테리어 에이전트 판단·답변 9건을 작성했다. 신규 115건이며 기존 RedTeam 9건은 변경하지 않았다.
+- **판정 기준**: 기존 질문과 중복되는 항목은 제외했다. 검색 케이스에는 코드와 로컬 자료에서 확인한 기대 문단·카드 ID와 확인값을 넣었다. 에이전트 케이스에는 조건이 부족할 때의 확인 질문, 호환 여부 판단, 조건 변경 반영 등 답변에서 확인할 요소를 케이스별로 적었다.
+- **확인 결과**: 네 시트의 질문과 기대값을 다시 읽어 반영 건수와 집계 수식 유지 여부를 확인했다. 실제 RAG 검색·답변 실행 및 배포 환경의 문단 적재 확인은 하지 않았다. 실제 검색 순위, 답변, 결과·점수는 공란으로 유지했다.
+- **변경 범위**: 평가 시트와 이 작업일지만 갱신했다. 서비스·테스트 코드, 공통 계약, DB 및 환경 설정은 변경하지 않았다. 12/14 미커밋 테스트 변경은 이번 일지와 분리한다.

@@ -13,7 +13,9 @@
       "mode": "실제 DB SELECT",
       "testNodes": [
         "test_part_pk_to_catalog_returns_database_fields",
-        "test_existing_category_and_pk_filters_preserve_database_rows"
+        "test_existing_category_and_pk_filters_preserve_database_rows",
+        "test_existing_pk_selection_deduplicates_and_rejects_wrong_category",
+        "test_absent_part_pk_to_lookup_and_validator_returns_expected_error"
       ]
     },
     {
@@ -163,12 +165,104 @@
       "label": "가구 후속 질문 → 조건 기억·가격 재조회·답변",
       "testPath": "backend/tests/interior/test_quote_followup.py",
       "mode": "실제 상담 서비스 + 명시적 Mock 상품 조회 / 운영 DB 쓰기 없음"
+    },
+    {
+      "id": "policy-consultation",
+      "label": "판매사 정책 문의 → 주제 선택·공개 근거",
+      "testPath": "backend/tests/companies/test_policy_consultation.py",
+      "mode": "정책 문서 조회 대역"
+    },
+    {
+      "id": "policy-documents",
+      "label": "판매사 정책 등록·발행 → 파일·메타데이터·실패 정리",
+      "testPath": "backend/tests/companies/test_policy_documents.py",
+      "mode": "Mock DB + 임시 문서 저장소"
+    },
+    {
+      "id": "issue-history",
+      "label": "이슈 상태·배정·메모 변경 → 기업별 이력과 트랜잭션",
+      "testPath": "backend/tests/hardware_data/test_issue_history.py",
+      "mode": "Mock DB"
+    },
+    {
+      "id": "reference-quotes",
+      "label": "견적·판매 정책 → 항목·금액·버전 유지",
+      "testPath": "backend/tests/hardware_data/test_reference_quotes.py",
+      "mode": "Mock DB"
+    },
+    {
+      "id": "consultation-designer",
+      "label": "설계 요청·검토 근거 → 후보와 재설계",
+      "testPath": "backend/tests/hardware_workflow/test_consultation_designer.py",
+      "mode": "고정 부품·모의 모델"
+    },
+    {
+      "id": "consultation-recorder",
+      "label": "상담·메시지·견적 → 저장 순서·개인정보 마스킹·오류 복구",
+      "testPath": "backend/tests/hardware_workflow/test_consultation_recorder.py",
+      "mode": "메모리 기록 대역 + Mock DB"
+    },
+    {
+      "id": "pc-accounts",
+      "label": "PC 계정·게스트 세션 → 기업 범위와 상담 소유권",
+      "testPath": "backend/tests/hardware_workflow/test_pc_accounts.py",
+      "mode": "실제 API·세션 저장소 + Mock DB"
+    },
+    {
+      "id": "pc-consult-api",
+      "label": "PC 상담 요청 → 검색·재설계·견적·SSE 응답",
+      "testPath": "backend/tests/hardware_workflow/test_pc_consult_api.py",
+      "mode": "FastAPI TestClient + Mock 카탈로그·모델"
+    },
+    {
+      "id": "pc-purchases",
+      "label": "PC 구매 동의 → 중복 제한·소유권·부분 저장 방지",
+      "testPath": "backend/tests/hardware_workflow/test_pc_purchases.py",
+      "mode": "Mock DB"
+    },
+    {
+      "id": "interior-customer-guards",
+      "label": "가구 구매·상담 이력 → 인증·요청 헤더·입력 검증",
+      "testPath": "backend/tests/interior/test_customer_history.py",
+      "mode": "FastAPI TestClient + 세션 대역",
+      "testNodes": [
+        "test_purchase_requires_customer_and_write_marker"
+      ]
+    },
+    {
+      "id": "interior-quote-catalog",
+      "label": "가구 견적 조건 → 판매점 재고·예산·배치 적합 상품",
+      "testPath": "backend/tests/interior/test_quote_catalog.py",
+      "mode": "Mock DB"
+    },
+    {
+      "id": "interior-quote-dialogue",
+      "label": "가구 견적 대화 → 조건 기억·상품과 금액 응답",
+      "testPath": "backend/tests/interior/test_quote_dialogue.py",
+      "mode": "고정 견적 카탈로그·모의 모델"
+    },
+    {
+      "id": "interior-survey-recommendation",
+      "label": "방 조건·예산·상품 후보 → 추천 결정과 상담 응답",
+      "testPath": "backend/tests/interior/test_survey_recommendation.py",
+      "mode": "Mock 검색·상품 견적"
     }
   ],
   "excluded": [
     {
       "testPath": "backend/tests/hardware_data/test_mysql.py",
       "reason": "이전 DB 쓰기·재적재 검사는 범위 제외. 원본 호환 근거 읽기는 module/db_flow.py의 SELECT 전용 시나리오로 수행."
+    },
+    {
+      "testPath": "backend/tests/companies/test_policy_documents_mysql.py",
+      "reason": "폐기 가능한 별도 MySQL 인스턴스가 필요한 문서 저장·복구 검증. 공유 DB용 실행기 제외."
+    },
+    {
+      "testPath": "backend/tests/interior/test_customer_history.py",
+      "testNodes": [
+        "test_transcript_and_checkout_are_owned_idempotent_and_catalog_priced"
+      ],
+      "reason": "실제 DB에 쓰고 롤백하는 노드. 공유 DB용 실행기에서는 인증·요청 검증 노드만 실행."
     }
   ]
 }

@@ -12,6 +12,7 @@ from tests.unit.discover import (
     discover_declared_routes,
     discover_environment_contract,
     discover_openapi_contract,
+    load_baseline,
 )
 
 
@@ -136,3 +137,14 @@ def test_environment_assignment_does_not_require_external_input(tmp_path: Path) 
         ("APPENDED", True),
         ("REQUIRED", True),
     ]
+
+
+def test_bundled_inventory_baseline_is_portable_and_not_rewritten(tmp_path: Path) -> None:
+    root = tmp_path / "another-checkout"
+    path = root / "backend/tests/unit/inventory_baseline.json"
+    baseline = {"schemaVersion": 2, "projectRoot": "other-checkout", "items": []}
+    write_json(path, baseline)
+    before = path.read_bytes()
+
+    assert load_baseline(path, root) == baseline
+    assert path.read_bytes() == before
