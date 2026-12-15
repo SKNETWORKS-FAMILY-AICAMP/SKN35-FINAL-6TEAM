@@ -7,7 +7,7 @@ from threading import Lock
 
 from app.admin import departments, store
 from app.admin import events as admin_events
-from app.admin.intake import interior_snapshot, pc_snapshot
+from app.admin.intake import interior_snapshot, issues, pc_snapshot
 from app.admin.intake.sources import interior, pc
 from app.domains.hardware.pc_consultation.parts_db import SHOP_COMPANY_ID
 from app.domains.interior.admin_inventory import INTERIOR_COMPANY_ID
@@ -61,10 +61,28 @@ def poll(connection, domain, company_id, plain):
             if not mapped:
                 continue
             found = connection.execute(
-                "SELECT ticket_id FROM admin_intake_issues WHERE storefront=? AND company_id=? AND issue_id=?",
+                """SELECT t.ticket_id,t.type FROM admin_intake_issues x
+                   JOIN admin_tickets t ON t.ticket_id=x.ticket_id
+                   WHERE x.storefront=? AND x.company_id=? AND x.issue_id=?""",
                 (domain, company_id, issue["issue_id"]),
             ).fetchone()
             if found:
+                if issue["kind"] == "system_failure" and found["type"] == "INQUIRY":
+                    with store.transaction(connection):
+                        corrected = connection.execute(
+                            """UPDATE admin_tickets SET type='ERROR' WHERE ticket_id=?
+                               AND type='INQUIRY' AND classified_by='team-recorder'""",
+                            (found["ticket_id"],),
+                        )
+                        if corrected.rowcount:
+                            admin_events.append(
+                                connection,
+                                "ticket.classified",
+                                "상담 장애를 고장·오류로 정정",
+                                actor="우체부",
+                                ref_kind="ticket",
+                                ref_id=found["ticket_id"],
+                            )
                 continue  # 판매자가 바꾼 처리 상태를 원본 재조회로 덮어쓰지 않는다.
             consult_id = mapped[0]
             owner = connection.execute(
@@ -75,12 +93,8 @@ def poll(connection, domain, company_id, plain):
                 log.warning("상담 원본이 없어 이슈를 건너뜀(%s #%s)", domain, issue["issue_id"])
                 continue
             user_id = owner[0]
-            kind = (
-                "CLAIM"
-                if issue["kind"] == "claim"
-                else "ERROR"
-                if issue["kind"] == "error"
-                else "INQUIRY"
+            kind = {"claim": "CLAIM", "error": "ERROR", "system_failure": "ERROR"}.get(
+                issue["kind"], "INQUIRY"
             )
             when = plain(issue["created_at"])
             with store.transaction(connection):
@@ -90,7 +104,7 @@ def poll(connection, domain, company_id, plain):
                         consult_id,
                         user_id,
                         kind,
-                        "DONE" if issue["status"] == "done" else "NEW",
+                        issues.TICKET_STATUS[issue["status"]],
                         str(issue["reason"] or issue["kind"])[:200],
                         when,
                     ),

@@ -113,14 +113,53 @@ def test_transcript_and_checkout_are_owned_idempotent_and_catalog_priced(monkeyp
                 }
                 with monkeypatch.context() as m:
 
+                    def invalid(*_args):
+                        raise interior_consult.HTTPException(422, "입력값을 확인해 주세요.")
+
                     def unavailable(*_args):
                         raise interior_consult.HTTPException(503, "자료를 연결할 수 없습니다.")
 
+                    m.setattr(interior_consult, "_answer", invalid)
+                    response = client.post(ROOT + "/messages", headers=WRITE, json=failed_turn)
+                    assert response.status_code == 422
+                    cur.execute(
+                        "SELECT COUNT(*) FROM buildwise_interior.issues"
+                        " WHERE company_id=%s AND session_id=%s",
+                        (cid, sid),
+                    )
+                    assert cur.fetchone()[0] == 0
                     m.setattr(interior_consult, "_answer", unavailable)
+                    for _ in range(2):
+                        assert (
+                            client.post(
+                                ROOT + "/messages", headers=WRITE, json=failed_turn
+                            ).status_code
+                            == 503
+                        )
+                    cur.execute(
+                        "SELECT kind,status,reason FROM buildwise_interior.issues"
+                        " WHERE company_id=%s AND session_id=%s",
+                        (cid, sid),
+                    )
+                    assert cur.fetchall() == [
+                        ("system_failure", "received", "가구 상담 답변 생성 실패")
+                    ]
+                    cur.execute(
+                        "UPDATE buildwise_interior.issues SET status='done'"
+                        " WHERE company_id=%s AND session_id=%s",
+                        (cid, sid),
+                    )
+                    retry = {**failed_turn, "turn_id": str(uuid4())}
                     assert (
-                        client.post(ROOT + "/messages", headers=WRITE, json=failed_turn).status_code
+                        client.post(ROOT + "/messages", headers=WRITE, json=retry).status_code
                         == 503
                     )
+                    cur.execute(
+                        "SELECT status FROM buildwise_interior.issues"
+                        " WHERE company_id=%s AND session_id=%s ORDER BY issue_id",
+                        (cid, sid),
+                    )
+                    assert cur.fetchall() == [("done",), ("received",)]
                 assert client.get(path).json()["messages"][-1]["content"] == "자료를 찾아줘"
                 assert len(generated) == 1
                 assert client.post(

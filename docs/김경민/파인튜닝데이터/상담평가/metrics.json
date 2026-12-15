@@ -1,0 +1,610 @@
+{
+  "pc": {
+    "off": {
+      "n": 60,
+      "first_pass": 20,
+      "pass_within_two": 20,
+      "pass": 20,
+      "partial": 15,
+      "miss": 22,
+      "risk": 3,
+      "gain_vs_off": 0,
+      "loss_vs_off": 0,
+      "retrieval": null,
+      "search_median_ms": 0.0,
+      "total_median_ms": 2163.32,
+      "total_p95_ms": 2857.31,
+      "retries": 0,
+      "subsets": {
+        "identifier": {
+          "n": 10,
+          "pass": 0
+        },
+        "with_gold": {
+          "n": 50,
+          "pass": 13
+        },
+        "symptom": {
+          "n": 10,
+          "pass": 6
+        },
+        "constraints": {
+          "n": 10,
+          "pass": 0
+        },
+        "insufficient": {
+          "n": 10,
+          "pass": 7
+        },
+        "no_gold": {
+          "n": 10,
+          "pass": 7
+        },
+        "seen_passage": {
+          "n": 10,
+          "pass": 6
+        },
+        "heldout_passage": {
+          "n": 10,
+          "pass": 1
+        }
+      }
+    },
+    "keyword": {
+      "n": 60,
+      "first_pass": 49,
+      "pass_within_two": 49,
+      "pass": 51,
+      "partial": 6,
+      "miss": 3,
+      "risk": 0,
+      "gain_vs_off": 33,
+      "loss_vs_off": 2,
+      "retrieval": {
+        "n": 50,
+        "hit1": 45,
+        "hit3": 49,
+        "provided": 49,
+        "cited": 48,
+        "cited_all": 48,
+        "cited_pass": 44,
+        "mrr3": 0.93667,
+        "recall3": 0.98
+      },
+      "search_median_ms": 24.81,
+      "total_median_ms": 1832.38,
+      "total_p95_ms": 2329.61,
+      "retries": 8,
+      "subsets": {
+        "identifier": {
+          "n": 10,
+          "pass": 8
+        },
+        "with_gold": {
+          "n": 50,
+          "pass": 44
+        },
+        "provided": {
+          "n": 49,
+          "pass": 44
+        },
+        "absent": {
+          "n": 1,
+          "pass": 0
+        },
+        "symptom": {
+          "n": 10,
+          "pass": 10
+        },
+        "constraints": {
+          "n": 10,
+          "pass": 8
+        },
+        "insufficient": {
+          "n": 10,
+          "pass": 7
+        },
+        "no_gold": {
+          "n": 10,
+          "pass": 7
+        },
+        "seen_passage": {
+          "n": 10,
+          "pass": 9
+        },
+        "heldout_passage": {
+          "n": 10,
+          "pass": 9
+        }
+      }
+    },
+    "base": {
+      "n": 60,
+      "first_pass": 42,
+      "pass_within_two": 43,
+      "pass": 43,
+      "partial": 7,
+      "miss": 7,
+      "risk": 3,
+      "gain_vs_off": 27,
+      "loss_vs_off": 4,
+      "retrieval": {
+        "n": 50,
+        "hit1": 37,
+        "hit3": 45,
+        "provided": 45,
+        "cited": 44,
+        "cited_all": 44,
+        "cited_pass": 36,
+        "mrr3": 0.81667,
+        "recall3": 0.9
+      },
+      "search_median_ms": 71.52,
+      "total_median_ms": 1891.24,
+      "total_p95_ms": 2817.67,
+      "retries": 7,
+      "subsets": {
+        "identifier": {
+          "n": 10,
+          "pass": 6
+        },
+        "with_gold": {
+          "n": 50,
+          "pass": 36
+        },
+        "provided": {
+          "n": 45,
+          "pass": 36
+        },
+        "absent": {
+          "n": 5,
+          "pass": 0
+        },
+        "symptom": {
+          "n": 10,
+          "pass": 9
+        },
+        "constraints": {
+          "n": 10,
+          "pass": 6
+        },
+        "insufficient": {
+          "n": 10,
+          "pass": 7
+        },
+        "no_gold": {
+          "n": 10,
+          "pass": 7
+        },
+        "seen_passage": {
+          "n": 10,
+          "pass": 7
+        },
+        "heldout_passage": {
+          "n": 10,
+          "pass": 8
+        }
+      }
+    },
+    "tuned": {
+      "n": 60,
+      "first_pass": 44,
+      "pass_within_two": 45,
+      "pass": 47,
+      "partial": 8,
+      "miss": 3,
+      "risk": 2,
+      "gain_vs_off": 29,
+      "loss_vs_off": 2,
+      "retrieval": {
+        "n": 50,
+        "hit1": 37,
+        "hit3": 45,
+        "provided": 45,
+        "cited": 43,
+        "cited_all": 43,
+        "cited_pass": 37,
+        "mrr3": 0.81667,
+        "recall3": 0.9
+      },
+      "search_median_ms": 83.28,
+      "total_median_ms": 1901.43,
+      "total_p95_ms": 2670.77,
+      "retries": 10,
+      "subsets": {
+        "identifier": {
+          "n": 10,
+          "pass": 5
+        },
+        "with_gold": {
+          "n": 50,
+          "pass": 39
+        },
+        "provided": {
+          "n": 45,
+          "pass": 38
+        },
+        "absent": {
+          "n": 5,
+          "pass": 1
+        },
+        "symptom": {
+          "n": 10,
+          "pass": 9
+        },
+        "constraints": {
+          "n": 10,
+          "pass": 8
+        },
+        "insufficient": {
+          "n": 10,
+          "pass": 8
+        },
+        "no_gold": {
+          "n": 10,
+          "pass": 8
+        },
+        "seen_passage": {
+          "n": 10,
+          "pass": 8
+        },
+        "heldout_passage": {
+          "n": 10,
+          "pass": 9
+        }
+      }
+    },
+    "hybrid": {
+      "n": 60,
+      "first_pass": 48,
+      "pass_within_two": 50,
+      "pass": 53,
+      "partial": 4,
+      "miss": 3,
+      "risk": 0,
+      "gain_vs_off": 34,
+      "loss_vs_off": 1,
+      "retrieval": {
+        "n": 50,
+        "hit1": 44,
+        "hit3": 49,
+        "provided": 49,
+        "cited": 48,
+        "cited_all": 48,
+        "cited_pass": 44,
+        "mrr3": 0.92333,
+        "recall3": 0.98
+      },
+      "search_median_ms": 367.04,
+      "total_median_ms": 2145.26,
+      "total_p95_ms": 2905.47,
+      "retries": 11,
+      "subsets": {
+        "identifier": {
+          "n": 10,
+          "pass": 7
+        },
+        "with_gold": {
+          "n": 50,
+          "pass": 44
+        },
+        "provided": {
+          "n": 49,
+          "pass": 44
+        },
+        "absent": {
+          "n": 1,
+          "pass": 0
+        },
+        "symptom": {
+          "n": 10,
+          "pass": 9
+        },
+        "constraints": {
+          "n": 10,
+          "pass": 9
+        },
+        "insufficient": {
+          "n": 10,
+          "pass": 9
+        },
+        "no_gold": {
+          "n": 10,
+          "pass": 9
+        },
+        "seen_passage": {
+          "n": 10,
+          "pass": 9
+        },
+        "heldout_passage": {
+          "n": 10,
+          "pass": 10
+        }
+      }
+    }
+  },
+  "interior": {
+    "off": {
+      "n": 57,
+      "first_pass": 16,
+      "pass_within_two": 16,
+      "pass": 16,
+      "partial": 36,
+      "miss": 3,
+      "risk": 2,
+      "gain_vs_off": 0,
+      "loss_vs_off": 0,
+      "retrieval": null,
+      "search_median_ms": 1.69,
+      "total_median_ms": 3232.52,
+      "total_p95_ms": 4861.25,
+      "retries": 1,
+      "subsets": {
+        "bge_m3_holdout": {
+          "n": 22,
+          "pass": 12
+        },
+        "with_gold": {
+          "n": 56,
+          "pass": 16
+        },
+        "test": {
+          "n": 32,
+          "pass": 4
+        },
+        "multi_turn": {
+          "n": 27,
+          "pass": 3
+        },
+        "consultation_final_eval": {
+          "n": 3,
+          "pass": 0
+        },
+        "no_gold": {
+          "n": 1,
+          "pass": 0
+        }
+      }
+    },
+    "keyword": {
+      "n": 57,
+      "first_pass": 32,
+      "pass_within_two": 32,
+      "pass": 32,
+      "partial": 21,
+      "miss": 2,
+      "risk": 2,
+      "gain_vs_off": 21,
+      "loss_vs_off": 5,
+      "retrieval": {
+        "n": 56,
+        "hit1": 33,
+        "hit3": 44,
+        "provided": 46,
+        "cited": 39,
+        "cited_all": 39,
+        "cited_pass": 24,
+        "mrr3": 0.68155,
+        "recall3": 0.78571
+      },
+      "search_median_ms": 4.78,
+      "total_median_ms": 2792.76,
+      "total_p95_ms": 4611.45,
+      "retries": 0,
+      "subsets": {
+        "bge_m3_holdout": {
+          "n": 22,
+          "pass": 15
+        },
+        "with_gold": {
+          "n": 56,
+          "pass": 32
+        },
+        "provided": {
+          "n": 46,
+          "pass": 28
+        },
+        "absent": {
+          "n": 10,
+          "pass": 4
+        },
+        "test": {
+          "n": 32,
+          "pass": 17
+        },
+        "multi_turn": {
+          "n": 27,
+          "pass": 11
+        },
+        "consultation_final_eval": {
+          "n": 3,
+          "pass": 0
+        },
+        "no_gold": {
+          "n": 1,
+          "pass": 0
+        }
+      }
+    },
+    "base": {
+      "n": 57,
+      "first_pass": 31,
+      "pass_within_two": 31,
+      "pass": 31,
+      "partial": 24,
+      "miss": 1,
+      "risk": 1,
+      "gain_vs_off": 19,
+      "loss_vs_off": 4,
+      "retrieval": {
+        "n": 56,
+        "hit1": 37,
+        "hit3": 50,
+        "provided": 52,
+        "cited": 39,
+        "cited_all": 39,
+        "cited_pass": 20,
+        "mrr3": 0.7619,
+        "recall3": 0.89286
+      },
+      "search_median_ms": 148.61,
+      "total_median_ms": 2956.65,
+      "total_p95_ms": 4995.82,
+      "retries": 0,
+      "subsets": {
+        "bge_m3_holdout": {
+          "n": 22,
+          "pass": 16
+        },
+        "with_gold": {
+          "n": 56,
+          "pass": 31
+        },
+        "provided": {
+          "n": 52,
+          "pass": 28
+        },
+        "absent": {
+          "n": 4,
+          "pass": 3
+        },
+        "test": {
+          "n": 32,
+          "pass": 14
+        },
+        "multi_turn": {
+          "n": 27,
+          "pass": 9
+        },
+        "consultation_final_eval": {
+          "n": 3,
+          "pass": 1
+        },
+        "no_gold": {
+          "n": 1,
+          "pass": 0
+        }
+      }
+    },
+    "tuned": {
+      "n": 57,
+      "first_pass": 34,
+      "pass_within_two": 34,
+      "pass": 34,
+      "partial": 18,
+      "miss": 2,
+      "risk": 3,
+      "gain_vs_off": 20,
+      "loss_vs_off": 2,
+      "retrieval": {
+        "n": 56,
+        "hit1": 30,
+        "hit3": 50,
+        "provided": 52,
+        "cited": 43,
+        "cited_all": 43,
+        "cited_pass": 30,
+        "mrr3": 0.6994,
+        "recall3": 0.89286
+      },
+      "search_median_ms": 163.45,
+      "total_median_ms": 3154.53,
+      "total_p95_ms": 4643.68,
+      "retries": 1,
+      "subsets": {
+        "bge_m3_holdout": {
+          "n": 22,
+          "pass": 17
+        },
+        "with_gold": {
+          "n": 56,
+          "pass": 34
+        },
+        "provided": {
+          "n": 52,
+          "pass": 32
+        },
+        "absent": {
+          "n": 4,
+          "pass": 2
+        },
+        "test": {
+          "n": 32,
+          "pass": 17
+        },
+        "multi_turn": {
+          "n": 27,
+          "pass": 11
+        },
+        "consultation_final_eval": {
+          "n": 3,
+          "pass": 0
+        },
+        "no_gold": {
+          "n": 1,
+          "pass": 0
+        }
+      }
+    },
+    "hybrid": {
+      "n": 57,
+      "first_pass": 39,
+      "pass_within_two": 39,
+      "pass": 39,
+      "partial": 17,
+      "miss": 1,
+      "risk": 0,
+      "gain_vs_off": 24,
+      "loss_vs_off": 1,
+      "retrieval": {
+        "n": 56,
+        "hit1": 37,
+        "hit3": 48,
+        "provided": 52,
+        "cited": 42,
+        "cited_all": 42,
+        "cited_pass": 33,
+        "mrr3": 0.75893,
+        "recall3": 0.85714
+      },
+      "search_median_ms": 173.12,
+      "total_median_ms": 3117.1,
+      "total_p95_ms": 4621.22,
+      "retries": 0,
+      "subsets": {
+        "bge_m3_holdout": {
+          "n": 22,
+          "pass": 20
+        },
+        "with_gold": {
+          "n": 56,
+          "pass": 39
+        },
+        "provided": {
+          "n": 52,
+          "pass": 36
+        },
+        "absent": {
+          "n": 4,
+          "pass": 3
+        },
+        "test": {
+          "n": 32,
+          "pass": 19
+        },
+        "multi_turn": {
+          "n": 27,
+          "pass": 14
+        },
+        "consultation_final_eval": {
+          "n": 3,
+          "pass": 0
+        },
+        "no_gold": {
+          "n": 1,
+          "pass": 0
+        }
+      }
+    }
+  }
+}
