@@ -131,6 +131,13 @@ export function AdminApp() {
   );
   const stream = useAdminEvents(Boolean(staff), onEvent);
 
+  const onAccessLost = useCallback((status: number) => {
+    setTeamAuthError(
+      status === 403 ? "이 기업의 재고를 조회할 권한이 없습니다." : "기업 로그인이 만료되었습니다.",
+    );
+    setStaff(null);
+  }, []);
+
   const onError = useCallback(
     (error: unknown) => {
       if (error instanceof ApiError && error.status === 401) setStaff(null);
@@ -206,7 +213,7 @@ export function AdminApp() {
   const menu = findMenu(page);
   const locked = menu.adminOnly && !isAdmin;
   const refresh = () => setTick((t) => t + 1);
-  const props = { staff, tick, go, toast, onError, refresh };
+  const props = { staff, tick, go, toast, onError, refresh, onAccessLost };
   const link = (m: MenuItem) => (
     <button
       key={m.key}
@@ -353,6 +360,7 @@ export interface PageProps {
   go: (page: PageKey, query?: string) => void;
   toast: (text: string, tone?: "info" | "warn" | "bad") => void;
   onError: (error: unknown) => void;
+  onAccessLost: (status: number) => void;
   /** 결정·재처리 뒤에 목록과 승인함 숫자를 다시 불러온다 */
   refresh: () => void;
 }

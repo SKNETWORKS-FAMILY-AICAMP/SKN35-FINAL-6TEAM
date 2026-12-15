@@ -200,12 +200,14 @@ def transcript(customer, session_id):
         return c.FurnitureTranscript(messages=messages, memory=memory)
 
 
-def _quote_items(cur, customer, body):
+def _quote_items(cur, customer, body, *, purchasing=False):
     marks = ",".join(["%s"] * len(body.items))
+    # Concurrent buyers must not both acquire a shared lock and then try to upgrade it.
+    lock = "FOR UPDATE" if purchasing else "FOR SHARE"
     cur.execute(
         "SELECT sku,name,price,stock,category,specs->>'$.product_type' AS product_type"
         " FROM buildwise_interior.catalog_items WHERE company_id=%s"
-        f" AND sku IN ({marks}) ORDER BY sku FOR SHARE",
+        f" AND sku IN ({marks}) ORDER BY sku {lock}",
         (customer.company_id, *(i.sku for i in body.items)),
     )
     products = {row["sku"]: row for row in cur.fetchall()}
@@ -256,9 +258,10 @@ def purchase(customer, body):
     scope = (customer.company_id, str(body.session_id))
     with closing(get_pooled_connection()) as conn, conn.cursor(dictionary=True) as cur:
         session = _session(cur, customer, body.session_id)
+        # The session lock serializes retries without locking the gap for a new quote.
         cur.execute(
             "SELECT consent_snapshot FROM buildwise_interior.reference_quotes"
-            " WHERE company_id=%s AND quote_id=%s AND session_id=%s FOR UPDATE",
+            " WHERE company_id=%s AND quote_id=%s AND session_id=%s",
             (customer.company_id, str(body.quote_id), str(body.session_id)),
         )
         if saved := cur.fetchone():
@@ -269,7 +272,7 @@ def purchase(customer, body):
                 ] == [(i.sku, i.role, i.unit_price) for i in body.items]:
                     return receipt
             raise HTTPException(409, "이미 사용된 견적 번호입니다. 견적을 다시 확인해 주세요.")
-        lines, total = _quote_items(cur, customer, body)
+        lines, total = _quote_items(cur, customer, body, purchasing=True)
         approved = json.loads(session["requirements"] or "{}").get("approved_quote")
         if approved != _approval(body, lines):
             raise HTTPException(409, "현재 구성과 금액으로 견적을 다시 확인해 주세요.")
@@ -294,6 +297,14 @@ def purchase(customer, body):
             scope,
         )
         version = cur.fetchone()["version"]
+        marks = ",".join(["%s"] * len(lines))
+        cur.execute(
+            "UPDATE buildwise_interior.catalog_items SET stock=stock-1"
+            f" WHERE company_id=%s AND sku IN ({marks}) AND stock>=1",
+            (customer.company_id, *(line.sku for line in lines)),
+        )
+        if cur.rowcount != len(lines):
+            raise HTTPException(409, "상품 재고가 부족합니다. 상품을 다시 골라 주세요.")
         cur.execute(
             "INSERT INTO buildwise_interior.reference_quotes (company_id,session_id,quote_id,"
             "quote_version,policy_id,status,currency,subtotal,total_amount,fee_breakdown,"

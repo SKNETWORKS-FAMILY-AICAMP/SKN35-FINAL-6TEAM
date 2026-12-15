@@ -1,7 +1,7 @@
-// 재고 현황(시안 v17): 부품 표(부족 순) · 상세(수량·발주 수량 계산·재고 변동 기록). 보기 전용.
-// 현재고는 저장된 칸이 아니라 증감 기록의 합이다(backend work/stock.py).
 import { useState } from "react";
+import { StockList } from "../../features/pc-consult/seller/StockWorkspace";
 import type { PageProps } from "../AdminApp";
+import { adminMode } from "../api";
 import { Chip, Seg } from "../components/v2";
 import { CATEGORY_LABEL, when } from "../format";
 import { ledger, levelWidth, orderQty, stockState, type LedgerStock } from "../ledger";
@@ -134,7 +134,43 @@ function Detail({
   );
 }
 
-export function StockPage({ tick, go, onError }: PageProps) {
+export function StockPage(props: PageProps) {
+  // 견적과 발주서에서 넘어온 부품 링크는 해당 거래의 변동 기록을 연다.
+  const [tab, setTab] = useState<"parts" | "ledger">(() =>
+    new URLSearchParams(window.location.search).has("part") ? "ledger" : "parts",
+  );
+  const showParts = adminMode === "team" && props.staff.role === "ADMIN";
+
+  return (
+    <div className="adm-stack is-tight">
+      <div className="v17 v2">
+        <div className="cshead">
+          <h1>재고 현황</h1>
+          {showParts && (
+            <Seg<"parts" | "ledger">
+              label="재고 조회 기준"
+              options={[
+                ["parts", "부품 재고"],
+                ["ledger", "발주·변동 기록"],
+              ]}
+              value={tab}
+              onPick={setTab}
+            />
+          )}
+        </div>
+      </div>
+      {showParts && tab === "parts" ? (
+        <div className="stock-workspace">
+          <StockList domain="pc" readOnly disabled={false} onAccessLost={props.onAccessLost} />
+        </div>
+      ) : (
+        <StockLedger {...props} />
+      )}
+    </div>
+  );
+}
+
+function StockLedger({ tick, go, onError }: PageProps) {
   const [filter, setFilter] = useState<Filter>("ALL");
   const [cat, setCat] = useState("");
   const [query, setQuery] = useState("");
@@ -162,7 +198,6 @@ export function StockPage({ tick, go, onError }: PageProps) {
     <div className="v17 v2">
       <div id="view-stock" className="view">
         <div className="cshead">
-          <h1>재고 현황</h1>
           <Seg<Filter>
             label="재고 상태"
             value={filter}
@@ -192,9 +227,7 @@ export function StockPage({ tick, go, onError }: PageProps) {
           />
         </div>
         <p className="stnote">
-          지금은 <b>보기만</b> 할 수 있습니다. 입고 기록·수량 조정·안전재고 변경 기능은 아직
-          없습니다. 현재고는 저장된 칸이 아니라 증감 기록을 더한 값이고, 이 어드민의 재고 기록
-          기준입니다(팀 부품 표의 재고 칸과는 따로 세며, 합치는 방법은 팀과 합의가 필요합니다).
+          어드민에서 처리한 재고 변동을 합산한 수량입니다. 부품 DB의 재고와 다를 수 있습니다.
         </p>
         <div className="st">
           <section className="box">

@@ -77,7 +77,17 @@ def replay(case, data, old, module, before):
         seller_sources=[],
     )
     draft = state.outputs[0] if state.edited else state.outputs[-1]
-    final = next(r for r in state.outputs if r.text.strip() == text)
+    # 상담기가 인용 자료에 근거한 점검 문장을 앞에 붙일 수 있다. 인용은 선택된 원문에서 가져온다.
+    final = next((r for r in state.outputs if r.text.strip() == text), None)
+    if final is None:
+        matches = [
+            r
+            for r in state.outputs
+            if r.text.strip() and text.endswith(" " + r.text.strip())
+        ]
+        if len(matches) != 1:
+            raise ValueError("최종 답변의 원문을 식별할 수 없습니다.")
+        final = matches[0]
 
     def version(reply):
         return {
@@ -90,7 +100,7 @@ def replay(case, data, old, module, before):
         "model": state.model,
         "provided": [c.key for c in shown],
         "draft": version(draft),
-        "final": version(final),
+        "final": {**version(final), "text": text},
         "edit_requested": state.edited,
     }
 
@@ -175,7 +185,7 @@ def review(folder, budget, *, after="after"):
     cases, old = dataset()
     data = pairs(folder, cases, old, after=after)
     docs = judge.documents()
-    path = folder / (after + "_rubric.jsonl")
+    path = folder / (after + "_" + judge.FURNITURE_VERSION + ".jsonl")
     done = {r["id"] for r in read(path)} if path.exists() else set()
     modes = [
         (side, step) for side in ("before", "after") for step in ("draft", "final")
