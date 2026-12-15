@@ -1,0 +1,786 @@
+[
+ {
+  "part_id": 36,
+  "category": "cpu",
+  "brand": "AMD",
+  "name": "AMD Ryzen 7 9800X3D",
+  "price": 614893
+ },
+ {
+  "part_id": 42,
+  "category": "cpu",
+  "brand": "AMD",
+  "name": "AMD Ryzen 5 5500",
+  "price": 101079
+ },
+ {
+  "part_id": 48,
+  "category": "cpu",
+  "brand": "Intel",
+  "name": "Intel Core i9-14900K",
+  "price": 597870
+ },
+ {
+  "part_id": 54,
+  "category": "cpu",
+  "brand": "AMD",
+  "name": "AMD Ryzen 9 9900X",
+  "price": 488919
+ },
+ {
+  "part_id": 60,
+  "category": "cpu",
+  "brand": "AMD",
+  "name": "AMD Ryzen 7 5800XT",
+  "price": 190665
+ },
+ {
+  "part_id": 66,
+  "category": "cpu",
+  "brand": "Intel",
+  "name": "Intel Core i5-13400F",
+  "price": 206285
+ },
+ {
+  "part_id": 72,
+  "category": "cpu",
+  "brand": "AMD",
+  "name": "AMD Ryzen 5 8500G",
+  "price": 207688
+ },
+ {
+  "part_id": 78,
+  "category": "cpu",
+  "brand": "Intel",
+  "name": "Intel Core i3-12100F",
+  "price": 108202
+ },
+ {
+  "part_id": 84,
+  "category": "cpu",
+  "brand": "Intel",
+  "name": "Intel Core i7-14700KF",
+  "price": 427565
+ },
+ {
+  "part_id": 90,
+  "category": "cpu",
+  "brand": "Intel",
+  "name": "Intel Core i9-14900KF",
+  "price": 571953
+ },
+ {
+  "part_id": 96,
+  "category": "cpu",
+  "brand": "AMD",
+  "name": "AMD Ryzen 5 5600GT",
+  "price": 183855
+ },
+ {
+  "part_id": 102,
+  "category": "cpu",
+  "brand": "Intel",
+  "name": "Intel Core i7-8700K",
+  "price": 243778
+ },
+ {
+  "part_id": 108,
+  "category": "cpu",
+  "brand": "Intel",
+  "name": "Intel Core i9-9900K",
+  "price": 543394
+ },
+ {
+  "part_id": 114,
+  "category": "cpu",
+  "brand": "Intel",
+  "name": "Intel Core i7-7700K",
+  "price": 206585
+ },
+ {
+  "part_id": 528,
+  "category": "motherboard",
+  "brand": "ASUS",
+  "name": "Asus PRIME B650-PLUS WIFI",
+  "price": 217889
+ },
+ {
+  "part_id": 534,
+  "category": "motherboard",
+  "brand": "ASUS",
+  "name": "Asus TUF GAMING B850-PLUS WIFI",
+  "price": 296878
+ },
+ {
+  "part_id": 540,
+  "category": "motherboard",
+  "brand": "Gigabyte",
+  "name": "Gigabyte B550M K",
+  "price": 136175
+ },
+ {
+  "part_id": 546,
+  "category": "motherboard",
+  "brand": "Gigabyte",
+  "name": "Gigabyte X870 EAGLE WIFI7",
+  "price": 313221
+ },
+ {
+  "part_id": 552,
+  "category": "motherboard",
+  "brand": "MSI",
+  "name": "MSI MAG B850 TOMAHAWK MAX WIFI",
+  "price": 299602
+ },
+ {
+  "part_id": 558,
+  "category": "motherboard",
+  "brand": "Gigabyte",
+  "name": "Gigabyte B650 GAMING X AX V2",
+  "price": 251255
+ },
+ {
+  "part_id": 564,
+  "category": "motherboard",
+  "brand": "MSI",
+  "name": "MSI B450M-A PRO MAX II",
+  "price": 132226
+ },
+ {
+  "part_id": 570,
+  "category": "motherboard",
+  "brand": "MSI",
+  "name": "MSI PRO B760M-P DDR4",
+  "price": 136175
+ },
+ {
+  "part_id": 576,
+  "category": "motherboard",
+  "brand": "ASRock",
+  "name": "ASRock B850M Pro-A WiFi",
+  "price": 191999
+ },
+ {
+  "part_id": 582,
+  "category": "motherboard",
+  "brand": "ASUS",
+  "name": "Asus ROG STRIX B850-A GAMING WIFI",
+  "price": 325492
+ },
+ {
+  "part_id": 588,
+  "category": "motherboard",
+  "brand": "Gigabyte",
+  "name": "Gigabyte B850 GAMING WIFI6",
+  "price": 245127
+ },
+ {
+  "part_id": 594,
+  "category": "motherboard",
+  "brand": "ASRock",
+  "name": "ASRock B850M Pro RS WiFi",
+  "price": 204270
+ },
+ {
+  "part_id": 600,
+  "category": "motherboard",
+  "brand": "MSI",
+  "name": "MSI B650M GAMING PLUS WIFI",
+  "price": 298948
+ },
+ {
+  "part_id": 606,
+  "category": "motherboard",
+  "brand": "Gigabyte",
+  "name": "Gigabyte B550 GAMING X V2",
+  "price": 177032
+ },
+ {
+  "part_id": 1479,
+  "category": "ram",
+  "brand": "Corsair",
+  "name": "Corsair Vengeance RGB 32 GB [9ba0629c5ab7]",
+  "price": 129366
+ },
+ {
+  "part_id": 1485,
+  "category": "ram",
+  "brand": "Crucial",
+  "name": "Crucial Pro Overclocking 32 GB [a9b173d73dff]",
+  "price": 115747
+ },
+ {
+  "part_id": 1491,
+  "category": "ram",
+  "brand": "Corsair",
+  "name": "Corsair Vengeance RGB Pro 32 GB [cb8642ffd110]",
+  "price": 141623
+ },
+ {
+  "part_id": 1497,
+  "category": "ram",
+  "brand": "Kingston",
+  "name": "Kingston FURY Beast 32 GB [5439a0df32d7]",
+  "price": 167499
+ },
+ {
+  "part_id": 1503,
+  "category": "ram",
+  "brand": "Corsair",
+  "name": "Corsair Vengeance RGB Pro 16 GB [b69b3354999d]",
+  "price": 74890
+ },
+ {
+  "part_id": 1509,
+  "category": "ram",
+  "brand": "Corsair",
+  "name": "Corsair Vengeance RGB 32 GB [a6f27f4b8807]",
+  "price": 170223
+ },
+ {
+  "part_id": 1515,
+  "category": "ram",
+  "brand": "Corsair",
+  "name": "Corsair Vengeance 64 GB [2e529f7f76b3]",
+  "price": 272364
+ },
+ {
+  "part_id": 1521,
+  "category": "ram",
+  "brand": "Corsair",
+  "name": "Corsair Vengeance RGB 32 GB [2c8b830b84e9]",
+  "price": 129366
+ },
+ {
+  "part_id": 1527,
+  "category": "ram",
+  "brand": "Crucial",
+  "name": "Crucial Pro 32 GB [bb9f0e33cb37]",
+  "price": 107562
+ },
+ {
+  "part_id": 1533,
+  "category": "ram",
+  "brand": "Unknown",
+  "name": "Silicon Power XPOWER Zenith Gaming 32 GB [14fd55222b79]",
+  "price": 118471
+ },
+ {
+  "part_id": 1539,
+  "category": "ram",
+  "brand": "G.Skill",
+  "name": "G.Skill Trident Z5 RGB 32 GB [8cf9aeb4f47c]",
+  "price": 159328
+ },
+ {
+  "part_id": 1545,
+  "category": "ram",
+  "brand": "Corsair",
+  "name": "Corsair Vengeance 16 GB [bf7f43fd1b86]",
+  "price": 88496
+ },
+ {
+  "part_id": 1551,
+  "category": "ram",
+  "brand": "Crucial",
+  "name": "Crucial Pro 32 GB [e1a43049f14b]",
+  "price": 111661
+ },
+ {
+  "part_id": 1557,
+  "category": "ram",
+  "brand": "TeamGroup",
+  "name": "TEAMGROUP T-Create Classic 32 GB [c840505bb15a]",
+  "price": 102128
+ },
+ {
+  "part_id": 4138,
+  "category": "gpu",
+  "brand": "MSI",
+  "name": "MSI GeForce RTX 3060 Ventus 2X 12G",
+  "price": 408526
+ },
+ {
+  "part_id": 4144,
+  "category": "gpu",
+  "brand": "Gigabyte",
+  "name": "Gigabyte GAMING OC [a6acaf4a946e]",
+  "price": 994166
+ },
+ {
+  "part_id": 4150,
+  "category": "gpu",
+  "brand": "MSI",
+  "name": "MSI VENTUS 2X BLACK OC [bcd50aa12a58]",
+  "price": 612837
+ },
+ {
+  "part_id": 4156,
+  "category": "gpu",
+  "brand": "Intel",
+  "name": "Intel Limited Edition [c79dc601738f]",
+  "price": 394934
+ },
+ {
+  "part_id": 4162,
+  "category": "gpu",
+  "brand": "ASUS",
+  "name": "Asus TUF GAMING OC [6dc9131a7070]",
+  "price": 2131344
+ },
+ {
+  "part_id": 4168,
+  "category": "gpu",
+  "brand": "Gigabyte",
+  "name": "Gigabyte WINDFORCE SFF [5aef2e4d6fe6]",
+  "price": 1321033
+ },
+ {
+  "part_id": 4174,
+  "category": "gpu",
+  "brand": "XFX",
+  "name": "XFX GTS XXX",
+  "price": 217889
+ },
+ {
+  "part_id": 4180,
+  "category": "gpu",
+  "brand": "ASUS",
+  "name": "Asus DUAL OC [e07dec6bfcd4]",
+  "price": 653694
+ },
+ {
+  "part_id": 4186,
+  "category": "gpu",
+  "brand": "Gigabyte",
+  "name": "Gigabyte WINDFORCE [f316e35bc170]",
+  "price": 682321
+ },
+ {
+  "part_id": 4192,
+  "category": "gpu",
+  "brand": "Gigabyte",
+  "name": "Gigabyte WINDFORCE OC SFF [3691d33ed6e3]",
+  "price": 1184831
+ },
+ {
+  "part_id": 4198,
+  "category": "gpu",
+  "brand": "ASUS",
+  "name": "Asus DUAL OC V2",
+  "price": 503886
+ },
+ {
+  "part_id": 4204,
+  "category": "gpu",
+  "brand": "ASUS",
+  "name": "Asus DUAL EVO OC [0a16219aca6c]",
+  "price": 374506
+ },
+ {
+  "part_id": 4210,
+  "category": "gpu",
+  "brand": "NVIDIA",
+  "name": "NVIDIA Founders Edition [639171c44231]",
+  "price": 4080209
+ },
+ {
+  "part_id": 4216,
+  "category": "gpu",
+  "brand": "ASUS",
+  "name": "Asus PRIME [1dadc7361c6f]",
+  "price": 408553
+ },
+ {
+  "part_id": 5408,
+  "category": "storage",
+  "brand": "Samsung",
+  "name": "Samsung 990 Pro [df641dbaaec5]",
+  "price": 204270
+ },
+ {
+  "part_id": 5414,
+  "category": "storage",
+  "brand": "Samsung",
+  "name": "Samsung 990 EVO Plus [6ac000b6b975]",
+  "price": 177032
+ },
+ {
+  "part_id": 5420,
+  "category": "storage",
+  "brand": "Unknown",
+  "name": "Klevv CRAS C910 [b5bd6458eb5c]",
+  "price": 78976
+ },
+ {
+  "part_id": 5426,
+  "category": "storage",
+  "brand": "Western Digital",
+  "name": "Western Digital WD_Black SN850X [c7dd327e71b5]",
+  "price": 365463
+ },
+ {
+  "part_id": 5432,
+  "category": "storage",
+  "brand": "Western Digital",
+  "name": "Western Digital Blue SN580 [20d211f3dc0c]",
+  "price": 88509
+ },
+ {
+  "part_id": 5438,
+  "category": "storage",
+  "brand": "SK Hynix",
+  "name": "SK Hynix Platinum P41 [b02a6f4ce1a6]",
+  "price": 156604
+ },
+ {
+  "part_id": 5444,
+  "category": "storage",
+  "brand": "Samsung",
+  "name": "Samsung 870 Evo [c0ecd9a16f35]",
+  "price": 360901
+ },
+ {
+  "part_id": 5450,
+  "category": "storage",
+  "brand": "Kingston",
+  "name": "Kingston NV2 [c916877eba9d]",
+  "price": 89572
+ },
+ {
+  "part_id": 5456,
+  "category": "storage",
+  "brand": "Samsung",
+  "name": "Samsung 9100 PRO [b1125ce1582b]",
+  "price": 211079
+ },
+ {
+  "part_id": 5462,
+  "category": "storage",
+  "brand": "Samsung",
+  "name": "Samsung 870 Evo [31cdbbfb3fd2]",
+  "price": 74890
+ },
+ {
+  "part_id": 5468,
+  "category": "storage",
+  "brand": "Samsung",
+  "name": "Samsung 870 QVO [f66a6ea79a13]",
+  "price": 857977
+ },
+ {
+  "part_id": 5474,
+  "category": "storage",
+  "brand": "Kingston",
+  "name": "Kingston Fury Renegade [955891c6cd25]",
+  "price": 209731
+ },
+ {
+  "part_id": 5480,
+  "category": "storage",
+  "brand": "Samsung",
+  "name": "Samsung 970 Evo Plus [e95fe3a2c5c8]",
+  "price": 258691
+ },
+ {
+  "part_id": 5486,
+  "category": "storage",
+  "brand": "Crucial",
+  "name": "Crucial T705 [a95b318985f7]",
+  "price": 531123
+ },
+ {
+  "part_id": 7401,
+  "category": "psu",
+  "brand": "MSI",
+  "name": "MSI MAG A750GL PCIE5",
+  "price": 149794
+ },
+ {
+  "part_id": 7407,
+  "category": "psu",
+  "brand": "MSI",
+  "name": "MSI MAG A550BN",
+  "price": 74890
+ },
+ {
+  "part_id": 7413,
+  "category": "psu",
+  "brand": "Corsair",
+  "name": "Corsair SF750 (2024)",
+  "price": 245127
+ },
+ {
+  "part_id": 7419,
+  "category": "psu",
+  "brand": "MSI",
+  "name": "MSI MAG A850GL PCIE5 [36839b151d47]",
+  "price": 181118
+ },
+ {
+  "part_id": 7425,
+  "category": "psu",
+  "brand": "be quiet!",
+  "name": "be quiet! Pure Power 12 M [af7e67278cf0]",
+  "price": 134691
+ },
+ {
+  "part_id": 7431,
+  "category": "psu",
+  "brand": "Lian Li",
+  "name": "Lian Li SP",
+  "price": 174308
+ },
+ {
+  "part_id": 7437,
+  "category": "psu",
+  "brand": "Corsair",
+  "name": "Corsair HX1500i (2023)",
+  "price": 352716
+ },
+ {
+  "part_id": 7443,
+  "category": "psu",
+  "brand": "Montech",
+  "name": "Montech CENTURY II [6f1c355e4281]",
+  "price": 149672
+ },
+ {
+  "part_id": 7449,
+  "category": "psu",
+  "brand": "Gigabyte",
+  "name": "Gigabyte P650G",
+  "price": 95319
+ },
+ {
+  "part_id": 7455,
+  "category": "psu",
+  "brand": "NZXT",
+  "name": "NZXT C850 (2024)",
+  "price": 170223
+ },
+ {
+  "part_id": 7461,
+  "category": "psu",
+  "brand": "Seasonic",
+  "name": "SeaSonic Focus GX V4 ATX 3 (2024) [815559582989]",
+  "price": 217889
+ },
+ {
+  "part_id": 7467,
+  "category": "psu",
+  "brand": "Silverstone",
+  "name": "Silverstone HELA",
+  "price": 736769
+ },
+ {
+  "part_id": 7473,
+  "category": "psu",
+  "brand": "be quiet!",
+  "name": "be quiet! Dark Power Pro 13 [c9d278e1eb33]",
+  "price": 612714
+ },
+ {
+  "part_id": 7479,
+  "category": "psu",
+  "brand": "Unknown",
+  "name": "Apevia Galaxy [493a0d06ddab]",
+  "price": 95305
+ },
+ {
+  "part_id": 7967,
+  "category": "case",
+  "brand": "Montech",
+  "name": "Montech XR [e23928f591e6]",
+  "price": 113840
+ },
+ {
+  "part_id": 7973,
+  "category": "case",
+  "brand": "Lian Li",
+  "name": "Lian Li Lancool 207 [268ea93931a1]",
+  "price": 111661
+ },
+ {
+  "part_id": 7979,
+  "category": "case",
+  "brand": "Lian Li",
+  "name": "Lian Li A3-mATX [546402b226e9]",
+  "price": 99391
+ },
+ {
+  "part_id": 7985,
+  "category": "case",
+  "brand": "Lian Li",
+  "name": "Lian Li A3-mATX [4e2d69d22bd2]",
+  "price": 122556
+ },
+ {
+  "part_id": 7991,
+  "category": "case",
+  "brand": "Montech",
+  "name": "Montech AIR 903 BASE [92db1dd4c280]",
+  "price": 88496
+ },
+ {
+  "part_id": 7997,
+  "category": "case",
+  "brand": "Antec",
+  "name": "Antec C5 ARGB [6fcddabca968]",
+  "price": 156604
+ },
+ {
+  "part_id": 8003,
+  "category": "case",
+  "brand": "Cooler Master",
+  "name": "Cooler Master MasterBox NR200 [1cfca92a3bec]",
+  "price": 91642
+ },
+ {
+  "part_id": 8009,
+  "category": "case",
+  "brand": "Unknown",
+  "name": "MUSETEX Y6",
+  "price": 116414
+ },
+ {
+  "part_id": 8015,
+  "category": "case",
+  "brand": "Montech",
+  "name": "Montech X3 Mesh [c2adaf5e43ba]",
+  "price": 74890
+ },
+ {
+  "part_id": 8021,
+  "category": "case",
+  "brand": "Montech",
+  "name": "Montech XR Wood [a7d18d42c34a]",
+  "price": 108815
+ },
+ {
+  "part_id": 8027,
+  "category": "case",
+  "brand": "NZXT",
+  "name": "NZXT H6 Flow RGB [8d8184f3e06b]",
+  "price": 183814
+ },
+ {
+  "part_id": 8033,
+  "category": "case",
+  "brand": "Antec",
+  "name": "Antec FLUX PRO [3768492a4cf6]",
+  "price": 224698
+ },
+ {
+  "part_id": 8039,
+  "category": "case",
+  "brand": "Fractal Design",
+  "name": "Fractal Design North XL [cbe2160d6309]",
+  "price": 265528
+ },
+ {
+  "part_id": 8045,
+  "category": "case",
+  "brand": "Fractal Design",
+  "name": "Fractal Design North [ead06adf5acf]",
+  "price": 190651
+ },
+ {
+  "part_id": 9015,
+  "category": "cooler",
+  "brand": "Thermalright",
+  "name": "Thermalright Peerless Assassin 120 SE [f22b7ccffcc8]",
+  "price": 47530
+ },
+ {
+  "part_id": 9021,
+  "category": "cooler",
+  "brand": "NZXT",
+  "name": "NZXT Kraken 360",
+  "price": 245127
+ },
+ {
+  "part_id": 9027,
+  "category": "cooler",
+  "brand": "Thermalright",
+  "name": "Thermalright Phantom Spirit 120 SE",
+  "price": 48892
+ },
+ {
+  "part_id": 9033,
+  "category": "cooler",
+  "brand": "AMD",
+  "name": "AMD Wraith Prism",
+  "price": 84914
+ },
+ {
+  "part_id": 9039,
+  "category": "cooler",
+  "brand": "be quiet!",
+  "name": "be quiet! Dark Rock Pro 5",
+  "price": 136053
+ },
+ {
+  "part_id": 9045,
+  "category": "cooler",
+  "brand": "Corsair",
+  "name": "Corsair iCUE LINK TITAN 360 RX LCD [445f337fd598]",
+  "price": 265555
+ },
+ {
+  "part_id": 9051,
+  "category": "cooler",
+  "brand": "Noctua",
+  "name": "Noctua NH-L9A-AM5",
+  "price": 68026
+ },
+ {
+  "part_id": 9057,
+  "category": "cooler",
+  "brand": "Lian Li",
+  "name": "Lian Li Hydroshift LCD 360S [7740e4652051]",
+  "price": 245127
+ },
+ {
+  "part_id": 9063,
+  "category": "cooler",
+  "brand": "NZXT",
+  "name": "NZXT Kraken 240 RGB [82c6f60fa050]",
+  "price": 156604
+ },
+ {
+  "part_id": 9069,
+  "category": "cooler",
+  "brand": "Thermalright",
+  "name": "Thermalright Assassin Spirit 120 EVO",
+  "price": 34578
+ },
+ {
+  "part_id": 9075,
+  "category": "cooler",
+  "brand": "Corsair",
+  "name": "Corsair iCUE LINK TITAN 360 RX LCD [84e66339d941]",
+  "price": 299602
+ },
+ {
+  "part_id": 9081,
+  "category": "cooler",
+  "brand": "Noctua",
+  "name": "Noctua NH-D15 G2",
+  "price": 245072
+ },
+ {
+  "part_id": 9087,
+  "category": "cooler",
+  "brand": "Arctic",
+  "name": "ARCTIC Liquid Freezer III 280",
+  "price": 177032
+ },
+ {
+  "part_id": 9093,
+  "category": "cooler",
+  "brand": "Unknown",
+  "name": "ID-COOLING SE-214-XT ARGB [d390f67cb0bd]",
+  "price": 24487
+ }
+]

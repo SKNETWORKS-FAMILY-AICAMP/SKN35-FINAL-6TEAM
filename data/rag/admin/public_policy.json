@@ -1,0 +1,380 @@
+[
+ {
+  "chunk_key": "law_ecommerce:제2조:1",
+  "title": "전자상거래 등에서의 소비자보호에 관한 법률 (제21312호) 제2조(정의)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=466658",
+  "text": "제2조(정의) 이 법에서 사용하는 용어의 뜻은 다음과 같다. 1. \"전자상거래\"란 전자거래(「전자문서 및 전자거래 기본법」 제2조제5호에 따른 전자거래를 말한다. 이하 같다)의 방법으로 상행위(商行爲)를 하는 것을 말한다. 2. \"통신판매\"란 우편·전기통신, 그 밖에 총리령으로 정하는 방법으로 재화 또는 용역(일정한 시설을 이용하거나 용역을 제공받을 수 있는 권리를 포함한다. 이하 같다)의 판매에 관한 정보를 제공하고 소비자의 청약을 받아 재화 또는 용역(이하 \"재화등\"이라 한다)을 판매하는 것을 말한다. 다만, 「방문판매 등에 관한 법률」 제2조제3호에 따른 전화권유판매는 통신판매의 범위에서 제외한다. 3. \"통신판매업자\"란 통신판매를 업(業)으로 하는 자 또는 그와의 약정에 따라 통신판매업무를 수행하는 자를 말한다. 4. \"통신판매중개\"란 사이버몰(컴퓨터 등과 정보통신설비를 이용하여 재화등을 거래할 수 있도록 설정된 가상의 영업장을 말한다. 이하 같다)의 이용을 허락하거나 그 밖에 총리령으로 정하는 방법으로 거래 당사자 간의 통신판매를 알선하는 행위를 말한다. 5. \"소비자\"란 다음 각 목의 어느 하나에 해당하는 자를 말한다. 가. 사업자가 제공하는 재화 등을 소비생활을 위하여 사용(이용을 포함한다. 이하 같다)하는 자",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "정의",
+  "source_id": "law_ecommerce"
+ },
+ {
+  "chunk_key": "law_ecommerce:제2조:2",
+  "title": "전자상거래 등에서의 소비자보호에 관한 법률 (제21312호) 제2조(정의)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=466658",
+  "text": "제2조(정의) 나. 가목 외의 자로서 사실상 가목의 자와 같은 지위 및 거래조건으로 거래하는 자 등 대통령령으로 정하는 자 6. \"사업자\"란 물품을 제조(가공 또는 포장을 포함한다. 이하 같다)·수입·판매하거나 용역을 제공하는 자를 말한다. [전문개정 2012.2.17]",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "정의",
+  "source_id": "law_ecommerce"
+ },
+ {
+  "chunk_key": "law_ecommerce:제6조:1",
+  "title": "전자상거래 등에서의 소비자보호에 관한 법률 (제21312호) 제6조(거래기록의 보존 등)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=466658",
+  "text": "제6조(거래기록의 보존 등) ① 사업자는 전자상거래 및 통신판매에서의 표시·광고, 계약내용 및 그 이행 등 거래에 관한 기록을 상당한 기간 보존하여야 한다. 이 경우 소비자가 쉽게 거래기록을 열람·보존할 수 있는 방법을 제공하여야 한다. ② 제1항에 따라 사업자가 보존하여야 할 거래기록 및 그와 관련된 개인정보(성명·주소·전자우편주소 등 거래의 주체를 식별할 수 있는 정보로 한정한다)는 소비자가 개인정보의 이용에 관한 동의를 철회하는 경우에도 「개인정보 보호법」 등 대통령령으로 정하는 개인정보보호와 관련된 법률의 규정에도 불구하고 이를 보존할 수 있다. ③ 제1항에 따라 사업자가 보존하는 거래기록의 대상·범위·기간 및 소비자에게 제공하는 열람·보존의 방법 등에 관하여 필요한 사항은 대통령령으로 정한다. [전문개정 2012.2.17]",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "거래기록의 보존 등",
+  "source_id": "law_ecommerce"
+ },
+ {
+  "chunk_key": "law_ecommerce:제13조:1",
+  "title": "전자상거래 등에서의 소비자보호에 관한 법률 (제21312호) 제13조(신원 및 거래조건에 대한 정보의 제공)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=466658",
+  "text": "제13조(신원 및 거래조건에 대한 정보의 제공) ① 통신판매업자가 재화등의 거래에 관한 청약을 받을 목적으로 표시·광고를 할 때에는 그 표시·광고에 다음 각 호의 사항을 포함하여야 한다. 1. 상호 및 대표자 성명 2. 주소·전화번호·전자우편주소 3. 제12조에 따라 공정거래위원회 또는 특별자치시장·특별자치도지사·시장·군수·구청장에게 한 신고의 신고번호와 그 신고를 받은 기관의 이름 등 신고를 확인할 수 있는 사항 ② 통신판매업자는 소비자가 계약체결 전에 재화등에 대한 거래조건을 정확하게 이해하고 실수나 착오 없이 거래할 수 있도록 다음 각 호의 사항을 적절한 방법으로 표시·광고하거나 고지하여야 하며, 계약이 체결되면 계약자에게 다음 각 호의 사항이 기재된 계약내용에 관한 서면을 재화등을 공급할 때까지 교부하여야 한다. 다만, 계약자의 권리를 침해하지 아니하는 범위에서 대통령령으로 정하는 사유가 있는 경우에는 계약자를 갈음하여 재화등을 공급받는 자에게 계약내용에 관한 서면을 교부할 수 있다. 1. 재화등의 공급자 및 판매자의 상호, 대표자의 성명·주소 및 전화번호 등 2. 재화등의 명칭·종류 및 내용 2의2. 재화등의 정보에 관한 사항. 이 경우 제품에 표시된 기재로 계약내용에 관한 서면에의 기재를 갈음할 수 있다.",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "신원 및 거래조건에 대한 정보의 제공",
+  "source_id": "law_ecommerce"
+ },
+ {
+  "chunk_key": "law_ecommerce:제13조:2",
+  "title": "전자상거래 등에서의 소비자보호에 관한 법률 (제21312호) 제13조(신원 및 거래조건에 대한 정보의 제공)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=466658",
+  "text": "제13조(신원 및 거래조건에 대한 정보의 제공) 3. 재화등의 가격(가격이 결정되어 있지 아니한 경우에는 가격을 결정하는 구체적인 방법)과 그 지급방법 및 지급시기 4. 재화등의 공급방법 및 공급시기 5. 청약의 철회 및 계약의 해제(이하 \"청약철회등\"이라 한다)의 기한·행사방법 및 효과에 관한 사항(청약철회등의 권리를 행사하는 데에 필요한 서식을 포함한다) 6. 재화등의 교환·반품·보증과 그 대금 환불 및 환불의 지연에 따른 배상금 지급의 조건·절차 7. 전자매체로 공급할 수 있는 재화등의 전송·설치 등을 할 때 필요한 기술적 사항 8. 소비자피해보상의 처리, 재화등에 대한 불만 처리 및 소비자와 사업자 사이의 분쟁 처리에 관한 사항 9. 거래에 관한 약관(그 약관의 내용을 확인할 수 있는 방법을 포함한다) 10. 소비자가 구매의 안전을 위하여 원하는 경우에는 재화등을 공급받을 때까지 대통령령으로 정하는 제3자에게 그 재화등의 결제대금을 예치하는 것(이하 \"결제대금예치\"라 한다)의 이용을 선택할 수 있다는 사항 또는 통신판매업자의 제24조제1항에 따른 소비자피해보상보험계약등의 체결을 선택할 수 있다는 사항(제15조제1항에 따른 선지급식 통신판매의 경우에만 해당하며, 제24조제3항에 각 호의 어느 하나에 해당하는 거래를 하는 경우는 제외한다)",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "신원 및 거래조건에 대한 정보의 제공",
+  "source_id": "law_ecommerce"
+ },
+ {
+  "chunk_key": "law_ecommerce:제13조:3",
+  "title": "전자상거래 등에서의 소비자보호에 관한 법률 (제21312호) 제13조(신원 및 거래조건에 대한 정보의 제공)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=466658",
+  "text": "제13조(신원 및 거래조건에 대한 정보의 제공) 11. 그 밖에 소비자의 구매 여부 판단에 영향을 주는 거래조건 또는 소비자피해의 구제에 필요한 사항으로서 대통령령으로 정하는 사항 ③ 통신판매업자는 미성년자와 재화등의 거래에 관한 계약을 체결할 때에는 법정대리인이 그 계약에 동의하지 아니하면 미성년자 본인 또는 법정대리인이 그 계약을 취소할 수 있다는 내용을 미성년자에게 고지하여야 한다. ④ 공정거래위원회는 제1항 및 제2항에 따른 통신판매업자의 상호 등에 관한 사항, 재화등의 정보에 관한 사항과 거래조건에 대한 표시·광고 및 고지의 내용과 방법을 정하여 고시할 수 있다. 이 경우 거래방법이나 재화등의 특성을 고려하여 그 표시·광고 및 고지의 내용과 방법을 다르게 정할 수 있다. ⑤ 통신판매업자는 제2항에 따라 소비자에게 표시·광고하거나 고지한 거래조건을 신의를 지켜 성실하게 이행하여야 한다. ⑥ 통신판매업자는 재화등의 정기결제 대금이 증액되거나 재화등이 무상으로 공급된 후 유료 정기결제로 전환되는 경우에는 그 증액 또는 전환이 이루어지기 전 대통령령으로 정하는 기간 내에 그 증액 또는 전환의 일시, 변동 전후의 가격 및 결제방법에 대하여 소비자의 동의를 받고, 증액 또는 전환을 취소하거나 해지하기 위한 조건·방법과 그 효과를 소비자에게 고지하여야 한다. [전문개정 2012.2.17]",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "신원 및 거래조건에 대한 정보의 제공",
+  "source_id": "law_ecommerce"
+ },
+ {
+  "chunk_key": "law_ecommerce:제14조:1",
+  "title": "전자상거래 등에서의 소비자보호에 관한 법률 (제21312호) 제14조(청약확인 등)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=466658",
+  "text": "제14조(청약확인 등) ① 통신판매업자는 소비자로부터 재화등의 거래에 관한 청약을 받으면 청약 의사표시의 수신 확인 및 판매 가능 여부에 관한 정보를 소비자에게 신속하게 알려야 한다. ② 통신판매업자는 계약체결 전에 소비자가 청약내용을 확인하고, 정정하거나 취소할 수 있도록 적절한 절차를 갖추어야 한다. [전문개정 2012.2.17]",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "청약확인 등",
+  "source_id": "law_ecommerce"
+ },
+ {
+  "chunk_key": "law_ecommerce:제15조:1",
+  "title": "전자상거래 등에서의 소비자보호에 관한 법률 (제21312호) 제15조(재화등의 공급 등)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=466658",
+  "text": "제15조(재화등의 공급 등) ① 통신판매업자는 소비자가 청약을 한 날부터 7일 이내에 재화등의 공급에 필요한 조치를 하여야 하고, 소비자가 재화등을 공급받기 전에 미리 재화등의 대금을 전부 또는 일부 지급하는 통신판매(이하 \"선지급식 통신판매\"라 한다)의 경우에는 소비자가 그 대금을 전부 또는 일부 지급한 날부터 3영업일 이내에 재화등의 공급을 위하여 필요한 조치를 하여야 한다. 다만, 소비자와 통신판매업자 간에 재화등의 공급시기에 관하여 따로 약정한 것이 있는 경우에는 그러하지 아니하다. ② 통신판매업자는 청약을 받은 재화등을 공급하기 곤란하다는 것을 알았을 때에는 지체 없이 그 사유를 소비자에게 알려야 하고, 선지급식 통신판매의 경우에는 소비자가 그 대금의 전부 또는 일부를 지급한 날부터 3영업일 이내에 환급하거나 환급에 필요한 조치를 하여야 한다. ③ 통신판매업자는 소비자가 재화등의 공급 절차 및 진행 상황을 확인할 수 있도록 적절한 조치를 하여야 한다. 이 경우 공정거래위원회는 그 조치에 필요한 사항을 정하여 고시할 수 있다. ④ 제2항에 따라 선지급식 통신판매에서 재화등의 대금을 환급하거나 환급에 필요한 조치를 하여야 하는 경우에는 제18조제1항부터 제5항까지의 규정을 준용한다. [전문개정 2012.2.17] 제16조 삭제",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "재화등의 공급 등",
+  "source_id": "law_ecommerce"
+ },
+ {
+  "chunk_key": "law_ecommerce:제17조:1",
+  "title": "전자상거래 등에서의 소비자보호에 관한 법률 (제21312호) 제17조(청약철회등)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=466658",
+  "text": "제17조(청약철회등) ① 통신판매업자와 재화등의 구매에 관한 계약을 체결한 소비자는 다음 각 호의 기간(거래당사자가 다음 각 호의 기간보다 긴 기간으로 약정한 경우에는 그 기간을 말한다) 이내에 해당 계약에 관한 청약철회등을 할 수 있다. 1. 제13조제2항에 따른 계약내용에 관한 서면을 받은 날부터 7일. 다만, 그 서면을 받은 때보다 재화등의 공급이 늦게 이루어진 경우에는 재화등을 공급받거나 재화등의 공급이 시작된 날부터 7일 2. 제13조제2항에 따른 계약내용에 관한 서면을 받지 아니한 경우, 통신판매업자의 주소 등이 적혀 있지 아니한 서면을 받은 경우 또는 통신판매업자의 주소 변경 등의 사유로 제1호의 기간에 청약철회등을 할 수 없는 경우에는 통신판매업자의 주소를 안 날 또는 알 수 있었던 날부터 7일 3. 제21조제1항제1호 또는 제2호의 청약철회등에 대한 방해 행위가 있는 경우에는 그 방해 행위가 종료한 날부터 7일 ② 소비자는 다음 각 호의 어느 하나에 해당하는 경우에는 통신판매업자의 의사에 반하여 제1항에 따른 청약철회등을 할 수 없다. 다만, 통신판매업자가 제6항에 따른 조치를 하지 아니하는 경우에는 제2호부터 제5호까지의 규정에 해당하는 경우에도 청약철회등을 할 수 있다.",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "청약철회등",
+  "source_id": "law_ecommerce"
+ },
+ {
+  "chunk_key": "law_ecommerce:제17조:2",
+  "title": "전자상거래 등에서의 소비자보호에 관한 법률 (제21312호) 제17조(청약철회등)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=466658",
+  "text": "제17조(청약철회등) 1. 소비자에게 책임이 있는 사유로 재화등이 멸실되거나 훼손된 경우. 다만, 재화등의 내용을 확인하기 위하여 포장 등을 훼손한 경우는 제외한다. 2. 소비자의 사용 또는 일부 소비로 재화등의 가치가 현저히 감소한 경우 3. 시간이 지나 다시 판매하기 곤란할 정도로 재화등의 가치가 현저히 감소한 경우 4. 복제가 가능한 재화등의 포장을 훼손한 경우 5. 용역 또는 「문화산업진흥 기본법」 제2조제5호의 디지털콘텐츠의 제공이 개시된 경우. 다만, 가분적 용역 또는 가분적 디지털콘텐츠로 구성된 계약의 경우에는 제공이 개시되지 아니한 부분에 대하여는 그러하지 아니하다. 6. 그 밖에 거래의 안전을 위하여 대통령령으로 정하는 경우 ③ 소비자는 제1항 및 제2항에도 불구하고 재화등의 내용이 표시·광고의 내용과 다르거나 계약내용과 다르게 이행된 경우에는 그 재화등을 공급받은 날부터 3개월 이내, 그 사실을 안 날 또는 알 수 있었던 날부터 30일 이내에 청약철회등을 할 수 있다. ④ 제1항 또는 제3항에 따른 청약철회등을 서면으로 하는 경우에는 그 의사표시가 적힌 서면을 발송한 날에 그 효력이 발생한다.",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "청약철회등",
+  "source_id": "law_ecommerce"
+ },
+ {
+  "chunk_key": "law_ecommerce:제17조:3",
+  "title": "전자상거래 등에서의 소비자보호에 관한 법률 (제21312호) 제17조(청약철회등)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=466658",
+  "text": "제17조(청약철회등) ⑤ 제1항부터 제3항까지의 규정을 적용할 때 재화등의 훼손에 대하여 소비자의 책임이 있는지 여부, 재화등의 구매에 관한 계약이 체결된 사실 및 그 시기, 재화등의 공급사실 및 그 시기 등에 관하여 다툼이 있는 경우에는 통신판매업자가 이를 증명하여야 한다. ⑥ 통신판매업자는 제2항제2호부터 제5호까지의 규정에 따라 청약철회등이 불가능한 재화등의 경우에는 그 사실을 재화등의 포장이나 그 밖에 소비자가 쉽게 알 수 있는 곳에 명확하게 표시하거나 시험 사용 상품을 제공하는 등의 방법으로 청약철회등의 권리 행사가 방해받지 아니하도록 조치하여야 한다. 다만, 제2항제5호 중 디지털콘텐츠에 대하여 소비자가 청약철회등을 할 수 없는 경우에는 청약철회등이 불가능하다는 사실의 표시와 함께 대통령령으로 정하는 바에 따라 시험 사용 상품을 제공하는 등의 방법으로 청약철회등의 권리 행사가 방해받지 아니하도록 하여야 한다. [전문개정 2012.2.17]",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "청약철회등",
+  "source_id": "law_ecommerce"
+ },
+ {
+  "chunk_key": "law_ecommerce:제18조:1",
+  "title": "전자상거래 등에서의 소비자보호에 관한 법률 (제21312호) 제18조(청약철회등의 효과)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=466658",
+  "text": "제18조(청약철회등의 효과) ① 소비자는 제17조제1항 또는 제3항에 따라 청약철회등을 한 경우에는 이미 공급받은 재화등을 반환하여야 한다. 다만, 이미 공급받은 재화등이 용역 또는 디지털콘텐츠인 경우에는 그러하지 아니하다. ② 통신판매업자(소비자로부터 재화등의 대금을 받은 자 또는 소비자와 통신판매에 관한 계약을 체결한 자를 포함한다. 이하 제2항부터 제10항까지의 규정에서 같다)는 다음 각 호의 어느 하나에 해당하는 날부터 3영업일 이내에 이미 지급받은 재화등의 대금을 환급하여야 한다. 이 경우 통신판매업자가 소비자에게 재화등의 대금 환급을 지연한 때에는 그 지연기간에 대하여 연 100분의 40 이내의 범위에서 「은행법」에 따른 은행이 적용하는 연체금리 등 경제사정을 고려하여 대통령령으로 정하는 이율을 곱하여 산정한 지연이자(이하 \"지연배상금\"이라 한다)를 지급하여야 한다. 1. 통신판매업자가 재화를 공급한 경우에는 제1항 본문에 따라 재화를 반환받은 날 2. 통신판매업자가 용역 또는 디지털콘텐츠를 공급한 경우에는 제17조제1항 또는 제3항에 따라 청약철회등을 한 날 3. 통신판매업자가 재화등을 공급하지 아니한 경우에는 제17조제1항 또는 제3항에 따라 청약철회등을 한 날",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "청약철회등의 효과",
+  "source_id": "law_ecommerce"
+ },
+ {
+  "chunk_key": "law_ecommerce:제18조:2",
+  "title": "전자상거래 등에서의 소비자보호에 관한 법률 (제21312호) 제18조(청약철회등의 효과)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=466658",
+  "text": "제18조(청약철회등의 효과) ③ 통신판매업자는 제1항 및 제2항에 따라 재화등의 대금을 환급할 때 소비자가 「여신전문금융업법」 제2조제3호에 따른 신용카드나 그 밖에 대통령령으로 정하는 결제수단으로 재화등의 대금을 지급한 경우에는 지체 없이 해당 결제수단을 제공한 사업자(이하 \"결제업자\"라 한다)에게 재화등의 대금 청구를 정지하거나 취소하도록 요청하여야 한다. 다만, 통신판매업자가 결제업자로부터 해당 재화등의 대금을 이미 받은 때에는 지체 없이 그 대금을 결제업자에게 환급하고, 그 사실을 소비자에게 알려야 한다. ④ 제3항 단서에 따라 통신판매업자로부터 재화등의 대금을 환급받은 결제업자는 그 환급받은 금액을 지체 없이 소비자에게 환급하거나 환급에 필요한 조치를 하여야 한다. ⑤ 제3항 단서에 해당하는 통신판매업자 중 환급을 지연하여 소비자가 대금을 결제하게 한 통신판매업자는 그 지연기간에 대한 지연배상금을 소비자에게 지급하여야 한다. ⑥ 소비자는 통신판매업자가 제3항 단서에도 불구하고 정당한 사유 없이 결제업자에게 대금을 환급하지 아니하는 경우에는 결제업자에게 그 통신판매업자에 대한 다른 채무와 통신판매업자로부터 환급받을 금액을 상계(相計)할 것을 요청할 수 있다. 이 경우 결제업자는 대통령령으로 정하는 바에 따라 그 통신판매업자에 대한 다른 채무와 상계할 수 있다.",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "청약철회등의 효과",
+  "source_id": "law_ecommerce"
+ },
+ {
+  "chunk_key": "law_ecommerce:제18조:3",
+  "title": "전자상거래 등에서의 소비자보호에 관한 법률 (제21312호) 제18조(청약철회등의 효과)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=466658",
+  "text": "제18조(청약철회등의 효과) ⑦ 소비자는 결제업자가 제6항에 따른 상계를 정당한 사유 없이 게을리한 경우에는 결제업자에 대하여 대금의 결제를 거부할 수 있다. 이 경우 통신판매업자와 결제업자는 그 결제 거부를 이유로 그 소비자를 약정한 기일까지 채무를 변제하지 아니한 자로 처리하는 등 소비자에게 불이익을 주는 행위를 하여서는 아니 된다. ⑧ 제1항의 경우 통신판매업자는 이미 재화등이 일부 사용되거나 일부 소비된 경우에는 그 재화등의 일부 사용 또는 일부 소비에 의하여 소비자가 얻은 이익 또는 그 재화등의 공급에 든 비용에 상당하는 금액으로서 대통령령으로 정하는 범위의 금액을 소비자에게 청구할 수 있다. ⑨ 제17조제1항에 따른 청약철회등의 경우 공급받은 재화등의 반환에 필요한 비용은 소비자가 부담하며, 통신판매업자는 소비자에게 청약철회등을 이유로 위약금이나 손해배상을 청구할 수 없다. ⑩ 제17조제3항에 따른 청약철회등의 경우 재화등의 반환에 필요한 비용은 통신판매업자가 부담한다. ⑪ 통신판매업자, 재화등의 대금을 받은 자 또는 소비자와 통신판매에 관한 계약을 체결한 자가 동일인이 아닌 경우에 이들은 제17조제1항 및 제3항에 따른 청약철회등에 의한 제1항부터 제7항까지의 규정에 따른 재화등의 대금 환급과 관련한 의무의 이행에 대하여 연대하여 책임을 진다.",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "청약철회등의 효과",
+  "source_id": "law_ecommerce"
+ },
+ {
+  "chunk_key": "law_ecommerce:제18조:4",
+  "title": "전자상거래 등에서의 소비자보호에 관한 법률 (제21312호) 제18조(청약철회등의 효과)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=466658",
+  "text": "제18조(청약철회등의 효과) [전문개정 2012.2.17]",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "청약철회등의 효과",
+  "source_id": "law_ecommerce"
+ },
+ {
+  "chunk_key": "law_ecommerce:제19조:1",
+  "title": "전자상거래 등에서의 소비자보호에 관한 법률 (제21312호) 제19조(손해배상청구금액의 제한 등)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=466658",
+  "text": "제19조(손해배상청구금액의 제한 등) ① 소비자에게 책임이 있는 사유로 재화등의 판매에 관한 계약이 해제된 경우 통신판매업자가 소비자에게 청구하는 손해배상액은 다음 각 호의 구분에 따라 정한 금액에 대금미납에 따른 지연배상금을 더한 금액을 초과할 수 없다. 1. 공급한 재화등이 반환된 경우: 다음 각 목의 금액 중 큰 금액 가. 반환된 재화등의 통상 사용료 또는 그 사용으로 통상 얻을 수 있는 이익에 해당하는 금액 나. 반환된 재화등의 판매가액(販賣價額)에서 그 재화등이 반환된 당시의 가액을 뺀 금액 2. 공급한 재화등이 반환되지 아니한 경우: 그 재화등의 판매가액에 해당하는 금액 ② 공정거래위원회는 통신판매업자와 소비자 간의 손해배상청구에 따른 분쟁의 원활한 해결을 위하여 필요하면 제1항에 따른 손해배상액을 산정하기 위한 기준을 정하여 고시할 수 있다. [전문개정 2012.2.17]",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "손해배상청구금액의 제한 등",
+  "source_id": "law_ecommerce"
+ },
+ {
+  "chunk_key": "law_ecommerce:제21조:1",
+  "title": "전자상거래 등에서의 소비자보호에 관한 법률 (제21312호) 제21조(금지행위)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=466658",
+  "text": "제21조(금지행위) ① 전자상거래를 하는 사업자 또는 통신판매업자는 다음 각 호의 어느 하나에 해당하는 행위를 하여서는 아니 된다. 1. 거짓 또는 과장된 사실을 알리거나 기만적 방법을 사용하여 소비자를 유인 또는 소비자와 거래하거나 청약철회등 또는 계약의 해지를 방해하는 행위 2. 청약철회등을 방해할 목적으로 주소, 전화번호, 인터넷도메인 이름 등을 변경하거나 폐지하는 행위 3. 분쟁이나 불만처리에 필요한 인력 또는 설비의 부족을 상당기간 방치하여 소비자에게 피해를 주는 행위 4. 소비자의 청약이 없음에도 불구하고 일방적으로 재화등을 공급하고 그 대금을 청구하거나 재화등의 공급 없이 대금을 청구하는 행위 5. 소비자가 재화를 구매하거나 용역을 제공받을 의사가 없음을 밝혔음에도 불구하고 전화, 팩스, 컴퓨터통신 또는 전자우편 등을 통하여 재화를 구매하거나 용역을 제공받도록 강요하는 행위 6. 본인의 허락을 받지 아니하거나 허락받은 범위를 넘어 소비자에 관한 정보를 이용하는 행위. 다만, 다음 각 목의 어느 하나에 해당하는 경우는 제외한다. 가. 재화등의 배송 등 소비자와의 계약을 이행하기 위하여 불가피한 경우로서 대통령령으로 정하는 경우 나. 재화등의 거래에 따른 대금정산을 위하여 필요한 경우",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "금지행위",
+  "source_id": "law_ecommerce"
+ },
+ {
+  "chunk_key": "law_ecommerce:제21조:2",
+  "title": "전자상거래 등에서의 소비자보호에 관한 법률 (제21312호) 제21조(금지행위)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=466658",
+  "text": "제21조(금지행위) 다. 도용방지를 위하여 본인 확인에 필요한 경우로서 대통령령으로 정하는 경우 라. 법률의 규정 또는 법률에 따라 필요한 불가피한 사유가 있는 경우 7. 소비자의 동의를 받지 아니하거나 총리령으로 정하는 방법에 따라 쉽고 명확하게 소비자에게 설명·고지하지 아니하고 컴퓨터프로그램 등이 설치되게 하는 행위 ② 공정거래위원회는 이 법 위반행위를 방지하고 소비자피해를 예방하기 위하여 전자상거래를 하는 사업자 또는 통신판매업자가 준수하여야 할 기준을 정하여 고시할 수 있다. [전문개정 2012.2.17]",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "금지행위",
+  "source_id": "law_ecommerce"
+ },
+ {
+  "chunk_key": "law_ecommerce:제22조:1",
+  "title": "전자상거래 등에서의 소비자보호에 관한 법률 (제21312호) 제22조(휴업기간 등에서의 청약철회등의 업무처리 등)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=466658",
+  "text": "제22조(휴업기간 등에서의 청약철회등의 업무처리 등) ① 통신판매업자는 휴업기간이나 영업정지기간에도 제17조제1항 및 제3항에 따른 청약철회등의 업무와 제18조제1항부터 제5항까지의 규정에 따른 청약철회등에 따른 대금 환급과 관련된 업무를 계속하여야 한다. ② 통신판매업자가 폐업신고를 하지 아니한 상태에서 파산선고를 받는 등 실질적으로 영업을 할 수 없는 것으로 판단되는 경우에는 제12조제1항에 따른 신고를 받은 공정거래위원회 또는 특별자치시장·특별자치도지사·시장·군수·구청장은 직권으로 신고사항을 말소할 수 있다. [전문개정 2012.2.17] === 제3장 소비자 권익의 보호 ===",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "휴업기간 등에서의 청약철회등의 업무처리 등",
+  "source_id": "law_ecommerce"
+ },
+ {
+  "chunk_key": "law_ecommerce:제33조:1",
+  "title": "전자상거래 등에서의 소비자보호에 관한 법률 (제21312호) 제33조(소비자피해 분쟁조정의 요청)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=466658",
+  "text": "제33조(소비자피해 분쟁조정의 요청) ① 공정거래위원회, 시·도지사 또는 시장·군수·구청장은 전자상거래 또는 통신판매에서의 이 법 위반행위와 관련하여 소비자의 피해구제신청이 있는 경우에는 제31조에 따른 시정권고 또는 제32조에 따른 시정조치 등을 하기 전에 전자상거래 또는 통신판매에서의 소비자보호 관련 업무를 수행하는 기관이나 단체 등 대통령령으로 정하는 소비자피해 분쟁조정기구(이하 \"소비자피해 분쟁조정기구\"라 한다)에 조정을 의뢰할 수 있다. ② 공정거래위원회, 시·도지사 또는 시장·군수·구청장은 소비자피해 분쟁조정기구의 권고안 또는 조정안을 당사자가 수락하고 이행한 경우에는 제32조에 따른 시정조치를 하지 아니한다는 뜻을 당사자에게 알려야 한다. ③ 소비자피해 분쟁조정기구의 권고안 또는 조정안을 당사자가 수락하고 이행한 경우에는 대통령령으로 정하는 바에 따라 제32조에 따른 시정조치를 하지 아니한다. ④ 공정거래위원회는 제1항에 따라 분쟁조정을 의뢰하는 경우에는 예산의 범위에서 그 분쟁조정에 필요한 예산을 지원할 수 있다. ⑤ 소비자피해 분쟁조정기구는 분쟁의 조정이 이루어진 경우에는 그 결과를, 조정이 이루어지지 아니한 경우에는 그 경위를 지체 없이 조정을 의뢰한 공정거래위원회, 시·도지사 또는 시장·군수·구청장에게 보고하여야 한다. [전문개정 2012.2.17]",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "소비자피해 분쟁조정의 요청",
+  "source_id": "law_ecommerce"
+ },
+ {
+  "chunk_key": "law_ecommerce:제35조:1",
+  "title": "전자상거래 등에서의 소비자보호에 관한 법률 (제21312호) 제35조(소비자에게 불리한 계약의 금지)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=466658",
+  "text": "제35조(소비자에게 불리한 계약의 금지) 제17조부터 제19조까지의 규정을 위반한 약정으로서 소비자에게 불리한 것은 효력이 없다. [전문개정 2012.2.17]",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "소비자에게 불리한 계약의 금지",
+  "source_id": "law_ecommerce"
+ },
+ {
+  "chunk_key": "law_consumer_basic:제4조:1",
+  "title": "소비자기본법 (제14139호) 제4조(소비자의 기본적 권리)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=409479",
+  "text": "제4조(소비자의 기본적 권리) 소비자는 다음 각 호의 기본적 권리를 가진다. 1. 물품 또는 용역(이하 \"물품등\"이라 한다)으로 인한 생명·신체 또는 재산에 대한 위해로부터 보호받을 권리 2. 물품등을 선택함에 있어서 필요한 지식 및 정보를 제공받을 권리 3. 물품등을 사용함에 있어서 거래상대방·구입장소·가격 및 거래조건 등을 자유로이 선택할 권리 4. 소비생활에 영향을 주는 국가 및 지방자치단체의 정책과 사업자의 사업활동 등에 대하여 의견을 반영시킬 권리 5. 물품등의 사용으로 인하여 입은 피해에 대하여 신속·공정한 절차에 따라 적절한 보상을 받을 권리 6. 합리적인 소비생활을 위하여 필요한 교육을 받을 권리 7. 소비자 스스로의 권익을 증진하기 위하여 단체를 조직하고 이를 통하여 활동할 수 있는 권리 8. 안전하고 쾌적한 소비생활 환경에서 소비할 권리",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "소비자의 기본적 권리",
+  "source_id": "law_consumer_basic"
+ },
+ {
+  "chunk_key": "law_consumer_basic:제5조:1",
+  "title": "소비자기본법 (제14139호) 제5조(소비자의 책무)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=409479",
+  "text": "제5조(소비자의 책무) ①소비자는 사업자 등과 더불어 자유시장경제를 구성하는 주체임을 인식하여 물품등을 올바르게 선택하고, 제4조의 규정에 따른 소비자의 기본적 권리를 정당하게 행사하여야 한다. ②소비자는 스스로의 권익을 증진하기 위하여 필요한 지식과 정보를 습득하도록 노력하여야 한다. ③소비자는 자주적이고 합리적인 행동과 자원절약적이고 환경친화적인 소비생활을 함으로써 소비생활의 향상과 국민경제의 발전에 적극적인 역할을 다하여야 한다. === 제3장 국가·지방자치단체 및 사업자의 책무 === ==== 제1절 국가 및 지방자치단체의 책무 등 ====",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "소비자의 책무",
+  "source_id": "law_consumer_basic"
+ },
+ {
+  "chunk_key": "law_consumer_basic:제15조:1",
+  "title": "소비자기본법 (제14139호) 제15조(개인정보의 보호)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=409479",
+  "text": "제15조(개인정보의 보호) ①국가 및 지방자치단체는 소비자가 사업자와의 거래에서 개인정보의 분실·도난·누출·변조 또는 훼손으로 인하여 부당한 피해를 입지 아니하도록 필요한 시책을 강구하여야 한다. ②국가는 제1항의 규정에 따라 소비자의 개인정보를 보호하기 위한 기준을 정하여야 한다.",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "개인정보의 보호",
+  "source_id": "law_consumer_basic"
+ },
+ {
+  "chunk_key": "law_consumer_basic:제16조:1",
+  "title": "소비자기본법 (제14139호) 제16조(소비자분쟁의 해결)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=409479",
+  "text": "제16조(소비자분쟁의 해결) ①국가 및 지방자치단체는 소비자의 불만이나 피해가 신속·공정하게 처리될 수 있도록 관련기구의 설치 등 필요한 조치를 강구하여야 한다. ②국가는 소비자와 사업자 사이에 발생하는 분쟁을 원활하게 해결하기 위하여 대통령령이 정하는 바에 따라 소비자분쟁해결기준을 제정할 수 있다. ③제2항의 규정에 따른 소비자분쟁해결기준은 분쟁당사자 사이에 분쟁해결방법에 관한 별도의 의사표시가 없는 경우에 한하여 분쟁해결을 위한 합의 또는 권고의 기준이 된다.",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "소비자분쟁의 해결",
+  "source_id": "law_consumer_basic"
+ },
+ {
+  "chunk_key": "law_consumer_basic:제19조:1",
+  "title": "소비자기본법 (제14139호) 제19조(사업자의 책무)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=409479",
+  "text": "제19조(사업자의 책무) ①사업자는 물품등으로 인하여 소비자에게 생명·신체 또는 재산에 대한 위해가 발생하지 아니하도록 필요한 조치를 강구하여야 한다. ②사업자는 물품등을 공급함에 있어서 소비자의 합리적인 선택이나 이익을 침해할 우려가 있는 거래조건이나 거래방법을 사용하여서는 아니 된다. ③사업자는 소비자에게 물품등에 대한 정보를 성실하고 정확하게 제공하여야 한다. ④사업자는 소비자의 개인정보가 분실·도난·누출·변조 또는 훼손되지 아니하도록 그 개인정보를 성실하게 취급하여야 한다. ⑤사업자는 물품등의 하자로 인한 소비자의 불만이나 피해를 해결하거나 보상하여야 하며, 채무불이행 등으로 인한 소비자의 손해를 배상하여야 한다.",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "사업자의 책무",
+  "source_id": "law_consumer_basic"
+ },
+ {
+  "chunk_key": "law_consumer_basic:제47조:1",
+  "title": "소비자기본법 (제14139호) 제47조(결함정보의 보고의무)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=409479",
+  "text": "제47조(결함정보의 보고의무) ①사업자는 소비자에게 제공한 물품등에 소비자의 생명·신체 또는 재산에 위해를 끼치거나 끼칠 우려가 있는 제조·설계 또는 표시 등의 중대한 결함이 있는 사실을 알게 된 때에는 그 결함의 내용을 소관 중앙행정기관의 장에게 보고(전자적 보고를 포함한다. 이하 같다)하여야 한다. ②제1항의 규정에 따른 보고를 받은 중앙행정기관의 장은 사업자가 보고한 결함의 내용에 관하여 제17조의 규정에 따른 시험·검사기관 또는 한국소비자원 등에 시험·검사를 의뢰하고, 시험·검사의 결과 그 물품등이 제49조 또는 제50조의 요건에 해당하는 경우에는 사업자에게 각각에 해당하는 규정에 따른 필요한 조치를 취하여야 한다. ③제1항의 규정에 따라 결함의 내용을 보고하여야 할 사업자는 다음 각 호와 같다. 1. 물품등을 제조·수입 또는 제공하는 자 2. 물품에 성명·상호 그 밖에 식별 가능한 기호 등을 부착함으로써 자신을 제조자로 표시한 자 3.「유통산업발전법」 제2조제3호의 규정에 따른 대규모점포 중 대통령령이 정하는 대규모점포를 설치하여 운영하는 자 4. 그 밖에 소비자의 생명·신체 및 재산에 위해를 끼치거나 끼칠 우려가 있는 물품등을 제조·수입·판매 또는 제공하는 자로서 대통령령이 정하는 자",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "결함정보의 보고의무",
+  "source_id": "law_consumer_basic"
+ },
+ {
+  "chunk_key": "law_consumer_basic:제47조:2",
+  "title": "소비자기본법 (제14139호) 제47조(결함정보의 보고의무)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=409479",
+  "text": "제47조(결함정보의 보고의무) ④제1항의 규정에 따라 사업자가 보고하여야 할 중대한 결함의 범위, 보고기한 및 보고절차 등에 관하여 필요한 사항은 대통령령으로 정한다.",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "결함정보의 보고의무",
+  "source_id": "law_consumer_basic"
+ },
+ {
+  "chunk_key": "law_consumer_basic:제48조:1",
+  "title": "소비자기본법 (제14139호) 제48조(물품등의 자진수거 등)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=409479",
+  "text": "제48조(물품등의 자진수거 등) 사업자는 소비자에게 제공한 물품등의 결함으로 인하여 소비자의 생명·신체 또는 재산에 위해를 끼치거나 끼칠 우려가 있는 경우에는 대통령령이 정하는 바에 따라 당해 물품등의 수거·파기·수리·교환·환급 또는 제조·수입·판매·제공의 금지 그 밖의 필요한 조치를 취하여야 한다.",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "물품등의 자진수거 등",
+  "source_id": "law_consumer_basic"
+ },
+ {
+  "chunk_key": "law_consumer_basic:제53조:1",
+  "title": "소비자기본법 (제14139호) 제53조(소비자상담기구의 설치·운영)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=409479",
+  "text": "제53조(소비자상담기구의 설치·운영) ①사업자 및 사업자단체는 소비자로부터 제기되는 의견이나 불만 등을 기업경영에 반영하고, 소비자의 피해를 신속하게 처리하기 위한 기구(이하 \"소비자상담기구\"라 한다)의 설치·운영에 적극 노력하여야 한다. ②사업자 및 사업자단체는 소비자의 불만 또는 피해의 상담을 위하여「국가기술자격법」에 따른 관련 자격이 있는 자 등 전담직원을 고용·배치하도록 적극 노력하여야 한다.",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "소비자상담기구의 설치·운영",
+  "source_id": "law_consumer_basic"
+ },
+ {
+  "chunk_key": "law_consumer_basic:제55조:1",
+  "title": "소비자기본법 (제14139호) 제55조(피해구제의 신청 등)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=409479",
+  "text": "제55조(피해구제의 신청 등) ①소비자는 물품등의 사용으로 인한 피해의 구제를 한국소비자원에 신청할 수 있다. ②국가·지방자치단체 또는 소비자단체는 소비자로부터 피해구제의 신청을 받은 때에는 한국소비자원에 그 처리를 의뢰할 수 있다. ③사업자는 소비자로부터 피해구제의 신청을 받은 때에는 다음 각 호의 어느 하나에 해당하는 경우에 한하여 한국소비자원에 그 처리를 의뢰할 수 있다. 1. 소비자로부터 피해구제의 신청을 받은 날부터 30일이 경과하여도 합의에 이르지 못하는 경우 2. 한국소비자원에 피해구제의 처리를 의뢰하기로 소비자와 합의한 경우 3. 그 밖에 한국소비자원의 피해구제의 처리가 필요한 경우로서 대통령령이 정하는 사유에 해당하는 경우 ④원장은 제1항의 규정에 따른 피해구제의 신청(제2항 및 제3항의 규정에 따른 피해구제의 의뢰를 포함한다. 이하 이 절에서 같다)을 받은 경우 그 내용이 한국소비자원에서 처리하는 것이 부적합하다고 판단되는 때에는 신청인에게 그 사유를 통보하고 그 사건의 처리를 중지할 수 있다.",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "피해구제의 신청 등",
+  "source_id": "law_consumer_basic"
+ },
+ {
+  "chunk_key": "law_consumer_basic:제57조:1",
+  "title": "소비자기본법 (제14139호) 제57조(합의권고)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=409479",
+  "text": "제57조(합의권고) 원장은 피해구제신청의 당사자에 대하여 피해보상에 관한 합의를 권고할 수 있다.",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "합의권고",
+  "source_id": "law_consumer_basic"
+ },
+ {
+  "chunk_key": "law_consumer_basic:제58조:1",
+  "title": "소비자기본법 (제14139호) 제58조(처리기간)",
+  "url": "https://ko.wikisource.org/w/index.php?oldid=409479",
+  "text": "제58조(처리기간) 원장은 제55조제1항 내지 제3항의 규정에 따라 피해구제의 신청을 받은 날부터 30일 이내에 제57조의 규정에 따른 합의가 이루어지지 아니하는 때에는 지체 없이 제60조의 규정에 따른 소비자분쟁조정위원회에 분쟁조정을 신청하여야 한다. 다만, 피해의 원인규명 등에 상당한 시일이 요구되는 피해구제신청사건으로서 대통령령이 정하는 사건에 대하여는 60일 이내의 범위에서 처리기간을 연장할 수 있다.",
+  "publisher": "대한민국 법률 (위키문헌 전재)",
+  "topic": "처리기간",
+  "source_id": "law_consumer_basic"
+ },
+ {
+  "chunk_key": "samsung_ssd_warranty:1",
+  "title": "Samsung Consumer Storage Warranty",
+  "url": "https://semiconductor.samsung.com/consumer-storage/support/warranty/",
+  "text": "Warranty | Support | Samsung Semiconductor Global Samsung ensures the best quality in all products and services beyond Samsung SSD Limited Warranty For All Samsung SSD to provide you the very best quality of service. Please carefully conditions of this Samsung SSD limited warranty statement (\"agreement”). This limited warranty shall not apply to any the limited warranty period, which duration is specified in In the event that a valid proof of purchase is not available, the limited warranty period will be determined by the date of normal use, for as long as You own the Product and during the",
+  "publisher": "Samsung Semiconductor",
+  "topic": "warranty",
+  "source_id": "samsung_ssd_warranty"
+ },
+ {
+  "chunk_key": "samsung_ssd_warranty:2",
+  "title": "Samsung Consumer Storage Warranty",
+  "url": "https://semiconductor.samsung.com/consumer-storage/support/warranty/",
+  "text": "limited warranty period, and subject to the conditions and either: (1) repair or replace the Product with new or refurbished the warranty claim is made to Samsung if Samsung is unable to repair or replace the Product. In the case of replacements, Samsung may replace Your Product with one that was previously warranty period for repaired and replaced products will be applied for the longest of the remainder of the original warranty period or ninety (90) days. The returned Product for replacement service to You. You should always back up important data. This warranty is B. Limited Warranty Condition (Period and TBW)",
+  "publisher": "Samsung Semiconductor",
+  "topic": "warranty",
+  "source_id": "samsung_ssd_warranty"
+ },
+ {
+  "chunk_key": "samsung_ssd_warranty:3",
+  "title": "Samsung Consumer Storage Warranty",
+  "url": "https://semiconductor.samsung.com/consumer-storage/support/warranty/",
+  "text": "for detailed information on JESD218 Standards. TBW means Terabytes Written. Warranty provides coverage for the stated time period or the TBW, whichever comes first. The warranty stated herein shall NOT apply if: (i) the Product was Samsung's warranty does NOT cover any costs and expenses relating replacements. Samsung's warranty also does NOT cover Products Product, including but not limited to, deep scratches; D. Warranty Limitations and Limitations of Liability limited to any implied warranties of merchantability, fitness for of trade. All expressed and implied warranties are limited in",
+  "publisher": "Samsung Semiconductor",
+  "topic": "warranty",
+  "source_id": "samsung_ssd_warranty"
+ },
+ {
+  "chunk_key": "samsung_ssd_warranty:4",
+  "title": "Samsung Consumer Storage Warranty",
+  "url": "https://semiconductor.samsung.com/consumer-storage/support/warranty/",
+  "text": "duration to the limited warranty period. This agreement contains limited remedy. in no event will Samsung's liability exceed the Samsung Portable-SSD Limited Warranty For All Samsung provide you the very best quality of service. Please carefully this Samsung SSD limited warranty statement (“agreement”). Samsung’s warranty does NOT cover any costs and expenses relating replacements. Samsung’s warranty also does NOT cover Products usage of trade. All expressed and implied warranties are limited in duration to the limited warranty period. This agreement of any limited remedy. In no event will Samsung’s liability exceed",
+  "publisher": "Samsung Semiconductor",
+  "topic": "warranty",
+  "source_id": "samsung_ssd_warranty"
+ },
+ {
+  "chunk_key": "samsung_ssd_warranty:5",
+  "title": "Samsung Consumer Storage Warranty",
+  "url": "https://semiconductor.samsung.com/consumer-storage/support/warranty/",
+  "text": "SAMSUNG Consumer Storage Warranty Statement WARRANTY STATEMENT (“AGREEMENT”). IF YOU DO NOT AGREE TO THE TERMS THIS LIMITED WARRANTY SHALL NOT APPLY TO ANY SAMSUNG PRODUCTS sealed packaging (“You”) that, during the Warranty Period set forth below, the product under normal use will be free from conform to the published specifications under normal use, as long (1) replace the product with another of equivalent or greater less any rebates. Proof of purchase showing information including, but not limited to, the date and place of purchase and the FOR YOUR WARRANTY CLAIM. SAMSUNG DISCLAIMS ALL OTHER EXPRESS AND IMPLIED WARRANTIES",
+  "publisher": "Samsung Semiconductor",
+  "topic": "warranty",
+  "source_id": "samsung_ssd_warranty"
+ },
+ {
+  "chunk_key": "samsung_ssd_warranty:6",
+  "title": "Samsung Consumer Storage Warranty",
+  "url": "https://semiconductor.samsung.com/consumer-storage/support/warranty/",
+  "text": "INCLUDING, BUT NOT LIMITED TO, ANY IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A LIMITED REMEDY. IN NO EVENT WILL SAMSUNG’S LIABILITY EXCEED THE AMOUNT PAID BY YOU FOR THE THE EXTENT PERMITTED, SUCH IMPLIED WARRANTIES ARE LIMITED TO THE DURATION OF THE EXPRESS This warranty will only apply to the types of products specified The Warranty Period on any replacement product will be the remaining portion of the Warranty Period given on Your components, whether authorised or not. This warranty is void if replacements, ownership of the original product will be product to You. Data recovery is not covered under this warranty",
+  "publisher": "Samsung Semiconductor",
+  "topic": "warranty",
+  "source_id": "samsung_ssd_warranty"
+ },
+ {
+  "chunk_key": "samsung_ssd_warranty:7",
+  "title": "Samsung Consumer Storage Warranty",
+  "url": "https://semiconductor.samsung.com/consumer-storage/support/warranty/",
+  "text": "and is not part of the replacement process. SAMSUNG is not liable SAMSUNG’s warranty does not cover products which, for example, product including, but not limited to, deep scratches Warranty service may not be provided unless the product is have region-specific warranty implications that may change the REMEDY AVAILABLE TO YOU FOR YOUR WARRANTY CLAIM. SAMSUNG DISCLAIMS LIMITED TO, ANY IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR THE FAILURE OF ESSENTIAL PURPOSE OF ANY LIMITED REMEDY. IN NO SUCH IMPLIED WARRANTIES ARE LIMITED TO THE DURATION OF THE EXPRESS examples of the warranty limitations below.",
+  "publisher": "Samsung Semiconductor",
+  "topic": "warranty",
+  "source_id": "samsung_ssd_warranty"
+ },
+ {
+  "chunk_key": "samsung_ssd_warranty:8",
+  "title": "Samsung Consumer Storage Warranty",
+  "url": "https://semiconductor.samsung.com/consumer-storage/support/warranty/",
+  "text": "By submitting this form, you are confirming you agree to share your personal information with Samsung to use for this business request. Samsung's web sites and communications are subject to Samsung's Privacy Policy. You can read our Privacy Policy and Cookie Policy for more information. These cookies collect information about how you use our website, for example which pages you visit most often. All information these cookies collect is used to improve how the website These cookies gather information about your browser habits. They remember that you've visited our website and share this information with other organizations such as advertisers.",
+  "publisher": "Samsung Semiconductor",
+  "topic": "warranty",
+  "source_id": "samsung_ssd_warranty"
+ },
+ {
+  "chunk_key": "samsung_ssd_warranty:9",
+  "title": "Samsung Consumer Storage Warranty",
+  "url": "https://semiconductor.samsung.com/consumer-storage/support/warranty/",
+  "text": "ad.doubleclick.net, adservice.google.com, adservice.google.ie, Cookies are small files that store information on your computer, TV, mobile phone, or other device.",
+  "publisher": "Samsung Semiconductor",
+  "topic": "warranty",
+  "source_id": "samsung_ssd_warranty"
+ }
+]
