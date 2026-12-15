@@ -68,6 +68,10 @@ def test_transcript_and_checkout_are_owned_idempotent_and_catalog_priced(monkeyp
                 "INSERT INTO buildwise_interior.catalog_items (company_id,category,sku,name,price,stock,color,specs) VALUES (%s,'bed','fixture','테스트 침대',20000,2,'white',JSON_OBJECT())",
                 (cid,),
             )
+            cur.execute(
+                "INSERT INTO buildwise_interior.catalog_items (company_id,category,sku,name,price,stock,color,specs) VALUES (%s,'desk','desk','테스트 책상',10000,3,'white',JSON_OBJECT())",
+                (cid,),
+            )
             customer = buyers[0]
             monkeypatch.setattr(
                 interior_consult,
@@ -175,7 +179,7 @@ def test_transcript_and_checkout_are_owned_idempotent_and_catalog_priced(monkeyp
                 )
                 item = {"role": "bed", "sku": "fixture", "unit_price": 20000}
                 order = {
-                    "items": [item],
+                    "items": [item, {"role": "desk", "sku": "desk", "unit_price": 10000}],
                     "session_id": sid,
                     "quote_id": qid,
                     "room_mm": [3000, 4000],
@@ -184,27 +188,43 @@ def test_transcript_and_checkout_are_owned_idempotent_and_catalog_priced(monkeyp
                 def post(data):
                     return client.post(ROOT + "/purchases", headers=WRITE, json=data)
 
+                def stock():
+                    cur.execute(
+                        "SELECT sku,stock FROM buildwise_interior.catalog_items WHERE company_id=%s",
+                        (cid,),
+                    )
+                    return dict(cur.fetchall())
+
                 assert post({**order, "items": [{**item, "unit_price": 1}]}).status_code == 409
                 assert client.get(ROOT + "/purchases").json() == []
                 assert post(order).status_code == 409
                 assert (
                     client.post(ROOT + "/quotes/confirm", json=order, headers=WRITE).json() == qid
                 )
+                assert stock() == {"fixture": 2, "desk": 3}
                 receipt = post(order)
                 assert receipt.is_success, receipt.text
                 assert receipt.json()["items"][0]["name"] == "테스트 침대"
+                assert stock() == {"fixture": 1, "desk": 2}
+                assert post(order).json() == receipt.json()
+                assert stock() == {"fixture": 1, "desk": 2}
+                next_order = {**order, "quote_id": str(uuid4())}
+                assert client.post(
+                    ROOT + "/quotes/confirm", json=next_order, headers=WRITE
+                ).is_success
                 cur.execute(
                     "UPDATE buildwise_interior.catalog_items SET stock=0 WHERE company_id=%s AND sku='fixture'",
                     (cid,),
                 )
                 assert post(order).json() == receipt.json()
-                assert post({**order, "quote_id": str(uuid4())}).status_code == 409
+                assert post(next_order).status_code == 409
+                assert stock() == {"fixture": 0, "desk": 2}
                 assert client.get(ROOT + "/purchases").json() == [receipt.json()]
                 cur.execute(
                     "SELECT COUNT(*) FROM buildwise_interior.reference_quote_items WHERE company_id=%s AND quote_id=%s",
                     (cid, qid),
                 )
-                assert cur.fetchone() == (1,)
+                assert cur.fetchone() == (2,)
                 customer = buyers[1]
                 assert client.get(path).json()["messages"] == []
                 assert client.get(ROOT + "/purchases").json() == []

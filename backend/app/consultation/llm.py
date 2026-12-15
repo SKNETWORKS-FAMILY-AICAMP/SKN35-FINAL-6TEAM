@@ -11,8 +11,6 @@ from pydantic import BaseModel
 
 from app.core.config import REPO_ROOT
 
-MODEL = "gpt-5-mini"
-
 
 class ModelError(RuntimeError):
     """Provider error safe to display to a customer."""
@@ -20,6 +18,10 @@ class ModelError(RuntimeError):
 
 def settings():
     return {**dotenv_values(REPO_ROOT / ".env", interpolate=False), **os.environ}
+
+
+# Resolve once so the designer, advisor, and response validator use the same model.
+MODEL = (settings().get("BUILDWISE_CONSULTATION_MODEL") or "").strip() or "gpt-5.4-nano"
 
 
 def enabled():

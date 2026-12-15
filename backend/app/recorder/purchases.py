@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from app.contracts import pc_consult as c
 from app.db.connection import get_pooled_connection
 from app.db.reference_quotes import ReferenceQuoteConflict, effective_policy, price_quote
+from app.domains.hardware.pc_consultation.inventory import deduct_purchase_stock
 from app.recorder.privacy import mask_tree
 
 
@@ -44,9 +45,10 @@ def save(log, draft, original, run_id, *, preferences):
         )
         if not cur.fetchone():
             raise ReferenceQuoteConflict("구매자의 상담 기록을 확인할 수 없습니다.")
+        # The session lock serializes retries. Locking a missing quote also locks other inserts.
         cur.execute(
             "SELECT consent_snapshot FROM reference_quotes WHERE company_id=%s AND session_id=%s"
-            " AND quote_id=%s FOR UPDATE",
+            " AND quote_id=%s",
             (log.company_id, log.id, draft.quote_id),
         )
         if row := cur.fetchone():
@@ -89,6 +91,7 @@ def save(log, draft, original, run_id, *, preferences):
             "fees_applied": False,
         }
         receipt = c.PurchaseOut.model_validate(snapshot)
+        deduct_purchase_stock(cur, log.company_id, draft.items)
         cur.execute(
             "INSERT INTO reference_quotes (company_id,session_id,requirement_version,quote_id,"
             "quote_version,policy_id,status,currency,subtotal,total_amount,fee_breakdown,"

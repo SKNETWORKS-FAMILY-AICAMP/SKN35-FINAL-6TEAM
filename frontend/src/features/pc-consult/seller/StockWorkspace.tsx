@@ -182,10 +182,12 @@ export function StockList({
   domain,
   onAccessLost,
   disabled,
+  readOnly = false,
 }: {
   domain: AdminDomain;
   onAccessLost: (status: number) => void;
   disabled: boolean;
+  readOnly?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
@@ -256,6 +258,11 @@ export function StockList({
         <button className="stock-primary" type="submit" disabled={disabled}>
           검색
         </button>
+        {readOnly && (
+          <button type="button" onClick={reload} disabled={disabled || !current}>
+            새로고침
+          </button>
+        )}
       </form>
       {!current && <p role="status">상품을 불러오고 있습니다.</p>}
       {current && "error" in current && (
@@ -274,22 +281,33 @@ export function StockList({
           <table aria-label="상품 재고 목록">
             <thead>
               <tr>
+                {readOnly && <th scope="col">부품 번호</th>}
                 <th scope="col">상품명</th>
                 <th scope="col">현재 재고</th>
-                <th scope="col">재고 수량 수정</th>
+                {!readOnly && <th scope="col">재고 수량 수정</th>}
               </tr>
             </thead>
             <tbody>
               {page.items.map((part) => (
-                <StockRow
-                  key={part.part_id}
-                  domain={domain}
-                  part={part}
-                  onSaved={updateRow}
-                  onAccessLost={onAccessLost}
-                  onReload={reload}
-                  disabled={disabled}
-                />
+                <tr key={part.part_id}>
+                  {readOnly && <td>{part.part_id}</td>}
+                  <th scope="row">{part.name}</th>
+                  <td>
+                    {part.stock_quantity === null
+                      ? "미확인"
+                      : `${part.stock_quantity.toLocaleString("ko-KR")}개`}
+                  </td>
+                  {!readOnly && (
+                    <StockEditor
+                      domain={domain}
+                      part={part}
+                      onSaved={updateRow}
+                      onAccessLost={onAccessLost}
+                      onReload={reload}
+                      disabled={disabled}
+                    />
+                  )}
+                </tr>
               ))}
             </tbody>
           </table>
@@ -320,7 +338,7 @@ export function StockList({
   );
 }
 
-function StockRow({
+function StockEditor({
   domain,
   part,
   onSaved,
@@ -391,64 +409,56 @@ function StockRow({
   }
 
   return (
-    <tr>
-      <th scope="row">{part.name}</th>
-      <td>
-        {part.stock_quantity === null
-          ? "미확인"
-          : `${part.stock_quantity.toLocaleString("ko-KR")}개`}
-      </td>
-      <td>
-        <form className="stock-edit" onSubmit={(event) => void save(event)}>
-          <button
-            type="button"
-            aria-label={`${part.name} 재고 1개 감소`}
-            disabled={locked || quantity === null || quantity === 0}
-            onClick={() => quantity !== null && changeDraft(String(quantity - 1))}
-          >
-            −1
-          </button>
-          <input
-            aria-label={`${part.name} 재고 수량`}
-            aria-invalid={invalid || undefined}
-            inputMode="numeric"
-            maxLength={10}
-            value={draft}
-            placeholder="미확인"
-            onChange={(event) => changeDraft(event.target.value)}
-            disabled={locked}
-          />
-          <button
-            type="button"
-            aria-label={`${part.name} 재고 1개 증가`}
-            disabled={locked || quantity === null || quantity === MAX_QUANTITY}
-            onClick={() => quantity !== null && changeDraft(String(quantity + 1))}
-          >
-            +1
-          </button>
-          <button className="stock-primary" type="submit" disabled={!canSave}>
-            {pending ? "저장 중" : "저장"}
-          </button>
-        </form>
-        {invalid && (
-          <p className="stock-validation" role="alert">
-            0부터 4,294,967,295까지 정수를 입력해 주세요.
-          </p>
-        )}
-        {message && (
-          <p
-            className={message.error ? "stock-validation" : "stock-success"}
-            role={message.error ? "alert" : "status"}
-          >
-            {message.text}
-          </p>
-        )}
-        {stale && (
-          <button className="stock-reload" type="button" disabled={disabled} onClick={onReload}>
-            재고 다시 불러오기
-          </button>
-        )}
-      </td>
-    </tr>
+    <td>
+      <form className="stock-edit" onSubmit={(event) => void save(event)}>
+        <button
+          type="button"
+          aria-label={`${part.name} 재고 1개 감소`}
+          disabled={locked || quantity === null || quantity === 0}
+          onClick={() => quantity !== null && changeDraft(String(quantity - 1))}
+        >
+          −1
+        </button>
+        <input
+          aria-label={`${part.name} 재고 수량`}
+          aria-invalid={invalid || undefined}
+          inputMode="numeric"
+          maxLength={10}
+          value={draft}
+          placeholder="미확인"
+          onChange={(event) => changeDraft(event.target.value)}
+          disabled={locked}
+        />
+        <button
+          type="button"
+          aria-label={`${part.name} 재고 1개 증가`}
+          disabled={locked || quantity === null || quantity === MAX_QUANTITY}
+          onClick={() => quantity !== null && changeDraft(String(quantity + 1))}
+        >
+          +1
+        </button>
+        <button className="stock-primary" type="submit" disabled={!canSave}>
+          {pending ? "저장 중" : "저장"}
+        </button>
+      </form>
+      {invalid && (
+        <p className="stock-validation" role="alert">
+          0부터 4,294,967,295까지 정수를 입력해 주세요.
+        </p>
+      )}
+      {message && (
+        <p
+          className={message.error ? "stock-validation" : "stock-success"}
+          role={message.error ? "alert" : "status"}
+        >
+          {message.text}
+        </p>
+      )}
+      {stale && (
+        <button className="stock-reload" type="button" disabled={disabled} onClick={onReload}>
+          재고 다시 불러오기
+        </button>
+      )}
+    </td>
   );
 }

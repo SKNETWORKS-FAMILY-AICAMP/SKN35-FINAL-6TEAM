@@ -3,8 +3,10 @@
 import json
 from unittest.mock import Mock
 
+import compare_furniture as comparison
 import judge
 import pytest
+import reevaluate_furniture as reevaluation
 from audit_furniture import summarize as audit
 from cases import HERE, MODEL, dump, read
 from compare_furniture import summarize as compare_furniture
@@ -70,6 +72,7 @@ def test_review_splits_furniture_and_reuses_identical_text(monkeypatch):
     )
     (item,) = json.loads(budget.send.call_args.args[1]["input"])
     assert item["rubric"] == judge.furniture_rubric()[k]
+    assert all(r["rubric_version"] == judge.FURNITURE_VERSION for r in rows)
     assert item["answers"] == {"q0a0": {"1": "문을 엽니다.", "2": "서랍을 뺍니다."}}
     assert {(r["mode"], r["code"]) for r in rows} == {
         ("first", "pass"),
@@ -78,6 +81,98 @@ def test_review_splits_furniture_and_reuses_identical_text(monkeypatch):
     with pytest.raises(ValueError, match="한 문항"):
         judge.assess([case, case], answers, {}, budget)
     budget.send.assert_called_once()
+
+
+def test_blind_review_swaps_the_two_answers_and_keeps_grades(monkeypatch):
+    case = next(c for c in read(HERE / "cases.jsonl") if c["id"] == "holdout-18")
+    old = {
+        "id": case["id"],
+        "model": MODEL,
+        "after": {"final": {"text": "시험 문장 A"}},
+    }
+    new = {"id": case["id"], "model": MODEL, "final": {"text": "시험 문장 B"}}
+    seen = []
+
+    def send(key, payload, label):
+        (item,) = json.loads(payload["input"])
+        assert "risk" in item["rubric"]
+        seen.append([a["1"] for a in item["answers"].values()])
+        raw = {
+            k: {
+                "decision": 1,
+                "action": int(a["1"].endswith("B")),
+                "risk": 0,
+                "why": "시험 근거",
+            }
+            for k, a in item["answers"].items()
+        }
+        return {
+            "model": MODEL,
+            "status": "completed",
+            "output": [
+                {
+                    "role": "assistant",
+                    "content": [{"type": "output_text", "text": json.dumps(raw)}],
+                }
+            ],
+        }
+
+    monkeypatch.setattr(llm, "settings", lambda: {"OPENAI_API_KEY": "fixture"})
+    for run in (1, 2):
+        result = reevaluation.grade_finals(
+            case,
+            old,
+            new,
+            {d: "테스트 문서" for d in case["gold"]},
+            Mock(send=send),
+            run,
+        )
+        assert (
+            result["previous"]["code"] == "partial"
+            and result["current"]["code"] == "pass"
+        )
+    assert seen[0] == seen[1][::-1]
+
+
+def test_replay_keeps_service_added_guidance_and_citation(monkeypatch):
+    def capture(schema, *args, **kwargs):
+        reply = schema(text="앉은 눈높이를 확인하세요.", citations=[0])
+        comparison.state.edited = False
+        comparison.state.outputs.append(reply)
+        return reply
+
+    monkeypatch.setattr(llm, "generate", capture)
+    monkeypatch.setattr(comparison.generation, "local_enabled", lambda: False)
+    data = {
+        "conditions": {},
+        "facts": {},
+        "cards": [
+            {
+                "key": "fixture",
+                "title": "시험용 가림판",
+                "text": "호환 확인",
+                "topics": ["책상 부착형 스크린"],
+                "sources": [{"title": "가상 출처", "url": "https://example.test"}],
+            }
+        ],
+    }
+    case = {"id": "fixture", "turns": ["책상에 가림판을 붙여도 될까요?"]}
+    result = comparison.replay(
+        case, data, {"model": MODEL}, comparison.generation, False
+    )
+    assert result["final"]["text"].endswith(result["draft"]["text"])
+    assert "장착부" in result["final"]["text"]
+    assert result["final"]["cited"] == ["fixture"]
+
+
+def test_frozen_furniture_review_rejects_missing_or_unpaired_scores():
+    rows = read(HERE / "furniture_57_v2.jsonl")
+    assert len(reevaluation.summarize(rows)) == 57
+    with pytest.raises(ValueError, match="누락"):
+        reevaluation.summarize(rows[:-1])
+    rows[0]["reviews"].pop()
+    with pytest.raises(ValueError, match="회차"):
+        reevaluation.summarize(rows)
 
 
 def test_saved_audit_covers_exact_changed_answers():
