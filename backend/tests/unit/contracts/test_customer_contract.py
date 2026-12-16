@@ -46,7 +46,9 @@ def test_customer_session_response_contains_only_public_identity_fields():
         pytest.param("get", "/api/interior-consult/purchases", id="interior-purchases-read"),
         pytest.param("post", "/api/interior-consult/purchases", id="interior-purchase"),
         pytest.param("post", "/api/interior-consult/quotes/confirm", id="interior-quote-confirm"),
-        pytest.param("get", "/api/interior-consult/sessions/{session_id}/messages", id="interior-history"),
+        pytest.param(
+            "get", "/api/interior-consult/sessions/{session_id}/messages", id="interior-history"
+        ),
         pytest.param("get", "/api/pc-consult/purchases", id="pc-purchases-read"),
         pytest.param("post", "/api/pc-consult/sessions/{session_id}/purchases", id="pc-purchase"),
     ],

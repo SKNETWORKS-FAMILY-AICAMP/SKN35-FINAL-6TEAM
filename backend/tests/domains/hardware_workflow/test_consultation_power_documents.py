@@ -4,6 +4,8 @@ from copy import deepcopy
 
 import pytest
 
+from tests.domains.hardware_workflow.cpu_example import RYZEN_7600
+
 
 def build():
     return {
@@ -21,9 +23,7 @@ def build():
         "cpu": dict(
             id=2,
             name="AMD Ryzen 5 7600",
-            brand="AMD",
-            model_number="Ryzen 5 7600",
-            source_key="amd-ryzen-5-7600",
+            **RYZEN_7600,
             power_draw_w=65,
             specs={"socket": "AM5"},
         ),

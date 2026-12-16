@@ -11,7 +11,7 @@ from app.domains.interior.consultation import __main__ as cli
 from app.domains.interior.consultation import retrieval
 from app.domains.interior.consultation.retrieval import COLLECTION, DEFAULT_CARDS, open_retriever
 from app.rag.qdrant_store import QdrantStore
-from tests.interior.test_consultation import FixtureEmbedder
+from tests.domains.interior.test_consultation import FixtureEmbedder
 
 
 def test_production_index_fingerprint_tracks_cards_and_model(tmp_path, monkeypatch):

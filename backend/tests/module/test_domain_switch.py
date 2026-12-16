@@ -9,8 +9,8 @@ from app.api import pc_admin_auth as auth
 from app.api.customers import STOREFRONTS
 from app.domains.hardware.pc_consultation import inventory
 from app.domains.interior import admin_inventory
-from tests.hardware_workflow.test_customer_api import client as client
-from tests.hardware_workflow.test_customer_api import customer_database as customer_database
+from tests.domains.hardware_workflow.test_customer_api import client as client
+from tests.domains.hardware_workflow.test_customer_api import customer_database as customer_database
 
 WRITE = {"X-Buildwise-Customer-Request": "1"}
 DIRECTIONS = [("pc", "interior"), ("interior", "pc")]

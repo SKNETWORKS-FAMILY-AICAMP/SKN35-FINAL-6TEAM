@@ -1,10 +1,12 @@
 import pytest
 
+from tests.domains.hardware_workflow.cpu_example import RYZEN_7600
+
 
 @pytest.fixture
 def selected_parts():
     return {
-        "cpu": {"source_key": "amd-ryzen-5-7600", "brand": "AMD", "model_number": "Ryzen 5 7600"},
+        "cpu": RYZEN_7600.copy(),
         "cooler": {
             "source_key": "cooler-thermalright-peerless-assassin-120-se",
             "brand": "Thermalright",

@@ -187,9 +187,9 @@ python "C:\sk-encoa\SKN35-FINAL-6TEAM\jjb\backend\tests\unit\run.py"
 
 실제 MySQL 연결, 인메모리 Qdrant 저장소, 전체 LangGraph 흐름을 검증하는 다음 파일은 단위 테스트에서 제외하고 `module` 통합 테스트 대상으로 관리합니다.
 
-- `backend/tests/hardware_data/test_mysql.py`
-- `backend/tests/rag/test_qdrant.py`
-- `backend/tests/hardware_workflow/test_graph.py`
+- `backend/tests/domains/hardware_data/test_mysql.py`
+- `backend/tests/rag_agent/test_qdrant.py`
+- `backend/tests/rag_agent/agent/test_graph.py`
 
 Playwright의 `frontend/e2e/smoke.spec.ts`는 `system_acceptance` 대상으로 관리합니다. 프론트 단위 테스트인 `frontend/src/features/office/officeState.test.ts`는 Docker 프론트 환경 또는 별도 Node 의존성 환경이 준비된 뒤 Vitest 카탈로그로 연결합니다.
 

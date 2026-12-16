@@ -1,5 +1,7 @@
 import pytest
 
+from tests.domains.hardware_workflow.cpu_example import RYZEN_7600
+
 
 @pytest.fixture
 def selected():
@@ -57,9 +59,7 @@ def qvl_selection(selected):
         model_number="TUF GAMING B850-PLUS WIFI",
     )
     selected["cpu"] = {
-        "source_key": "amd-ryzen-5-7600",
-        "brand": "AMD",
-        "model_number": "Ryzen 5 7600",
+        **RYZEN_7600,
         "specs": {"cpu_family": "Ryzen 7000"},
     }
     return selected

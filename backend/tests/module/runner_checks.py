@@ -42,7 +42,7 @@ def test_module_connection_cannot_commit():
 
 def test_mysql_registration_requires_readonly_node():
     root = Path(__file__).resolve().parents[3]
-    entry = {"testPath": "backend/tests/hardware_data/test_mysql.py"}
+    entry = {"testPath": "backend/tests/domains/hardware_data/test_mysql.py"}
     with pytest.raises(ValueError, match="SELECT"):
         build_targets(root, [entry])
     entry["testNodes"] = [MYSQL_READ]
