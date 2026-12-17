@@ -1,6 +1,6 @@
 """Domain changes through real routes and session stores, with an explicit fake DB."""
 
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
@@ -150,3 +150,52 @@ def test_admin_cookie_replay_cannot_query_other_domain(
     denied = client.get(other["path"], headers={"Cookie": f"{other['cookie']}={current['token']}"})
     domain_flow.equal("cross-domain administrator rejected", 401, denied.status_code)
     other["query"].assert_not_called()
+
+
+@pytest.mark.parametrize("source,target", DIRECTIONS)
+def test_revoked_target_token_after_switch(client, domain_flow, source, target):
+    """두 판매점에 로그인한 뒤 로그아웃한 쪽의 이전 토큰으로 세션을 복원할 수 없다."""
+    signup(client, source)
+    cookie = f"bw_customer_{target}"
+    previous = signup(client, target).cookies[cookie]
+    path = f"/api/customers/{target}/session"
+    assert client.get(path).status_code == 200
+    assert client.delete(path, headers=WRITE).status_code == 204
+    assert client.get(f"/api/customers/{source}/session").status_code == 200
+    response = client.get(path, headers={"Cookie": f"{cookie}={previous}"})
+    domain_flow.equal(f"{target} logged-out token rejected", 401, response.status_code)
+
+
+@pytest.mark.parametrize("domain", ["pc", "interior"])
+def test_admin_login_query_scope(client, domain, monkeypatch):
+    """Verify SQL and bound company before issuing any session, using an empty account store."""
+    pc, furniture = MagicMock(), MagicMock()
+    monkeypatch.setattr(auth, "get_connection", pc)
+    monkeypatch.setattr(interior_admin, "get_connection", furniture)
+    target, other = (pc, furniture) if domain == "pc" else (furniture, pc)
+    cursor = target.return_value.cursor.return_value.__enter__.return_value
+    cursor.fetchone.return_value = None
+    response = client.post(
+        f"/api/{domain}-admin/session", json=LOGIN, headers={f"X-{domain}-Admin-Request": "1"}
+    )
+    assert response.status_code == 401
+    sql, params = cursor.execute.call_args.args
+    table = "accounts" if domain == "pc" else "buildwise_interior.accounts"
+    assert f"FROM {table} a " in sql
+    assert f"CAST(c.domain_id AS BINARY)='{STOREFRONTS[domain].domain}'" in sql
+    assert params == (STOREFRONTS[domain].company_id, LOGIN["login_id"])
+    other.assert_not_called()
+
+
+def test_interior_admin_outage_does_not_query_pc(client, monkeypatch):
+    pc = Mock()
+    monkeypatch.setattr(auth, "get_connection", pc)
+    monkeypatch.setattr(
+        interior_admin, "get_connection", Mock(side_effect=OSError("fixture outage"))
+    )
+    response = client.post(
+        "/api/interior-admin/session", json=LOGIN, headers={"X-Interior-Admin-Request": "1"}
+    )
+    assert response.status_code == 503
+    pc.assert_not_called()
+    assert interior_admin.COOKIE not in response.cookies

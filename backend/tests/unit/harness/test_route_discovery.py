@@ -13,6 +13,7 @@ from tests.unit.discover import (
     discover_environment_contract,
     discover_openapi_contract,
     load_baseline,
+    snapshot_fingerprint,
 )
 
 
@@ -148,3 +149,65 @@ def test_bundled_inventory_baseline_is_portable_and_not_rewritten(tmp_path: Path
 
     assert load_baseline(path, root) == baseline
     assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("exists", [False, True], ids=["missing", "legacy"])
+def test_shared_baseline_guard(tmp_path, exists, monkeypatch):
+    from tests.unit import run
+
+    path = tmp_path / "backend/tests/unit/inventory_baseline.json"
+    if exists:
+        write_json(path, {"schemaVersion": 1, "items": []})
+    before = path.read_bytes() if exists else None
+    monkeypatch.setattr(run, "write_inventory", lambda *a, **kw: pytest.fail("unexpected write"))
+    with pytest.raises(RuntimeError, match="공유"):
+        run.checked_inventory(tmp_path, path)
+    assert (path.read_bytes() if path.exists() else None) == before
+    assert not (path.parent / "inventory.json").exists()
+
+
+def test_runner_checkout_guard(tmp_path):
+    from tests.common.runtime import validate_project_layout
+
+    with pytest.raises(RuntimeError, match="체크아웃"):
+        validate_project_layout(tmp_path, tmp_path / "other/backend/tests")
+
+
+def test_unit_environment_isolation(monkeypatch, tmp_path):
+    from tests.unit.run import unit_environment
+
+    for key in ("PYTEST_ADDOPTS", "PYTEST_PLUGINS", "PYTHONPATH", "RUN_MYSQL_TESTS"):
+        monkeypatch.setenv(key, "1")
+    env = unit_environment(tmp_path)
+    assert not {"PYTEST_ADDOPTS", "PYTEST_PLUGINS"}.intersection(env)
+    assert env["PYTHONPATH"] == str(tmp_path / "backend")
+    assert env["RUN_MYSQL_TESTS"] == "0"
+    assert env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] == "1"
+    assert env["PYTHONHASHSEED"] == "0"
+
+
+def test_dependency_guard(tmp_path, monkeypatch):
+    from tests.unit import run
+
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\ndependencies=["pytest==1.0"]', encoding="utf8"
+    )
+    monkeypatch.setattr(run.importlib.metadata, "version", lambda name: "2.0")
+    with pytest.raises(RuntimeError, match="버전 불일치"):
+        run.validate_installed_dependencies(tmp_path)
+
+
+def test_inventory_signature(tmp_path):
+    snapshots = []
+    for name, ending in (("first", b"\n"), ("second", b"\r\n")):
+        path = tmp_path / name / "sample.py"
+        path.parent.mkdir()
+        path.write_bytes(b"def example(): pass" + ending)
+        snapshots.append({"source": path.read_text(encoding="utf8"), "file": path.name})
+    original = snapshot_fingerprint(snapshots[0])
+    assert snapshot_fingerprint(snapshots[1]) == original
+    assert snapshot_fingerprint(snapshots[1] | {"source": "def changed(): pass"}) != original
+    assert len(bytes.fromhex(original)) == 32
+    assert snapshot_fingerprint({"fixture": {"price": 100}}) != snapshot_fingerprint(
+        {"fixture": {"price": 101}}
+    )

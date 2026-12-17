@@ -107,3 +107,39 @@ def test_missing_case_psu_limit_is_an_unresolved_check(limit, validate_parts):
     check = validate_parts(selected)["PSU_CLEARANCE"]
     assert check["result"] == "UNKNOWN"
     assert "케이스" in check["reason"]
+
+
+@pytest.mark.parametrize("length", [140, 150])
+def test_power_clearance_sources(length, validate_parts):
+    parts = build()
+    parts["case"]["specs"].update(
+        max_psu_length_mm=200, max_psu_length_mm_source_url="https://example.test/limit"
+    )
+    parts["psu"]["specs"].update(length_mm=length, length_mm_source_url="https://example.test/size")
+    parts["gpu"]["specs"]["recommended_psu_w"] = 600
+    checks = validate_parts(parts)
+    fit = checks["PSU_CLEARANCE"]
+    assert fit["result"] == "PASS"
+    assert str(length) in fit["reason"] and "200" in fit["reason"]
+    assert {s["url"] for s in fit["sources"]} == {
+        "https://example.test/limit",
+        "https://example.test/size",
+    }
+    load = checks["PSU_CAPACITY"]
+    assert "제조사 권장 600W" in load["reason"]
+    assert "최대 부하 추정" in load["reason"]
+    assert "8핀" not in load["reason"]
+    assert "GPU 170W" in load["reason"]
+    parts["psu"]["specs"]["wattage_w"] = 550
+    low = validate_parts(parts)["PSU_CAPACITY"]
+    assert low["result"] == "FAIL" and "600W" in low["reason"]
+
+
+@pytest.mark.parametrize("invalid", [None, "150", 0, -1])
+def test_invalid_length_cannot_approve(invalid, validate_parts):
+    parts = build()
+    parts["case"]["specs"]["max_psu_length_mm"] = 200
+    parts["psu"]["specs"]["length_mm"] = invalid
+    assert validate_parts(parts)["PSU_CLEARANCE"]["result"] == "UNKNOWN"
+    parts["psu"]["specs"]["length_mm"] = 201
+    assert validate_parts(parts)["PSU_CLEARANCE"]["result"] == "FAIL"

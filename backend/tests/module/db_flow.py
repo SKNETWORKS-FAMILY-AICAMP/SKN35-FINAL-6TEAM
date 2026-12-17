@@ -279,3 +279,128 @@ def test_existing_compatibility_pair_filter_matches_database_ids(db, flow):
     flow.equal("선택 쌍의 근거 ID·정렬", expected, [r["compatibility_id"] for r in actual])
     flow.equal("빈 부품 선택", [], list_compatibility(db, part_ids=[]))
     flow.equal("한 부품 선택", [], list_compatibility(db, part_ids=[ids[0]]))
+
+
+def test_candidate_api_matches_saved_price(db, flow, monkeypatch):
+    """상담 저장 없이 기존 판매점 상품을 후보 API에서 조회한다."""
+    from fastapi.testclient import TestClient
+
+    from app.domains.hardware.pc_consultation import designer, parts_db, service
+    from app.main import create_app
+    from tests.domains.hardware_workflow.test_pc_consult_api import SURVEY
+
+    class Snapshot:
+        cursor = db.cursor
+
+        def close(self):
+            # db fixture owns the shared read-only snapshot.
+            pass
+
+    monkeypatch.setenv("BUILDWISE_RECORDER", "off")
+    monkeypatch.setattr(parts_db, "get_connection", Snapshot)
+    monkeypatch.setattr(designer, "enabled", lambda: False)
+    # Only the candidate API, SQL and returned prices are under test.
+    monkeypatch.setattr(
+        service,
+        "plan",
+        lambda survey: (
+            survey.update(_design={"reasons": {"storage": "신규 저장장치"}, "documents": []})
+            or {
+                "steps": ["storage"],
+                "reasons": {},
+                "allocations": {"storage": survey["budget"]},
+                "criteria": [],
+            }
+        ),
+    )
+    monkeypatch.setattr(designer, "recommend", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        designer,
+        "assess",
+        lambda survey, role, rows, original, **kwargs: [
+            (True, "상품 ID와 가격 비교용 입력", []) for _ in rows
+        ],
+    )
+    survey_input = {**SURVEY, "mode": "new", "owned": {}, "problems": []}
+    client = TestClient(create_app())
+    try:
+        prefix = "/api/pc-consult/sessions"
+        session = client.post(prefix, headers={"X-Buildwise-Customer-Session": "guest"})
+        assert session.status_code == 201
+        url = prefix + "/" + session.json()["session_id"]
+        assert client.post(url + "/plan", json={"survey": survey_input}).status_code == 200
+        response = client.post(
+            url + "/candidates",
+            json={"survey": survey_input, "selected": {}, "category": "storage", "budget": 200000},
+        )
+        assert response.status_code == 200
+        payload = response.json()
+        candidates = payload["passed"] + payload["needsReview"]
+        if not candidates:
+            pytest.skip("Blocked: 예산 안에서 비교할 저장장치 후보 없음")
+        part = candidates[0]["part"]
+        with db.cursor() as cursor:
+            cursor.execute(
+                "SELECT part_id, current_price FROM parts WHERE part_id=%s AND category=%s",
+                (part["part_id"], "storage"),
+            )
+            saved = cursor.fetchone()
+        assert saved is not None
+        flow.begin(
+            "저장장치 후보 API",
+            "기존 상품 SELECT",
+            inputs={"budget": 200000},
+            mode="FastAPI TestClient + SELECT",
+            exclusions="설계 입력 고정, 추천 순위·상담 기록 저장·구매·외부 AI 호출 제외",
+        )
+        flow.equal("상품 ID", saved[0], part["part_id"])
+        flow.equal("현재 가격", int(saved[1]), part["current_price"])
+    finally:
+        client.close()
+
+
+@pytest.mark.parametrize("scenario", ["supported", "missing", "lower", "no_evidence"])
+def test_saved_cpu_pair_assembly(db, flow, scenario):
+    """조립 검증 모듈의 판정과 DB의 근거 ID를 비교한다. HTTP 응답은 별도이다."""
+    with db.cursor(dictionary=True) as cursor:
+        if scenario == "no_evidence":
+            cursor.execute(
+                "SELECT b.part_id AS part_a_id, c.part_id AS part_b_id FROM parts b "
+                "JOIN parts c ON c.category='cpu' AND b.specs->>'$.socket'=c.specs->>'$.socket' "
+                "WHERE b.category='motherboard' AND NOT EXISTS (SELECT 1 FROM part_compatibility k "
+                "WHERE k.part_a_id=b.part_id AND k.part_b_id=c.part_id AND k.check_type='CPU_SUPPORT') "
+                "ORDER BY b.part_id,c.part_id LIMIT 1"
+            )
+        else:
+            condition = (
+                "support_status='SUPPORTED' AND bios_scope='ALL'"
+                if scenario == "supported"
+                else "bios_scope='MIN_VERSION' AND min_bios_version REGEXP '^[0-9]{4}$' "
+                "AND min_bios_version>'0001'"
+            )
+            cursor.execute(
+                "SELECT compatibility_id, part_a_id, part_b_id, min_bios_version "
+                "FROM part_compatibility WHERE check_type='CPU_SUPPORT' AND "
+                + condition
+                + " ORDER BY compatibility_id LIMIT 1"
+            )
+        pair = cursor.fetchone()
+    if not pair:
+        pytest.skip("Blocked: 해당 조건의 기존 CPU·메인보드 조합 없음")
+    selected = {pair["part_a_id"]: 1, pair["part_b_id"]: 1}
+    bios = f"{int(pair['min_bios_version']) - 1:04d}" if scenario == "lower" else None
+    report = check_catalog_assembly(db, selection=selected, bios_version=bios)
+    check = next(c for c in report["checks"] if c["check_type"] == "CPU_SUPPORT")
+    flow.begin(
+        "CPU 지원 근거",
+        "조립 검증",
+        inputs={"scenario": scenario, "bios": bios},
+        mode="기존 DB SELECT + 조립 검증 함수",
+        exclusions="HTTP 응답 및 주문 승인 제외",
+    )
+    expected = () if scenario == "no_evidence" else (pair["compatibility_id"],)
+    flow.equal("근거 ID", expected, check["compatibility_ids"])
+    verdict = {"supported": "PASS", "no_evidence": "UNKNOWN"}.get(scenario, "CONDITIONAL")
+    flow.equal("지원 판정", verdict, check["result"])
+    if scenario in ("missing", "lower"):
+        flow.equal("최소 BIOS 안내", True, pair["min_bios_version"] in check["reason"])

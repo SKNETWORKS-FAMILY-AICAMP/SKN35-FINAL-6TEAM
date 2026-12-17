@@ -9,7 +9,7 @@ import pytest
 from db_flow import ReadOnlyConnection
 from mysql.connector import Error as MySQLError
 
-from app.db.connection import get_connection
+from app.db.connection import connection_settings, get_connection
 
 pytestmark = pytest.mark.skipif(
     os.getenv("RUN_MYSQL_TESTS") != "1", reason="Blocked: 실제 DB 현황은 --with-db에서만 조회"
@@ -131,3 +131,54 @@ def test_table_row_counts(inventory, domain, flow):
     data = _current(inventory, domain, flow)
     for table in data["tables"]:
         flow.count(table["table"] + " 데이터 건수", table["row_count"])
+
+
+def test_existing_product_counts(inventory, flow):
+    """부품 분류·이미지·전력 정보 및 호환 근거의 현재 건수만 기록한다."""
+    schema = _current(inventory, "hardware", flow)["schema"]
+    try:
+        raw = get_connection()
+        try:
+            with ReadOnlyConnection(raw).cursor() as cursor:
+                cursor.execute("SELECT DATABASE(), VERSION()")
+                current, version = cursor.fetchone()
+                flow.equal("active schema", schema, current)
+                flow.equal("server version", True, bool(version))
+                host = connection_settings()["host"].lower()
+                server = "TiDB" if "tidb" in version.lower() else "MySQL"
+                if host.endswith(".tidbcloud.com"):
+                    flow.equal("configured server", "TiDB", server)
+                elif host.endswith(".rds.amazonaws.com"):
+                    flow.equal("configured server", "MySQL", server)
+                for field, query in (
+                    (
+                        "parts_by_category",
+                        "SELECT category, COUNT(*) FROM parts GROUP BY category",
+                    ),
+                    (
+                        "compatibility_by_type",
+                        "SELECT check_type, COUNT(*) FROM part_compatibility GROUP BY check_type",
+                    ),
+                ):
+                    cursor.execute(query)
+                    for key, count in cursor.fetchall():
+                        flow.count(f"database.{field}.{key}", int(count))
+                cursor.execute(
+                    "SELECT COUNT(*), COUNT(NULLIF(TRIM(image_url), '')), "
+                    "COUNT(CASE WHEN LOWER(image_url) LIKE '%placeholder%' THEN 1 END), "
+                    "COUNT(power_draw_w) FROM parts"
+                )
+                total, images, placeholders, power = map(int, cursor.fetchone())
+                for key, count in {
+                    "total": total,
+                    "image_missing": total - images,
+                    "image_placeholder": placeholders,
+                    "image_present": images - placeholders,
+                    "power_null": total - power,
+                    "power_present": power,
+                }.items():
+                    flow.count(f"database.parts_coverage.{key}", count)
+        finally:
+            raw.close()
+    except (MySQLError, OSError) as error:
+        pytest.skip(f"Blocked: 부품 현황 조회 불가 ({type(error).__name__})")

@@ -29,6 +29,7 @@ def test_compares_only_module_shape_with_known_board_slot(selected, slot, result
     selected["ram"]["specs"]["ram_form_factor"] = "DIMM"
     checks = validate_parts(selected)
     assert checks["RAM_FORM_FACTOR"]["result"] == result
+    assert not checks["RAM_FORM_FACTOR"].get("sources")
     qvl = checks["RAM_QVL"]
     assert (qvl["check_type"], qvl["result"]) == ("RAM_QVL", "UNKNOWN")
     assert qvl["compatibility_ids"] == qvl["sources"] == []
@@ -135,3 +136,15 @@ def test_qvl_cannot_override_an_explicit_other_verdict(qvl_selection, validate_p
         "part_b_id": 2,
     }
     assert validate_parts(qvl_selection, [conflict])["KNOWN_CONFLICT"]["result"] == "FAIL"
+
+
+@pytest.mark.parametrize("model", [None, "CT32G48C40U5.M16A1"], ids=["base", "revision"])
+def test_kit_source_and_family(qvl_selection, qvl_evidence, validate_parts, model):
+    qvl_selection["ram"]["model_number"] = model
+    check = validate_parts(qvl_selection, [qvl_evidence])["RAM_QVL"]
+    assert check["result"] == "CONDITIONAL"
+    assert check["compatibility_ids"] == [3]
+    assert check["sources"][0]["url"] == qvl_evidence["source_url"]
+    qvl_selection["cpu"]["specs"]["cpu_family"] = "Ryzen 8000"
+    other = validate_parts(qvl_selection, [qvl_evidence])["RAM_QVL"]
+    assert other["result"] == "UNKNOWN" and not other["sources"]

@@ -94,6 +94,10 @@ def test_consultation_indexes_and_searches_with_evaluated_dpr(monkeypatch, tmp_p
         advisor.prepare_document_vectors(staged_vectors)
         advisor.prepare_document_vectors(staged_vectors)
     assert not live_vectors.exists()
+    with monkeypatch.context() as cold:
+        cold.setattr(advisor, "_index", lambda: (advisor._load_production_points(), None, None))
+        mode, sources = advisor._retrieve("CB16GS4800 노트북용 메모리", {})
+        assert mode == "keyword" and sources
     staged_vectors.rename(live_vectors)
     points = advisor._load_production_points()
     _, encoder, store = index = advisor._build_index(points)
@@ -232,6 +236,9 @@ def test_actual_release_search_and_trusted_source_attachment(offline, monkeypatc
         assert token not in json.dumps(request)
         data = json.loads(request["input"])
         assert key in [s["chunk_key"] for s in data["evidence"]]
+        passage = next(s for s in data["evidence"] if s["chunk_key"] == key)
+        assert "CB16GS4800은 노트북용 262핀 SO-DIMM" in passage["text"]
+        assert data["question"] == "CB16GU4800과 CB16GS4800 중 노트북에 쓸 모델이 뭔가요?"
         return response(
             text="CB16GS4800은 노트북용 262핀 SO-DIMM입니다.",
             intent="chat",
@@ -245,6 +252,7 @@ def test_actual_release_search_and_trusted_source_attachment(offline, monkeypatc
     assert result["response_id"] == "resp_test"
     assert [s["chunk_key"] for s in result["sources"]] == [key]
     assert result["sources"][0]["url"].startswith("https://content.crucial.com/")
+    assert result["text"] == "CB16GS4800은 노트북용 262핀 SO-DIMM입니다."
 
 
 @pytest.mark.parametrize(

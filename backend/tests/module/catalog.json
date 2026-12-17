@@ -15,7 +15,9 @@
         "test_part_pk_to_catalog_returns_database_fields",
         "test_existing_category_and_pk_filters_preserve_database_rows",
         "test_existing_pk_selection_deduplicates_and_rejects_wrong_category",
-        "test_absent_part_pk_to_lookup_and_validator_returns_expected_error"
+        "test_absent_part_pk_to_lookup_and_validator_returns_expected_error",
+        "test_candidate_api_matches_saved_price",
+        "test_saved_cpu_pair_assembly"
       ]
     },
     {

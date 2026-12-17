@@ -108,6 +108,23 @@ def test_policy_rag_isolates_companies_and_domains_strictly():
     assert [h.title for h in hw_b] == ["판매사 B 배송 정책 (시험용)"]
     assert [h.title for h in int_a] == ["인테리어 C 배송 정책 (시험용)"]
     assert other == []
+    assert all(h.company_id == 101 and h.domain == "interior" for h in int_a)
+    assert not index.search("기본 배송비", company_id=202, domain="interior")
+    for domain, product in [("hardware", "PC"), ("interior", "가구")]:
+        index.upsert_policy(
+            PolicyEntry(
+                doc_id="returns",
+                company_id=101,
+                domain=domain,
+                title=f"{product} 반품",
+                text=f"{product} 반품 기간은 7일입니다. 초기 불량은 예외로 교환합니다.",
+                version=1,
+                source_url=f"https://example.test/{domain}/returns",
+            )
+        )
+    hits = index.search("가구 반품 초기 불량", company_id=101, domain="interior")
+    assert any("초기 불량은 예외" in h.text for h in hits)
+    assert all(h.domain == "interior" and "PC 반품" not in h.text for h in hits)
 
     with pytest.raises(ValueError, match="company_id"):
         index.search("배송비", company_id=0, domain="hardware")

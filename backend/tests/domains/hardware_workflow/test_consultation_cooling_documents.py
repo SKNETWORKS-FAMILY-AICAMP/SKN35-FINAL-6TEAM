@@ -27,6 +27,12 @@ def test_nominal_cpu_tdp_and_test_rig_capacity_do_not_prove_thermal_performance(
     assert (socket["check_type"], socket["result"]) == ("COOLER_SOCKET", "PASS")
     assert (thermal["check_type"], thermal["result"]) == ("COOLER_POWER", "UNKNOWN")
     assert not thermal.get("sources")
+    assert not thermal.get("compatibility_ids")
+    selected_parts["cooler"]["specs"].pop("test_rig_w")
+    assert validate_parts(selected_parts)["COOLER_POWER"]["result"] == "UNKNOWN"
+    selected_parts["cpu"]["specs"].pop("tdp_w")
+    selected_parts["cooler"]["specs"]["test_rig_w"] = 260
+    assert validate_parts(selected_parts)["COOLER_POWER"]["result"] == "UNKNOWN"
 
 
 @pytest.mark.parametrize(

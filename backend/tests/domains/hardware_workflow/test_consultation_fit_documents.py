@@ -84,3 +84,50 @@ def test_conflicting_catalog_values_do_not_gain_a_pass(validate_parts):
 def test_missing_parts_are_not_verified(validate_parts):
     for code in ("BOARD_CASE", "COOLER_CLEARANCE", "STORAGE_INTERFACE", "PSU_CASE"):
         assert validate_parts({})[code]["result"] == "UNKNOWN"
+
+
+@pytest.mark.parametrize("series,limit", [("H5", 170), ("H7", 185)])
+def test_documented_clearance_boundaries(series, limit, validate_parts):
+    parts = assembly(series)
+    parts["case"]["specs"].update(
+        max_cpu_cooler_mm=limit, max_cpu_cooler_mm_source_url="https://example.test/case"
+    )
+    parts["cooler"]["specs"].update(
+        height_mm=limit, height_mm_source_url="https://example.test/height"
+    )
+    assert validate_parts(parts)["COOLER_CLEARANCE"]["result"] == "PASS"
+    parts["cooler"]["specs"]["height_mm"] = limit + 1
+    assert validate_parts(parts)["COOLER_CLEARANCE"]["result"] == "FAIL"
+
+
+@pytest.mark.parametrize("key", ["mb-b650-tomahawk", "mb-asus-tuf-gaming-b850-plus-wifi"])
+def test_board_port_evidence(key, validate_parts):
+    parts = assembly(board_key=key)
+    spec = parts["motherboard"]["specs"]
+    url = "https://example.test/" + key
+    parts["storage"]["specs"].update(interface="M.2 PCIe 3.0 X4", form_factor="M.2-2280")
+    spec.update(
+        m2_storage_slots=[{"name": "M2_1", "pcie": ["2280"]}], m2_storage_slots_source_url=url
+    )
+    result = validate_parts(parts)["STORAGE_INTERFACE"]
+    assert [s["url"] for s in result["sources"]] == [url]
+    assert result["result"] == "PASS"
+    assert "2280" in result["reason"] and "PCIE" in result["reason"]
+
+
+@pytest.mark.parametrize("key", ["mb-b650-tomahawk", "mb-asus-tuf-gaming-b850-plus-wifi"])
+def test_source_url_without_port_data(key, validate_parts):
+    parts = assembly(board_key=key)
+    spec = parts["motherboard"]["specs"]
+    spec["storage_ports_source_url"] = "https://example.test/" + key
+    assert validate_parts(parts)["STORAGE_INTERFACE"]["result"] == "UNKNOWN"
+
+
+def test_no_model_based_inference(validate_parts):
+    selected = assembly()
+    selected["case"]["model_number"] += " V2"
+    assert validate_parts(selected)["BOARD_CASE"]["result"] == "UNKNOWN"
+    selected["storage"]["specs"]["interface"] = "unlisted"
+    assert validate_parts(selected)["STORAGE_INTERFACE"]["result"] == "UNKNOWN"
+    del selected["motherboard"]
+    assert validate_parts(selected)["STORAGE_INTERFACE"]["result"] == "UNKNOWN"

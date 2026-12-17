@@ -56,3 +56,15 @@ def test_customer_session_response_contains_only_public_identity_fields():
 def test_saved_consultation_operation_declares_success(method: str, path: str) -> None:
     operation = _saved()["paths"][path][method]
     assert "200" in operation["responses"]
+
+
+@pytest.mark.parametrize(
+    "model,minimum", [(CustomerLoginIn, 1), (CustomerSignupIn, 12)], ids=["login", "signup"]
+)
+@pytest.mark.parametrize("bound", ["minLength", "maxLength"])
+def test_password_length_contract(model, minimum, bound):
+    """로그인과 가입 시 허용하는 길이를 저장 명세와 현재 모델에서 각각 확인한다."""
+    expected = minimum if bound == "minLength" else 256
+    saved = _saved()["components"]["schemas"][model.__name__]
+    for schema in (saved, model.model_json_schema()):
+        assert schema["properties"]["password"][bound] == expected
