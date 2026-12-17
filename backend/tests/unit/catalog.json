@@ -462,6 +462,21 @@
       "reason": "방 조건·예산·상품 후보 → 추천 결정과 상담 응답 (module/catalog.json)."
     },
     {
+      "testPath": "backend/tests/domains/admin/test_center.py",
+      "testType": "module",
+      "reason": "결제 시각·기록 → KST 일자·기간별 집계 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/admin/test_interior_views.py",
+      "testType": "module",
+      "reason": "가구 관리자 요청 → 상품·구매 조회와 권한 제한 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/admin/test_issue_intake.py",
+      "testType": "module",
+      "reason": "이슈 수집 → 중복 방지·상태 변경·실패 복구 (module/catalog.json)."
+    },
+    {
       "testPath": "backend/tests/domains/admin/test_policy_rag.py",
       "testType": "rag",
       "reason": "정책 RAG 색인·기업별 검색 범위. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."

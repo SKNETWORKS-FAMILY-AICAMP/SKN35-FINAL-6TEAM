@@ -63,7 +63,10 @@ class _MySQLCursor:
     @staticmethod
     def _value(value):
         if isinstance(value, datetime):
-            return value.isoformat()
+            # MySQL 세션은 UTC이며 DATETIME은 오프셋 없이 반환된다.
+            if value.tzinfo is None:
+                value = value.replace(tzinfo=UTC)
+            return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
         # _params는 "...Z" 시각을 UTC naive datetime으로 바꿔 넘기므로, VARCHAR 칸에는
         # "2026-12-10 05:00:00.123000"처럼 저장된다. 읽을 때 SQLite와 같은 "...Z" 형식으로 되돌린다.
         if isinstance(value, str) and _STORED_UTC.fullmatch(value):

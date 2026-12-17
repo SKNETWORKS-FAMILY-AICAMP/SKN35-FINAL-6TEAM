@@ -5,10 +5,11 @@ SELECT 만 쓴다(쓰기·상태 변경 없음). 결정·다시 처리는 기존
 """
 
 import re
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.admin import store
+from app.admin import service, store
 from app.admin.security import current_staff, get_db
 
 router = APIRouter(prefix="/api/admin/work")
@@ -50,7 +51,23 @@ def _po_status_by_part(db) -> dict[int, str]:
 
 
 @router.get("/quotes")
-def quotes(staff=Depends(current_staff), db=Depends(get_db)):
+def quotes(
+    staff=Depends(current_staff),
+    db=Depends(get_db),
+    *,
+    view: Literal["work", "payments"] = "work",
+    search: Annotated[str, Query(max_length=191)] = "",
+    today: bool = False,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=LIMIT)] = 50,
+):
+    if view == "payments":
+        if store.current_mode() != "team":
+            raise HTTPException(403, "기업 관리자 로그인이 필요합니다.")
+        return service.payment_page(
+            db, search=search.strip(), today=today, offset=offset, limit=limit
+        )
+
     runs = _s1_runs(db)
     found = store.rows(
         db.execute(
@@ -171,7 +188,9 @@ def _order_rows(db) -> list[dict]:
     )
     parts = {
         r["part_id"]: r
-        for r in db.execute("SELECT part_id, safety_stock, order_qty FROM admin_stock_items")
+        for r in db.execute(
+            "SELECT part_id, safety_stock, order_qty FROM admin_stock_items"
+        ).fetchall()
     }
     for order in found:
         order["file_name"] = re.split(r"[\\/]", order.pop("path"))[

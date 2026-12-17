@@ -5,7 +5,7 @@
 
 | 위치 | 검증 범위 |
 |---|---|
-| domains/admin | 관리자 정책 검색과 접근 권한 |
+| domains/admin | 관리자 정책 검색·접근 권한, 매출 집계, 가구 조회, 이슈 수집·티켓 처리 |
 | domains/companies | 기업 정책 문서와 상담, 별도 MySQL 환경 |
 | domains/db | DB 연결 풀 |
 | domains/hardware_data | 부품 데이터, 조립, 호환 규격, 견적과 이슈 이력 |
