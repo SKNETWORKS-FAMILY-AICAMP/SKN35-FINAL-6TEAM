@@ -123,20 +123,35 @@ def main():
     fingerprint = [
         dict(file=p, sha256=hashlib.sha256((data_dir / p).read_bytes()).hexdigest()) for p in files
     ]
+    fit(
+        out,
+        tok,
+        samples,
+        fingerprint,
+        max_length=args.max_length,
+        lr=args.lr,
+        resume=args.resume,
+        system=SYSTEM,
+        intent_data=args.intent_data,
+    )
+
+
+def fit(out, tok, samples, fingerprint, *, max_length, lr, resume, system, intent_data=None):
+    """Train an independent adapter from already tokenized (ids, prompt length) pairs."""
     cfg = dict(
         base_model="meta-llama/Llama-3.1-8B-Instruct",
         quantized_model=MODEL,
         revision=REV,
         quantization="bitsandbytes NF4 double quantization",
         compute_dtype="bfloat16",
-        max_length=args.max_length,
+        max_length=max_length,
         epoch=1,
         batch_size=1,
         gradient_accumulation_steps=1,
         checkpointing=True,
         seed=SEED,
         warmup=WARMUP,
-        lr=args.lr,
+        lr=lr,
         optimizer="AdamW",
         lr_schedule="warmup_cosine",
         r=8,
@@ -144,17 +159,17 @@ def main():
         dropout=0.0,
         modules=["q_proj", "v_proj"],
         objective="assistant answer plus end-of-turn only",
-        system=SYSTEM,
+        system=system,
         train_rows=len(samples),
         input_sha256=fingerprint,
         torch=torch.__version__,
         cuda=torch.version.cuda,
         device=torch.cuda.get_device_name(),
     )
-    if args.intent_data:
-        cfg["intent_data"] = args.intent_data
+    if intent_data:
+        cfg["intent_data"] = intent_data
         cfg["prompt_format"] = "serve.consultation_messages; no intent or rubric in model input"
-    if args.resume:
+    if resume:
         assert cfg == json.loads((out / "run.json").read_text("utf8"))
     else:
         write_json(out / "run.json", cfg)
@@ -175,10 +190,10 @@ def main():
     model.train()
     trainable = {n: p for n, p in model.named_parameters() if p.requires_grad}
     assert trainable and all("lora_" in n and p.device.type == "cuda" for n, p in trainable.items())
-    opt = torch.optim.AdamW(trainable.values(), lr=args.lr, weight_decay=0.01)
+    opt = torch.optim.AdamW(trainable.values(), lr=lr, weight_decay=0.01)
     checkpoint = out / "resume.pt"
     start, total_tokens, total_targets, carried_time, previous_peak = 0, 0, 0, 0.0, 0
-    if args.resume:
+    if resume:
         state = torch.load(checkpoint, map_location="cpu", weights_only=True)
         start, total_tokens, total_targets, carried_time, previous_peak = state["stats"]
         with torch.no_grad():
@@ -201,7 +216,7 @@ def main():
             if step <= WARMUP
             else (1 + math.cos(math.pi * (step - WARMUP) / (len(samples) - WARMUP))) / 2
         )
-        opt.param_groups[0]["lr"] = args.lr * scale
+        opt.param_groups[0]["lr"] = lr * scale
         # The frozen LM head only needs the hidden states predicting target tokens.
         logits = model(input_ids=tokens[:, :-1], use_cache=False, logits_to_keep=n).logits[0]
         loss = torch.nn.functional.cross_entropy(logits.float(), tokens[0, prefix:])
