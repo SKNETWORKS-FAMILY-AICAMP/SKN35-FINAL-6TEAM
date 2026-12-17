@@ -1,10 +1,12 @@
 """Customer-owned furniture conversations and simulated purchase receipts."""
 
 import json
+import logging
 from contextlib import closing
 from datetime import UTC, datetime
 
 from fastapi import HTTPException
+from mysql.connector import Error as MySQLError
 
 from app.contracts import interior_consult as c
 from app.db.connection import get_pooled_connection
@@ -13,6 +15,9 @@ from app.domains.interior.consultation import quote_catalog
 from app.domains.interior.consultation.followup import QuoteHistory
 from app.domains.interior.consultation.quote_dialogue import update_desk_preferences, update_owned
 from app.recorder.privacy import mask, mask_tree
+from app.recorder.writer import open_system_failure
+
+log = logging.getLogger(__name__)
 
 
 def _session(cur, customer, session_id):
@@ -31,6 +36,32 @@ def _session(cur, customer, session_id):
     if session is None:
         raise HTTPException(404, "상담을 찾을 수 없습니다.")
     return session
+
+
+def _record_failure(customer, turn):
+    company, session, _ = turn
+    try:
+        with closing(get_pooled_connection()) as conn, conn.cursor() as cur:
+            # 세션을 잠그고 소유권을 재확인한다. 동시에 요청한 답변이 이미 저장됐으면 제외한다.
+            cur.execute(
+                "SELECT 1 FROM buildwise_interior.consultation_sessions"
+                " WHERE company_id=%s AND session_id=%s AND customer_id=%s FOR UPDATE",
+                (company, session, customer.account_id),
+            )
+            if cur.fetchone() is None:
+                return
+            cur.execute(
+                "SELECT 1 FROM buildwise_interior.consultation_messages"
+                " WHERE company_id=%s AND session_id=%s AND turn_id=%s AND role='assistant'",
+                turn,
+            )
+            if cur.fetchone() is None:
+                open_system_failure(
+                    cur, company, session, "가구 상담 답변 생성 실패", interior=True
+                )
+            conn.commit()
+    except (MySQLError, OSError, ValueError) as failure:
+        log.warning("가구 상담 오류 접수 실패 (%s)", type(failure).__name__)
 
 
 def record(customer, body, respond):
@@ -105,7 +136,12 @@ def record(customer, body, respond):
         history = QuoteHistory(history, snapshot)
         conn.commit()
     # Keep the question even if the answer engine is unavailable. Release the DB lock during search.
-    answer = respond(history, c.FurnitureMemory.model_validate(memory) if memory else None)
+    try:
+        answer = respond(history, c.FurnitureMemory.model_validate(memory) if memory else None)
+    except Exception as error:
+        if not isinstance(error, HTTPException) or error.status_code >= 500:
+            _record_failure(customer, turn)
+        raise
     metadata = mask_tree(answer.model_dump(mode="json", exclude={"text"}))
     metadata["quote_context"] = history.snapshot
     with closing(get_pooled_connection()) as conn, conn.cursor() as cur:
@@ -164,12 +200,14 @@ def transcript(customer, session_id):
         return c.FurnitureTranscript(messages=messages, memory=memory)
 
 
-def _quote_items(cur, customer, body):
+def _quote_items(cur, customer, body, *, purchasing=False):
     marks = ",".join(["%s"] * len(body.items))
+    # Concurrent buyers must not both acquire a shared lock and then try to upgrade it.
+    lock = "FOR UPDATE" if purchasing else "FOR SHARE"
     cur.execute(
         "SELECT sku,name,price,stock,category,specs->>'$.product_type' AS product_type"
         " FROM buildwise_interior.catalog_items WHERE company_id=%s"
-        f" AND sku IN ({marks}) ORDER BY sku FOR SHARE",
+        f" AND sku IN ({marks}) ORDER BY sku {lock}",
         (customer.company_id, *(i.sku for i in body.items)),
     )
     products = {row["sku"]: row for row in cur.fetchall()}
@@ -220,9 +258,10 @@ def purchase(customer, body):
     scope = (customer.company_id, str(body.session_id))
     with closing(get_pooled_connection()) as conn, conn.cursor(dictionary=True) as cur:
         session = _session(cur, customer, body.session_id)
+        # The session lock serializes retries without locking the gap for a new quote.
         cur.execute(
             "SELECT consent_snapshot FROM buildwise_interior.reference_quotes"
-            " WHERE company_id=%s AND quote_id=%s AND session_id=%s FOR UPDATE",
+            " WHERE company_id=%s AND quote_id=%s AND session_id=%s",
             (customer.company_id, str(body.quote_id), str(body.session_id)),
         )
         if saved := cur.fetchone():
@@ -233,7 +272,7 @@ def purchase(customer, body):
                 ] == [(i.sku, i.role, i.unit_price) for i in body.items]:
                     return receipt
             raise HTTPException(409, "이미 사용된 견적 번호입니다. 견적을 다시 확인해 주세요.")
-        lines, total = _quote_items(cur, customer, body)
+        lines, total = _quote_items(cur, customer, body, purchasing=True)
         approved = json.loads(session["requirements"] or "{}").get("approved_quote")
         if approved != _approval(body, lines):
             raise HTTPException(409, "현재 구성과 금액으로 견적을 다시 확인해 주세요.")
@@ -258,6 +297,14 @@ def purchase(customer, body):
             scope,
         )
         version = cur.fetchone()["version"]
+        marks = ",".join(["%s"] * len(lines))
+        cur.execute(
+            "UPDATE buildwise_interior.catalog_items SET stock=stock-1"
+            f" WHERE company_id=%s AND sku IN ({marks}) AND stock>=1",
+            (customer.company_id, *(line.sku for line in lines)),
+        )
+        if cur.rowcount != len(lines):
+            raise HTTPException(409, "상품 재고가 부족합니다. 상품을 다시 골라 주세요.")
         cur.execute(
             "INSERT INTO buildwise_interior.reference_quotes (company_id,session_id,quote_id,"
             "quote_version,policy_id,status,currency,subtotal,total_amount,fee_breakdown,"
