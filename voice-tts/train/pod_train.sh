@@ -4,7 +4,7 @@
 # 회차 설정은 파드 환경변수로 준다(괄호 안은 기본값).
 #   RUN(r32-30m) TARGET(train_30m 또는 train_3h) LORA_R(32) LORA_ALPHA(LORA_R) LR(1e-4) EPOCHS(3)
 #   BATCH(2) ACCUM(8) EVAL_ENGINE(voxcpm2)
-# 진행은 /workspace/out/status.jsonl, 로그는 /workspace/out/logs/. 결과 묶음은 /workspace/out/pack/ 과 DONE.
+# 진행은 /workspace/out/status.jsonl, 로그는 /workspace/out/logs/. 결과 묶음은 /workspace/out/pack/ 과 DONE(실패해도 남긴다).
 # 가중치와 합성 음성은 노트북의 저장소 밖 폴더로만 받는다(KSS 는 비상업, 같은 조건 공유).
 set -u
 W=/workspace
@@ -24,6 +24,9 @@ EVAL_ENGINE=${EVAL_ENGINE:-voxcpm2}
 RUN_DIR=$O/runs/$RUN
 mkdir -p "$L" "$O/synth" "$D" "$RUN_DIR"
 export HF_HOME=$W/hf UV_CACHE_DIR=$W/uv-cache UV_LINK_MODE=copy PYTHONUNBUFFERED=1
+# asr 와 vox 환경이 같은 캐시에서 torch 를 동시에 받는다. 느린 파드에서는 앞쪽 내려받기가 기본 대기 5분을 넘겨
+# 뒤쪽이 잠금을 못 얻고 실패했다(2026-12-18 L40 커뮤니티, vCPU 9). 대기를 30분으로 늘린다.
+export UV_LOCK_TIMEOUT=1800
 export PATH="$HOME/.local/bin:$PATH"
 cd "$R" || exit 1
 
@@ -42,6 +45,25 @@ make_venv() {  # 이름 패키지...
     uv pip install -q --python "$W/venv/$1/bin/python" "${@:2}" >> "$L/setup-$1.log" 2>&1 &&
     uv pip freeze --python "$W/venv/$1/bin/python" > "$L/pip-$1.txt" 2>&1
 }
+# 어느 단계에서 끝나든 로그와 결과를 묶고 DONE 을 남긴다. 수신 프로그램(transfer.py follow)이 받은 뒤
+# 종료를 요청하므로, 설치나 학습이 실패해도 파드가 기한까지 빈 채로 남지 않는다.
+pack_up() {
+  note pack start
+  mkdir -p "$O/pack"
+  (cd "$O" && tar -cf "pack/run-$RUN.tar" --exclude=optimizer.pth --exclude=scheduler.pth --exclude=latest \
+    --exclude=step_0000000 --exclude="${LAST_DUP:-none}" $(ls -d runs asr reference.json status.jsonl logs 2>/dev/null) \
+    $(ls -d synth/*/meta.jsonl synth/*/settings.json 2>/dev/null))
+  for dir in "$O"/synth/lora-*/; do
+    [ -d "$dir/wav" ] || continue
+    label=$(basename "$dir")
+    tar -cf "$O/pack/wav-$label.tar" -C "$O/synth" "$label/wav"
+  done
+  (cd "$O/pack" && sha256sum ./*.tar > SHA256SUMS)
+  note pack ok
+  date -u +%FT%TZ > "$O/DONE"
+  extend 2400
+}
+trap pack_up EXIT
 
 extend 2700
 note setup start
@@ -149,18 +171,4 @@ if [ -n "$labels" ]; then
   py asr voice-tts/eval/transcribe.py --synth "$O/synth" --kss "$D/kss" --reference "$D/reference.json" \
     --out "$O/asr" --labels "$labels" > "$L/asr.log" 2>&1 && note asr ok || note asr fail
 fi
-
-note pack start
-mkdir -p "$O/pack"
-(cd "$O" && tar -cf "pack/run-$RUN.tar" --exclude=optimizer.pth --exclude=scheduler.pth --exclude=latest \
-  --exclude=step_0000000 --exclude="$LAST_DUP" runs asr reference.json status.jsonl logs \
-  $(ls -d synth/*/meta.jsonl synth/*/settings.json 2>/dev/null))
-for dir in "$O"/synth/lora-*/; do
-  [ -d "$dir/wav" ] || continue
-  label=$(basename "$dir")
-  tar -cf "$O/pack/wav-$label.tar" -C "$O/synth" "$label/wav"
-done
-(cd "$O/pack" && sha256sum ./*.tar > SHA256SUMS)
-note pack ok
-date -u +%FT%TZ > "$O/DONE"
-extend 2400
+# 묶음과 DONE 은 끝날 때 pack_up 이 만든다(trap)

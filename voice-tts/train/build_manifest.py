@@ -8,6 +8,7 @@
 - 이을 묶음(concat)은 가운데 클립 끝을 60ms 남기고 250ms 무음을 넣어 한 파일로 잇는다. 글은 띄어 잇는다
 - 표본의 약 40% 에 같은 묶음의 다른 단일 클립(3~9초)을 ref_audio 로 단다(공식 안내 30~50%)
 - 결과: <out>/wav/*.wav, <out>/train.jsonl({audio, text, duration, ref_audio?, ref_duration?}), <out>/stats.json
+- 소리 경로는 절대 경로로 적는다. 학습기는 datasets 의 Audio 로 경로를 그대로 열어서, 상대 경로는 작업 폴더 기준이 된다
 """
 
 from __future__ import annotations
@@ -92,14 +93,20 @@ def main(argv: list[str] | None = None) -> int:
     wav_dir = args.out / "wav"
     wav_dir.mkdir(parents=True, exist_ok=True)
     samples: list[dict] = []
+    singles: list[dict] = []
     for row_id in entry["single"]:
         audio, rate = read_wav(args.kss / "wav" / f"{row_id:05d}.wav")
         clip = trim(audio, rate, lead_ms=LEAD_MS, tail_ms=TAIL_MS)
         name = f"s{row_id:05d}.wav"
         write_wav(wav_dir / name, clip, rate)
         samples.append(
-            {"audio": f"wav/{name}", "text": texts[row_id], "duration": len(clip) / rate}
+            {
+                "audio": str((wav_dir / name).resolve()),
+                "text": texts[row_id],
+                "duration": len(clip) / rate,
+            }
         )
+        singles.append(samples[-1])
     for group in entry["concat"]:
         clips, rate = [], None
         for position, row_id in enumerate(group):
@@ -112,10 +119,12 @@ def main(argv: list[str] | None = None) -> int:
         name = "c" + "-".join(f"{i:05d}" for i in group) + ".wav"
         write_wav(wav_dir / name, clip, rate)
         text = " ".join(texts[i] for i in group)
-        samples.append({"audio": f"wav/{name}", "text": text, "duration": len(clip) / rate})
+        samples.append(
+            {"audio": str((wav_dir / name).resolve()), "text": text, "duration": len(clip) / rate}
+        )
 
     rng = random.Random(splits["seed"])
-    refs = [s for s in samples if s["audio"].startswith("wav/s") and 3.0 <= s["duration"] <= 9.0]
+    refs = [s for s in singles if 3.0 <= s["duration"] <= 9.0]
     for sample in samples:
         if refs and rng.random() < REF_SHARE:
             ref = rng.choice([r for r in refs if r is not sample] or refs)
@@ -125,6 +134,14 @@ def main(argv: list[str] | None = None) -> int:
         if "ref_duration" in sample:
             sample["ref_duration"] = round(sample["ref_duration"], 3)
 
+    lost = [
+        path
+        for s in samples
+        for path in (s["audio"], s.get("ref_audio"))
+        if path and not (Path(path).is_absolute() and Path(path).is_file())
+    ]
+    if lost:
+        raise SystemExit(f"목록의 소리 파일 {len(lost)}개를 찾지 못했습니다(예: {lost[:2]})")
     manifest = "".join(json.dumps(s, ensure_ascii=False) + "\n" for s in samples).encode("utf-8")
     (args.out / "train.jsonl").write_bytes(manifest)
     stats = {
