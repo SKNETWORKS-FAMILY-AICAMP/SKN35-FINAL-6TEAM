@@ -57,6 +57,13 @@ def plan_data():
     }
 
 
+def test_pull_out_compartment_retrieves_opening_path(index, tmp_path):
+    with open_retriever(index, tmp_path / "empty-model-cache") as retriever:
+        cards = retriever.search("화장대의 맨 아래 칸을 당기면 걸려요.")
+        assert cards[0].key == "interior-06"
+        assert retriever.search("의자를 한 칸 당길 때 필요한 통로 폭은요?")[0].key != "interior-06"
+
+
 def test_multiple_turns_use_cited_cards_and_known_measurements(index, tmp_path):
     with open_retriever(index, tmp_path / "empty-model-cache") as retriever:
         assert retriever.mode == "keyword"

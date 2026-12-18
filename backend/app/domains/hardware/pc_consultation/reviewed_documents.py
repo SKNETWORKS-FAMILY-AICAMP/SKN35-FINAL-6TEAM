@@ -1,6 +1,7 @@
 """Manufacturer passages shared by the consultation search index and fit checks."""
 
 import json
+import re
 from functools import cache
 from uuid import uuid5
 
@@ -37,6 +38,20 @@ def _documents():
 def document(key: str) -> dict:
     row = _documents()[key]
     return {k: row[k] for k in ("chunk_key", "title", "url", "text")} | {"origin": ORIGIN}
+
+
+def cpu_board_reference(text: str) -> dict | None:
+    """Only use the named board's CPU passage, never a chipset or nearby variant."""
+    text = re.sub(r"[\s-]+", " ", text.casefold())
+    for key, row in _documents().items():
+        if row["topic"] != "CPU 소켓 호환" or "메인보드" not in row["text"]:
+            continue
+        model = re.sub(r"[\s-]+", " ", row["model"].casefold())
+        if re.search(
+            r"(?<![a-z0-9])" + re.escape(model) + r"(?![a-z0-9]| (?:max|wifi|plus|pro|v\d))", text
+        ):
+            return document(key)
+    return None
 
 
 @cache

@@ -168,6 +168,23 @@ def test_recording_off_changes_nothing(db):
     assert db.statements == []
 
 
+def test_replayed_failed_run_does_not_open_another_issue(db, writer, monkeypatch):
+    writer.open_issues = True
+    session = _session()
+    recorder.attach(session.log, writer, traffic_header=None)
+    with pytest.raises(RuntimeError), session.work(Team.consultation, "상담"):
+        raise RuntimeError("시험 장애")
+    monkeypatch.setattr(FakeCursor, "rowcount", 1, raising=False)
+    writer.drain()
+    assert len(db.sql("INSERT INTO issues")) == 1
+    failed = session.log.events[-1]
+    assert failed.type == "run.failed"
+    monkeypatch.setattr(FakeCursor, "rowcount", 0)
+    writer.put("event", session.log.company_id, session.log.id, failed)
+    writer.drain()
+    assert len(db.sql("INSERT INTO issues")) == 1
+
+
 def test_session_runs_events_quote_are_written_in_foreign_key_order(db, writer):
     session = _session()
     recorder.attach(session.log, writer, traffic_header=None)

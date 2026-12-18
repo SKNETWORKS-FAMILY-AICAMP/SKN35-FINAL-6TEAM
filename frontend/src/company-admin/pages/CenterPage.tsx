@@ -65,12 +65,16 @@ const byLabel = (by?: string) =>
       : `AI 문장 · ${by.replace("openai:", "")}`;
 
 export function CenterPage({ staff, tick, go, onError }: PageProps) {
-  const { data: brief } = useData(
+  const { data: brief, reload: reloadBrief } = useData(
     () => api.get<CenterBriefing>("/api/admin/center/briefing"),
     [tick],
     onError,
   );
-  const { data: dash } = useData(() => api.get<Dashboard>("/api/admin/dashboard"), [tick], onError);
+  const { data: dash, reload: reloadDashboard } = useData(
+    () => api.get<Dashboard>("/api/admin/dashboard"),
+    [tick],
+    onError,
+  );
   const { data: runs } = useData(() => api.get<WorkRun[]>("/api/admin/work/runs"), [tick], onError);
   const { data: stock } = useData(
     () => api.get<StockRow[]>("/api/admin/work/stock"),
@@ -86,18 +90,28 @@ export function CenterPage({ staff, tick, go, onError }: PageProps) {
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (brief && messages.length === 0)
-      setMessages([{ role: "center", title: brief.title, text: brief.text, by: "local-rules" }]);
-  }, [brief, messages.length]);
+    function refreshOnReturn() {
+      if (document.visibilityState === "visible") {
+        void reloadBrief();
+        void reloadDashboard();
+      }
+    }
+    document.addEventListener("visibilitychange", refreshOnReturn);
+    return () => document.removeEventListener("visibilitychange", refreshOnReturn);
+  }, [reloadBrief, reloadDashboard]);
+
+  const conversation: Message[] = brief
+    ? [{ role: "center", title: brief.title, text: brief.text, by: "local-rules" }, ...messages]
+    : messages;
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [messages, busy]);
+  }, [messages, busy, brief?.title]);
 
   async function send(question: string) {
     const q = question.trim();
     if (!q || busy) return;
-    const history = messages.slice(-6).map((m) => ({ role: m.role, text: m.text }));
+    const history = conversation.slice(-6).map((m) => ({ role: m.role, text: m.text }));
     setMessages((list) => [...list, { role: "me", text: q }]);
     setText("");
     setBusy(true);
@@ -136,7 +150,7 @@ export function CenterPage({ staff, tick, go, onError }: PageProps) {
             센터장과 대화 <small>{brief ? `${brief.title} · 근무 ${brief.work_hours}` : ""}</small>
           </h2>
           <div className="msgs" ref={listRef}>
-            {messages.map((m, i) => (
+            {conversation.map((m, i) => (
               <div key={i} className={`msg ${m.role}`}>
                 {m.role === "center" && <span className="who-tag">센터장</span>}
                 <div className="bubble">
