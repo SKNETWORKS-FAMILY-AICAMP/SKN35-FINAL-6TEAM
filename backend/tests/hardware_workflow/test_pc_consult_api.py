@@ -71,6 +71,42 @@ def pc_model(monkeypatch):
     return requests
 
 
+def test_budget_recall_uses_user_turns_and_keeps_hypotheses_out_of_confirmed_amounts(
+    pc_model, monkeypatch
+):
+    monkeypatch.setattr(service.advisor, "_retrieve", lambda *_: ("keyword", []))
+    client = TestClient(create_app())
+    route = "/api/pc-consult/sessions"
+    survey = {**SURVEY, "mode": "new", "budget": 1_500_000, "owned": {}}
+
+    def ask(text):
+        reply = client.post(path, json={"text": text, "survey": survey})
+        assert reply.status_code == 200, reply.text
+        assert reply.json()["action"] is None
+        return reply.json()["text"]
+
+    path = f"{route}/{client.post(route).json()['session_id']}/messages"
+    ask("그래픽카드에만 50만 원을 쓸게요. 전체 예산에서 나머지 부품에 얼마까지 쓸 수 있어요?")
+    assert pc_model[-1]["current"]["budget_plan"]["other_parts_krw"] == 1_000_000
+    ask("아직 구매한 건 없어요. 그래픽카드만 65만 원으로 올린다고 가정하면 얼마가 남아요?")
+    assert pc_model[-1]["current"]["budget_plan"] == {
+        "total_krw": 1_500_000,
+        "confirmed_gpu_krw": 500_000,
+        "hypothetical_gpu_krw": 650_000,
+        "other_parts_krw": 850_000,
+    }
+    recall = "그럼 제가 원래 확정한 그래픽카드 예산과 전체 예산은 각각 얼마였죠?"
+    message = ask(recall)
+    assert "500,000" in message and "1,500,000" in message and "650,000" not in message
+    assert len(pc_model) == 2
+    ask("이제 65만 원으로 확정할게요.")
+    assert "hypothetical_gpu_krw" not in pc_model[-1]["current"]["budget_plan"]
+    assert "650,000" in ask("지금 확정한 GPU 예산이 얼마죠?")
+    assert "500,000" in ask("처음 GPU 예산이 얼마였죠?")
+    path = f"{route}/{client.post(route).json()['session_id']}/messages"
+    assert "확인되지" in ask(recall)
+
+
 def test_radeon_questions_reach_the_model_with_evidence_history_and_corrections(pc_model):
     app = create_app()
     client = TestClient(app)
@@ -95,6 +131,8 @@ def test_radeon_questions_reach_the_model_with_evidence_history_and_corrections(
         assert result.json()["messages"][-1]["sources"] == result.json()["sources"]
     for turn, key in ((0, "RADEON_INTEL"), (1, "AM5"), (2, "AM5"), (4, "AM4"), (5, "AM4")):
         assert "PCREF:PLATFORM:" + key in [r["chunk_key"] for r in pc_model[turn]["evidence"]]
+    for turn in (4, 5):
+        assert all("B650" not in r["title"] for r in pc_model[turn]["evidence"])
     assert not app.state.pc_sessions.read(session, client.cookies.get(COOKIE)).candidate_preferences
 
 
@@ -123,6 +161,29 @@ def test_radeon_discussion_uses_survey_and_keeps_sessions_separate(pc_model):
     assert pc_model[0]["current"]["survey"]["owned"] == survey["owned"]
     assert any(r["chunk_key"].endswith(":AM4") for r in pc_model[0]["evidence"])
     assert not pc_model[1]["current"]
+
+
+def test_selected_socket_mismatch_is_reported_from_catalog(catalog_snapshot, pc_model, monkeypatch):
+    monkeypatch.setattr(service, "_read", lambda **_: catalog_snapshot)
+    client = TestClient(create_app())
+    session = client.post("/api/pc-consult/sessions").json()["session_id"]
+    path = f"/api/pc-consult/sessions/{session}"
+    survey = {**SURVEY, "mode": "new", "budget": 1_500_000, "owned": {}}
+    assert client.post(path + "/plan", json={"survey": survey}).is_success
+    board = next(row for row in catalog_snapshot.parts if row["id"] == 201)
+    board["specs"]["socket"] = "M2"
+    reply = client.post(
+        path + "/messages",
+        json={
+            "text": "현재 CPU와 메인보드가 호환되나요?",
+            "survey": survey,
+            "selected": {"cpu": 101, "motherboard": 201},
+        },
+    )
+    assert reply.is_success, reply.text
+    text = reply.json()["text"]
+    assert "호환 불가" in text and "M1" in text and "M2" in text
+    assert not pc_model
 
 
 def test_radeon_discussion_uses_selected_parts_and_the_cpu_shortlist(

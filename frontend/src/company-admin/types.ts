@@ -108,8 +108,8 @@ export interface QuoteItem {
 }
 
 export interface Quote {
-  quote_id: number;
-  consultation_type: "UPGRADE" | "NEW_BUILD";
+  quote_id: number | string;
+  consultation_type: "UPGRADE" | "NEW_BUILD" | "FURNITURE";
   payment_reference: string;
   paid_at: string;
   total_amount: number;

@@ -204,13 +204,13 @@ export function SalesPage({ tick, onError }: PageProps) {
           <div className="sl2">
             <section className="box slbox">
               <div className="slhead">
-                <h2>부품 판매 순위 (수량, 상위 10)</h2>
+                <h2>상품 판매 순위 (수량, 상위 10)</h2>
               </div>
               {data.top10.length ? (
                 <table className="sltable">
                   <thead>
                     <tr>
-                      <th>부품</th>
+                      <th>상품</th>
                       <th>판매 수량</th>
                       <th className="r">품목 금액</th>
                     </tr>

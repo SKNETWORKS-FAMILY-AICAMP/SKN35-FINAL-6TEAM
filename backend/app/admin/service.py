@@ -2,19 +2,22 @@
 
 "추가만" 방식(2026-11-24):
 - 팀 테이블(users·consultations·messages·quotes·quote_items·parts)은 칼럼 그대로 읽기만 한다.
-- 어드민 정보는 admin_ 테이블에서 읽고 쓴다.
-- 회사는 빌드와이즈 하나라 회사 조건이 없다.
+- 어드민 정보는 admin_ 테이블에서 읽고 쓰고, 연결된 상담 이슈에는 처리 상태만 반영한다.
+- 팀 모드 결제는 현재 판매점의 기업과 고객을 기준으로 원본에서 읽는다.
 화면 호환을 위해 내보내는 이름은 예전과 같게 둔다(직원 번호=user_id, 상담 시작=started_at,
 담당 직원=assignee_id, 손님 표시 번호=login_id).
 """
 
 import secrets
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 
 from app.admin import company_policy_rag, events, store
 from app.admin.departments import TEAM_CODES, TEAM_DESCRIPTIONS
+from app.admin.intake import issues
 from app.admin.team_tables import CONSULTATION_STATUS_SQL, CUSTOMER_CODE_SQL, CUSTOMER_STATUS_SQL
+from app.db.connection import get_pooled_connection
 
 
 class NotFound(LookupError):
@@ -46,24 +49,190 @@ def _kst_date(value: str) -> str:
     return (datetime.fromisoformat(value.replace("Z", "+00:00")) + KST).strftime("%Y-%m-%d")
 
 
-def _money(rows: list[dict], *keys: str) -> list[dict]:
-    """팀 금액 칼럼(DECIMAL)은 원 단위 정수로 내보낸다."""
-    for item in rows:
-        for key in keys:
-            if item.get(key) is not None:
-                item[key] = round(item[key])
+# 상담 + 진행 상태 (팀 consultations ⟕ admin_consultation_status)
+_CONSULTS = """consultations c LEFT JOIN admin_consultation_status s ON s.consultation_id = c.consultation_id"""
+
+
+# ---------- 결제 조회 ----------
+
+
+# 결제 원본은 어드민 VIEW와 별도 계정으로 읽는다. 목록과 일계는 품목을 조인하지 않는다.
+def _payment_rows(db, columns, clause, args=(), *, lines=False):
+    legacy_items = """
+        LEFT JOIN {prefix}quote_items i ON i.quote_id=q.quote_id
+        LEFT JOIN {prefix}parts p ON p.part_id=i.part_id"""
+    legacy_columns = (
+        ", i.part_name_snapshot AS name, i.quantity, i.unit_price, p.category, q.consultation_type"
+    )
+    if store.current_mode() != "team":
+        fields = columns + legacy_columns if lines else columns
+        joins = legacy_items.format(prefix="") if lines else ""
+        return store.rows(db.execute(f"SELECT {fields} FROM quotes q {joins} {clause}", args))
+
+    company = store.current_company_id()
+    interior = store.current_storefront() == "interior"
+    schema = "buildwise_interior" if interior else "dev_database"
+    confirmed = "r.status='CONFIRMED' AND r.consent_snapshot IS NOT NULL"
+    reference = f"""
+        SELECT r.company_id, r.session_id, r.quote_id, s.customer_id AS user_id, r.created_at AS paid_at,
+               r.total_amount, r.currency, r.created_at, r.quote_id AS payment_reference,
+               r.consent_snapshot
+        FROM {schema}.reference_quotes r JOIN {schema}.consultation_sessions s
+          ON s.company_id=r.company_id AND s.session_id=r.session_id
+        WHERE r.company_id=? AND {confirmed}"""
+    fields, joins = columns, ""
+    if lines:
+        fields += """, q.session_id, i.name_snapshot AS name, i.quantity, i.unit_price, i.source_ref,
+                     q.consent_snapshot->'$.items' AS receipt_items,
+                     q.consent_snapshot->>'$.survey.mode' AS mode"""
+        joins = f"""LEFT JOIN {schema}.reference_quote_items i
+                    ON i.company_id=q.company_id AND i.quote_id=q.quote_id"""
+
+    with closing(get_pooled_connection()) as source:
+        reader = store._MySQLStoreConnection(source)
+        params = (company, *args)
+        rows = store.rows(
+            reader.execute(f"SELECT {fields} FROM ({reference}) q {joins} {clause}", params)
+        )
+        if not interior:
+            # 같은 고객의 기존 결제 식별값이 영수증 번호와 같을 때만 중복이다.
+            # 날짜 필터 밖에 있는 원본도 확인해야 이관일이 달라도 두 번 집계되지 않는다.
+            legacy = f"""
+                SELECT l.* FROM dev_database.quotes l
+                JOIN dev_database.accounts a ON a.account_id=l.user_id
+                WHERE a.company_id=? AND NOT EXISTS (
+                    SELECT 1 FROM dev_database.reference_quotes r
+                    JOIN dev_database.consultation_sessions s
+                      ON s.company_id=r.company_id AND s.session_id=r.session_id
+                    WHERE r.company_id=a.company_id AND s.customer_id=l.user_id
+                      AND r.quote_id=CAST(l.payment_reference AS BINARY) AND {confirmed})"""
+            fields = columns + legacy_columns if lines else columns
+            joins = legacy_items.format(prefix="dev_database.") if lines else ""
+            rows.extend(
+                store.rows(
+                    reader.execute(f"SELECT {fields} FROM ({legacy}) q {joins} {clause}", params)
+                )
+            )
     return rows
 
 
-# 상담 + 진행 상태 (팀 consultations ⟕ admin_consultation_status)
-_CONSULTS = """consultations c LEFT JOIN admin_consultation_status s ON s.consultation_id = c.consultation_id"""
+def daily_payments(db, start: datetime) -> tuple[int, int]:
+    """한국시간 하루 동안의 구매 건수와 원화 합계. start는 UTC로 표현한 자정이다."""
+    rows = _payment_rows(
+        db,
+        "COUNT(*) AS orders, COALESCE(SUM(q.total_amount),0) AS revenue",
+        "WHERE q.paid_at >= ? AND q.paid_at < ?",
+        (_iso(start), _iso(start + timedelta(days=1))),
+    )
+    return sum(r["orders"] for r in rows), sum(int(r["revenue"]) for r in rows)
+
+
+def _paid_quotes(db, clause, args):
+    """견적마다 총액은 한 번만 세고 품목 분류는 구매 시점 정보를 사용한다."""
+    rows = _payment_rows(
+        db,
+        "q.quote_id, q.user_id, q.payment_reference, q.paid_at, q.currency, q.total_amount, q.created_at",
+        clause + " ORDER BY q.paid_at DESC, q.quote_id, i.quote_item_id",
+        args,
+        lines=True,
+    )
+    quotes = {}
+    categories = {}
+    for row in rows:
+        key = row["quote_id"]
+        if key not in quotes:
+            kind = row.get("consultation_type")
+            if "receipt_items" in row:
+                if store.current_storefront() == "interior":
+                    kind = "FURNITURE"
+                else:
+                    kind = "NEW_BUILD" if row["mode"] == "new" else "UPGRADE"
+                categories[key] = {
+                    item.get("source_key", item.get("sku")): item.get("category", item.get("role"))
+                    for item in store.loads(row["receipt_items"], [])
+                }
+            quotes[key] = {
+                "quote_id": key,
+                "user_id": row["user_id"],
+                "session_id": row.get("session_id"),
+                "consultation_type": kind,
+                "payment_reference": row["payment_reference"],
+                "paid_at": row["paid_at"],
+                "currency": row["currency"],
+                "total_amount": round(row["total_amount"]),
+                "created_at": row["created_at"],
+                "items": [],
+            }
+        if row["name"] is not None:
+            category = row.get("category") or categories.get(key, {}).get(row.get("source_ref"))
+            quotes[key]["items"].append(
+                {
+                    "category": category or "기타",
+                    "name": row["name"],
+                    "quantity": row["quantity"],
+                    "unit_price": round(row["unit_price"]),
+                }
+            )
+    return sorted(quotes.values(), key=lambda q: datetime.fromisoformat(q["paid_at"]), reverse=True)
+
+
+def payment_page(db, *, search: str, today: bool, offset: int, limit: int) -> dict:
+    """기업 관리자의 읽기 전용 결제 내역. 페이지 경계에서 한 영수증의 품목을 나누지 않는다."""
+    conditions = []
+    args = []
+    if today:
+        start = kst_day_start()
+        conditions.append("q.paid_at >= ? AND q.paid_at < ?")
+        args.extend((_iso(start), _iso(start + timedelta(days=1))))
+    if search:
+        conditions.append(
+            """LOCATE(LOWER(?), LOWER(CONCAT('고객 #', q.user_id, ' ',
+                CAST(q.quote_id AS CHAR CHARACTER SET utf8mb4), ' ',
+                CAST(q.payment_reference AS CHAR CHARACTER SET utf8mb4)))) > 0"""
+        )
+        args.append(search)
+    where = "WHERE " + " AND ".join(conditions) if conditions else ""
+    # PC 원본과 기존 견적의 순서를 합친 뒤 해당 페이지의 품목만 가져온다.
+    headers = _payment_rows(
+        db,
+        "q.quote_id, q.paid_at",
+        f"{where} ORDER BY q.paid_at DESC, q.quote_id DESC LIMIT ?",
+        (*args, offset + limit + 1),
+    )
+    headers.sort(key=lambda row: datetime.fromisoformat(row["paid_at"]), reverse=True)
+    ids = [row["quote_id"] for row in headers[offset : offset + limit]]
+    if not ids:
+        return {"payments": [], "has_more": False}
+
+    # 숫자 견적과 UUID를 한 목록에서 비교할 때 MySQL의 숫자 자동 변환을 막는다.
+    marks = ",".join("?" for _ in ids)
+    quotes = _paid_quotes(db, f"WHERE CAST(q.quote_id AS CHAR) IN ({marks})", tuple(map(str, ids)))
+    by_id = {q["quote_id"]: q for q in quotes}
+    return {
+        "payments": [by_id[key] for key in ids if key in by_id],
+        "has_more": len(headers) > offset + limit,
+    }
+
+
+def top_products(db, start, end, limit):
+    quotes = _paid_quotes(db, "WHERE q.paid_at >= ? AND q.paid_at < ?", (_iso(start), _iso(end)))
+    sold = Counter()
+    for quote in quotes:
+        for item in quote["items"]:
+            sold[item["name"], item["category"]] += item["quantity"]
+    return [
+        {"name": name, "category": category, "sold": count}
+        for (name, category), count in sorted(sold.items(), key=lambda x: (-x[1], x[0]))[:limit]
+    ]
 
 
 # ---------- 홈 ----------
 
 
 def dashboard(db, staff: dict) -> dict:
-    today = _iso(kst_day_start())
+    start = kst_day_start()
+    today = _iso(start)
+    payments, revenue = daily_payments(db, start)
     one = lambda sql, *args: db.execute(sql, args).fetchone()[0]  # noqa: E731
     cards = {
         "consultations_today": one(
@@ -76,10 +245,8 @@ def dashboard(db, staff: dict) -> dict:
         "urgent_tickets": one(
             "SELECT COUNT(*) FROM admin_tickets WHERE status != 'DONE' AND priority IN ('HIGH','URGENT')"
         ),
-        "sales_today": int(
-            one("SELECT COALESCE(SUM(total_amount), 0) FROM quotes WHERE paid_at >= ?", today)
-        ),
-        "orders_today": one("SELECT COUNT(*) FROM quotes WHERE paid_at >= ?", today),
+        "sales_today": revenue,
+        "orders_today": payments,
         "abuse_open": one(
             "SELECT COUNT(*) FROM admin_abuse_flags WHERE status IN ('OPEN','REQUESTED')"
         ),
@@ -97,15 +264,7 @@ def dashboard(db, staff: dict) -> dict:
            ORDER BY h.handoff_id DESC LIMIT 5"""
         )
     )
-    top = store.rows(
-        db.execute(
-            """SELECT qi.part_name_snapshot AS name, p.category, SUM(qi.quantity) AS sold
-           FROM quote_items qi JOIN quotes q ON q.quote_id = qi.quote_id JOIN parts p ON p.part_id = qi.part_id
-           WHERE q.paid_at >= ? GROUP BY qi.part_name_snapshot, p.category
-           ORDER BY sold DESC, name LIMIT 5""",
-            (_iso(kst_day_start(29)),),
-        )
-    )
+    top = top_products(db, start - timedelta(days=29), start + timedelta(days=1), 5)
     # '사람의 판단이 필요한 순간' (목업 홈과 같은 자리): 담당자 없는 이슈 · 긴급·높음 · 욕설 검토 대기
     todo = store.rows(
         db.execute(
@@ -167,8 +326,7 @@ def customers(db, staff: dict, q: str = "", status: str = "") -> list[dict]:
         SELECT * FROM (
           SELECT u.user_id, u.display_name, {CUSTOMER_CODE_SQL} AS login_id, {CUSTOMER_STATUS_SQL} AS status, u.created_at,
                  (SELECT COUNT(*) FROM consultations c WHERE c.user_id = u.user_id) AS consultations,
-                 (SELECT COUNT(*) FROM quotes q WHERE q.user_id = u.user_id) AS quotes,
-                 (SELECT COALESCE(SUM(total_amount),0) FROM quotes q WHERE q.user_id = u.user_id) AS spent,
+                 0 AS quotes, 0 AS spent,
                  (SELECT COUNT(*) FROM admin_abuse_flags a WHERE a.user_id = u.user_id AND a.status != 'DISMISSED') AS flags,
                  (SELECT MAX(created_at) FROM consultations c WHERE c.user_id = u.user_id) AS last_seen
           FROM users u
@@ -181,8 +339,19 @@ def customers(db, staff: dict, q: str = "", status: str = "") -> list[dict]:
     if status in {"ACTIVE", "BLOCKED"}:
         sql += " AND x.status = ?"
         args.append(status)
-    sql += " ORDER BY x.last_seen DESC NULLS LAST, x.user_id"
-    return _money(store.rows(db.execute(sql, args)), "spent")
+    sql += " ORDER BY x.last_seen DESC, x.user_id"
+    rows = store.rows(db.execute(sql, args))
+    by_user = {row["user_id"]: row for row in rows}
+    if by_user:
+        for payment in _payment_rows(
+            db,
+            "q.user_id, COUNT(*) AS orders, SUM(q.total_amount) AS revenue",
+            "GROUP BY q.user_id",
+        ):
+            if customer := by_user.get(payment["user_id"]):
+                customer["quotes"] += payment["orders"]
+                customer["spent"] += round(payment["revenue"])
+    return rows
 
 
 def _customer_row(db, staff: dict, user_id: int) -> dict:
@@ -213,27 +382,10 @@ def customer_detail(db, staff: dict, user_id: int) -> dict:
     )
     for item in consultations:
         item["requirements"] = store.loads(item["requirements"], {})
-    quotes = _money(
-        store.rows(
-            db.execute(
-                """SELECT quote_id, consultation_type, payment_reference, paid_at, currency, total_amount, created_at
-           FROM quotes WHERE user_id = ? ORDER BY paid_at DESC""",
-                (user_id,),
-            )
-        ),
-        "total_amount",
-    )
+    quotes = _paid_quotes(db, "WHERE q.user_id = ?", (user_id,))
     for quote in quotes:
-        quote["items"] = _money(
-            store.rows(
-                db.execute(
-                    """SELECT p.category, qi.part_name_snapshot AS name, qi.quantity, qi.unit_price
-               FROM quote_items qi LEFT JOIN parts p ON p.part_id = qi.part_id WHERE qi.quote_id = ?""",
-                    (quote["quote_id"],),
-                )
-            ),
-            "unit_price",
-        )
+        del quote["user_id"]
+        del quote["session_id"]
     flags = store.rows(
         db.execute(
             "SELECT flag_id, kind, matched_text, score, status, created_at FROM admin_abuse_flags WHERE user_id = ? ORDER BY flag_id DESC",
@@ -408,41 +560,68 @@ def _bucket(date_text: str, period: str) -> str:
     return day.strftime("%m/%d")
 
 
+def _sales_window(period, today):
+    """현재 주·월도 한 칸으로 세고 한국 시각의 달력 경계에서 시작한다."""
+    count = PERIODS[period][0]
+    local = today + KST
+    if period == "month":
+        year, month = divmod(local.year * 12 + local.month - count, 12)
+        local = local.replace(year=year, month=month + 1, day=1)
+    elif period == "week":
+        local -= timedelta(weeks=count - 1, days=local.weekday())
+    else:
+        local -= timedelta(days=count - 1)
+    return local - KST, today + timedelta(days=1)
+
+
+def _converted_count(consults, quotes):
+    # 영수증은 상담에 직접 연결한다. 상담 번호가 없는 기존 결제만 24시간 내 1:1로 센다.
+    paid_sessions = set()
+    legacy = defaultdict(deque)
+    for quote in reversed(quotes):
+        if quote["session_id"]:
+            paid_sessions.add((quote["user_id"], quote["session_id"]))
+        else:
+            legacy[quote["user_id"]].append(datetime.fromisoformat(quote["paid_at"]))
+    converted = 0
+    for consult in consults:
+        if (consult["user_id"], consult["session_id"]) in paid_sessions:
+            converted += 1
+            continue
+        start = datetime.fromisoformat(consult["created_at"])
+        payments = legacy[consult["user_id"]]
+        while payments and payments[0] < start:
+            payments.popleft()
+        if payments and payments[0] <= start + timedelta(days=1):
+            payments.popleft()
+            converted += 1
+    return converted
+
+
 def sales_stats(db, staff: dict, period: str = "day") -> dict:
     if period not in PERIODS:
         raise Invalid("기간은 day, week, month 중 하나입니다.")
-    span = {"day": 14, "week": 7 * 12, "month": 31 * 6}[period]
-    since = _iso(kst_day_start(span - 1))
-    quotes = _money(
-        store.rows(
-            db.execute(
-                "SELECT quote_id, user_id, paid_at, total_amount FROM quotes WHERE paid_at >= ?",
-                (since,),
-            )
-        ),
-        "total_amount",
-    )
-    items = _money(
-        store.rows(
-            db.execute(
-                """SELECT p.category, qi.part_name_snapshot AS name, qi.quantity, qi.unit_price
-           FROM quote_items qi JOIN quotes q ON q.quote_id = qi.quote_id JOIN parts p ON p.part_id = qi.part_id
-           WHERE q.paid_at >= ?""",
-                (since,),
-            )
-        ),
-        "unit_price",
-    )
+    since, until = _sales_window(period, kst_day_start())
+    bounds = (_iso(since), _iso(until))
+    quotes = _paid_quotes(db, "WHERE q.paid_at >= ? AND q.paid_at < ?", bounds)
+    items = [item for quote in quotes for item in quote["items"]]
+    session_id, join, args = "NULL", "", bounds
+    if store.current_mode() == "team":
+        session_id = "m.session_id"
+        join = """LEFT JOIN admin_team_session_map m
+                  ON m.company_id=? AND m.consultation_id=c.consultation_id"""
+        args = (store.current_company_id(), *bounds)
     consults = store.rows(
         db.execute(
-            "SELECT consultation_id, user_id, purpose, requirements, created_at FROM consultations WHERE created_at >= ?",
-            (since,),
+            f"""SELECT {session_id} AS session_id, c.user_id, c.purpose, c.requirements, c.created_at
+                FROM consultations c {join}
+                WHERE c.created_at >= ? AND c.created_at < ? ORDER BY c.created_at""",
+            args,
         )
     )
-    # 매출 추이 (빈 칸도 0으로 채움)
     labels = []
-    for offset in range(span - 1, -1, -1):
-        label = _bucket(_kst_date(_iso(kst_day_start(offset))), period)
+    for offset in range((until - since).days):
+        label = _bucket(_kst_date(_iso(since + timedelta(days=offset))), period)
         if label not in labels:
             labels.append(label)
     revenue = defaultdict(int)
@@ -454,7 +633,7 @@ def sales_stats(db, staff: dict, period: str = "day") -> dict:
     trend = [
         {"label": label, "revenue": revenue[label], "orders": orders[label]} for label in labels
     ]
-    # TOP10 · 분야 비중 (분야는 팀 parts.category)
+    # TOP10 · 분야 비중
     by_part: dict[tuple, dict] = {}
     by_category = Counter()
     for item in items:
@@ -484,19 +663,7 @@ def sales_stats(db, staff: dict, period: str = "day") -> dict:
     demand_vs_sales = [
         {"category": c, "demand": demand[c], "sold": sold_count[c]} for c in categories
     ]
-    # 전환율: 팀 quotes 에 상담 ID 가 없어, 상담 뒤 같은 손님이 하루 안에 결제했으면 전환으로 센다.
-    paid_by_user = defaultdict(list)
-    for quote in quotes:
-        paid_by_user[quote["user_id"]].append(
-            datetime.fromisoformat(quote["paid_at"].replace("Z", "+00:00"))
-        )
-    converted = 0
-    for consult in consults:
-        start = datetime.fromisoformat(consult["created_at"].replace("Z", "+00:00"))
-        if any(
-            start <= paid <= start + timedelta(days=1) for paid in paid_by_user[consult["user_id"]]
-        ):
-            converted += 1
+    converted = _converted_count(consults, quotes)
     total_revenue = sum(q["total_amount"] for q in quotes)
     purposes = Counter(c["purpose"] for c in consults)
     return {
@@ -577,11 +744,22 @@ def ticket_detail(db, staff: dict, ticket_id: int) -> dict:
     return {"ticket": found, "handoff": handoff, "logs": logs, "messages": messages}
 
 
-_FLOW = {"NEW": 0, "CLASSIFIED": 1, "IN_PROGRESS": 2, "DONE": 3}
-
-
 def update_ticket(db, staff: dict, ticket_id: int, changes: dict) -> dict:
-    current = ticket_detail(db, staff, ticket_id)["ticket"]
+    with store.transaction(db):
+        lock = " FOR UPDATE" if store.is_mysql_backend(db) else ""
+        current = db.execute(
+            """SELECT status, assignee_staff_id AS assignee_id, department_code, classified_by
+               FROM admin_tickets WHERE ticket_id = ?"""
+            + lock,
+            (ticket_id,),
+        ).fetchone()
+        if current is None:
+            raise NotFound("이슈를 찾을 수 없습니다.")
+        _update_ticket(db, staff, ticket_id, changes, current)
+    return ticket_detail(db, staff, ticket_id)
+
+
+def _update_ticket(db, staff, ticket_id, changes, current):
     is_admin = staff["role"] == "ADMIN"
     assignee = changes.get("assignee_id", current["assignee_id"])
     if not is_admin:
@@ -597,7 +775,7 @@ def update_ticket(db, staff: dict, ticket_id: int, changes: dict) -> dict:
     sets, args, notes = [], [], []
     if "status" in changes and changes["status"] != current["status"]:
         status = changes["status"]
-        if status not in _FLOW:
+        if status not in issues.SOURCE_STATUS:
             raise Invalid("알 수 없는 상태입니다.")
         sets.append("status = ?")
         args.append(status)
@@ -627,36 +805,45 @@ def update_ticket(db, staff: dict, ticket_id: int, changes: dict) -> dict:
         args.append(changes["department"])
         notes.append(f"부서 이관 → {dept[0]}")
     memo = (changes.get("memo") or "").strip()
+    linked_status = (
+        store.current_mode() == "team"
+        and current["classified_by"] == "team-recorder"
+        and "status" in changes
+    )
     if not sets and not memo:
+        if linked_status:
+            # 이전 버전에서 완료한 티켓은 상태를 다시 보내 원본만 복구할 수 있다.
+            issues.sync_status(db, ticket_id, current["status"], changes["status"])
+            return
         raise Invalid("바꿀 내용이 없습니다.")
-    with store.transaction(db):
-        if sets:
-            db.execute(
-                f"UPDATE admin_tickets SET {', '.join(sets)} WHERE ticket_id = ?",
-                (*args, ticket_id),
-            )
+    if sets:
         db.execute(
-            """INSERT INTO admin_ticket_logs (ticket_id, actor_type, actor_id, actor_name, action, memo, created_at)
-               VALUES (?, 'STAFF', ?, ?, ?, ?, ?)""",
-            (
-                ticket_id,
-                staff["user_id"],
-                staff["display_name"],
-                "UPDATED" if sets else "MEMO",
-                " · ".join(notes + ([memo] if memo else []))[:500],
-                store.now(),
-            ),
+            f"UPDATE admin_tickets SET {', '.join(sets)} WHERE ticket_id = ?",
+            (*args, ticket_id),
         )
-        events.append(
-            db,
-            "ticket.updated",
-            f"#{ticket_id} {' · '.join(notes) or '메모 추가'}",
-            actor=staff["display_name"],
-            department=changes.get("department") or current["department_code"],
-            ref_kind="ticket",
-            ref_id=ticket_id,
-        )
-    return ticket_detail(db, staff, ticket_id)
+    db.execute(
+        """INSERT INTO admin_ticket_logs (ticket_id, actor_type, actor_id, actor_name, action, memo, created_at)
+           VALUES (?, 'STAFF', ?, ?, ?, ?, ?)""",
+        (
+            ticket_id,
+            staff["user_id"],
+            staff["display_name"],
+            "UPDATED" if sets else "MEMO",
+            " · ".join(notes + ([memo] if memo else []))[:500],
+            store.now(),
+        ),
+    )
+    events.append(
+        db,
+        "ticket.updated",
+        f"#{ticket_id} {' · '.join(notes) or '메모 추가'}",
+        actor=staff["display_name"],
+        department=changes.get("department") or current["department_code"],
+        ref_kind="ticket",
+        ref_id=ticket_id,
+    )
+    if linked_status:
+        issues.sync_status(db, ticket_id, current["status"], changes["status"])
 
 
 # ---------- 부서 ----------
