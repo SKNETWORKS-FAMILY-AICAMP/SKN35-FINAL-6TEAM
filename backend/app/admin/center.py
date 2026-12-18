@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from app.admin import llm, store
 from app.admin.security import current_staff, get_db
-from app.admin.service import _CONSULTS, _iso, kst_day_start
+from app.admin.service import _CONSULTS, _iso, daily_payments, kst_day_start, top_products
 from app.admin.team_tables import CONSULTATION_STATUS_SQL
 
 log = logging.getLogger(__name__)
@@ -93,32 +93,24 @@ def _cs(db) -> tuple[dict, str]:
 
 
 def _sales(db) -> tuple[dict, str]:
-    today, yesterday = _iso(kst_day_start()), _iso(kst_day_start(1))
-    paid = "SELECT COUNT(*), COALESCE(SUM(total_amount), 0) FROM quotes WHERE paid_at >= ? AND paid_at < ?"
-    t_count, t_sum = db.execute(paid, (today, "9999")).fetchone()
-    y_count, y_sum = db.execute(paid, (yesterday, today)).fetchone()
+    start = kst_day_start()
+    today_count, today_revenue = daily_payments(db, start)
+    yesterday_count, yesterday_revenue = daily_payments(db, start - timedelta(days=1))
     facts = {
-        "오늘 결제": t_count,
-        "오늘 매출(원)": int(t_sum),
-        "어제 결제": y_count,
-        "어제 매출(원)": int(y_sum),
+        "오늘 결제": today_count,
+        "오늘 매출(원)": today_revenue,
+        "어제 결제": yesterday_count,
+        "어제 매출(원)": yesterday_revenue,
         "합계 불일치로 멈춘 견적": _one(
             db,
             "SELECT COUNT(*) FROM admin_work_runs WHERE procedure = 'S1' AND status = 'ESCALATED'",
         ),
         "최근 30일 많이 팔린 부품": [
             f"{r['name']} {r['sold']}개"
-            for r in store.rows(
-                db.execute(
-                    """SELECT qi.part_name_snapshot AS name, SUM(qi.quantity) AS sold
-                       FROM quote_items qi JOIN quotes q ON q.quote_id = qi.quote_id
-                       WHERE q.paid_at >= ? GROUP BY qi.part_name_snapshot ORDER BY sold DESC LIMIT 3""",
-                    (_iso(kst_day_start(29)),),
-                )
-            )
+            for r in top_products(db, start - timedelta(days=29), start + timedelta(days=1), 3)
         ],
     }
-    return facts, f"오늘 결제 {t_count}건·어제 {y_count}건을 가져왔습니다"
+    return facts, f"오늘 결제 {today_count}건·어제 {yesterday_count}건을 가져왔습니다"
 
 
 def _stock(db) -> tuple[dict, str]:

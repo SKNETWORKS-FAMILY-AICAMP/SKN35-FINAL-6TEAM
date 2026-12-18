@@ -25,6 +25,13 @@ def card(score):
     return {"name": f"가상 부품 {score}", "specs": {"measured_qhd_fps": score}}
 
 
+def test_recommendation_distinguishes_limits_and_measurements_from_guarantees():
+    assert not designer._supported_reason("TDP/전력(125W)입니다.", {"cpu_power_limit_w": 125})
+    assert designer._supported_reason("TDP 125W", {"tdp_w": 125})
+    assert not designer._supported_reason("144 FPS 달성 확실", {})
+    assert designer._supported_reason("평균 150 FPS이며 실사용 FPS는 보장하지 않습니다.", {})
+
+
 def verdict(**overrides):
     return designer.Assessments(
         decisions=[
@@ -88,6 +95,30 @@ def test_unidentified_owned_part_or_absent_evidence_never_recommended(survey, mo
     assert not designer.assess(survey, "gpu", [card(155)], card(65))[0][0]
 
 
+def test_new_build_uses_server_order_and_rejects_duplicate_or_invalid_steps(survey, monkeypatch):
+    survey.update(mode="new", problems=[], problemNote="", budget=1_500_000)
+    steps = [
+        designer.Step(category=role, reason=role, budget_weight=i, minimum_spec=None)
+        for i, role in enumerate(designer.CATEGORY_ORDER, 1)
+    ]
+    design = designer.Design(
+        steps=steps[::-1], clarification="", requires_ssd=True, required_gpu_chipset=None
+    )
+    monkeypatch.setattr(designer, "generate", Mock(return_value=design))
+    result = designer.design(survey, {})
+    assert tuple(result["reasons"]) == designer.CATEGORY_ORDER
+    assert result["weights"] == {step.category: step.budget_weight for step in steps}
+    design.steps[0].budget_weight = 10001
+    with pytest.raises(advisor.AdvisorError):
+        designer.design(survey, {})
+    design.steps[0] = design.steps[1]
+    with pytest.raises(advisor.AdvisorError):
+        designer.design(survey, {})
+    design.steps.pop(0)
+    with pytest.raises(advisor.AdvisorError):
+        designer.design(survey, {})
+
+
 def test_provider_disabled_has_no_recommendation_fallback(monkeypatch):
     monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", "local")
     provider = Mock()
@@ -97,7 +128,11 @@ def test_provider_disabled_has_no_recommendation_fallback(monkeypatch):
     provider.assert_not_called()
 
 
-def test_gpu_provider_schema_limits_references_to_the_supplied_catalog_and_documents(monkeypatch):
+@pytest.mark.parametrize(("model", "effort"), [("gpt-5-mini", "minimal"), ("gpt-5.4-nano", "low")])
+def test_gpu_provider_schema_limits_references_to_the_supplied_catalog_and_documents(
+    monkeypatch, model, effort
+):
+    monkeypatch.setattr(advisor, "MODEL", model)
     monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", "openai")
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     result = designer.GpuDesign(
@@ -127,7 +162,8 @@ def test_gpu_provider_schema_limits_references_to_the_supplied_catalog_and_docum
 
     payload = provider.call_args.args[1]
     properties = payload["text"]["format"]["schema"]["$defs"]["GpuFit"]["properties"]
-    assert payload["reasoning"] == {"effort": "minimal"}
+    assert payload["model"] == model
+    assert payload["reasoning"] == {"effort": effort}
     assert properties["index"]["enum"] == [0]
     assert properties["citations"]["items"]["enum"] == ["fixture-source"]
 

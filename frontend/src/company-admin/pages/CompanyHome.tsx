@@ -1,8 +1,10 @@
 // 기업 홈: 위에 센터장 브리핑 한 줄, 그 아래 부서별(상담·클레임·판매·재고·서류·경영) 현황.
 // 원형 테이블은 센터장 화면으로 옮김(2026-12-03 사용자 결정). 숫자는 서버 값만 쓴다.
 import { useState } from "react";
+import { useAdminResource } from "../../admin/api/useAdminResource";
+import type { CatalogHealth } from "../../admin/pages/catalogText";
 import type { PageProps } from "../AdminApp";
-import { api } from "../api";
+import { adminMode, adminStorefront, api } from "../api";
 import { won } from "../format";
 import { countRuns, type WorkRun } from "../homeData";
 import type { Dashboard, SalesStats } from "../types";
@@ -139,7 +141,31 @@ const TICKET_KIND: Record<string, string> = {
   SALES: "영업",
 };
 
-export function CompanyHome({ staff, tick, go, toast, onError }: PageProps) {
+function PcStockCard({ go, onAccessLost }: Pick<PageProps, "go" | "onAccessLost">) {
+  const { state } = useAdminResource<CatalogHealth>("pc", "/catalog/health", { onAccessLost });
+  const open = () => go("stock");
+  if (state.status !== "ready") {
+    const message = state.status === "loading" ? "조회 중…" : "조회 실패";
+    return <KpiBox icon="stock" title="부품 재고" onOpen={open} rows={[["재고 집계", message]]} />;
+  }
+  const { total, categories } = state.data;
+  const known = categories.reduce((sum, c) => sum + c.stock_known, 0);
+  const available = categories.reduce((sum, c) => sum + c.in_stock, 0);
+  return (
+    <KpiBox
+      icon="stock"
+      title={`부품 재고 ${total.toLocaleString("ko-KR")}종`}
+      onOpen={open}
+      rows={[
+        ["재고 있음", `${available.toLocaleString("ko-KR")}종`],
+        ["품절", `${(known - available).toLocaleString("ko-KR")}종`],
+        ["수량 미확인", `${(total - known).toLocaleString("ko-KR")}종`],
+      ]}
+    />
+  );
+}
+
+export function CompanyHome({ staff, tick, go, toast, onError, onAccessLost }: PageProps) {
   const { data, reload } = useData(
     () => api.get<Dashboard>("/api/admin/dashboard"),
     [tick],
@@ -157,18 +183,19 @@ export function CompanyHome({ staff, tick, go, toast, onError }: PageProps) {
     onError,
   );
   const [ticket, setTicket] = useState<number | null>(null);
-  if (!data || !runs || !stock) return <p className="v17 note">불러오는 중…</p>;
-
   const isAdmin = staff.role === "ADMIN";
+  const pcStock = isAdmin && adminMode === "team" && adminStorefront === "pc";
+  if (!data || !runs || (!pcStock && !stock)) return <p className="v17 note">불러오는 중…</p>;
+
   const cards = data.cards;
   const counts = countRuns(runs);
   const toDecide = counts.waiting + counts.escalated + cards.abuse_open;
   const pendingRuns = runs
     .filter((r) => r.status === "WAITING_APPROVAL" || r.status === "ESCALATED")
     .slice(0, 4);
-  const short = stock.filter((s) => s.on_hand < s.safety_stock).length;
-  const soldOut = stock.filter((s) => s.on_hand <= 0).length;
-  const poWaiting = stock.filter((s) => s.po_status === "DRAFT").length;
+  const short = stock?.filter((s) => s.on_hand < s.safety_stock).length;
+  const soldOut = stock?.filter((s) => s.on_hand <= 0).length;
+  const poWaiting = stock?.filter((s) => s.po_status === "DRAFT").length;
   const docCount = brief?.facts["서류·경영"]?.["등록된 정책·규정 문서"];
 
   return (
@@ -181,7 +208,11 @@ export function CompanyHome({ staff, tick, go, toast, onError }: PageProps) {
           {toDecide
             ? `승인할 발주 ${counts.waiting}건, 확인할 일 ${counts.escalated + cards.abuse_open}건`
             : "지금 승인하거나 확인할 일이 없습니다"}
-          {` · 처리 전 이슈 ${cards.open_tickets}건 · 부족 재고 ${short}종`}
+          {` · 처리 전 이슈 ${cards.open_tickets}건`}
+          {stock &&
+            (pcStock
+              ? ` · 발주 기록 기준 부족 ${short}종 · 발주 승인 대기 ${poWaiting}종`
+              : ` · 부족 재고 ${short}종`)}
         </b>
         <button type="button" className="textlink" onClick={() => go("center")}>
           센터장과 대화 ›
@@ -212,16 +243,20 @@ export function CompanyHome({ staff, tick, go, toast, onError }: PageProps) {
             ["합계 불일치", `${counts.escalated}건`],
           ]}
         />
-        <KpiBox
-          icon="stock"
-          title="재고"
-          onOpen={() => go("stock")}
-          rows={[
-            ["부족 부품", `${short}종`],
-            ["품절", `${soldOut}종`],
-            ["발주 승인 대기", `${poWaiting}종`],
-          ]}
-        />
+        {pcStock ? (
+          <PcStockCard go={go} onAccessLost={onAccessLost} />
+        ) : (
+          <KpiBox
+            icon="stock"
+            title="재고"
+            onOpen={() => go("stock")}
+            rows={[
+              ["부족 부품", `${short}종`],
+              ["품절", `${soldOut}종`],
+              ["발주 승인 대기", `${poWaiting}종`],
+            ]}
+          />
+        )}
         <KpiBox
           icon="doc"
           title="서류·경영"

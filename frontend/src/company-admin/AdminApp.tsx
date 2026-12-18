@@ -1,4 +1,5 @@
 import { FurnitureDataPage } from "./pages/FurnitureDataPage";
+import { requestAdmin } from "../features/pc-consult/seller/adminSession";
 // 어드민 입구 (/admin). 설계 5-2 공통 틀: 사이드바 · 위쪽 바 · 본문 · 알림 토스트
 import { useCallback, useEffect, useState } from "react";
 import { adminStorefront, adminMode, api, ApiError } from "./api";
@@ -11,7 +12,7 @@ import { CenterPage } from "./pages/CenterPage";
 import { CompanyHome } from "./pages/CompanyHome";
 import { PendingPage } from "./pages/PendingPage";
 import { ApprovePage } from "./pages/ApprovePage";
-import { QuotesPage } from "./pages/QuotesPage";
+import { PurchasesPage } from "./pages/PurchasesPage";
 import { StockPage } from "./pages/StockPage";
 import { OrdersPage } from "./pages/OrdersPage";
 import { FeedbackPage } from "./pages/FeedbackPage";
@@ -42,6 +43,8 @@ export function AdminApp() {
   const isTeamMode = adminMode === "team";
   const [staff, setStaff] = useState<Staff | null>(null);
   const [teamAuthError, setTeamAuthError] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
   const [checking, setChecking] = useState(true);
   const [page, setPage] = useState<PageKey>(() => pageFromPath(window.location.pathname));
   const [tick, setTick] = useState(0);
@@ -128,6 +131,13 @@ export function AdminApp() {
   );
   const stream = useAdminEvents(Boolean(staff), onEvent);
 
+  const onAccessLost = useCallback((status: number) => {
+    setTeamAuthError(
+      status === 403 ? "이 기업의 재고를 조회할 권한이 없습니다." : "기업 로그인이 만료되었습니다.",
+    );
+    setStaff(null);
+  }, []);
+
   const onError = useCallback(
     (error: unknown) => {
       if (error instanceof ApiError && error.status === 401) setStaff(null);
@@ -151,12 +161,26 @@ export function AdminApp() {
   }, [staff, tick]);
 
   async function logout() {
-    await api.post("/api/auth/logout").catch(() => undefined);
-    // 팀 시연 화면 안에서 열렸으면 로그아웃 뒤 팀 시연 로그인(시작) 화면으로 돌아간다.
+    setLoggingOut(true);
+    setLogoutError("");
+    try {
+      // 기업 세션이 먼저 종료되어야 직원 세션을 다시 발급하지 않는다.
+      if (isTeamMode) await requestAdmin(adminStorefront, "/session", { method: "DELETE" });
+      await api.post("/api/auth/logout");
+    } catch {
+      setLogoutError("로그아웃을 완료하지 못했습니다. 다시 시도해 주세요.");
+      setLoggingOut(false);
+      return;
+    }
     if (window.parent !== window) {
       window.parent.location.hash = "login";
       return;
     }
+    if (isTeamMode) {
+      window.location.replace("/#login");
+      return;
+    }
+    setLoggingOut(false);
     setStaff(null);
     setPage("home");
     window.history.pushState(null, "", "/admin");
@@ -189,7 +213,7 @@ export function AdminApp() {
   const menu = findMenu(page);
   const locked = menu.adminOnly && !isAdmin;
   const refresh = () => setTick((t) => t + 1);
-  const props = { staff, tick, go, toast, onError, refresh };
+  const props = { staff, tick, go, toast, onError, refresh, onAccessLost };
   const link = (m: MenuItem) => (
     <button
       key={m.key}
@@ -220,8 +244,9 @@ export function AdminApp() {
           <span>
             {staff.display_name} · {isAdmin ? "관리자" : "상담원"}
           </span>
-          <button type="button" className="soft" onClick={logout}>
-            로그아웃
+          {logoutError && <span role="alert">{logoutError}</span>}
+          <button type="button" className="soft" onClick={logout} disabled={loggingOut}>
+            {loggingOut ? "로그아웃 중" : "로그아웃"}
           </button>
         </div>
       </header>
@@ -269,8 +294,8 @@ export function AdminApp() {
               </p>
               <p className="adm-muted">권한은 화면과 API 양쪽에서 막혀 있습니다(API는 403).</p>
             </div>
-          ) : adminStorefront === "interior" && (page === "stock" || page === "quotes") ? (
-            <FurnitureDataPage kind={page === "stock" ? "catalog" : "purchases"} {...props} />
+          ) : adminStorefront === "interior" && page === "stock" ? (
+            <FurnitureDataPage kind="catalog" {...props} />
           ) : menu.pending ? (
             <PendingPage menu={menu} />
           ) : page === "home" ? (
@@ -280,7 +305,7 @@ export function AdminApp() {
           ) : page === "approve" ? (
             <ApprovePage {...props} />
           ) : page === "quotes" ? (
-            <QuotesPage {...props} />
+            <PurchasesPage {...props} />
           ) : page === "stock" ? (
             <StockPage {...props} />
           ) : page === "orders" ? (
@@ -335,6 +360,7 @@ export interface PageProps {
   go: (page: PageKey, query?: string) => void;
   toast: (text: string, tone?: "info" | "warn" | "bad") => void;
   onError: (error: unknown) => void;
+  onAccessLost: (status: number) => void;
   /** 결정·재처리 뒤에 목록과 승인함 숫자를 다시 불러온다 */
   refresh: () => void;
 }
