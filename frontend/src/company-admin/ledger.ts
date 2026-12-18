@@ -3,6 +3,12 @@
 // 읽기는 /api/admin/work/* (backend/app/admin/work/views.py), 결정·재처리는 기존 API를 그대로 쓴다.
 import { api } from "./api";
 import type { Tone } from "./runData";
+import type { Quote } from "./types";
+
+export interface Payment extends Quote {
+  user_id: number;
+  session_id: string | null;
+}
 
 export interface LedgerQuote {
   quote_id: number;
@@ -101,6 +107,16 @@ export interface ApprovalItem {
 }
 
 export const ledger = {
+  payments: (search: string, today: boolean, offset: number, limit: number) => {
+    const query = new URLSearchParams({
+      view: "payments",
+      search,
+      today: String(today),
+      offset: String(offset),
+      limit: String(limit),
+    });
+    return api.get<{ payments: Payment[]; has_more: boolean }>(`/api/admin/work/quotes?${query}`);
+  },
   quotes: () => api.get<LedgerQuote[]>("/api/admin/work/quotes"),
   quote: (id: number) => api.get<LedgerQuoteDetail>(`/api/admin/work/quotes/${id}`),
   stock: () => api.get<LedgerStock[]>("/api/admin/work/stock"),
