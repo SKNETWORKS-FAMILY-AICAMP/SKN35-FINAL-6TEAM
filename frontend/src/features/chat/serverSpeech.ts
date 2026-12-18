@@ -407,6 +407,8 @@ export function createServerSpeech(options: ServerSpeechOptions): SpeechAdapter 
       return fallback.synthesisSupported || (enabled && audioSupported);
     },
     listen: (callbacks) => fallback.listen(callbacks),
+    // 받아쓰기는 늘 브라우저 몫이라 일찍 확정(B4)도 그대로 넘깁니다.
+    ...(fallback.finish ? { finish: () => fallback.finish?.() } : {}),
     speak,
     prepare,
     cancelAll,

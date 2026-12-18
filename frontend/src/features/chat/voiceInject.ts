@@ -39,6 +39,8 @@ export function withInjectedRecognition(base: SpeechAdapter): SpeechAdapter {
   return {
     ...base,
     recognitionSupported: true,
+    // 넣은 글은 이미 확정된 말이라 일찍 확정(B4)할 것이 없습니다.
+    finish: undefined,
     listen(callbacks) {
       listener = callbacks;
       callbacks.ready?.();

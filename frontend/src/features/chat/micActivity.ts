@@ -23,6 +23,8 @@ export interface ActivityDetector {
     context: () => SpeakingContext,
     failed: (reason: string) => void,
   ): () => void;
+  /** 마지막으로 큰 소리가 난 프레임의 시각(ms). 감지 중이 아니거나 아직 없으면 null. 말 끝 판정 B4 가 씁니다. */
+  lastLoudAt?(): number | null;
 }
 
 export interface GateOptions {
@@ -174,6 +176,9 @@ export function createEnergyGate(options: GateOptions = DEFAULT_GATE) {
     get edgeAt() {
       return edgeAt;
     },
+    get lastLoudAt(): number | null {
+      return lastLoudAt > 0 ? lastLoudAt : null;
+    },
   };
 }
 
@@ -188,8 +193,11 @@ export function createMicActivityDetector(): ActivityDetector {
       : (window.AudioContext ??
         (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext);
   const supported = !!media?.getUserMedia && !!AudioContextClass;
+  /** 지금 도는 판정기. 감지를 다시 켜면 새것으로 바뀝니다. */
+  let running: ReturnType<typeof createEnergyGate> | null = null;
   return {
     supported,
+    lastLoudAt: () => running?.lastLoudAt ?? null,
     start(listener, context, failed) {
       if (!supported || !media || !AudioContextClass) {
         failed("이 브라우저에서는 끼어들기를 쓸 수 없습니다.");
@@ -200,8 +208,10 @@ export function createMicActivityDetector(): ActivityDetector {
       let audio: AudioContext | null = null;
       let timer: ReturnType<typeof setInterval> | null = null;
       const gate = createEnergyGate();
+      running = gate;
       const stop = () => {
         cancelled = true;
+        if (running === gate) running = null;
         if (timer) clearInterval(timer);
         stream?.getTracks().forEach((track) => track.stop());
         void audio?.close().catch(() => {});

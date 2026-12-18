@@ -6,6 +6,7 @@
  * &tts=server              읽기는 서버 음성 경로(/api/pc-consult/sessions/voice-lab/speech)와 실제 오디오로, 실패하면 위 읽기로
  * &real-detector          끼어들기 감지기만 진짜(마이크 소리 크기). 시험은 Chrome 가짜 마이크에 합성 소리 파일을 넣어 돌립니다
  * &voice-debug            실제 말 끝 측정. 끼어들기를 꺼도 감지기를 돌려 목소리 끝 시각을 시간 표에 남깁니다
+ * &eot=b                  말 끝 판정 B4. 감지기가 잡은 목소리 끝에서 받아쓰기를 일찍 확정합니다(상담 화면과 같음)
  */
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { SelectionMap, Survey } from "../pc-consult/types";
@@ -47,6 +48,7 @@ function loggedDetector(log: DetectorLog): ActivityDetector {
   const real = createMicActivityDetector();
   return {
     supported: real.supported,
+    lastLoudAt: () => real.lastLoudAt?.() ?? null,
     start(listener, context, failed) {
       log.startedAt = Date.now();
       return real.start(
@@ -128,6 +130,12 @@ declare global {
       talk: () => boolean;
       interim: (text: string) => boolean;
       userSpeaks: () => boolean;
+      /** 가짜 감지기로 목소리 시작이나 끝 신호 하나를 보냅니다(말 끝 판정 B4 시험). */
+      voice: (speaking: boolean) => boolean;
+      /** 가짜 받아쓰기에 일찍 확정(finish)을 부른 횟수. */
+      finished: () => number;
+      /** 켜면 일찍 확정해도 잠정 글을 확정하지 않고 끝 신호만 보냅니다. */
+      keepInterimOnFinish: (value: boolean) => void;
       speaking: () => boolean;
       setLatency: (ms: number) => void;
       setLength: (length: LabReplyLength) => void;
@@ -166,6 +174,7 @@ export default function VoiceLab() {
       detector: fakeDetector ?? loggedDetector(detectorLog),
       /** 가짜 감지기로 말소리 신호를 한 번 보냅니다. 진짜 감지기일 때는 보낼 곳이 없어 false. */
       userSpeaks: () => fakeDetector?.userSpeaks() ?? false,
+      voice: (speaking: boolean) => fakeDetector?.voice(speaking) ?? false,
     };
   });
   const engine = useMemo<VoiceEngineOptions>(() => {
@@ -177,6 +186,7 @@ export default function VoiceLab() {
       bargeIn: true,
       // 실제 말 끝 측정은 상담 화면과 같이 ?voice-debug 일 때만 켭니다(끄면 끼어들기 스위치가 감지기를 멈춥니다).
       measureVoice: PAGE_VOICE_FLAGS.debug,
+      eot: PAGE_VOICE_FLAGS.eot,
       timer: new TurnTimer(),
       ...(speech ? { speech } : {}),
       ...(fakes ? { detector: fakes.detector } : {}),
@@ -192,6 +202,9 @@ export default function VoiceLab() {
       talk: () => fakes.speech.talk(),
       interim: (text) => fakes.speech.interim(text),
       userSpeaks: () => fakes.userSpeaks(),
+      voice: (speaking) => fakes.voice(speaking),
+      finished: () => fakes.speech.finished(),
+      keepInterimOnFinish: (value) => fakes.speech.keepInterimOnFinish(value),
       speaking: () => fakes.speech.speaking(),
       setLatency: (latencyMs) => setSettings((current) => ({ ...current, latencyMs })),
       setLength: (length) => setSettings((current) => ({ ...current, length })),
@@ -244,6 +257,7 @@ export default function VoiceLab() {
             >
               <option value="short">한 문장</option>
               <option value="long">네 문장</option>
+              <option value="ask">질문으로 끝남</option>
             </select>
           </label>
         </div>

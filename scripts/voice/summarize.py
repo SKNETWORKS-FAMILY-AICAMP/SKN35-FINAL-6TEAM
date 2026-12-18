@@ -3,6 +3,8 @@
 python scripts/voice/summarize.py backend tmp/voice/backend.jsonl
 python scripts/voice/summarize.py tts tmp/voice/tts.jsonl
 python scripts/voice/summarize.py turns tmp/voice/turns-*.json     # 화면 턴 기록 내보내기(buildwise-voice-timing/1)
+
+말 끝 판정 A와 B(?eot=b)를 견줄 때는 파일을 방식별로 나눠 두 번 돌립니다. 섞이면 마지막 줄에 알립니다.
 """
 
 from __future__ import annotations
@@ -85,9 +87,9 @@ INTERVALS = {
 
 
 def turns(paths: list[Path]) -> list[str]:
-    records = [
-        turn for path in paths for turn in json.loads(path.read_text(encoding="utf-8"))["turns"]
-    ]
+    docs = [json.loads(path.read_text(encoding="utf-8")) for path in paths]
+    records = [turn for doc in docs for turn in doc["turns"]]
+    modes = sorted({(doc.get("meta") or {}).get("eot", "a") for doc in docs})
 
     def between(start: str, end: str) -> list[float]:
         return [
@@ -127,6 +129,15 @@ def turns(paths: list[Path]) -> list[str]:
         f"실제 말 끝을 잰 턴 {len(measured)}개 · 끊김 의심 {len(resumed)}"
         f"(상담원 소리가 난 뒤 {during_audio}) · 판정 늦음(2초 넘게) {slow}"
     )
+    flushed = [t["flush"] for t in records if t.get("flush")]
+    stall = sum(1 for f in flushed if f.get("trigger") == "stall")
+    interim = sum(1 for f in flushed if f.get("interim"))
+    mode_note = "와 ".join(m.upper() for m in modes) or "A"
+    out.append(
+        f"말 끝 판정 {mode_note} · 일찍 확정 {len(flushed)}(주변 소리 상한 {stall}, 잠정 글 {interim})"
+    )
+    if len(modes) > 1:
+        out.append("A와 B 기록이 섞였습니다. 방식별로 나눠 다시 돌려 견주세요.")
     return out
 
 

@@ -4,18 +4,43 @@
  * 판단은 마지막 어절 하나로 합니다. 문장 중간의 "요"(제가요, 노트북을요)는 앞 어절이라 영향이 없습니다.
  */
 
-/** push 는 누르고 말하기(서버 받아쓰기)로, 말 끝을 사람이 버튼으로 정한 턴입니다. */
-export type EndpointRule = "final" | "continuation" | "filler" | "short" | "default" | "push";
+/**
+ * push 는 누르고 말하기(서버 받아쓰기)로, 말 끝을 사람이 버튼으로 정한 턴입니다.
+ * answer 는 상담원이 물은 뒤의 짧은 답(네, 아니요, 두 번째요)으로, B4(endpointDelayB)만 씁니다.
+ */
+export type EndpointRule =
+  "final" | "continuation" | "filler" | "short" | "default" | "push" | "answer";
+
+/** B4 가 받아쓰기를 일찍 멈춰(recognition.stop) 정한 판정의 사정. 시간 기록에만 씁니다. */
+export interface FlushInfo {
+  /** voice 는 소리 크기로 잡은 목소리 끝, stall 은 소리는 이어지는데 받아쓴 글이 멈춘 경우(주변 소리 상한). */
+  trigger: "voice" | "stall";
+  /** 받아쓰기를 멈춘 시각(ms). */
+  at: number;
+  /** 브라우저가 확정하지 않아 잠정 글을 그대로 받은 경우. */
+  interim: boolean;
+}
 
 export interface EndpointDecision {
   delayMs: number;
   rule: EndpointRule;
+  flush?: FlushInfo;
 }
 
-export type EndpointPolicy = (text: string) => EndpointDecision;
+/** 판정에 쓰는 앞뒤 사정. 기본 정책(endpointDelay)은 쓰지 않습니다. */
+export interface EndpointContext {
+  /** 평소 듣기 중인지. B4 는 답을 기다리며 듣는 말에는 기본 규칙을 그대로 씁니다. */
+  listening?: boolean;
+  /** 상담원이 방금 한 말이 질문으로 끝났는지. */
+  askedQuestion?: boolean;
+}
+
+export type EndpointPolicy = (text: string, context?: EndpointContext) => EndpointDecision;
 
 /** 끝맺은 말. Chrome 확정 결과가 늦게 오는 만큼 짧게 잡지 않고 550ms 에서 시작합니다. */
 export const FINAL_DELAY_MS = 550;
+/** 질문에 대한 짧은 답(B4). */
+export const ANSWER_DELAY_MS = 300;
 /** 말이 이어질 조짐(조사·연결어미·채움말). */
 export const CONTINUATION_DELAY_MS = 1400;
 /** 판단이 안 서는 말과 짧은 말. */
@@ -145,6 +170,124 @@ export const endpointDelay: EndpointPolicy = (text) => {
   if (isFinal(last)) return { delayMs: FINAL_DELAY_MS, rule: "final" };
   if (isContinuation(last)) return { delayMs: CONTINUATION_DELAY_MS, rule: "continuation" };
   return { delayMs: DEFAULT_DELAY_MS, rule: "default" };
+};
+
+/** 질문 뒤에 혼자 와도 답이 끝난 것으로 볼 말. "아니", "그래"는 말을 이어 가는 첫머리로도 써서 넣지 않습니다. */
+const YES_NO = new Set([
+  "네",
+  "예",
+  "응",
+  "넵",
+  "그래요",
+  "좋아",
+  "좋아요",
+  "좋습니다",
+  "맞아",
+  "맞아요",
+  "맞습니다",
+  "맞죠",
+  "그럼요",
+  "오케이",
+  "아니요",
+  "아니오",
+  "아뇨",
+  "아니에요",
+  "아닙니다",
+  "싫어요",
+  "괜찮아요",
+  "됐어요",
+]);
+/** 보기를 고르는 답: 두 번째요, 1번이요, 마지막 거요, 둘 다요. 띄어쓰기를 지운 글에 맞춥니다. */
+const CHOICE =
+  /^(?:(?:첫|두|세|네|다섯|여섯|일곱|여덟|아홉|열)번째|[0-9]+번|(?:일|이|삼|사|오|육|칠|팔|구|십)번|첫째|둘째|셋째|넷째|마지막|앞에|뒤에|둘다|전부|하나|둘|셋|넷)(?:거|것|걸|걸로|거로|으로|로)?(?:요|이요|예요|이에요)?$/u;
+
+/** 예·아니요나 보기 고르기로 끝나는 짧은 답인지. "네 맞아요", "네, 두 번째요"처럼 둘을 붙인 답도 봅니다. */
+export function isShortAnswer(text: string): boolean {
+  const words = trimTail(text.trim())
+    .split(/[\s,.!?~…]+/u)
+    .filter(Boolean);
+  if (!words.length || words.length > 4) return false;
+  if (words.every((word) => YES_NO.has(word))) return true;
+  const rest = YES_NO.has(words[0]) && words.length > 1 ? words.slice(1) : words;
+  return CHOICE.test(rest.join(""));
+}
+
+/**
+ * 묻는 말로 끝나는 어미. 마지막 어절 끝에서만 봅니다. 상담 답과 확인 질문은 묻는 말에 물음표를 달아서
+ * 이 목록은 물음표가 빠졌을 때만 쓰입니다. 단정문이나 부탁에도 흔한 어미("올라가요", "차이가 나요",
+ * "확인해 주세요", "참고하세요")는 넣지 않습니다.
+ */
+const QUESTION_ENDINGS = ["까요", "을까", "니까", "이세요"];
+/** 답을 청하는 부탁의 앞말: "골라 주세요", "말씀해 주세요". "확인해 주세요"는 답을 청하지 않습니다. */
+const ASKING_VERBS = new Set(["골라", "말씀해", "알려", "선택해", "정해", "말해"]);
+/** 받침 번호(finalConsonant)의 ㄴ. */
+const NIEUN_FINAL = 4;
+
+function lastWords(text: string): string[] {
+  return trimTail(text.trim()).split(/\s+/u).filter(Boolean);
+}
+
+/** "-ㄴ가요"(쓰실 건가요, 있으신가요). 앞 음절 받침이 ㄴ 일 때만 묻는 말로 봅니다("올라가요"는 아님). */
+function endsWithNGayo(word: string): boolean {
+  const chars = [...word];
+  return chars.length >= 3 && word.endsWith("가요") && finalConsonant(chars.at(-3)) === NIEUN_FINAL;
+}
+
+/** "골라 주세요", "말씀해주세요"처럼 답을 청하는 부탁인지. */
+function asksForAnswer(words: readonly string[]): boolean {
+  const match = /^(.*)(?:주세요|주시겠어요|주실래요)$/u.exec(words.at(-1) ?? "");
+  if (!match) return false;
+  return ASKING_VERBS.has(match[1] || (words.at(-2) ?? ""));
+}
+
+/** 상담원이 방금 읽은 말이 질문으로 끝났는지(마지막 문장). */
+export function asksQuestion(sentences: readonly string[]): boolean {
+  const last = [...sentences].reverse().find((sentence) => sentence.trim());
+  if (!last) return false;
+  if (/[?？]["'”’)\]\s]*$/u.test(last)) return true;
+  const words = lastWords(last);
+  const word = words.at(-1) ?? "";
+  if (asksForAnswer(words) || endsWithNGayo(word)) return true;
+  return QUESTION_ENDINGS.some((ending) => word.length > ending.length && word.endsWith(ending));
+}
+
+/** B4 만: 이어 말할 조짐인 접속 부사. 기본 규칙의 채움말 목록에 있는 것("그리고", "근데")은 뺍니다. */
+const B_CONJUNCTIONS = new Set([
+  "그런데",
+  "하지만",
+  "그렇지만",
+  "그러나",
+  "그래도",
+  "또는",
+  "혹은",
+  "게다가",
+  "그러고",
+  "그다음",
+  "그다음에",
+]);
+
+/** B4 만: 접속 부사나 "-데"(쓸 건데, 포함인데)로 끝나면 뒤에 말이 더 온다고 봅니다. "-데요"는 끝맺음입니다. */
+function trailsOff(word: string): boolean {
+  return B_CONJUNCTIONS.has(word) || ([...word].length >= 2 && word.endsWith("데"));
+}
+
+/**
+ * 말 끝 판정 B4 의 규칙(?eot=b). 평소 듣기에서만 기본 규칙과 다르고, 답을 기다리며 듣는 말은 기본 규칙 그대로입니다.
+ * - 상담원이 물은 뒤의 짧은 답은 바로 받습니다.
+ * - 짧은 말이라도 조사나 연결어미로 끝나면("노트북을") 이어질 말로 봅니다. 기본 규칙은 짧은 말의 어미를 믿지 않지만,
+ *   일찍 확정하는 B 에서는 기다리는 쪽이 안전합니다.
+ * - 접속 부사("그런데", "하지만")나 "-데"("쓸 건데")로 끝나도 이어질 말로 봅니다.
+ * 소리 크기로 받아쓰기를 일찍 확정하는 쪽은 endpointFlush.ts 에 있습니다.
+ */
+export const endpointDelayB: EndpointPolicy = (text, context) => {
+  if (!context?.listening) return endpointDelay(text);
+  if (context.askedQuestion && isShortAnswer(text))
+    return { delayMs: ANSWER_DELAY_MS, rule: "answer" };
+  const decision = endpointDelay(text);
+  if (decision.rule === "continuation" || decision.rule === "filler") return decision;
+  const last = lastWords(text).at(-1) ?? "";
+  const trails = trailsOff(last) || (decision.rule === "short" && isContinuation(last));
+  return trails ? { delayMs: CONTINUATION_DELAY_MS, rule: "continuation" } : decision;
 };
 
 /** 시험과 예전 동작용 고정 대기. */

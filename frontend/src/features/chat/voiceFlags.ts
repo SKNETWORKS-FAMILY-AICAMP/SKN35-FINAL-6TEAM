@@ -2,6 +2,8 @@
  * 주소로 켜는 음성 실험 기능. 제품 기본값은 모두 꺼져 있습니다.
  * ?barge-in   끼어들기 스위치를 켠 채로 시작(읽는 중에 말하면 멈추기. 자기 목소리 오인 비율을 재기 전까지 기본 끔)
  * ?voice-debug 턴 시간 기록 표와 실제 말 끝 측정(끼어들기를 꺼 두어도 마이크 소리 크기로 목소리 끝 시각만 남김)
+ * ?eot=b      말 끝 판정 B4. 마이크 소리 크기로 목소리 끝을 잡고 어미 규칙이 허락하면 받아쓰기를 일찍 확정합니다.
+ *              상담원이 물은 뒤의 짧은 답(네, 두 번째요)도 바로 받습니다. 없으면 기본 판정(A)입니다.
  * ?tts=browser 서버 음성이 켜져 있어도 브라우저 음성으로 읽기(비교용)
  * ?tts=server  실험 화면에서 서버 음성 경로를 쓰기
  * ?voice-inject 개발 서버 전용. 받아쓰기 대신 window.__voiceInject.say(글)로 넣은 글을 씁니다(끝단 시험).
@@ -15,6 +17,8 @@ export interface VoiceFlags {
   inject: boolean;
   /** 말하기용 다듬기. 기본 켬이고 개발 서버에서만 끌 수 있습니다. */
   shape: boolean;
+  /** 말 끝 판정 방식. a 는 기본, b 는 B4(실측으로 고르기 전까지 주소로만 켭니다). */
+  eot: "a" | "b";
 }
 
 export function voiceFlags(search: string, dev = import.meta.env.DEV): VoiceFlags {
@@ -26,10 +30,11 @@ export function voiceFlags(search: string, dev = import.meta.env.DEV): VoiceFlag
     tts: tts === "browser" || tts === "server" ? tts : "auto",
     inject: dev && params.has("voice-inject"),
     shape: !(dev && params.get("speech-shape") === "off"),
+    eot: params.get("eot") === "b" ? "b" : "a",
   };
 }
 
 export const PAGE_VOICE_FLAGS: VoiceFlags =
   typeof window === "undefined"
-    ? { bargeIn: false, debug: false, tts: "auto", inject: false, shape: true }
+    ? { bargeIn: false, debug: false, tts: "auto", inject: false, shape: true, eot: "a" }
     : voiceFlags(window.location.search);

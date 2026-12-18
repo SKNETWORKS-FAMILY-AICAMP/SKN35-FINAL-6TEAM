@@ -14,6 +14,7 @@ class FakeRecognition {
   onspeechstart: (() => void) | null = null;
   onspeechend: (() => void) | null = null;
   start = vi.fn();
+  stop = vi.fn();
   abort = vi.fn();
   constructor() {
     FakeRecognition.latest = this;
@@ -38,6 +39,27 @@ afterEach(() => {
 });
 
 describe("browser speech adapter", () => {
+  it("finish 는 지금 듣는 받아쓰기만 멈춰 확정하게 하고, 정리한 뒤에는 아무것도 하지 않는다", () => {
+    vi.stubGlobal("window", { webkitSpeechRecognition: FakeRecognition });
+    const adapter = createBrowserSpeech();
+    adapter.finish?.();
+    const first = adapter.listen(callbacks());
+    const recognition = FakeRecognition.latest;
+    adapter.finish?.();
+    // 멈추기(stop)는 들은 데까지 확정 결과를 주고 끝납니다. 버리기(abort)와 다릅니다.
+    expect(recognition.stop).toHaveBeenCalledOnce();
+    expect(recognition.abort).not.toHaveBeenCalled();
+    first();
+    adapter.finish?.();
+    expect(recognition.stop).toHaveBeenCalledOnce();
+    const second = adapter.listen(callbacks());
+    const next = FakeRecognition.latest;
+    first();
+    adapter.finish?.();
+    expect(next.stop).toHaveBeenCalledOnce();
+    second();
+  });
+
   it("is safe without window and reports unsupported capabilities", () => {
     const adapter = createBrowserSpeech();
     expect(adapter.recognitionSupported).toBe(false);

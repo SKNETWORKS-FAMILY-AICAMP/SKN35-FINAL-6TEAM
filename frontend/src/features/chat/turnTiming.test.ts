@@ -105,6 +105,7 @@ describe("TurnTimer", () => {
         "bargeIn",
         "endpointDelayMs",
         "endpointRule",
+        "flush",
         "late",
         "marks",
         "progress",
@@ -143,6 +144,9 @@ describe("실제 말 끝 측정", () => {
       cutoffSuspected: 2,
       cutoffDuringAudio: 1,
       slowEndpoint: 1,
+      flushed: 0,
+      flushStall: 0,
+      flushInterim: 0,
     });
     expect(summarize(records)[0]).toMatchObject({ key: "voiceToEndpoint", n: 3, p50: 700 });
   });
@@ -156,7 +160,43 @@ describe("실제 말 끝 측정", () => {
       cutoffSuspected: 0,
       cutoffDuringAudio: 0,
       slowEndpoint: 0,
+      flushed: 0,
+      flushStall: 0,
+      flushInterim: 0,
     });
     expect(parsed.turns[0].marks).toEqual({ voiceEnd: 0, endpoint: 800 });
+    expect(parsed.turns[0].flush).toBeNull();
+  });
+
+  it("말 끝 판정 B4 가 일찍 멈춘 턴을 사정과 함께 세고 내보낸다", () => {
+    const timer = new TurnTimer();
+    timer.begin(
+      1,
+      "voice",
+      { voiceEnd: 1000, flush: 1600, endpoint: 1650 },
+      { rule: "final", delayMs: 600, flush: { trigger: "voice", interim: false } },
+    );
+    timer.begin(
+      2,
+      "voice",
+      { voiceEnd: 5000, flush: 6500, endpoint: 6600 },
+      { rule: "default", delayMs: 1500, flush: { trigger: "stall", interim: true } },
+    );
+    timer.begin(3, "voice", { voiceEnd: 9000, endpoint: 9900 }, { rule: "final", delayMs: 550 });
+    const records = timer.snapshot();
+    expect(records.map((record) => record.flush)).toEqual([
+      { trigger: "voice", interim: false },
+      { trigger: "stall", interim: true },
+      null,
+    ]);
+    expect(voiceChecks(records)).toMatchObject({ flushed: 2, flushStall: 1, flushInterim: 1 });
+    const parsed = JSON.parse(timer.exportJson({ eot: "b" }));
+    expect(parsed.meta).toEqual({ eot: "b" });
+    expect(parsed.turns[0]).toMatchObject({
+      endpointRule: "final",
+      endpointDelayMs: 600,
+      flush: { trigger: "voice", interim: false },
+      marks: { voiceEnd: 0, flush: 600, endpoint: 650 },
+    });
   });
 });

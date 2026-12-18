@@ -8,20 +8,22 @@ const RULE_LABEL: Record<string, string> = {
   filler: "채움말",
   short: "짧은 말",
   default: "기본",
+  answer: "짧은 답",
 };
 
 function ms(value: number | null | undefined) {
   return value === null || value === undefined ? "-" : `${value}`;
 }
 
-export function VoiceTimingPanel({ timer }: { timer: TurnTimer }) {
+/** eot 는 이 화면에서 도는 말 끝 판정 방식입니다(?eot=b 면 b). 내보내기에 같이 남겨 두 방식을 견줍니다. */
+export function VoiceTimingPanel({ timer, eot = "a" }: { timer: TurnTimer; eot?: "a" | "b" }) {
   const records = useSyncExternalStore(timer.subscribe, timer.snapshot, timer.snapshot);
   const rows = summarize(records);
   const checks = voiceChecks(records);
   const recent = records.slice(-5).reverse();
 
   function download() {
-    const blob = new Blob([timer.exportJson({ userAgent: navigator.userAgent })], {
+    const blob = new Blob([timer.exportJson({ userAgent: navigator.userAgent, eot })], {
       type: "application/json",
     });
     const url = URL.createObjectURL(blob);
@@ -35,7 +37,9 @@ export function VoiceTimingPanel({ timer }: { timer: TurnTimer }) {
   return (
     <section className="voice-timing" aria-label="음성 턴 시간 기록" data-testid="voice-timing">
       <div className="voice-timing-head">
-        <h3>턴 시간 기록 (ms, 최근 {records.length}턴)</h3>
+        <h3>
+          턴 시간 기록 (ms, 최근 {records.length}턴{eot === "b" ? ", 말 끝 판정 B4" : ""})
+        </h3>
         <div>
           <button type="button" onClick={download} data-testid="voice-timing-export">
             JSON 내보내기
@@ -69,6 +73,9 @@ export function VoiceTimingPanel({ timer }: { timer: TurnTimer }) {
         실제 말 끝을 잰 턴 {checks.measured} · 끊김 의심 {checks.cutoffSuspected}
         {checks.cutoffDuringAudio > 0 ? ` (상담원 소리가 난 뒤 ${checks.cutoffDuringAudio})` : ""}
         {` · 판정 늦음(${SLOW_ENDPOINT_MS / 1000}초 넘게) ${checks.slowEndpoint}`}
+        {eot === "b" || checks.flushed > 0
+          ? ` · 일찍 확정 ${checks.flushed} (주변 소리 상한 ${checks.flushStall}, 잠정 글 ${checks.flushInterim})`
+          : ""}
       </p>
       {recent.length > 0 && (
         <ol className="voice-timing-recent">
@@ -87,6 +94,11 @@ export function VoiceTimingPanel({ timer }: { timer: TurnTimer }) {
                   ? ` · 실제 말 끝 대기 ${Math.round(endpoint - voiceEnd)}`
                   : ""}
                 {voiceAfterEndpoint !== undefined ? " · 끊김 의심" : ""}
+                {record.flush
+                  ? ` · 일찍 확정${record.flush.trigger === "stall" ? "(주변 소리 상한)" : ""}${
+                      record.flush.interim ? "(잠정 글)" : ""
+                    }`
+                  : ""}
                 {` · 첫 소리 ${ms(since(firstAudio))} · 내용 ${ms(since(firstContentAudio))}`}
                 {record.ack ? " · 즉시 반응" : ""}
                 {record.bargeIn ? " · 끼어듦" : ""}

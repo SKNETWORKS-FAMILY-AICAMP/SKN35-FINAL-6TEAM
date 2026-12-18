@@ -134,4 +134,15 @@ describe("createEnergyGate", () => {
     expect(edges[1].voiceAt).toBe(1775);
     expect(edges[1].at - 1775).toBeGreaterThanOrEqual(DEFAULT_GATE.releaseMs);
   });
+
+  it("remembers the last loud frame, even a short one that is not speech", () => {
+    const gate = createEnergyGate();
+    expect(gate.lastLoudAt).toBeNull();
+    run(gate, 0, 1000, () => -60);
+    expect(gate.lastLoudAt).toBeNull();
+    // 말로 보지 않는 짧은 소리도 큰 소리 시각은 남습니다(말 끝 판정 B4 가 미룰지 정할 때 씁니다).
+    const events = run(gate, 1000, 1400, (at) => (at >= 1100 && at < 1150 ? -20 : -60));
+    expect(events).toEqual([]);
+    expect(gate.lastLoudAt).toBe(1125);
+  });
 });

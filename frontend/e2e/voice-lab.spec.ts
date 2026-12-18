@@ -23,9 +23,12 @@ declare global {
       talk: () => boolean;
       interim: (text: string) => boolean;
       userSpeaks: () => boolean;
+      voice: (speaking: boolean) => boolean;
+      finished: () => number;
+      keepInterimOnFinish: (value: boolean) => void;
       speaking: () => boolean;
       setLatency: (ms: number) => void;
-      setLength: (length: "short" | "long") => void;
+      setLength: (length: "short" | "long" | "ask") => void;
       setLock: (on: boolean) => void;
       readings: () => { server: number; browser: number; fallback: number; fetchMs: number[] }[];
       activity: () => { startedAt: number | null; events: { speaking: boolean; at: number }[] };
@@ -180,6 +183,216 @@ test("실제 말 끝 측정(voice-debug)은 끼어들기를 꺼도 목소리 끝
   expect(parsed.voiceChecks.measured).toBe(1);
   const { voiceEnd, endpoint } = parsed.turns[0].marks;
   expect(voiceEnd).toBeLessThanOrEqual(endpoint);
+});
+
+/** 가짜 감지기로 목소리 시작이나 끝 신호 하나를 보냅니다. */
+async function voice(page: Page, speaking: boolean) {
+  expect(await page.evaluate((value) => window.__voiceLab?.voice(value) ?? false, speaking)).toBe(
+    true,
+  );
+}
+
+async function interim(page: Page, text: string) {
+  expect(await page.evaluate((value) => window.__voiceLab?.interim(value) ?? false, text)).toBe(
+    true,
+  );
+}
+
+const finished = (page: Page) => page.evaluate(() => window.__voiceLab?.finished() ?? -1);
+
+async function exportTimings(page: Page) {
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByTestId("voice-timing-export").click(),
+  ]);
+  return JSON.parse(await readFile((await download.path()) as string, "utf-8"));
+}
+
+test("말 끝 판정 B4(eot=b)는 확정 전 글도 목소리 끝에서 일찍 확정해 보낸다", async ({ page }) => {
+  await open(page, 200, "&eot=b&voice-debug");
+  await voice(page, true);
+  await interim(page, "그래픽카드 추천해 주세요");
+  await voice(page, false);
+  await expect(page.getByTestId("chat-user")).toHaveCount(1, { timeout: 3000 });
+  await expect(page.getByTestId("chat-user").first()).toContainText("그래픽카드 추천해 주세요");
+  expect(await finished(page)).toBe(1);
+  await expect(page.getByTestId("voice-timing-checks")).toContainText("일찍 확정 1");
+  const parsed = await exportTimings(page);
+  expect(parsed.meta.eot).toBe("b");
+  expect(parsed.voiceChecks).toMatchObject({ measured: 1, flushed: 1, flushStall: 0 });
+  const [turn] = parsed.turns;
+  expect(turn).toMatchObject({
+    endpointRule: "final",
+    flush: { trigger: "voice", interim: false },
+  });
+  expect(turn.marks.voiceEnd).toBeLessThanOrEqual(turn.marks.flush);
+  expect(turn.marks.flush).toBeLessThanOrEqual(turn.marks.endpoint);
+});
+
+test("말 끝 판정 B4 는 이어질 조짐이면 일찍 확정하지 않고 확정 결과를 기다린다", async ({
+  page,
+}) => {
+  await open(page, 200, "&eot=b");
+  await voice(page, true);
+  await interim(page, "노트북을");
+  await voice(page, false);
+  await page.waitForTimeout(1800);
+  expect(await finished(page)).toBe(0);
+  await expect(page.getByTestId("chat-user")).toHaveCount(0);
+  await say(page, "노트북을 추천해 주세요");
+  await expect(page.getByTestId("chat-user")).toHaveCount(1, { timeout: 3000 });
+});
+
+test("말 끝 판정 B4 는 소리가 이어져도 받아쓴 글이 멈추면 상한에서 판정한다(주변 소리)", async ({
+  page,
+}) => {
+  await open(page, 200, "&eot=b&voice-debug");
+  await voice(page, true);
+  await interim(page, "그래픽카드 추천해 주세요");
+  // 목소리 끝 신호가 오지 않습니다(주변 말소리가 이어지는 경우).
+  await expect(page.getByTestId("chat-user")).toHaveCount(1, { timeout: 4000 });
+  const parsed = await exportTimings(page);
+  expect(parsed.turns[0].flush).toEqual({ trigger: "stall", interim: false });
+});
+
+test("기본 판정(A)은 감지기의 목소리 끝으로 받아쓰기를 일찍 확정하지 않는다", async ({ page }) => {
+  await open(page, 200, "&voice-debug");
+  await voice(page, true);
+  await interim(page, "그래픽카드 추천해 주세요");
+  await voice(page, false);
+  await page.waitForTimeout(1500);
+  expect(await finished(page)).toBe(0);
+  await expect(page.getByTestId("chat-user")).toHaveCount(0);
+  // 확정 결과가 오면 지금까지처럼 규칙 대기 뒤에 보내고, 일찍 확정 기록은 남지 않습니다.
+  await say(page, "그래픽카드 추천해 주세요");
+  await expect(page.getByTestId("chat-user")).toHaveCount(1, { timeout: 3000 });
+  const parsed = await exportTimings(page);
+  expect(parsed.meta.eot).toBe("a");
+  expect(parsed.turns[0].flush).toBeNull();
+  expect(parsed.turns[0].marks.flush).toBeUndefined();
+});
+
+test("말 끝 판정 B4 는 브라우저가 확정하지 못한 잠정 글도 끝 신호에서 보내고 기록에 적는다", async ({
+  page,
+}) => {
+  await open(page, 200, "&eot=b&voice-debug");
+  await page.evaluate(() => window.__voiceLab?.keepInterimOnFinish(true));
+  await voice(page, true);
+  await interim(page, "그래픽카드 추천해 주세요");
+  await voice(page, false);
+  await expect(page.getByTestId("chat-user")).toHaveCount(1, { timeout: 3000 });
+  await expect(page.getByTestId("chat-user").first()).toContainText("그래픽카드 추천해 주세요");
+  await expect(page.getByTestId("voice-timing-checks")).toContainText("잠정 글 1");
+  const parsed = await exportTimings(page);
+  expect(parsed.turns[0].flush).toEqual({ trigger: "voice", interim: true });
+});
+
+test("말 끝 판정 B4 는 답을 기다리며 듣는 말은 일찍 확정하지 않는다", async ({ page }) => {
+  await open(page, 3000, "&eot=b");
+  await say(page, "그래픽카드 추천해 주세요");
+  await expect(page.locator(".chat-pending")).toContainText("그래픽카드 추천해 주세요", {
+    timeout: 3000,
+  });
+  await voice(page, true);
+  await interimWhenHeard(page, "메모리는 얼마나 필요해요");
+  await voice(page, false);
+  await page.waitForTimeout(1200);
+  expect(await finished(page)).toBe(0);
+});
+
+test("말 끝 판정 B4 로 일찍 확정한 말도 보내기 전에 상품 이름을 확인하고, 확인 질문의 짧은 답도 받는다", async ({
+  page,
+}) => {
+  await open(page, 1000, "&fake-check&eot=b");
+  const sent = page.getByTestId("chat-user");
+  await voice(page, true);
+  await interim(page, "알티엑스 오공팔공 티아이 가격 알려 주세요");
+  await voice(page, false);
+  const card = page.getByTestId("voice-confirm");
+  await expect(card).toContainText("RTX 5080 Ti 제품은 찾지 못했어요", { timeout: 4000 });
+  expect(await finished(page)).toBe(1);
+  await expect(sent).toHaveCount(0);
+  await expect(spoken(page).last()).toContainText("어느 쪽인가요", { timeout: 5000 });
+  // 확인 질문을 다 읽고 다시 들을 때 답합니다(읽는 중에 소리를 내면 끼어들기가 됩니다).
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 5000 });
+  await voice(page, true);
+  await interimWhenHeard(page, "두 번째 거요");
+  await voice(page, false);
+  await expect(sent.last()).toContainText("RTX 5070 Ti 가격 알려 주세요", { timeout: 4000 });
+  expect(await finished(page)).toBe(2);
+});
+
+test("말 끝 판정 B4 는 상담원이 물은 뒤의 짧은 답을 가장 짧게 기다려 보낸다", async ({ page }) => {
+  await open(page, 100, "&eot=b&voice-debug");
+  await page.evaluate(() => window.__voiceLab?.setLength("ask"));
+  await say(page, "그래픽카드 추천해 주세요");
+  await expect(spoken(page).last()).toContainText("견적을 만들까요", { timeout: 5000 });
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 5000 });
+  await voice(page, true);
+  await interimWhenHeard(page, "네");
+  await voice(page, false);
+  await expect(page.getByTestId("chat-user")).toHaveCount(2, { timeout: 3000 });
+  const parsed = await exportTimings(page);
+  expect(parsed.turns.find((turn: { flush: unknown }) => turn.flush)).toMatchObject({
+    endpointRule: "answer",
+    flush: { trigger: "voice", interim: false },
+  });
+});
+
+test("말 끝 판정 B4 는 끼어들기로 받은 말의 끝으로는 일찍 확정한다", async ({ page }) => {
+  await open(page, 100, "&eot=b");
+  await say(page, "그래픽카드 추천해 주세요");
+  // 읽는 중에 말을 시작합니다(실험 화면은 끼어들기 스위치가 켜진 채로 열립니다).
+  const started = await page.evaluate(
+    () =>
+      new Promise<boolean>((resolve) => {
+        const begun = Date.now();
+        const tick = () => {
+          const lab = window.__voiceLab;
+          if (lab?.speaking()) resolve(lab.voice(true));
+          else if (Date.now() - begun > 5000) resolve(false);
+          else setTimeout(tick, 2);
+        };
+        tick();
+      }),
+  );
+  expect(started).toBe(true);
+  await interimWhenHeard(page, "노트북도 보여 주세요");
+  await voice(page, false);
+  await expect(page.getByTestId("chat-user")).toHaveCount(2, { timeout: 4000 });
+  expect(await finished(page)).toBe(1);
+});
+
+test("말 끝 판정 B4 는 상담원이 읽는 중에 시작된 소리의 끝으로는 일찍 확정하지 않는다", async ({
+  page,
+}) => {
+  await open(page, 100, "&eot=b");
+  const toggle = page.getByTestId("voice-barge-in");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await say(page, "그래픽카드 추천해 주세요");
+  // 읽는 동안 소리가 시작됩니다. 끼어들기를 꺼 두었으니 스피커 소리일 수 있습니다.
+  const started = await page.evaluate(
+    () =>
+      new Promise<boolean>((resolve) => {
+        const begun = Date.now();
+        const tick = () => {
+          const lab = window.__voiceLab;
+          if (lab?.speaking()) resolve(lab.voice(true));
+          else if (Date.now() - begun > 5000) resolve(false);
+          else setTimeout(tick, 2);
+        };
+        tick();
+      }),
+  );
+  expect(started).toBe(true);
+  await expect(spoken(page)).toHaveCount(LONG_SENTENCES, { timeout: 8000 });
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+  await interim(page, "노트북도 보여 주세요");
+  await voice(page, false);
+  await page.waitForTimeout(1500);
+  expect(await finished(page)).toBe(0);
+  await expect(page.getByTestId("chat-user")).toHaveCount(1);
 });
 
 test("즉시 반응 중에 말하면 반응만 멈추고 기다리며 듣는다", async ({ page }) => {
