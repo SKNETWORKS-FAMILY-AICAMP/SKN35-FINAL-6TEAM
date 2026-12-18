@@ -80,7 +80,8 @@ describe("browser speech adapter", () => {
     FakeRecognition.latest.onend?.();
     expect(events.ended).toHaveBeenCalledOnce();
     FakeRecognition.latest.onerror?.({ error: "not-allowed" });
-    expect(events.failed).toHaveBeenCalledWith(expect.stringContaining("권한"));
+    // 권한 거부는 다시 들어도 소용없어서 일시 오류(retryable)가 아닙니다.
+    expect(events.failed).toHaveBeenCalledWith(expect.stringContaining("권한"), false);
     const late = FakeRecognition.latest.onerror;
     stop();
     late?.({ error: "aborted" });

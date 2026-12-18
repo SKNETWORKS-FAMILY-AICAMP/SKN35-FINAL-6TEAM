@@ -243,9 +243,12 @@
   animation-delay: -450ms;
 }
 
-/* 마이크 · 그만 읽기: 같은 자리, 높이 40 */
+/* 마이크 · 그만 읽기: 같은 자리, 높이 40. 누르고 말하기 · 끝내기는 옆에 둡니다. */
 .voice-controls {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
 }
 .voice-controls button {
   display: inline-flex;
@@ -303,6 +306,27 @@
   height: 14px;
   stroke: none;
 }
+.voice-controls .voice-talk-button {
+  border-color: #9fb59a;
+  color: var(--chat-accent);
+  background: #ffffff;
+}
+.voice-controls .voice-talk-button:hover:not(:disabled) {
+  background: #f1f6ee;
+}
+.voice-controls .voice-talk-button[aria-pressed="true"] {
+  border-color: #c96f4a;
+  color: #ffffff;
+  background: #b4553a;
+}
+.voice-controls .voice-end-button {
+  border-color: #d5d9d2;
+  color: #4d5a50;
+  background: #ffffff;
+}
+.voice-controls .voice-end-button:hover:not(:disabled) {
+  background: #f3f5f1;
+}
 @container (max-width: 300px) {
   .voice-controls button {
     width: 40px;
@@ -315,6 +339,173 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+}
+
+/* 새 상태 가운데 예전 단계 색이 없는 것: 한도·재시도는 주의 색, 대화 서버 오류는 실패 색 */
+.voice-console:is([data-status="limited"], [data-status="retrying"]) {
+  border-color: var(--st-attn, #a35c00);
+  box-shadow: none;
+}
+.voice-console[data-status="error"] {
+  border-color: #d29c8f;
+  box-shadow: none;
+}
+
+/* 얇은 음성 줄: 조건 입력 창 안, 휴대폰에서 음성 칸이 화면 밖일 때 아래쪽. 음성 칸과 같은 상태를 한 줄로 */
+.voice-bar {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 46px;
+  padding: 5px 6px 5px 12px;
+  border: 1px solid #dfe7da;
+  border-radius: 8px;
+  color: #20382f;
+  background: #fbfcf9;
+}
+.voice-bar-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #9aab95;
+}
+.voice-bar:is([data-status="listening"], [data-status="recognizing"], [data-status="barge_in"])
+  .voice-bar-dot {
+  background: var(--chat-accent, #245d46);
+}
+.voice-bar:is([data-status="understanding"], [data-status="working"], [data-status="answering"])
+  .voice-bar-dot {
+  background: var(--st-run, #1f63c6);
+}
+.voice-bar[data-status="speaking"] .voice-bar-dot {
+  background: #6d5885;
+}
+.voice-bar[data-status="awaiting"] .voice-bar-dot {
+  background: var(--st-done, #1d6b3f);
+}
+.voice-bar:is([data-status="limited"], [data-status="retrying"]) {
+  border-color: #e2c48f;
+}
+.voice-bar:is([data-status="limited"], [data-status="retrying"]) .voice-bar-dot {
+  background: var(--st-attn, #a35c00);
+}
+.voice-bar[data-status="error"] {
+  border-color: #e2aaa4;
+}
+.voice-bar[data-status="error"] .voice-bar-dot {
+  background: var(--st-fail, #c0362c);
+}
+.voice-bar-text {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.voice-bar-text strong {
+  flex: none;
+  font-size: var(--fs-13, 13px);
+  font-weight: 700;
+}
+.voice-bar-text span {
+  overflow: hidden;
+  color: var(--chat-muted, #5d6c63);
+  font-size: var(--fs-12, 12px);
+  text-overflow: ellipsis;
+}
+.voice-bar-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--chat-accent, #245d46);
+  border-radius: 6px;
+  color: #ffffff;
+  background: var(--chat-accent, #245d46);
+  font-size: var(--fs-12, 12px);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.voice-bar-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.voice-bar-button[aria-pressed="true"] {
+  border-color: #86a97b;
+  color: var(--chat-accent, #245d46);
+  background: #e7f0df;
+}
+.voice-bar-button.voice-bar-stop {
+  border-color: #e2c2b2;
+  color: #8a4b30;
+  background: #fff6ef;
+}
+.voice-bar-button svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.voice-bar-stop svg {
+  width: 12px;
+  height: 12px;
+  stroke: none;
+}
+.voice-bar[data-placement="window"] {
+  flex: 0 0 auto;
+  margin: 0 26px 10px;
+}
+.voice-bar[data-placement="dock"] {
+  position: fixed;
+  right: 12px;
+  bottom: calc(70px + env(safe-area-inset-bottom));
+  left: 12px;
+  z-index: 40;
+  background: #ffffff;
+  box-shadow: 0 8px 24px rgb(24 44 34 / 16%);
+}
+/* 아래쪽 줄은 휴대폰 폭에서만. 창이 열려 있으면 창 안의 줄이 대신합니다. */
+@media (min-width: 760px) {
+  .voice-bar[data-placement="dock"] {
+    display: none;
+  }
+}
+body:has(dialog[open]) .voice-bar[data-placement="dock"] {
+  display: none;
+}
+@media (max-width: 759px) {
+  body:has(.voice-bar[data-placement="dock"]) main {
+    padding-bottom: calc(132px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 599px) {
+  .voice-bar[data-placement="window"] {
+    margin: 0 16px 8px;
+  }
+}
+/* 실제로 듣거나 읽을 때만 점이 숨 쉽니다(움직임 줄이기면 멈춤). */
+@media (prefers-reduced-motion: no-preference) {
+  .voice-bar:is([data-status="listening"], [data-status="recognizing"], [data-status="speaking"])
+    .voice-bar-dot {
+    animation: voice-bar-breathe 1.4s ease-in-out infinite;
+  }
+}
+@keyframes voice-bar-breathe {
+  50% {
+    opacity: 0.35;
   }
 }
 
@@ -820,6 +1011,48 @@
   text-decoration: line-through;
 }
 
+/* 말로 상담하는 동안: 첫 화면 카드 대신 대화를 챗봇처럼 크게 보입니다. 고객은 오른쪽, 상담 직원은 왼쪽입니다. */
+.chat.consultation-transcript[data-voice-chat] .transcript-log {
+  min-height: 320px;
+  max-height: min(62vh, 640px);
+  gap: 10px;
+  overflow: auto;
+}
+.chat.consultation-transcript[data-voice-chat] .transcript-conversation .chat-msg {
+  max-width: min(86%, 620px);
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 16px;
+  font-size: var(--fs-15);
+  line-height: 1.65;
+}
+.chat.consultation-transcript[data-voice-chat] .transcript-conversation .chat-user {
+  align-self: flex-end;
+  border-bottom-right-radius: 4px;
+  background: #e6f0e1;
+}
+.chat.consultation-transcript[data-voice-chat] .transcript-conversation .chat-assistant {
+  align-self: flex-start;
+  border-bottom-left-radius: 4px;
+  background: #f3f5f1;
+}
+.chat.consultation-transcript[data-voice-chat] .transcript-conversation .transcript-draft {
+  border: 1px dashed #a9c098;
+  background: #f6faf0;
+}
+.chat.consultation-transcript[data-voice-chat] .transcript-note-group {
+  align-self: stretch;
+}
+.consultation-transcript .chat-reading {
+  box-shadow: inset 3px 0 0 var(--chat-accent);
+}
+.transcript-reading {
+  color: var(--chat-accent);
+  font-weight: 700;
+}
+.voice-notes[data-voice-chat] {
+  display: none;
+}
 .screen-command-slot:not(:empty) {
   padding: 10px 18px;
   background: var(--panel);

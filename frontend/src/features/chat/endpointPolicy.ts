@@ -4,7 +4,8 @@
  * 판단은 마지막 어절 하나로 합니다. 문장 중간의 "요"(제가요, 노트북을요)는 앞 어절이라 영향이 없습니다.
  */
 
-export type EndpointRule = "final" | "continuation" | "filler" | "short" | "default";
+/** push 는 누르고 말하기(서버 받아쓰기)로, 말 끝을 사람이 버튼으로 정한 턴입니다. */
+export type EndpointRule = "final" | "continuation" | "filler" | "short" | "default" | "push";
 
 export interface EndpointDecision {
   delayMs: number;

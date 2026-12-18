@@ -84,6 +84,7 @@ export function createFakeSpeech(onChange: () => void): FakeSpeech {
     reset() {},
     listen(callbacks) {
       listener = callbacks;
+      callbacks.ready?.();
       return () => {
         if (listener === callbacks) listener = null;
       };
