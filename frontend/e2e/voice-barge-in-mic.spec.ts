@@ -166,11 +166,11 @@ async function chromeWithMic(
 
 const spoken = (page: Page) => page.getByTestId("voice-lab-spoken").locator("li");
 const activity = (page: Page) =>
-  page.evaluate(() => window.__voiceLab?.activity() ?? { startedAt: null, events: [] });
+  page.evaluate(() => window.__voiceLab?.activity() ?? { startedAt: null, events: [], ducks: [] });
 
 /** 마이크를 켜면 감지기가 가짜 마이크를 열고, 그때부터 소리 파일이 처음부터 들어옵니다. */
-async function openAndAsk(page: Page) {
-  await page.goto("/?voice-lab&fake-speech&real-detector");
+async function openAndAsk(page: Page, extra = "") {
+  await page.goto(`/?voice-lab&fake-speech&real-detector${extra}`);
   await expect(page.getByRole("heading", { name: "음성 엔진 실험실" })).toBeVisible();
   await page.waitForFunction(() => window.__voiceLab !== undefined);
   // 답을 0.6초 뒤에 줘서, 답 읽기가 소리 파일의 말소리 구간(켠 뒤 2초부터)과 겹치게 합니다.
@@ -237,6 +237,90 @@ test("조용한 소리만 넣으면 말소리로 보지 않고 답을 끝까지 
     );
     // 마이크를 열지 못해 감지기가 꺼진 것이 아니어야 합니다.
     await expect(page.getByText("마이크를 열지 못해")).toHaveCount(0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("끼어들기 B 는 말소리 0.15초에 읽는 소리를 줄이고 0.4초에 멈춘다", async ({
+  playwright,
+  channel,
+  baseURL,
+}) => {
+  const browser = await chromeWithMic(playwright.chromium, channel, SPEECH_FILE);
+  try {
+    const page = await browser.newPage({ baseURL });
+    await openAndAsk(page, "&barge=b");
+    await expect
+      .poll(async () => (await activity(page)).events.length, { timeout: 10_000 })
+      .toBeGreaterThan(0);
+    await expect(page.getByTestId("voice-status")).toHaveText("끼어들기 감지");
+    const { startedAt, events, ducks } = await activity(page);
+    expect(events[0].speaking).toBe(true);
+    // 줄이기가 먼저, 멈춤(시작 신호)이 뒤입니다.
+    expect(ducks.length).toBeGreaterThan(0);
+    expect(ducks[0].on).toBe(true);
+    const duckAt = ducks[0].at - (startedAt ?? 0);
+    const stopAt = events[0].at - (startedAt ?? 0);
+    expect(duckAt).toBeGreaterThan(QUIET_BEFORE_S * 1000);
+    // 소리 파일은 마이크가 열린 뒤에 시작해 켠 시각보다 늦습니다. 그래서 멈춤은 줄인 때를 기준으로 봅니다.
+    // 줄이기(사람 소리 0.15초)와 멈춤(0.4초) 사이는 0.25초 안팎이고, 말소리(1.4초)가 끝나기 전입니다.
+    expect(stopAt - duckAt).toBeGreaterThan(150);
+    expect(stopAt - duckAt).toBeLessThan(600);
+    expect(await page.evaluate(() => window.__voiceLab?.ducks())).toEqual({ on: false, count: 1 });
+    // 시간 표에는 끼어든 목소리부터 읽기 멈춤까지와, 소리를 줄였다는 것이 남습니다.
+    await expect(page.getByTestId("voice-timing")).toContainText("(소리 줄임)");
+    test.info().annotations.push({
+      type: "줄임에서 멈춤까지(ms)",
+      description: String(Math.round(stopAt - duckAt)),
+    });
+  } finally {
+    await browser.close();
+  }
+});
+
+/** 주변 소리 재기를 진짜 감지기로 ms 동안 돌립니다. 마이크(받아쓰기)는 켜지 않습니다. */
+async function measureAmbient(page: Page, ms: number) {
+  await page.goto("/?voice-lab&fake-speech&real-detector");
+  await page.waitForFunction(() => window.__voiceLab !== undefined);
+  return page.evaluate((value) => window.__voiceLab?.ambient(value) ?? null, ms);
+}
+
+test("주변 소리 재기는 가짜 마이크의 말소리 구간을 한 번 잡고 그 길이를 잰다", async ({
+  playwright,
+  channel,
+  baseURL,
+}) => {
+  const browser = await chromeWithMic(playwright.chromium, channel, SPEECH_FILE);
+  try {
+    const page = await browser.newPage({ baseURL });
+    // 조용함 2초, 말소리, 조용함 1초까지만 잽니다(다음 바퀴의 말소리 전).
+    const stats = await measureAmbient(page, (QUIET_BEFORE_S + SPEECH_S + 1) * 1000);
+    expect(stats).not.toBeNull();
+    expect(stats?.starts).toBe(1);
+    // 첫 큰 프레임부터 마지막 큰 프레임까지입니다. 음절 사이 틈은 이어진 말소리로 봅니다.
+    expect(stats?.speechMs).toBeGreaterThan(SPEECH_S * 1000 * 0.6);
+    expect(stats?.speechMs).toBeLessThan(SPEECH_S * 1000 + 500);
+    expect(stats?.floorDb ?? 0).toBeLessThan(stats?.thresholdDb ?? 0);
+    expect(stats?.thresholdDb ?? 0).toBeGreaterThanOrEqual(-55);
+    test.info().annotations.push({ type: "주변 소리", description: JSON.stringify(stats) });
+  } finally {
+    await browser.close();
+  }
+});
+
+test("주변 소리 재기는 조용한 소리를 말소리로 잡지 않는다", async ({
+  playwright,
+  channel,
+  baseURL,
+}) => {
+  const browser = await chromeWithMic(playwright.chromium, channel, QUIET_FILE);
+  try {
+    const page = await browser.newPage({ baseURL });
+    const stats = await measureAmbient(page, (QUIET_BEFORE_S + SPEECH_S + 1) * 1000);
+    expect(stats).toMatchObject({ starts: 0, speechMs: 0 });
+    expect(stats?.medianDb ?? 0).toBeLessThan(-55);
+    test.info().annotations.push({ type: "주변 소리", description: JSON.stringify(stats) });
   } finally {
     await browser.close();
   }

@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_GATE, createEnergyGate, rmsToDb, type GateEvent } from "./micActivity";
+import {
+  DEFAULT_GATE,
+  STAGED_GATE,
+  UNDUCK_MS,
+  VOICE_MARGIN_DB,
+  createEnergyGate,
+  rmsToDb,
+  summarizeAmbient,
+  type GateEvent,
+} from "./micActivity";
 
 const FRAME = 25;
 
@@ -144,5 +153,215 @@ describe("createEnergyGate", () => {
     const events = run(gate, 1000, 1400, (at) => (at >= 1100 && at < 1150 ? -20 : -60));
     expect(events).toEqual([]);
     expect(gate.lastLoudAt).toBe(1125);
+  });
+});
+
+describe("주변 소리 재기(summarizeAmbient)", () => {
+  function frames(to: number, db: (at: number) => number) {
+    const list: { at: number; db: number }[] = [];
+    for (let at = 0; at <= to; at += FRAME) list.push({ at, db: db(at) });
+    return list;
+  }
+  const quiet = (at: number) => -62 + ((at / FRAME) % 3) - 1;
+
+  it("조용한 방은 말소리로 잡지 않고, 바닥값과 말소리 문턱을 알려 준다", () => {
+    const stats = summarizeAmbient(frames(30_000, quiet));
+    expect(stats).toMatchObject({ seconds: 30, starts: 0, speechMs: 0 });
+    expect(stats.medianDb).toBeCloseTo(-62, 0);
+    expect(stats.floorDb).toBeCloseTo(-62, 0);
+    // 바닥값 위로 15dB(평소 여유)입니다. -55dB 보다 작게 잡지는 않습니다.
+    expect(stats.thresholdDb).toBeCloseTo(-62 + DEFAULT_GATE.idleMarginDb, 0);
+  });
+
+  it("말소리 크기의 소리가 이어지면 그 횟수와 시간을 센다", () => {
+    const stats = summarizeAmbient(
+      frames(30_000, (at) => (at >= 15_000 && at < 15_600 ? -35 : quiet(at))),
+    );
+    expect(stats.starts).toBe(1);
+    // 첫 큰 프레임(15000)부터 마지막 큰 프레임(15575)까지입니다.
+    expect(stats.speechMs).toBe(575);
+    expect(stats.p90Db).toBeLessThan(-55);
+  });
+
+  it("말소리가 이어지는 중에 재기가 끝나면 끝까지를 말소리 시간으로 센다", () => {
+    const stats = summarizeAmbient(frames(10_000, (at) => (at >= 9_000 ? -30 : quiet(at))));
+    expect(stats.starts).toBe(1);
+    expect(stats.speechMs).toBe(1000);
+  });
+
+  it("준비 시간의 큰 소리는 세지 않는다", () => {
+    const stats = summarizeAmbient(frames(5_000, (at) => (at < 400 ? -20 : quiet(at))));
+    expect(stats.starts).toBe(0);
+  });
+
+  it("프레임이 없으면 크기 값을 비워 둔다", () => {
+    expect(summarizeAmbient([])).toEqual({
+      seconds: 0,
+      floorDb: null,
+      medianDb: null,
+      p90Db: null,
+      thresholdDb: null,
+      starts: 0,
+      speechMs: 0,
+    });
+  });
+});
+
+describe("끼어들기 B 판정(STAGED_GATE)", () => {
+  /** 1000ms 부터 상담원이 읽고(메아리 -35dB), 3000ms 에 새 문장이 시작합니다. */
+  const reading = (at: number) => ({ speaking: true, utteranceStartedAt: at < 3000 ? 1000 : 3000 });
+  function staged() {
+    const gate = createEnergyGate(STAGED_GATE);
+    run(gate, 0, 1000, () => -60);
+    run(gate, 1000, 2000, () => -35, reading);
+    return gate;
+  }
+
+  it("읽는 중 사람 소리가 150ms 이어지면 소리를 줄이고, 400ms 이어지면 끼어들기로 본다", () => {
+    const gate = staged();
+    const events = run(gate, 2000, 2700, (at) => (at >= 2200 ? -12 : -35), reading);
+    expect(events.map((item) => item.event)).toEqual(["duck", "start"]);
+    const [duck, start] = events;
+    // 사람 소리가 이어진 시간으로 잽니다. 목소리 시각은 첫 큰 소리입니다.
+    expect(duck.at - 2200).toBe(STAGED_GATE.duckMs);
+    expect(start.at - 2200).toBe(STAGED_GATE.bargeMs);
+    expect(gate.edgeAt).toBe(2200);
+  });
+
+  it("짧은 소리(기침, 맞장구)는 소리만 줄였다가 되돌리고 끼어들기로 보지 않는다", () => {
+    const gate = staged();
+    const events = run(gate, 2000, 3000, (at) => (at >= 2200 && at < 2450 ? -12 : -35), reading);
+    expect(events.map((item) => item.event)).toEqual(["duck", "unduck"]);
+    // 마지막 큰 소리(2425) 뒤 UNDUCK_MS 에 되돌립니다.
+    expect(events[1].at - 2425).toBeGreaterThanOrEqual(UNDUCK_MS);
+    expect(events[1].at - 2425).toBeLessThan(UNDUCK_MS + 50);
+  });
+
+  it("새 문장이 시작되면 줄인 소리를 되돌린다", () => {
+    const gate = staged();
+    const events = run(gate, 2000, 3100, (at) => (at >= 2700 && at < 2875 ? -12 : -35), reading);
+    expect(events.map((item) => item.event)).toEqual(["duck", "unduck"]);
+    expect(events[1].at).toBe(3000);
+  });
+
+  it("음절 사이 짧은 틈은 이어진 말로 보고, 긴 틈이면 처음부터 다시 잰다", () => {
+    const gate = staged();
+    // 200ms 말하고 60ms 쉬기를 되풀이하면 400ms 를 넘겨 끼어들기로 봅니다.
+    const syllables = (at: number) => (at >= 2200 && (at - 2200) % 260 < 200 ? -12 : -35);
+    const events = run(gate, 2000, 2800, syllables, reading);
+    expect(events.map((item) => item.event)).toEqual(["duck", "start"]);
+    // 250ms 말하고 200ms 쉬면 구간이 끊겨, 다시 말한 뒤 400ms 를 새로 잽니다.
+    const broken = staged();
+    const gaps = (at: number) =>
+      (at >= 2200 && at < 2450) || (at >= 2650 && at < 3000) ? -12 : -35;
+    const again = run(broken, 2000, 3100, gaps, reading);
+    expect(again.map((item) => item.event)).toEqual(["duck"]);
+  });
+
+  it("읽지 않을 때는 기본 판정(300ms)과 같다", () => {
+    const quiet = () => ({ speaking: false, utteranceStartedAt: null });
+    const stagedGate = createEnergyGate(STAGED_GATE);
+    const plain = createEnergyGate(DEFAULT_GATE);
+    const db = (at: number) => (at >= 1200 && at < 1800 ? -20 : -60);
+    const a = run(stagedGate, 0, 2600, db, quiet);
+    const b = run(plain, 0, 2600, db, quiet);
+    expect(a).toEqual(b);
+    expect(a.map((item) => item.event)).toEqual(["start", "end"]);
+  });
+
+  it("기본 판정은 읽는 중에도 소리를 줄이지 않고 300ms 에 끼어들기로 본다", () => {
+    const gate = createEnergyGate(DEFAULT_GATE);
+    run(gate, 0, 1000, () => -60);
+    run(gate, 1000, 2000, () => -35, reading);
+    const events = run(gate, 2000, 2700, (at) => (at >= 2200 ? -12 : -35), reading);
+    expect(events.map((item) => item.event)).toEqual(["start"]);
+    expect(events[0].at - 2200).toBeLessThan(DEFAULT_GATE.windowMs + 50);
+  });
+});
+
+describe("손님 목소리 크기 배우기(B4)", () => {
+  const LEARNING = { ...DEFAULT_GATE, voiceMarginDb: VOICE_MARGIN_DB };
+  /** 조용한 방(-70dB)에서 손님이 -20, -22dB 로 두 번 말하고 그때마다 배웁니다. */
+  function learned() {
+    const gate = createEnergyGate(LEARNING);
+    run(gate, 0, 1000, () => -70);
+    const first = run(gate, 1000, 2400, (at) => (at < 1600 ? -20 : -70));
+    gate.learnVoice(900);
+    const second = run(gate, 2400, 4000, (at) => (at >= 2500 && at < 3100 ? -22 : -70));
+    gate.learnVoice(2400);
+    return { gate, first, second };
+  }
+
+  it("두 번 배운 뒤에는 손님 목소리보다 20dB 넘게 작은 말소리를 말로 보지 않고 주변 말소리로 한 번 알린다", () => {
+    const { gate, first, second } = learned();
+    expect(first.map((e) => e.event)).toEqual(["start", "end"]);
+    expect(second.map((e) => e.event)).toEqual(["start", "end"]);
+    expect(gate.voiceFloor).toBe(-41);
+    // 먼 곳의 말소리(-45dB, 1초). 평소 문턱(-55dB)은 넘지만 손님 목소리 기준(-41dB)보다 작습니다.
+    const far = run(gate, 4000, 5600, (at) => (at >= 4000 && at < 5000 ? -45 : -70));
+    expect(far.map((e) => e.event)).toEqual(["ambient"]);
+    expect(far[0].at).toBeGreaterThanOrEqual(4250);
+    expect(far[0].at).toBeLessThan(4400);
+    // 손님은 그대로 잡습니다.
+    const near = run(gate, 5600, 6600, (at) => (at < 6200 ? -25 : -70));
+    expect(near.map((e) => e.event)).toEqual(["start", "end"]);
+  });
+
+  it("주변 말소리가 이어져도 손님 말의 끝을 잡는다", () => {
+    const { gate } = learned();
+    // 손님 말(-20dB) 바로 뒤로 먼 말소리(-45dB)가 2초 이어집니다.
+    const events = run(gate, 4000, 7000, (at) => (at < 4600 ? -20 : at < 6600 ? -45 : -70));
+    const voice = events.filter((e) => e.event !== "ambient");
+    expect(voice.map((e) => e.event)).toEqual(["start", "end"]);
+    // 끝은 손님 말의 마지막 큰 소리(4575) 뒤 0.4초입니다. 먼 말소리가 그친 6600 까지 미뤄지지 않습니다.
+    expect(voice[1].at).toBe(4975);
+    expect(gate.edgeAt).toBe(4575);
+  });
+
+  it("배우기 전, 또는 배우기를 끄면 지금 판정 그대로다", () => {
+    const fresh = createEnergyGate(LEARNING);
+    run(fresh, 0, 1000, () => -70);
+    expect(fresh.voiceFloor).toBeNull();
+    expect(run(fresh, 1000, 2400, (at) => (at < 2000 ? -45 : -70)).map((e) => e.event)).toEqual([
+      "start",
+      "end",
+    ]);
+    const off = createEnergyGate(DEFAULT_GATE);
+    run(off, 0, 1000, () => -70);
+    run(off, 1000, 2400, (at) => (at < 1600 ? -20 : -70));
+    off.learnVoice(900);
+    run(off, 2400, 4000, (at) => (at >= 2500 && at < 3100 ? -22 : -70));
+    off.learnVoice(2400);
+    expect(off.voiceFloor).toBeNull();
+  });
+
+  it("상담원이 읽는 중에 들린 구간과 since 앞에 끝난 구간은 배우지 않고, 한 구간은 한 번만 배운다", () => {
+    const gate = createEnergyGate(LEARNING);
+    run(gate, 0, 1000, () => -70);
+    // 읽는 중 끼어든 말(메아리 섞임).
+    run(
+      gate,
+      1000,
+      2400,
+      (at) => (at < 1600 ? -20 : -70),
+      (at) => ({ speaking: at < 1800, utteranceStartedAt: 0 }),
+    );
+    gate.learnVoice(900);
+    run(gate, 2400, 4000, (at) => (at >= 2500 && at < 3100 ? -22 : -70));
+    gate.learnVoice(3500);
+    gate.learnVoice(2400);
+    gate.learnVoice(2400);
+    expect(gate.voiceFloor).toBeNull();
+  });
+
+  it("한 번 크게 말한 것이 기준을 끌어올리지 않는다", () => {
+    const gate = createEnergyGate(LEARNING);
+    run(gate, 0, 1000, () => -70);
+    run(gate, 1000, 2400, (at) => (at < 1600 ? -5 : -70));
+    gate.learnVoice(900);
+    run(gate, 2400, 4000, (at) => (at >= 2500 && at < 3100 ? -30 : -70));
+    gate.learnVoice(2400);
+    // 가운데값(-17.5)에서 20dB 내리면 -37.5 지만, 작게 말한 쪽(-30)보다 10dB 는 낮게 둡니다.
+    expect(gate.voiceFloor).toBe(-40);
   });
 });

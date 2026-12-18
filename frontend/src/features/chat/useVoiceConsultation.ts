@@ -1,9 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { QuickReplyIn } from "../../api/client";
 import { createBrowserSpeech, microphonePermission, recognitionError } from "./browserSpeech";
-import type { SpeechAdapter } from "./browserSpeech";
+import type { RecognitionCallbacks, SpeechAdapter } from "./browserSpeech";
+import { createBrowserTranscriber } from "./browserTranscription";
 import type { ChatState } from "./chatState";
-import { isEcho, rememberSpoken, type SpokenLine } from "./echoGuard";
+import {
+  isEcho,
+  rememberSpoken,
+  growOverheard,
+  splitOverheard,
+  trimOverheard,
+  type OverheardEcho,
+  type SpokenLine,
+} from "./echoGuard";
 import { planFlush } from "./endpointFlush";
 import {
   endpointDelay,
@@ -32,6 +41,7 @@ import {
   type TranscriptChecker,
 } from "./transcriptCheck";
 import { createTranscriptCorrector, type TranscriptCorrector } from "./transcriptCorrection";
+import { compactSpeech } from "./turnIntent";
 import { TurnTimer, type TurnMark } from "./turnTiming";
 import { withInjectedRecognition } from "./voiceInject";
 import { createVoiceTrace } from "./voiceTrace";
@@ -74,6 +84,12 @@ export interface VoiceEngineOptions {
    * 어댑터에 finish 가 없거나 감지기를 못 쓰면 a 로 돕니다.
    */
   eot?: "a" | "b";
+  /**
+   * 끼어들기 방식(?barge=b). b 는 끼어들기 B 로, 읽는 동안에도 받아쓰기를 켜 두고(엿듣기) 사람 소리가 150ms 이어지면
+   * 읽는 소리를 줄이고, 400ms 이어지거나 소리를 줄인 동안 읽는 글과 다른 말이 들리면 멈춥니다. 멈추면 엿듣던 받아쓰기를
+   * 다음 듣기가 그대로 이어받아 끼어든 말의 첫머리를 살립니다. 끼어들기 스위치가 켜져 있을 때만 돕니다. 기본은 a.
+   */
+  barge?: "a" | "b";
   timer?: TurnTimer;
   policy?: EndpointPolicy;
   /** 말 끝 판정 뒤 답이 이만큼 안 오면 즉시 반응을 읽습니다. null 이면 끕니다. */
@@ -110,7 +126,7 @@ interface Options {
   engine?: VoiceEngineOptions;
   /** 상담 세션의 음성 경로. 있으면 서버 음성과 상품 이름 사전을 씁니다. */
   speechEndpoint?: string;
-  /** 상담 세션의 받아쓰기 경로. 서버가 켜 두었을 때만 누르고 말하기를 보입니다. */
+  /** 상담 세션의 받아쓰기 경로. 서버가 켜 두었으면 누르고 말하기를 서버 받아쓰기로, 아니면 브라우저 받아쓰기로 합니다. */
   transcriptionEndpoint?: string;
   /** 받아쓴 글 교정 경로. 서버가 켜 두었을 때만 음성 턴을 보내기 전에 거칩니다. */
   correctionEndpoint?: string;
@@ -162,6 +178,47 @@ export const RECOGNITION_RETRY_MS = [1000, 2000, 4000];
 
 const noop = () => {};
 
+/** B4: 이 시간 안에 먼 주변 말소리(손님 목소리보다 한참 작은 말소리)가 이만큼 들리면 안내합니다. */
+const AMBIENT_WINDOW_MS = 60_000;
+const AMBIENT_NOTICE_COUNT = 3;
+/** 같은 안내를 다시 띄우기까지 기다리는 시간. */
+const AMBIENT_NOTICE_COOLDOWN_MS = 120_000;
+export const AMBIENT_TEXT = "주변 말소리가 들려요. 마이크 가까이에서 말씀해 주세요.";
+export const AMBIENT_TALK_TEXT =
+  "주변 말소리가 들려요. 마이크 가까이에서 말씀하시거나 '누르고 말하기'를 써 주세요.";
+
+/** 끼어들기 B: 끼어든 뒤 다음 듣기가 이만큼 안에 엿듣던 받아쓰기를 이어받지 않으면 닫습니다. */
+const HANDOVER_MS = 1000;
+/** 끼어들기 B: 소리를 줄일 때 읽는 글과 다른 말이 이만큼 안에 들렸으면 바로 멈춥니다. */
+const OVERHEARD_RECENT_MS = 1500;
+/** 끼어들기 B: 읽는 글과 다른 말로 보는 가장 짧은 글자 수(띄어쓰기·부호 뺌). */
+const OVERHEARD_MIN_CHARS = 2;
+/** 끼어들기 B: 읽는 동안 받아쓰기가 스스로 끝나면 한 번 읽는 사이 이만큼까지 다시 켭니다. */
+const OVERHEAR_RESTARTS = 3;
+/** 끼어들기 B: 엿들은 글과 견줄 문장으로 기억해 두는 최근 읽기 수. 한 번 읽는 동안의 문장이 다 들어가야 합니다. */
+const OVERHEAR_READ_MEMORY = 40;
+
+/** 끼어들기 B 의 엿듣기 한 회차. */
+interface Overhear {
+  stop: () => void;
+  /** 이어받은 뒤 결과를 넘길 곳. 그 전에는 null 이라 결과를 여기에만 모읍니다. */
+  route: RecognitionCallbacks | null;
+  finalText: string;
+  interimText: string;
+  /** 이 회차를 켠 시각. 그때 읽던 문장부터 견줍니다. */
+  since: number;
+  /** 읽는 글과 다른 말(고객 말)이 마지막으로 늘어난 시각. */
+  customerAt: number | null;
+  /** 지금까지 들은 고객 말의 글자 수(띄어쓰기·부호 뺌). 결과는 쌓여 오므로 이보다 늘 때만 새 말로 봅니다. */
+  customerChars: number;
+  /** 받아쓰기가 말 시작을 알리고 아직 끝을 알리지 않았습니다. 이어받을 때 넘겨줍니다. */
+  speaking: boolean;
+  /** 끼어들 때 정한 스피커 소리 앞부분. 이어받은 결과에서 걷어 냅니다. */
+  echo: OverheardEcho;
+  /** 받아쓰기가 스스로 끝나 이어받을 수 없습니다. */
+  ended: boolean;
+}
+
 export function useVoiceConsultation({
   chat,
   onSend,
@@ -189,6 +246,13 @@ export function useVoiceConsultation({
     () =>
       engine?.transcriber ??
       (transcriptionEndpoint ? createServerTranscriber({ endpoint: transcriptionEndpoint }) : null),
+  );
+  /**
+   * 서버 받아쓰기가 꺼져 있을 때의 누르고 말하기(브라우저 받아쓰기). 시끄러운 곳에서 말 끝을 사람이 정합니다.
+   * 시험이 받아쓰기 부품을 넣었으면 그것만 씁니다.
+   */
+  const [browserTalk] = useState<Transcriber | null>(() =>
+    engine?.transcriber || !adapter.recognitionSupported ? null : createBrowserTranscriber(adapter),
   );
   const [corrector] = useState<TranscriptCorrector | null>(
     () =>
@@ -221,6 +285,13 @@ export function useVoiceConsultation({
   const measureVoice = engine?.measureVoice === true;
   /** 말 끝 판정 B4. 받아쓰기를 일찍 멈출 수 있고(finish) 소리 크기 감지기가 있을 때만 켭니다. */
   const eotB = engine?.eot === "b" && adapter.finish !== undefined && detector.supported;
+  /** 끼어들기 B. 소리 크기 감지기가 있어야 하고, 끼어들기 스위치가 켜져 있을 때만 돕니다. */
+  const bargeB = engine?.barge === "b" && detector.supported;
+  /**
+   * B4 주변 말소리: 보낸 음성 턴으로 손님 목소리 크기를 배워, 그보다 한참 작은 말소리는 감지기가 사람 말로 보지 않습니다.
+   * 끼어들기 B 나 말 끝 판정 B4 를 켰을 때만 합니다(기본 방식은 그대로).
+   */
+  const voiceFloorOn = bargeB || eotB;
   const [policy] = useState<EndpointPolicy>(
     () => engine?.policy ?? (eotB ? endpointDelayB : endpointDelay),
   );
@@ -241,6 +312,25 @@ export function useVoiceConsultation({
   const heardText = useRef<{ text: string; since: number; at: number } | null>(null);
   /** B4: 일찍 멈춰 달라고 한 받아쓰기와 그 판정. 끝 신호가 오면 판정을 같이 넘깁니다. */
   const flushing = useRef<{ recognitionId: number; decision: EndpointDecision } | null>(null);
+  /** 끼어들기 B: 읽는 동안 켜 둔 받아쓰기(엿듣기). */
+  const overhear = useRef<Overhear | null>(null);
+  /** 끼어들기 B: 끼어들어 다음 듣기가 이어받을 엿듣기와, 이어받지 않으면 닫는 타이머. */
+  const handover = useRef<Overhear | null>(null);
+  const handoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** 끼어들기 B: 최근 읽은 문장들(읽기 시작한 차례). 엿들은 글에서 스피커 소리를 가를 때 씁니다. */
+  const readLines = useRef<{ speechId: number; at: number; texts: string[] }[]>([]);
+  /** 끼어들기 B: 읽는 동안 받아쓰기가 스스로 끝나 다시 켠 횟수와, 다시 켜는 회차. */
+  const overhearRestarts = useRef(0);
+  const [overhearRound, setOverhearRound] = useState(0);
+  /** 끼어들기 B: 읽는 소리를 줄인 동안 그 사람 목소리가 시작된 시각. 줄이지 않았으면 null. */
+  const ducked = useRef<{ voiceAt: number } | null>(null);
+  /** 끼어든 목소리가 시작된 시각. 이어받은 말의 시작 시각으로 씁니다. */
+  const bargeVoiceAt = useRef<number | null>(null);
+  /** B4: 최근 먼 주변 말소리가 들린 시각들과 마지막으로 안내한 시각. */
+  const ambientHeard = useRef<number[]>([]);
+  const ambientNoticeAt = useRef<number | null>(null);
+  /** 누르고 말하기를 쓸 수 있는지. 주변 말소리 안내 문구를 고릅니다. */
+  const talkAvailable = useRef(false);
   /** 끼어들기 스위치. 켜져 있어도 마이크를 켠 동안만 소리 크기를 봅니다. */
   const [bargeIn, setBargeIn] = useState(engine?.bargeIn ?? false);
   const ackDelayOption = engine?.ackDelayMs;
@@ -290,12 +380,16 @@ export function useVoiceConsultation({
   const unlocked = useRef(false);
   const [serverVoice, setServerVoice] = useState(false);
   const [serverTranscription, setServerTranscription] = useState(false);
+  /** 서버 음성 상태를 받았는지(받을 곳이 없으면 처음부터 true). 받기 전에는 누르고 말하기를 보이지 않습니다. */
+  const [statusLoaded, setStatusLoaded] = useState(() => !adapter.load);
   const [recording, setRecording] = useState(false);
   /** 누르고 말하기: 마이크를 여는 중(권한 창 포함)이면 true. 그동안 버튼을 막습니다. */
   const [talkStarting, setTalkStarting] = useState(false);
   /** 누르고 말하기 회차. 끝내기·새 녹음에서 올려 늦게 끝난 받아쓰기를 버립니다. */
   const talkGeneration = useRef(0);
   const finishing = useRef(false);
+  /** 지금 누르고 말하기에 쓰는 받아쓰기(서버 또는 브라우저). */
+  const talking = useRef<Transcriber | null>(null);
   /** 마이크를 켠 뒤 소리를 받기 시작했는지. 그 전까지 화면에 '연결 중'을 보입니다. */
   const [micReady, setMicReady] = useState(false);
   /** 지금 읽기에서 실제로 소리가 난 종류. 답 소리가 나기 전에는 화면에 '답변 준비 중'으로 보입니다. */
@@ -338,6 +432,94 @@ export function useVoiceConsultation({
       }
     },
     [reducer],
+  );
+
+  /**
+   * 끼어들기 B: since 에 켠 엿듣기가 들을 수 있는 문장들, 읽은 차례대로. 그때 읽던 문장과 그 앞 문장(블루투스 스피커는
+   * 소리가 늦게 끝납니다)부터 지금 읽는 문장까지입니다.
+   */
+  const readSince = useCallback((since: number): string[][] => {
+    const lines = readLines.current;
+    let first = lines.length;
+    while (first > 0 && lines[first - 1].at > since) first--;
+    return lines.slice(Math.max(0, first - 2)).map((line) => line.texts);
+  }, []);
+
+  /** 끼어들기 B: 이어받기를 기다리던 엿듣기를 닫습니다(끝내기, 마이크 끔, 누르고 말하기, 화면을 떠날 때). */
+  const closeHandover = useCallback(() => {
+    clearTimeout(handoverTimer.current);
+    const heard = handover.current;
+    handover.current = null;
+    heard?.stop();
+  }, []);
+
+  /**
+   * 읽는 중에 끼어든 말로 읽기를 멈춥니다. voiceAt 은 끼어든 목소리가 시작된 시각(감지기)입니다.
+   * 끼어들기 B 면 엿듣던 받아쓰기를 다음 듣기가 이어받게 넘깁니다. 넘길 때 앞쪽 스피커 소리를 정해 두고 걷어 냅니다.
+   */
+  const interrupt = useCallback(
+    (trigger: "voice" | "text", voiceAt: number) => {
+      const now = current.current;
+      if (now.phase !== "speaking" || !now.micEnabled) return;
+      voiceEdge.current = { ...voiceEdge.current, overSpeech: false };
+      const stopAt = Date.now();
+      let carried = 0;
+      const heard = overhear.current;
+      if (heard && !heard.ended) {
+        const lines = readSince(heard.since);
+        const split = splitOverheard(
+          [heard.finalText, heard.interimText].filter(Boolean).join(" "),
+          lines,
+        );
+        heard.echo = { compact: compactSpeech(split.echo), lines };
+        carried = compactSpeech(split.customer).length;
+        closeHandover();
+        handover.current = heard;
+        // 다음 듣기가 이어받지 않으면(마이크를 껐거나 대화 칸이 잠김) 잠시 뒤 닫습니다.
+        handoverTimer.current = setTimeout(() => {
+          if (handover.current === heard) closeHandover();
+        }, HANDOVER_MS);
+      }
+      const turn = now.speakingTurn;
+      if (turn !== null) {
+        timer.flag(turn, "bargeIn");
+        timer.mark(turn, "bargeVoice", voiceAt);
+        timer.mark(turn, "bargeStop", stopAt);
+        timer.barge(turn, { trigger, ducked: ducked.current !== null, carried });
+      }
+      // 끼어든 말은 상담원이 말하는 중에 시작했어도 사람 말이라, 그 끝을 다음 턴의 실제 말 끝으로 씁니다.
+      trace.heard();
+      bargedInAt.current = stopAt;
+      bargeVoiceAt.current = voiceAt;
+      retried.current = false;
+      utteranceStartedAt.current = null;
+      cancelSpeech();
+      if (ducked.current) {
+        ducked.current = null;
+        adapter.duck?.(false);
+      }
+      dispatch({ type: "barge_in", speechId: now.speechId });
+    },
+    [adapter, cancelSpeech, closeHandover, dispatch, readSince, timer, trace],
+  );
+
+  /** B4: 먼 주변 말소리가 들렸습니다. 잦으면 마이크 가까이에서 말해 달라고 한 번 알립니다. */
+  const heardAmbient = useCallback(
+    (at: number) => {
+      timer.noteAmbientTalk();
+      const recent = [...ambientHeard.current.filter((t) => at - t <= AMBIENT_WINDOW_MS), at];
+      ambientHeard.current = recent;
+      if (recent.length < AMBIENT_NOTICE_COUNT) return;
+      const last = ambientNoticeAt.current;
+      if (last !== null && at - last < AMBIENT_NOTICE_COOLDOWN_MS) return;
+      const now = current.current;
+      // 읽는 중이거나 다른 안내·오류가 떠 있으면 덮지 않습니다.
+      if (now.phase === "speaking" || now.notice || now.error) return;
+      ambientNoticeAt.current = at;
+      ambientHeard.current = [];
+      dispatch({ type: "notice", text: talkAvailable.current ? AMBIENT_TALK_TEXT : AMBIENT_TEXT });
+    },
+    [dispatch, timer],
   );
 
   const transmit = useCallback(
@@ -536,19 +718,23 @@ export function useVoiceConsultation({
     return () => {
       mounted.current = false;
       stopRecognition.current();
+      closeHandover();
       cancelSpeech();
       transcriber?.cancel();
+      browserTalk?.cancel();
       // 화면을 떠나면 오디오 장치도 놓습니다(세션이 바뀌어 다시 마운트될 때 장치가 쌓이지 않게).
       adapter.release?.();
     };
-  }, [adapter, cancelSpeech, transcriber]);
+  }, [adapter, browserTalk, cancelSpeech, closeHandover, transcriber]);
 
   // 서버 음성을 쓸 수 있는지와 상품 이름 사전을 받아 둡니다.
   useEffect(() => {
     if (!adapter.load) return;
     let live = true;
     void adapter.load().then((status) => {
-      if (!live || !status) return;
+      if (!live) return;
+      setStatusLoaded(true);
+      if (!status) return;
       dictionary.current = status.dictionary;
       setServerVoice(status.enabled);
       setServerTranscription(status.transcription === true && transcriber?.supported === true);
@@ -600,7 +786,7 @@ export function useVoiceConsultation({
       if (!started) markSpeechStart();
       started = true;
     };
-    const stop = adapter.listen({
+    const callbacks: RecognitionCallbacks = {
       result: (finalText, interimText) => {
         const now = Date.now();
         if (finalText || interimText) {
@@ -685,7 +871,29 @@ export function useVoiceConsultation({
           error: "음성 인식이 중단되었습니다. 마이크를 다시 켜거나 글로 입력해 주세요.",
         });
       },
-    });
+    };
+    // 끼어들기 B: 끼어든 직후면 읽는 동안 켜 둔 받아쓰기를 그대로 이어받습니다. 새로 켜는 사이에 첫머리를 놓치지 않습니다.
+    const adopted = handover.current;
+    handover.current = null;
+    clearTimeout(handoverTimer.current);
+    let stop: () => void;
+    if (adopted && !adopted.ended) {
+      adopted.route = callbacks;
+      stop = adopted.stop;
+      callbacks.ready?.();
+      adopted.echo = growOverheard(adopted.echo, adopted.finalText, adopted.interimText);
+      const heard = trimOverheard(adopted.finalText, adopted.interimText, adopted.echo);
+      if (heard.finalText || heard.interimText || adopted.speaking)
+        draft.current = { start: bargeVoiceAt.current ?? Date.now() };
+      // 엿듣는 동안 받은 말 시작 신호를 넘겨줍니다. 받아쓰기는 한 회차에 한 번만 알려서, 넘기지 않으면
+      // 이어받은 쪽은 고객이 말하는 중인 줄 모르고 확정 글만 온 순간마다 말 끝을 재기 시작합니다.
+      if (adopted.speaking) callbacks.activity(true);
+      if (heard.finalText || heard.interimText)
+        callbacks.result(heard.finalText, heard.interimText);
+    } else {
+      adopted?.stop();
+      stop = adapter.listen(callbacks);
+    }
     stopRecognition.current = stop;
     return () => {
       clearTimeout(retryTimer);
@@ -804,12 +1012,16 @@ export function useVoiceConsultation({
         : null,
     );
     if (request.queued) timer.flag(request.id, "queued");
+    // B4: 자동으로 판정해 보낸 손님 말로 목소리 크기를 배웁니다(누르고 말하기, 줄 세운 턴, 끼어든 말은 빼고).
+    if (voiceFloorOn && sent && !push && !request.queued)
+      detector.learnVoice?.(draft.current.start ?? sent.at);
     draft.current = {};
     // 줄 세운 턴은 "네, 이어서 볼게요."를 아직 읽는 중일 수 있어 끊지 않습니다.
     if (!request.queued) cancelSpeech();
     transmit(request.text, null, request.id, true);
   }, [
     cancelSpeech,
+    detector,
     disabled,
     measureVoice,
     transmit,
@@ -817,6 +1029,7 @@ export function useVoiceConsultation({
     state.sentEndpoint,
     timer,
     trace,
+    voiceFloorOn,
   ]);
 
   // 즉시 반응: 음성으로 보낸 턴의 답이 늦으면 짧은 말을 먼저 읽습니다.
@@ -975,6 +1188,11 @@ export function useVoiceConsultation({
     const kind = state.speakingKind;
     const turn = state.speakingTurn;
     const text = state.speakingText;
+    if (readLines.current.at(-1)?.speechId !== speechId)
+      readLines.current = [
+        ...readLines.current,
+        { speechId, at: Date.now(), texts: [text, spoken(text)] },
+      ].slice(-OVERHEAR_READ_MEMORY);
     let noted = false;
     // 읽기를 끝냈거나 멈춘 시각과 글을 남깁니다. 그 뒤 같은 글이 들리면 스피커 소리로 봅니다.
     const note = () => {
@@ -1046,8 +1264,95 @@ export function useVoiceConsultation({
   ]);
 
   useEffect(() => {
-    if (state.phase !== "speaking") setAudibleKind(null);
-  }, [state.phase]);
+    if (state.phase === "speaking") return;
+    setAudibleKind(null);
+    overhearRestarts.current = 0;
+    // 끼어들기 B 로 줄인 소리는 읽기가 끝나면 되돌립니다(다음 읽기는 제 크기로).
+    if (ducked.current) {
+      ducked.current = null;
+      adapter.duck?.(false);
+    }
+  }, [adapter, state.phase]);
+
+  // 끼어들기 B: 읽는 동안에도 받아쓰기를 켜 둡니다(엿듣기). 소리를 줄인 동안 읽는 글과 다른 말이 들리면 멈추고,
+  // 끼어들면 다음 듣기가 이 받아쓰기를 그대로 이어받아 끼어든 말의 첫머리를 살립니다. 글과 소리는 남기지 않습니다.
+  const overhearing =
+    bargeB &&
+    bargeIn &&
+    state.micEnabled &&
+    state.phase === "speaking" &&
+    !disabled &&
+    !recording &&
+    adapter.recognitionSupported;
+  useEffect(() => {
+    if (!overhearing) return;
+    const record: Overhear = {
+      stop: noop,
+      route: null,
+      finalText: "",
+      interimText: "",
+      since: Date.now(),
+      customerAt: null,
+      customerChars: 0,
+      speaking: false,
+      echo: { compact: "", lines: [] },
+      ended: false,
+    };
+    const end = () => {
+      record.ended = true;
+      // 읽는 중에 받아쓰기가 스스로 끝나면 몇 번까지 다시 켭니다.
+      if (overhear.current !== record || overhearRestarts.current >= OVERHEAR_RESTARTS) return;
+      overhearRestarts.current += 1;
+      setOverhearRound((round) => round + 1);
+    };
+    record.stop = adapter.listen({
+      result: (finalText, interimText) => {
+        if (record.route) {
+          // 받아쓰기는 소리보다 늦게 나옵니다. 멈추기 직전에 나간 스피커 소리가 뒤 결과에 붙어 오면 그만큼 더 걷어 냅니다.
+          record.echo = growOverheard(record.echo, finalText, interimText);
+          const trimmed = trimOverheard(finalText, interimText, record.echo);
+          record.route.result(trimmed.finalText, trimmed.interimText);
+          return;
+        }
+        record.finalText = finalText;
+        record.interimText = interimText;
+        const heard = [finalText, interimText].filter(Boolean).join(" ");
+        const { customer } = splitOverheard(heard, readSince(record.since));
+        const chars = compactSpeech(customer).length;
+        // 결과는 쌓여 오므로 고객 말이 늘었을 때만 새로 들린 말로 봅니다. 같은 말이 결과마다 다시 와도 시각을 새로 찍지 않습니다.
+        if (chars < OVERHEARD_MIN_CHARS || chars <= record.customerChars) return;
+        record.customerChars = chars;
+        record.customerAt = Date.now();
+        // 사람 소리로 소리를 줄인 동안 읽는 글과 다른 말이 들리면 바로 멈춥니다.
+        if (ducked.current) interrupt("text", ducked.current.voiceAt);
+      },
+      activity: (speaking) => {
+        record.speaking = speaking;
+        record.route?.activity(speaking);
+      },
+      ready: () => record.route?.ready?.(),
+      ended: () => {
+        if (record.route) record.route.ended();
+        else end();
+      },
+      failed: (reason, retryable) => {
+        if (record.route) record.route.failed(reason, retryable);
+        else end();
+      },
+      interrupted: () => {
+        const route = record.route;
+        if (!route) return end();
+        if (route.interrupted) route.interrupted();
+        else route.failed("음성 인식이 중단되었습니다. 마이크를 다시 켜거나 글로 입력해 주세요.");
+      },
+    });
+    overhear.current = record;
+    return () => {
+      if (overhear.current === record) overhear.current = null;
+      // 끼어들어 다음 듣기가 이어받을 받아쓰기는 닫지 않습니다.
+      if (handover.current !== record) record.stop();
+    };
+  }, [adapter, interrupt, overhearing, overhearRound, readSince]);
 
   // 끼어들기: 읽는 중에 사람 소리가 잡히면 읽기를 멈추고 다시 듣습니다.
   // 실제 말 끝 측정이 켜져 있으면 끼어들기를 꺼 두어도 감지기를 돌려 목소리 시각만 남깁니다.
@@ -1076,15 +1381,7 @@ export function useVoiceConsultation({
           setEdgeRevision((count) => count + 1);
         }
         if (!bargeIn || !speaking || now.phase !== "speaking") return;
-        voiceEdge.current = { ...voiceEdge.current, overSpeech: false };
-        if (now.speakingTurn !== null) timer.flag(now.speakingTurn, "bargeIn");
-        // 끼어든 말은 상담원이 말하는 중에 시작했어도 사람 말이라, 그 끝을 다음 턴의 실제 말 끝으로 씁니다.
-        trace.heard();
-        bargedInAt.current = at;
-        retried.current = false;
-        utteranceStartedAt.current = null;
-        cancelSpeech();
-        dispatch({ type: "barge_in", speechId: now.speechId });
+        interrupt("voice", ducked.current?.voiceAt ?? voiceAt ?? at);
       },
       () => ({
         speaking: current.current.phase === "speaking",
@@ -1094,22 +1391,56 @@ export function useVoiceConsultation({
         // 측정만 하던 중이면 끼어들기 안내를 띄우지 않습니다. 그 턴들은 실제 말 끝 없이 남습니다.
         if (mounted.current && bargeIn) setBargeInError(reason);
       },
+      // 끼어들기 B: 읽는 중 사람 소리가 150ms 이어지면 소리를 줄이고, 400ms 이어지면 위의 시작 신호로 멈춥니다.
+      // B4: 손님 목소리보다 한참 작은 말소리는 사람 말로 보지 않고 따로 알립니다.
+      {
+        voiceFloor: voiceFloorOn,
+        ...(voiceFloorOn ? { ambient: heardAmbient } : {}),
+        ...(bargeB && bargeIn
+          ? {
+              staged: true,
+              duck: (on: boolean, at: number, voiceAt: number) => {
+                if (!on) {
+                  if (!ducked.current) return;
+                  ducked.current = null;
+                  adapter.duck?.(false);
+                  return;
+                }
+                const now = current.current;
+                if (now.phase !== "speaking") return;
+                ducked.current = { voiceAt };
+                adapter.duck?.(true);
+                if (now.speakingTurn !== null) timer.mark(now.speakingTurn, "duck", at);
+                // 소리를 줄이기 조금 전에 읽는 글과 다른 말을 이미 들었으면 바로 멈춥니다.
+                const heard = overhear.current?.customerAt ?? null;
+                if (heard !== null && at - heard <= OVERHEARD_RECENT_MS) interrupt("text", voiceAt);
+              },
+            }
+          : {}),
+      },
     );
     return () => {
       stop();
       trace.reset();
       voiceEdge.current = { speaking: false, start: null, end: null, overSpeech: false };
+      if (ducked.current) {
+        ducked.current = null;
+        adapter.duck?.(false);
+      }
     };
   }, [
+    adapter,
+    bargeB,
     bargeIn,
-    cancelSpeech,
     detector,
-    dispatch,
     eotB,
+    heardAmbient,
+    interrupt,
     measureVoice,
     state.micEnabled,
     timer,
     trace,
+    voiceFloorOn,
   ]);
 
   function toggleMic() {
@@ -1126,7 +1457,10 @@ export function useVoiceConsultation({
     if (enabling) {
       unlock();
       setMicReady(false);
-    } else stopRecognition.current();
+    } else {
+      stopRecognition.current();
+      closeHandover();
+    }
     setBargeInError(null);
     draft.current = {};
     transientRetries.current = 0;
@@ -1170,9 +1504,12 @@ export function useVoiceConsultation({
   /** 음성 상담 끝내기: 받아쓰기·녹음·읽기를 모두 멈추고 오디오 장치를 놓습니다. 기다리던 답은 화면에만 옵니다. */
   function endVoice() {
     stopRecognition.current();
+    closeHandover();
     cancelSpeech();
     talkGeneration.current += 1;
     transcriber?.cancel();
+    browserTalk?.cancel();
+    talking.current = null;
     setRecording(false);
     setTalkStarting(false);
     setMicReady(false);
@@ -1189,13 +1526,24 @@ export function useVoiceConsultation({
     dispatch({ type: "end" });
   }
 
-  /** 누르고 말하기: 처음 누르면 녹음, 다시 누르면 멈추고 서버 받아쓰기로 보냅니다. */
+  /**
+   * 누르고 말하기에 쓸 받아쓰기. 서버가 켜 두었으면 서버, 아니면 브라우저 받아쓰기입니다. 서버 상태를 받기 전에는
+   * 어느 쪽인지 몰라 비워 둡니다(브라우저 버튼이 잠깐 보였다가 서버 버튼으로 바뀌지 않게).
+   */
+  const talker = serverTranscription ? transcriber : statusLoaded ? browserTalk : null;
+  talkAvailable.current = talker !== null;
+
+  /**
+   * 누르고 말하기: 처음 누르면 녹음(브라우저 받아쓰기면 받아쓰기 시작), 다시 누르면 멈추고 들은 말을 보냅니다.
+   */
   async function talk() {
-    if (!transcriber || disabled || talkStarting) return;
+    if (disabled || talkStarting) return;
     if (!recording) {
+      if (!talker) return;
       if (current.current.awaitingReply || chat.pending !== null) return;
       const mine = ++talkGeneration.current;
       // Web Speech 와 마이크를 같이 쓰지 않습니다.
+      closeHandover();
       if (current.current.micEnabled) {
         stopRecognition.current();
         dispatch({ type: "mic", enabled: false });
@@ -1208,8 +1556,9 @@ export function useVoiceConsultation({
       // 누른 때 보던 화면을 말의 대상으로 잡습니다. 보내기 전에 화면이 바뀌면 화면 명령이 다시 묻습니다.
       markSpeechStart();
       dispatch({ type: "notice", text: "마이크를 여는 중이에요." });
+      talking.current = talker;
       try {
-        await transcriber.start(() => void finishTalk());
+        await talker.start(() => void finishTalk());
         // 마이크를 여는 사이에 끝내기나 새 누르기가 있었으면 그쪽이 상태를 맡습니다.
         if (mine !== talkGeneration.current) return;
         setTalkStarting(false);
@@ -1239,7 +1588,8 @@ export function useVoiceConsultation({
 
   async function finishTalk() {
     // 30초 저절로 보내기와 '보내기' 클릭이 겹쳐도 한 번만 보냅니다.
-    if (!transcriber || finishing.current) return;
+    const active = talking.current;
+    if (!active || finishing.current) return;
     finishing.current = true;
     const mine = talkGeneration.current;
     setRecording(false);
@@ -1247,7 +1597,7 @@ export function useVoiceConsultation({
     draft.current.end = Date.now();
     dispatch({ type: "notice", text: "말씀을 글로 바꾸는 중이에요." });
     try {
-      const text = await transcriber.stop();
+      const text = await active.stop();
       // 받는 사이에 끝내기를 눌렀으면 받은 글을 보내지 않습니다.
       if (mine !== talkGeneration.current) return;
       const now = Date.now();
@@ -1306,6 +1656,8 @@ export function useVoiceConsultation({
     transmit(text, quickReply, turnId, false, fromSpeech);
   }
 
+  const ambientProbe = detector.measureAmbient;
+
   return {
     state,
     recognitionSupported: adapter.recognitionSupported,
@@ -1314,6 +1666,8 @@ export function useVoiceConsultation({
     serverVoice,
     /** 서버 받아쓰기(누르고 말하기)를 쓸 수 있는지. */
     serverTranscription,
+    /** 서버 받아쓰기 없이 브라우저 받아쓰기로 누르고 말하기를 쓸 수 있는지. */
+    browserTalk: !serverTranscription && statusLoaded && browserTalk !== null,
     /** 받아쓴 글 교정을 쓰는지. 안내 문구에 씁니다. */
     serverCorrection,
     /** 고치는 중인 받아쓴 글. 없으면 null. */
@@ -1347,8 +1701,12 @@ export function useVoiceConsultation({
     toggleBargeIn,
     bargeInError,
     timer,
+    /** 주변 소리 재기(측정 화면). 감지기가 지원하지 않으면 null. */
+    measureAmbient: ambientProbe ? (ms: number) => ambientProbe.call(detector, ms) : null,
     /** 실제로 도는 말 끝 판정 방식. 시간 기록을 내보낼 때 같이 남깁니다. */
     eot: eotB ? ("b" as const) : ("a" as const),
+    /** 실제로 도는 끼어들기 방식. 끼어들기 스위치를 껐으면 B 를 골랐어도 A 로 적습니다. */
+    barge: bargeB && bargeIn ? ("b" as const) : ("a" as const),
     toggleMic,
     toggleSpeech,
     stopReading,

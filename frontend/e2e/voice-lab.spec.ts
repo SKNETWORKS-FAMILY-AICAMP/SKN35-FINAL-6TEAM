@@ -31,7 +31,24 @@ declare global {
       setLength: (length: "short" | "long" | "ask") => void;
       setLock: (on: boolean) => void;
       readings: () => { server: number; browser: number; fallback: number; fetchMs: number[] }[];
-      activity: () => { startedAt: number | null; events: { speaking: boolean; at: number }[] };
+      activity: () => {
+        startedAt: number | null;
+        events: { speaking: boolean; at: number }[];
+        ducks: { on: boolean; at: number }[];
+      };
+      ambient: (ms: number) => Promise<{
+        seconds: number;
+        floorDb: number | null;
+        medianDb: number | null;
+        p90Db: number | null;
+        thresholdDb: number | null;
+        starts: number;
+        speechMs: number;
+      } | null>;
+      duck: (on: boolean) => boolean;
+      ducks: () => { on: boolean; count: number };
+      ambientTalk: () => boolean;
+      learned: () => number;
     };
   }
 }
@@ -160,6 +177,188 @@ test("끼어들기 스위치를 끄면 읽는 중에 말소리가 나도 끝까�
   expect(heardBySomeone).toBe(false);
   await expect(spoken(page)).toHaveCount(LONG_SENTENCES, { timeout: 8000 });
   await expect(page.locator('[data-testid="voice-lab-spoken"] li[data-cancelled]')).toHaveCount(0);
+});
+
+test("기본 끼어들기(A)는 읽는 동안 받아쓰기를 쉬고 소리를 줄이지 않으며, 멈춘 시각을 기록에 남긴다", async ({
+  page,
+}) => {
+  await open(page, 100);
+  await say(page, "그래픽카드 추천해 주세요");
+  const during = await page.evaluate(
+    () =>
+      new Promise<{ heard: boolean; duck: boolean } | null>((resolve) => {
+        const started = Date.now();
+        const tick = () => {
+          const lab = window.__voiceLab;
+          if (lab?.speaking()) resolve({ heard: lab.say("잠깐만요"), duck: lab.duck(true) });
+          else if (Date.now() - started > 5000) resolve(null);
+          else setTimeout(tick, 2);
+        };
+        tick();
+      }),
+  );
+  expect(during).toEqual({ heard: false, duck: false });
+  await interruptWhileSpeaking(page);
+  await expect(spoken(page).first()).toHaveAttribute("data-cancelled", "true");
+  await expect(page.getByTestId("voice-timing")).toContainText("끼어듦 멈춤");
+  const parsed = await exportTimings(page);
+  expect(parsed.meta).toMatchObject({ barge: "a" });
+  expect(parsed.turns[0].barge).toEqual({ trigger: "voice", ducked: false, carried: 0 });
+  expect(parsed.turns[0].marks).toHaveProperty("bargeVoice");
+  expect(parsed.turns[0].marks).toHaveProperty("bargeStop");
+});
+
+test("끼어들기 B 는 사람 소리에 읽는 소리를 줄이고, 다른 말이 들리면 멈춰 그 말을 첫머리부터 보낸다", async ({
+  page,
+}) => {
+  await open(page, 100, "&barge=b");
+  await say(page, "그래픽카드 추천해 주세요");
+  const during = await page.evaluate(
+    () =>
+      new Promise<{ duck: boolean; on: boolean; heard: boolean } | null>((resolve) => {
+        const started = Date.now();
+        const tick = () => {
+          const lab = window.__voiceLab;
+          if (lab?.speaking()) {
+            const duck = lab.duck(true);
+            const on = lab.ducks().on;
+            resolve({ duck, on, heard: lab.say("잠깐만요 예산 바꿀게요") });
+          } else if (Date.now() - started > 5000) resolve(null);
+          else setTimeout(tick, 2);
+        };
+        tick();
+      }),
+  );
+  expect(during).toEqual({ duck: true, on: true, heard: true });
+  await expect(spoken(page).first()).toHaveAttribute("data-cancelled", "true");
+  expect(await page.evaluate(() => window.__voiceLab?.ducks())).toEqual({ on: false, count: 1 });
+  // 끼어든 말을 새로 켠 받아쓰기가 아니라 읽는 동안 듣던 받아쓰기에서 이어받아, 첫머리부터 보냅니다.
+  await expect(page.getByTestId("chat-user")).toHaveCount(2, { timeout: 6000 });
+  await expect(page.getByTestId("chat-user").last()).toHaveText(/잠깐만요 예산 바꿀게요/);
+  const parsed = await exportTimings(page);
+  expect(parsed.meta).toMatchObject({ barge: "b" });
+  expect(parsed.turns[0].barge).toEqual({ trigger: "text", ducked: true, carried: 10 });
+  expect(parsed.turns[0].marks).toHaveProperty("duck");
+});
+
+test("끼어들기 B 는 읽는 문장(스피커 소리)만 들리면 소리를 줄였다가 되돌리고 끝까지 읽는다", async ({
+  page,
+}) => {
+  await open(page, 100, "&barge=b");
+  await say(page, "그래픽카드 추천해 주세요");
+  const during = await page.evaluate(
+    () =>
+      new Promise<boolean | null>((resolve) => {
+        const started = Date.now();
+        const tick = () => {
+          const lab = window.__voiceLab;
+          if (lab?.speaking()) {
+            lab.duck(true);
+            // 지금 읽는 첫 문장이 스피커로 되돌아와 받아쓰인 것입니다.
+            const heard = lab.say("실험용 답입니다");
+            lab.duck(false);
+            resolve(heard && !lab.ducks().on);
+          } else if (Date.now() - started > 5000) resolve(null);
+          else setTimeout(tick, 2);
+        };
+        tick();
+      }),
+  );
+  expect(during).toBe(true);
+  await expect(spoken(page)).toHaveCount(LONG_SENTENCES, { timeout: 8000 });
+  await expect(page.locator('[data-testid="voice-lab-spoken"] li[data-cancelled]')).toHaveCount(0);
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 8000 });
+  // 스피커 소리는 다음 말에 붙지 않습니다.
+  await expect(page.getByTestId("chat-user")).toHaveCount(1);
+});
+
+test("끼어들기 B 는 사람 소리가 이어지면 멈추고, 그 전에 엿들은 말을 이어받는다", async ({
+  page,
+}) => {
+  await open(page, 100, "&barge=b");
+  await say(page, "그래픽카드 추천해 주세요");
+  const during = await page.evaluate(
+    () =>
+      new Promise<boolean | null>((resolve) => {
+        const started = Date.now();
+        const tick = () => {
+          const lab = window.__voiceLab;
+          if (lab?.speaking()) {
+            // 소리를 줄이기 전에 들은 말은 그것만으로 멈추지 않습니다. 감지기가 400ms 를 채우면 멈춥니다.
+            const heard = lab.say("예산 바꿀게요");
+            const still = lab.speaking();
+            resolve(heard && still && lab.userSpeaks());
+          } else if (Date.now() - started > 5000) resolve(null);
+          else setTimeout(tick, 2);
+        };
+        tick();
+      }),
+  );
+  expect(during).toBe(true);
+  await expect(spoken(page).first()).toHaveAttribute("data-cancelled", "true");
+  await expect(page.getByTestId("chat-user")).toHaveCount(2, { timeout: 6000 });
+  await expect(page.getByTestId("chat-user").last()).toHaveText(/예산 바꿀게요/);
+  const parsed = await exportTimings(page);
+  expect(parsed.turns[0].barge).toEqual({ trigger: "voice", ducked: false, carried: 6 });
+});
+
+test("끼어들기 B 는 즉시 반응('네, 잠시만요')을 읽는 중에 끼어든 말에서 읽던 소리를 걷어 낸다", async ({
+  page,
+}) => {
+  await open(page, 2500, "&barge=b");
+  await say(page, "그래픽카드 추천해 주세요");
+  const during = await page.evaluate(
+    () =>
+      new Promise<boolean | null>((resolve) => {
+        const started = Date.now();
+        const tick = () => {
+          const lab = window.__voiceLab;
+          const ack = document.querySelector('[data-testid="voice-lab-spoken"] li')?.textContent;
+          if (lab?.speaking() && ack) {
+            lab.duck(true);
+            // 스피커로 나간 즉시 반응이 먼저 받아쓰이고, 고객 말이 그 뒤에 붙습니다.
+            const echo = ack.replace(/[,.]/g, "");
+            resolve(lab.say(`${echo} 그거 말고 게이밍용으로`));
+          } else if (Date.now() - started > 5000) resolve(null);
+          else setTimeout(tick, 2);
+        };
+        tick();
+      }),
+  );
+  expect(during).toBe(true);
+  await expect(spoken(page).first()).toHaveAttribute("data-cancelled", "true");
+  await expect(page.getByTestId("chat-user")).toHaveCount(2, { timeout: 8000 });
+  // 읽던 즉시 반응('네, …')은 걷히고 고객 말만 다음 턴이 됩니다.
+  await expect(page.getByTestId("chat-user").last().locator(".transcript-content")).toHaveText(
+    "그거 말고 게이밍용으로",
+  );
+});
+
+test("끼어들기 B 는 소리를 줄이기 조금 전에 들은 다른 말로도 바로 멈춘다", async ({ page }) => {
+  await open(page, 100, "&barge=b");
+  await say(page, "그래픽카드 추천해 주세요");
+  const during = await page.evaluate(
+    () =>
+      new Promise<boolean | null>((resolve) => {
+        const started = Date.now();
+        const tick = () => {
+          const lab = window.__voiceLab;
+          if (lab?.speaking()) {
+            const heard = lab.say("아니요 그거 말고요");
+            resolve(heard && lab.duck(true));
+          } else if (Date.now() - started > 5000) resolve(null);
+          else setTimeout(tick, 2);
+        };
+        tick();
+      }),
+  );
+  expect(during).toBe(true);
+  await expect(spoken(page).first()).toHaveAttribute("data-cancelled", "true");
+  await expect(page.getByTestId("chat-user").last()).toHaveText(/아니요 그거 말고요/, {
+    timeout: 6000,
+  });
+  const parsed = await exportTimings(page);
+  expect(parsed.turns[0].barge).toMatchObject({ trigger: "text", ducked: true });
 });
 
 test("실제 말 끝 측정(voice-debug)은 끼어들기를 꺼도 목소리 끝 시각을 남기고, 읽기는 끝까지 한다", async ({
@@ -477,7 +676,8 @@ test("말소리 신호만 있고 받아쓴 말이 없으면 잠깐 기다린 뒤
 });
 
 test("답을 기다리는 동안 새 질문을 하면 앞 답은 읽지 않고 이어서 보낸다", async ({ page }) => {
-  await open(page, 2500);
+  // 안내는 앞 답이 오면 바로 지워집니다. 줄 세운 뒤 안내를 볼 틈이 넉넉하도록 앞 답을 4초 늦춥니다.
+  await open(page, 4000);
   await say(page, "그래픽카드 추천해 주세요");
   await expect(spoken(page).first()).toHaveText(ACK_PATTERN, { timeout: 3000 });
   await sayWhenHeard(page, "그럼 메모리는 얼마나 필요해요?");
@@ -485,11 +685,11 @@ test("답을 기다리는 동안 새 질문을 하면 앞 답은 읽지 않고 �
   await expect(page.getByTestId("voice-notice")).toContainText("이어서 보낼게요");
   // 앞 답이 오면 그 답은 화면에만 두고 줄 세운 질문을 바로 보냅니다.
   await expect(page.locator(".chat-pending")).toContainText("그럼 메모리는 얼마나 필요해요?", {
-    timeout: 6000,
+    timeout: 8000,
   });
   // 줄 세운 질문을 보낸 뒤에도 그 답을 기다리며 듣습니다. 맞장구는 넘깁니다.
   await sayWhenHeard(page, "음");
-  await expect(page.getByTestId("chat-user")).toHaveCount(2, { timeout: 6000 });
+  await expect(page.getByTestId("chat-user")).toHaveCount(2, { timeout: 8000 });
   await expect(page.getByTestId("chat-user").last()).toContainText(
     "그럼 메모리는 얼마나 필요해요?",
   );
@@ -498,6 +698,66 @@ test("답을 기다리는 동안 새 질문을 하면 앞 답은 읽지 않고 �
   await expect(spoken(page).filter({ hasText: "실험용 답입니다." })).toHaveCount(1);
   await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 8000 });
   await expect(page.getByTestId("chat-user")).toHaveCount(2);
+});
+
+test("끼어들기 B 는 보낸 음성 턴으로 손님 목소리를 배우고, 먼 주변 말소리가 잦으면 마이크 가까이에서 말해 달라고 안내한다", async ({
+  page,
+}) => {
+  await open(page, 100, "&barge=b");
+  await say(page, "그래픽카드 추천해 주세요");
+  await expect(page.getByTestId("chat-user")).toHaveCount(1);
+  expect(await page.evaluate(() => window.__voiceLab?.learned())).toBe(1);
+  await expect(spoken(page)).toHaveCount(LONG_SENTENCES, { timeout: 8000 });
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 8000 });
+  // 두 번까지는 안내하지 않고 셉니다.
+  for (let index = 0; index < 2; index++)
+    expect(await page.evaluate(() => window.__voiceLab?.ambientTalk())).toBe(true);
+  await expect(page.getByTestId("voice-notice")).toHaveCount(0);
+  expect(await page.evaluate(() => window.__voiceLab?.ambientTalk())).toBe(true);
+  await expect(page.getByTestId("voice-notice")).toHaveText(
+    "주변 말소리가 들려요. 마이크 가까이에서 말씀하시거나 '누르고 말하기'를 써 주세요.",
+  );
+  await expect(page.getByTestId("voice-ambient-talk")).toContainText("3번");
+  const parsed = await exportTimings(page);
+  expect(parsed.ambientTalk).toBe(3);
+  // 주변 말소리는 대화로 보내지 않습니다.
+  await expect(page.getByTestId("chat-user")).toHaveCount(1);
+});
+
+test("기본 방식(A)은 손님 목소리를 배우지 않고 주변 말소리 신호도 받지 않는다", async ({
+  page,
+}) => {
+  await open(page, 100);
+  await say(page, "그래픽카드 추천해 주세요");
+  await expect(page.getByTestId("chat-user")).toHaveCount(1);
+  await expect(spoken(page)).toHaveCount(LONG_SENTENCES, { timeout: 8000 });
+  expect(await page.evaluate(() => window.__voiceLab?.learned())).toBe(0);
+  expect(await page.evaluate(() => window.__voiceLab?.ambientTalk())).toBe(false);
+  await expect(page.getByTestId("voice-ambient-talk")).toHaveCount(0);
+});
+
+test("서버 받아쓰기가 없으면 누르고 말하기는 브라우저 받아쓰기로, 누른 동안 들은 말을 보내기에서 보낸다", async ({
+  page,
+}) => {
+  await open(page, 100);
+  const talk = page.getByTestId("voice-talk");
+  await expect(talk).toHaveText("누르고 말하기");
+  await talk.click();
+  // 누르고 말하는 동안에는 손 안 대고 듣기(마이크)를 끕니다. 말 끝은 보내기로 정합니다.
+  await expect(talk).toHaveText("보내기");
+  await expect(talk).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("voice-mic")).toHaveAttribute("aria-pressed", "false");
+  // 아직 확정하지 않은 글입니다. 보내기를 누르면 브라우저가 들은 데까지 확정해 줍니다.
+  await interim(page, "예산은 150만 원이고 게임용이에요");
+  await page.waitForTimeout(1500);
+  // 말을 멈춰도 보내기 전에는 보내지 않습니다.
+  await expect(page.getByTestId("chat-user")).toHaveCount(0);
+  await talk.click();
+  await expect(page.getByTestId("chat-user")).toHaveCount(1, { timeout: 4000 });
+  await expect(page.getByTestId("chat-user").first()).toContainText(
+    "예산은 150만 원이고 게임용이에요",
+  );
+  await expect(spoken(page).first()).toContainText("실험용 답입니다.", { timeout: 4000 });
 });
 
 test("'다시 말해 줘'는 상담 서버로 보내지 않고 방금 답을 다시 읽는다", async ({ page }) => {
@@ -576,6 +836,26 @@ test("턴 시간 기록을 글 없이 JSON 으로 내보낸다", async ({ page }
   expect(parsed.turns[0].marks).toHaveProperty("firstContentAudio");
   expect(body).not.toContain("그래픽카드");
   expect(body).not.toContain("실험용 답");
+});
+
+test("주변 소리 재기는 소리 크기와 말소리로 잡힌 횟수만 남기고 내보내기에 싣는다", async ({
+  page,
+}) => {
+  await open(page, 100);
+  // 가짜 감지기는 조용한 방(-62dB 안팎)에 0.6초 말소리 하나를 섞어 바로 판정합니다.
+  await page.getByTestId("voice-ambient-start").click();
+  await expect(page.getByTestId("voice-ambient")).toContainText(
+    "말하지 않았는데 말소리로 잡힘 1번",
+  );
+  await expect(page.getByTestId("voice-ambient-start")).toHaveText("주변 소리 재기(30초)");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByTestId("voice-timing-export").click(),
+  ]);
+  const parsed = JSON.parse(await readFile((await download.path()) as string, "utf-8"));
+  expect(parsed.ambient).toHaveLength(1);
+  expect(parsed.ambient[0]).toMatchObject({ seconds: 30, starts: 1 });
+  expect(parsed.ambient[0].floorDb).toBeLessThan(parsed.ambient[0].thresholdDb);
 });
 
 for (const width of [1440, 390]) {

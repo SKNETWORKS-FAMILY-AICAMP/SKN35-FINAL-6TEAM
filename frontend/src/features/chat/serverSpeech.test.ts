@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SpeakCallbacks, SpeakInfo, SpeechAdapter } from "./browserSpeech";
 import {
   CIRCUIT_OPEN_MS,
+  DUCK_GAIN,
   END_SLACK_MS,
   REQUEST_TIMEOUT_MS,
   STALL_MS,
   createServerSpeech,
   type AudioContextLike,
   type AudioSourceLike,
+  type GainNodeLike,
 } from "./serverSpeech";
 
 class FakeSource implements AudioSourceLike {
@@ -15,7 +17,9 @@ class FakeSource implements AudioSourceLike {
   onended: (() => void) | null = null;
   started = false;
   stopped = false;
-  connect() {
+  connectedTo: unknown = null;
+  connect(destination: unknown) {
+    this.connectedTo = destination;
     return undefined;
   }
   start() {
@@ -48,6 +52,32 @@ class FakeContext implements AudioContextLike {
     const source = new FakeSource();
     this.sources.push(source);
     return source;
+  }
+}
+
+/** 소리 크기 마디. 줄이기와 되돌리기에 건 목표 값을 남깁니다. */
+class FakeGain implements GainNodeLike {
+  targets: number[] = [];
+  connectedTo: unknown = null;
+  gain = {
+    value: 1,
+    setTargetAtTime: (target: number) => {
+      this.targets.push(target);
+      this.gain.value = target;
+    },
+  };
+  connect(destination: unknown) {
+    this.connectedTo = destination;
+    return undefined;
+  }
+}
+
+class FakeGainContext extends FakeContext {
+  gains: FakeGain[] = [];
+  createGain() {
+    const gain = new FakeGain();
+    this.gains.push(gain);
+    return gain;
   }
 }
 
@@ -118,8 +148,8 @@ function events() {
   return { log, infos, callbacks };
 }
 
-async function setup(options: { enabled?: boolean; forceBrowser?: boolean } = {}) {
-  const context = new FakeContext();
+async function setup(options: { enabled?: boolean; forceBrowser?: boolean; gain?: boolean } = {}) {
+  const context = options.gain ? new FakeGainContext() : new FakeContext();
   const network = fakeFetch({ enabled: options.enabled ?? true });
   const browser = fakeBrowser();
   let clock = 0;
@@ -441,5 +471,61 @@ describe("createServerSpeech", () => {
     speech.unlock?.();
     expect(context.resumes).toBe(1);
     expect(context.state).toBe("running");
+  });
+});
+
+describe("끼어들기 B: 소리 줄이기와 늦은 소리", () => {
+  it("소리 크기 마디를 거쳐 내고, 줄이기와 되돌리기를 그 마디에 건다", async () => {
+    const { speech, context, network } = await setup({ gain: true });
+    const gains = (context as FakeGainContext).gains;
+    speech.speak("문장", events().callbacks);
+    network.calls[0].respond(200);
+    await flush();
+    expect(gains).toHaveLength(1);
+    expect(context.sources[0].connectedTo).toBe(gains[0]);
+    expect(gains[0].connectedTo).toBe(context.destination);
+    expect(gains[0].gain.value).toBe(1);
+    speech.duck?.(true);
+    speech.duck?.(false);
+    expect(gains[0].targets).toEqual([DUCK_GAIN, 1]);
+    // 다음 문장도 같은 마디를 거칩니다.
+    speech.speak("다음 문장", events().callbacks);
+    network.calls[1].respond(200);
+    await flush();
+    expect(gains).toHaveLength(1);
+    expect(context.sources[1].connectedTo).toBe(gains[0]);
+  });
+
+  it("소리를 내기 전에 줄였으면 줄인 크기로 시작한다", async () => {
+    const { speech, context, network } = await setup({ gain: true });
+    speech.duck?.(true);
+    speech.speak("문장", events().callbacks);
+    network.calls[0].respond(200);
+    await flush();
+    expect((context as FakeGainContext).gains[0].gain.value).toBe(DUCK_GAIN);
+  });
+
+  it("소리 크기 마디를 만들 수 없으면 줄이기 없이 그대로 읽는다", async () => {
+    const { speech, context, network } = await setup();
+    const { log, callbacks } = events();
+    speech.speak("문장", callbacks);
+    network.calls[0].respond(200);
+    await flush();
+    expect(() => speech.duck?.(true)).not.toThrow();
+    expect(context.sources[0].connectedTo).toBe(context.destination);
+    expect(log).toEqual(["started:server"]);
+  });
+
+  it("읽기를 멈춘 뒤에 도착한 앞 문장 소리는 틀지 않는다", async () => {
+    const { speech, context, network } = await setup();
+    const { log, callbacks } = events();
+    const stop = speech.speak("앞 답 문장", callbacks);
+    // 끼어들기: 훅은 지금 문장을 멈추고 남은 합성을 거둡니다(cancelSpeech).
+    stop();
+    speech.cancelAll?.();
+    network.calls[0].respond(200);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(context.sources.filter((source) => source.started)).toHaveLength(0);
+    expect(log).toEqual([]);
   });
 });
