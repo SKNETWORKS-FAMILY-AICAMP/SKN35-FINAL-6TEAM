@@ -136,7 +136,19 @@ def main():
     )
 
 
-def fit(out, tok, samples, fingerprint, *, max_length, lr, resume, system, intent_data=None):
+def fit(
+    out,
+    tok,
+    samples,
+    fingerprint,
+    *,
+    max_length,
+    lr,
+    resume,
+    system,
+    intent_data=None,
+    on_progress=None,
+):
     """Train an independent adapter from already tokenized (ids, prompt length) pairs."""
     cfg = dict(
         base_model="meta-llama/Llama-3.1-8B-Instruct",
@@ -233,7 +245,8 @@ def fit(out, tok, samples, fingerprint, *, max_length, lr, resume, system, inten
                 total_tokens,
                 total_targets,
             )
-        if step in (1, WARMUP, 50) or step % 100 == 0 or step == len(samples):
+        log_step = step in (1, WARMUP, 50) or step % 100 == 0 or step == len(samples)
+        if log_step or on_progress is not None:
             torch.cuda.synchronize()
             now = time.monotonic()
             elapsed = carried_time + now - started
@@ -255,9 +268,13 @@ def fit(out, tok, samples, fingerprint, *, max_length, lr, resume, system, inten
                 grad_norm=norm.item(),
                 utc=datetime.now(UTC).isoformat(),
             )
-            print(json.dumps(metrics), flush=True)
-            with (out / "metrics.jsonl").open("a", encoding="utf8") as f:
-                print(json.dumps(metrics), file=f)
+            if on_progress is not None:
+                on_progress(metrics)
+            else:
+                print(json.dumps(metrics), flush=True)
+            if log_step:
+                with (out / "metrics.jsonl").open("a", encoding="utf8") as f:
+                    print(json.dumps(metrics), file=f)
         if step == 50 or step % 250 == 0:
             tmp = checkpoint.with_suffix(".tmp")
             torch.save(

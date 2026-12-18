@@ -1,6 +1,24 @@
 # PC 구매 상담 의도 학습
 
-## Windows 데스크톱에서 처음 실행하기
+## VS Code 터미널에서 버전 선택
+
+저장소 최상위 폴더에서 아래 명령을 실행한다. `--project .`은 VS Code의 백엔드 프로젝트 설정과 별개로 현재 폴더를 지정한다. 실행기는 기존 CUDA 가상환경을 사용한다.
+
+| 목적 | 명령 |
+|---|---|
+| V1 데이터만 확인 | `uv run --project . train_pc.py v1 check` |
+| V2 데이터만 확인 | `uv run --project . train_pc.py v2 check` |
+| V2 새 학습 후 자동 검증 | `uv run --project . train_pc.py v2` |
+| V2 체크포인트에서 재개 후 자동 검증 | `uv run --project . train_pc.py v2 resume` |
+| V2 학습 완료 후 중단된 검증 다시 실행 | `uv run --project . train_pc.py v2 validation` |
+
+버전을 생략하면 기존 V1을 사용한다. V1과 V2는 각각 `var/buildwise-pc/intent-v1/runs/pc-v1/`, `var/buildwise-pc/intent-v2/runs/pc-v2/`에 저장한다. 같은 이름의 실행 폴더가 있으면 새 학습을 시작하지 않는다. 추가 실험은 `--run`으로 새 이름을 지정하고 재개할 때도 같은 버전과 이름을 사용한다. `--run`은 결과 이름만 바꾼다.
+
+학습 진행률과 남은 시간은 실제 학습 스텝과 처리한 토큰을 기준으로 표시한다. 학습이 끝나면 어댑터를 저장하고 같은 검증 질문으로 기본 모델과 학습 모델을 각각 평가한다. 검증 진행률은 과제별, 모델별로 표시한다. 채점에는 생성한 응답을 그대로 사용한다. `validation-metrics.json`을 저장하면 검증이 끝난다. 최종 시험은 명시적으로 `test`를 선택할 때만 평가한다.
+
+V2는 V1 학습 데이터에 Plan 1,350건을 추가한다. 기존 Route 검증 125건과 새 Plan 검증 100건을 쓴다. V1의 Plan 검증 30건과 구성이 다르므로 두 점수의 차이를 모델 개선 폭으로 해석하지 않는다.
+
+## Windows 데스크톱에서 V1 ZIP으로 처음 실행하기
 
 가구 상담 실험에 사용한 **같은 사용자 계정의 국내 데스크톱**에서 기존 CUDA 환경과 Llama 3.1 8B Instruct 4비트 기본 가중치를 재사용한다. 기존 가구 어댑터는 로드하지 않는다. ZIP에는 학습·검증·시험 데이터와 실행 코드가 들어 있다. 모델 가중치와 Python 환경은 들어 있지 않다.
 
@@ -21,13 +39,13 @@ $pc = '.\var\buildwise-pc\intent-v1\run.py'
 
 학습 전에는 CUDA BF16 지원과 `var/buildwise-interior/llama-sft/base/` 아래의 고정 리비전을 확인한다. 가구 실험 환경은 Python 3.12.13, PyTorch 2.7.1 CUDA 12.8과 기존 transformers, peft, bitsandbytes를 사용한다. 준비된 환경이 없다면 기존 데스크톱의 `requirements.lock`과 같은 리비전의 모델 폴더가 필요하다. 코드는 오프라인으로 실행하며 외부 API를 호출하지 않는다.
 
-## 결과 확인과 재개
+## V1 ZIP 결과 확인과 재개
 
 결과 폴더는 `var/buildwise-pc/intent-v1/runs/pc-v1/`이다. 이번 PC 실험은 기본 가중치를 고정하고 q_proj, v_proj에 rank 8 LoRA를 1 epoch 적용한다. 학습률 0.00005, 배치 1이며 마지막 JSON 정답과 종료 토큰에만 손실을 계산한다. 전체 1,024토큰과 정답 256토큰 한도를 넘거나 정답 경계가 맞지 않으면 중단한다.
 
 - `metrics.jsonl`에 단계별 손실과 GPU 메모리 사용량이 기록된다. 50번째 스텝과 이후 250스텝마다 `resume.pt`를 갱신한다.
 - `complete.json`은 어댑터 저장 완료를 뜻한다. 이후 같은 155건으로 기본 모델과 학습 모델을 자동 비교한다. `validation-metrics.json`까지 생성되면 검증도 끝난 것이다.
-- `train`은 기존 실행을 덮어쓰지 않는다. 중단 시 체크포인트가 있으면 `resume`을 사용한다. 첫 저장 전에 중단됐다면 `train --run pc-v2`처럼 새 실행명을 사용한다. 이후 명령에도 동일한 `--run`을 넣는다.
+- `train`은 기존 실행을 덮어쓰지 않는다. 중단 시 체크포인트가 있으면 `resume`을 사용한다. 첫 저장 전에 중단됐다면 `train --run pc-v1-retry`처럼 새 실행명을 사용한다. 이후 명령에도 동일한 `--run`을 넣는다.
 - 검증 중 중단됐다면 `validation`을 쓴다. 모델과 지침을 결정한 뒤에만 `test`로 최종 164건을 비교한다. 최종 시험 결과를 보고 모델을 조정했다면 새 독립 시험이 필요하다.
 
 아래 명령은 필요한 경우에만 개별 실행한다. 새 PowerShell에서는 앞의 `$gpu`, `$pc` 경로를 다시 설정한다.
@@ -39,7 +57,7 @@ $pc = '.\var\buildwise-pc\intent-v1\run.py'
 & $gpu -B -X utf8 -u $pc test
 ```
 
-## 데이터 구성과 한계
+## V1 데이터 구성과 한계
 
 | 작업 | 학습 | 검증 | 최종 시험 |
 |---|---:|---:|---:|

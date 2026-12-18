@@ -4,6 +4,7 @@ import argparse
 import gc
 import hashlib
 import json
+import math
 import random
 import re
 import sys
@@ -245,7 +246,27 @@ def score(rows, outputs):
     return metrics
 
 
-def evaluate(out, rows, split, tok):
+def show_progress(label, done, total, detail=""):
+    bar = ("#" * (20 * done // total)).ljust(20, "-")
+    text = f"{label} [{bar}] {done / total:6.2%} | {done}/{total}{detail}"
+    if sys.stdout.isatty():
+        print("\r\033[2K" + text, end="\n" if done == total else "", flush=True)
+    else:
+        print(text, flush=True)
+
+
+def training_progress(metrics):
+    eta = metrics["eta_seconds"]
+    remaining = "계산 중" if eta is None else f"{math.ceil(eta / 60)}분"
+    show_progress(
+        "학습",
+        metrics["step"],
+        metrics["total"],
+        f" | loss {metrics['loss']:.4f} | 남은 학습 {remaining}",
+    )
+
+
+def evaluate(out, rows, split, tok, *, progress=False):
     from peft import PeftModel
     from runtime import generate, load_model
     from train import write_json
@@ -259,17 +280,29 @@ def evaluate(out, rows, split, tok):
         subset = [r for r in rows[split] if r["task"] == task]
         prompts = [messages(r) for r in subset]
 
-        def answers(prompts, task):
-            return [
-                generate(model, tok, p, max_new_tokens=40 if task == "route" else MAX_NEW)
-                for p in prompts
-            ]
+        def answers(prompts, task, label):
+            outputs = []
+            for prompt in prompts:
+                outputs.append(
+                    generate(model, tok, prompt, max_new_tokens=40 if task == "route" else MAX_NEW)
+                )
+                if progress:
+                    show_progress(f"{split} {task} {label}", len(outputs), len(prompts))
+            return outputs
 
         with model.disable_adapter():
-            base = answers(prompts, task)
-        tuned = answers(prompts, task)
+            base = answers(prompts, task, "base")
+        tuned = answers(prompts, task, "adapter")
         report[task] = {"base": score(subset, base), "adapter": score(subset, tuned)}
-        print(task, dumps(report[task]), flush=True)
+        if progress:
+            for label, metrics in report[task].items():
+                print(
+                    f"{task} {label} | Accuracy {metrics['accuracy']:.2%} | "
+                    f"Exact Match {metrics['exact_match']:.2%}",
+                    flush=True,
+                )
+        else:
+            print(task, dumps(report[task]), flush=True)
         write_json(
             out / f"{split}-{task}-predictions.json",
             [
@@ -280,16 +313,44 @@ def evaluate(out, rows, split, tok):
     write_json(out / f"{split}-metrics.json", report)
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=["check", "train", "resume", "validation", "test"])
-    parser.add_argument("--run", default="pc-v1")
-    args = parser.parse_args()
-    rows = check(DATA)
-    if args.mode == "check":
-        return
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,55}", args.run):
+    parser.add_argument("--dataset", choices=["v1", "v2"], default="v1")
+    parser.add_argument("--run")
+    parser.add_argument("--progress", action="store_true")
+    args = parser.parse_args(argv)
+    name = f"pc-{args.dataset}" if args.run is None else args.run
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,55}", name):
         parser.error("실행 이름은 영문, 숫자, -, _ 조합입니다.")
+    data = DATA.parent / f"intent-{args.dataset}"
+    manifest = data / "manifest.json"
+    if not manifest.is_file():
+        parser.error(f"데이터 파일이 없습니다. {manifest}")
+    info = json.loads(manifest.read_text("utf8"))
+    if info.get("dataset", "intent-v1") != data.name:
+        parser.error("선택한 버전과 데이터 폴더의 manifest가 다릅니다.")
+    out = data / "runs" / name
+    split = "test" if args.mode == "test" else "validation"
+    report = out / f"{split}-metrics.json"
+    print(f"{args.dataset.upper()} | {args.mode} | {data}", flush=True)
+    rows = check(data)
+    if args.mode == "check":
+        print("데이터 검사 통과. 학습은 실행하지 않았습니다.")
+        return
+    print(f"결과 폴더 | {out}", flush=True)
+    if args.mode == "train" and out.exists():
+        parser.error("기존 실행을 보존합니다. 새 학습에는 --run으로 다른 이름을 지정하세요.")
+    if args.mode == "resume" and (
+        (out / "complete.json").exists() or not (out / "resume.pt").is_file()
+    ):
+        parser.error("완료된 실행이거나 재개할 체크포인트가 없습니다.")
+    if args.mode in {"validation", "test"}:
+        if not (out / "complete.json").is_file():
+            parser.error("학습 완료 기록이 없습니다.")
+        if report.exists():
+            print(f"기존 평가 결과를 보존합니다. {report}")
+            return
     if not BUNDLED:
         sys.path.insert(0, str(HERE.parent / "interior_sft"))
     from runtime import BASE, load_tokenizer, torch
@@ -301,24 +362,35 @@ def main():
         raise SystemExit(f"기존 기본 모델 폴더를 확인하세요. {BASE}")
     tok = load_tokenizer()
     samples = tokenize(tok, rows)
-    out = DATA / "runs" / args.run
-    files = [{"file": "manifest.json", "sha256": digest(DATA / "manifest.json")}]
+    files = [{"file": "manifest.json", "sha256": digest(manifest)}]
     if args.mode in {"train", "resume"}:
         resume = args.mode == "resume"
-        if resume and ((out / "complete.json").exists() or not (out / "resume.pt").is_file()):
-            raise SystemExit("완료된 실행이거나 재개할 체크포인트가 없습니다.")
         out.mkdir(parents=True, exist_ok=resume)
         random.Random(SEED).shuffle(samples)
         torch.manual_seed(SEED)
         torch.cuda.manual_seed_all(SEED)
-        fit(out, tok, samples, files, max_length=MAX_LENGTH, lr=5e-5, resume=resume, system=PROMPTS)
+        fit(
+            out,
+            tok,
+            samples,
+            files,
+            max_length=MAX_LENGTH,
+            lr=5e-5,
+            resume=resume,
+            system=PROMPTS,
+            on_progress=training_progress if args.progress else None,
+        )
         # PEFT can retain cyclic references to the training model until collection.
         gc.collect()
         torch.cuda.empty_cache()
     config = json.loads((out / "run.json").read_text("utf8"))
     if config["input_sha256"] != files or config["system"] != PROMPTS:
         raise ValueError("학습 당시 데이터와 다릅니다.")
-    evaluate(out, rows, "test" if args.mode == "test" else "validation", tok)
+    print(f"{split} | {len(rows[split])}건 | 기본 모델과 학습 모델 비교", flush=True)
+    evaluate(out, rows, split, tok, progress=args.progress)
+    if not report.is_file():
+        raise SystemExit(f"평가 결과 파일이 없습니다. {report}")
+    print(f"{'시험' if split == 'test' else '검증'} 완료 | {report}")
 
 
 if __name__ == "__main__":

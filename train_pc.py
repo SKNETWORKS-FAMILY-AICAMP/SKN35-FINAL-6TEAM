@@ -2,75 +2,41 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""Run PC intent training with 'uv run train_pc.py' or just verify data with 'check'."""
+"""Launch the PC trainer from the repository root with the local CUDA interpreter."""
 
 import argparse
-import json
-import math
 import subprocess
 import sys
 from pathlib import Path
 
-VAR = Path(__file__).resolve().parent / "var"
-PYTHON = VAR / "buildwise-interior/llama-sft/.venv/Scripts/python.exe"
-RUNNER = VAR / "buildwise-pc/intent-v1/run.py"
+ROOT = Path(__file__).resolve().parent
+PYTHON = ROOT / "var/buildwise-interior/llama-sft/.venv/Scripts/python.exe"
+RUNNER = ROOT / "scripts/rag_ml/pc_intent/run.py"
+MODES = ("check", "train", "resume", "validation", "test")
 
 
-def progress(line):
-    if not line.startswith('{"step":'):
-        return line
-    m = json.loads(line)
-    step, total = m["step"], m["total"]
-    bar = ("#" * (20 * step // total)).ljust(20, "-")
-    eta = "계산 중"
-    if step == total:
-        eta = "0분"
-    elif step >= 50 and m["eta_seconds"] is not None:
-        eta = f"{math.ceil(m['eta_seconds'] / 60)}분"
-    status = (
-        f"[{bar}] {step / total:5.1%} | {step}/{total} | "
-        f"남은 학습 {eta} | loss {m['loss']:.3f}"
-    )
-    if step == total:
-        status += "\n학습 스텝 종료. 어댑터 저장과 자동 검증을 기다립니다."
-    return status
-
-
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(
-        prog="uv run train_pc.py",
-        description="기본 실행은 PC 의도 학습과 자동 검증입니다.",
+        prog="uv run --project . train_pc.py",
+        description="선택한 PC 의도 데이터로 학습한 뒤 자동 검증합니다.",
     )
-    parser.add_argument(
-        "mode",
-        nargs="?",
-        default="train",
-        choices=["check", "train", "resume", "validation", "test"],
-    )
-    parser.add_argument("--run", default="pc-v1", help="결과 폴더 이름 (기본 pc-v1)")
-    args = parser.parse_args()
+    parser.add_argument("version", nargs="?", type=str.lower, choices=("v1", "v2"), default="v1")
+    parser.add_argument("mode", nargs="?", default="train", choices=MODES)
+    parser.add_argument("--run", help="버전별 runs 아래의 실행 이름")
+    argv = sys.argv[1:] if argv is None else argv
+    # Keep existing commands such as 'train_pc.py check' on V1.
+    if argv and argv[0] in MODES:
+        argv = ["v1", *argv]
+    args = parser.parse_args(argv)
     for path in (PYTHON, RUNNER):
         if not path.is_file():
             sys.exit(f"필수 파일을 찾을 수 없습니다. {path}")
 
     cmd = [str(PYTHON), "-B", "-X", "utf8", "-u", str(RUNNER)]
-    cmd.extend([args.mode, "--run", args.run])
-    print(f"PC 의도 모델 | {args.run} | {args.mode} | 데이터 검사 중", flush=True)
-    with subprocess.Popen(cmd, stdout=subprocess.PIPE, encoding="utf-8") as process:
-        for line in process.stdout:
-            print(progress(line.rstrip("\r\n")), flush=True)
-        code = process.wait()
-
-    if code:
-        return code
-    if args.mode == "check":
-        print("데이터 검사 통과. 학습은 실행하지 않았습니다.")
-    elif args.mode in ("train", "resume", "validation"):
-        report = RUNNER.parent / "runs" / args.run / "validation-metrics.json"
-        if not report.is_file():
-            sys.exit(f"검증 결과 파일이 없습니다. {report}")
-        print(f"검증 완료 | {report}")
-    return 0
+    cmd.extend([args.mode, "--dataset", args.version, "--progress"])
+    if args.run is not None:
+        cmd.extend(["--run", args.run])
+    return subprocess.run(cmd, check=False).returncode
 
 
 if __name__ == "__main__":
