@@ -108,6 +108,7 @@ describe("TurnTimer", () => {
         "late",
         "marks",
         "progress",
+        "queued",
         "reading",
         "sentenceGapsMs",
         "shortened",

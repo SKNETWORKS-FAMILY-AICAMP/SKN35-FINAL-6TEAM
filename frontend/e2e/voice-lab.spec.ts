@@ -19,12 +19,16 @@ declare global {
   interface Window {
     __voiceLab?: {
       say: (text: string) => boolean;
+      /** 말소리 신호만 보냅니다(받아쓴 글은 아직 없음). */
+      talk: () => boolean;
+      interim: (text: string) => boolean;
       userSpeaks: () => boolean;
       speaking: () => boolean;
       setLatency: (ms: number) => void;
       setLength: (length: "short" | "long") => void;
       setLock: (on: boolean) => void;
       readings: () => { server: number; browser: number; fallback: number; fetchMs: number[] }[];
+      activity: () => { startedAt: number | null; events: { speaking: boolean; at: number }[] };
     };
   }
 }
@@ -44,6 +48,36 @@ async function say(page: Page, text: string) {
 }
 
 const spoken = (page: Page) => page.getByTestId("voice-lab-spoken").locator("li");
+
+/** 읽기가 끝나 다시 들을 때 말합니다(읽는 동안에는 받아쓰기를 쉬어 say 가 false). */
+async function sayWhenHeard(page: Page, text: string) {
+  await expect
+    .poll(() => page.evaluate((value) => window.__voiceLab?.say(value) ?? false, text), {
+      timeout: 5000,
+      intervals: [50],
+    })
+    .toBe(true);
+}
+
+/** 기다리며 들을 때 말소리 신호만 보냅니다(말을 막 시작해 받아쓴 글은 아직 없음). */
+async function talkWhenHeard(page: Page) {
+  await expect
+    .poll(() => page.evaluate(() => window.__voiceLab?.talk() ?? false), {
+      timeout: 5000,
+      intervals: [50],
+    })
+    .toBe(true);
+}
+
+/** 기다리며 들을 때 받아쓰는 중인 글(확정 전)만 보냅니다. 말 끝은 say 로 냅니다. */
+async function interimWhenHeard(page: Page, text: string) {
+  await expect
+    .poll(() => page.evaluate((value) => window.__voiceLab?.interim(value) ?? false, text), {
+      timeout: 5000,
+      intervals: [50],
+    })
+    .toBe(true);
+}
 
 /** 소리가 나는 동안을 페이지 안에서 기다렸다가 바로 끼어듭니다(왕복 지연으로 짧은 반응을 놓치지 않게). */
 async function interruptWhileSpeaking(page: Page) {
@@ -99,18 +133,181 @@ test("답을 읽는 중에 말하면 읽기를 멈추고 다시 듣는다", asyn
   await expect(page.locator("#conversation")).toContainText("판매가를 확인해 주세요.");
 });
 
-test("즉시 반응 중에 말하면 반응만 멈추고, 그 답은 화면에만 둔다", async ({ page }) => {
+test("끼어들기 스위치를 끄면 읽는 중에 말소리가 나도 끝까지 읽는다", async ({ page }) => {
+  await open(page, 100);
+  const toggle = page.getByTestId("voice-barge-in");
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await say(page, "그래픽카드 추천해 주세요");
+  // 스위치를 끄면 감지기를 멈춰서, 읽는 동안 말소리 신호를 보내도 받을 곳이 없습니다.
+  const heardBySomeone = await page.evaluate(
+    () =>
+      new Promise<boolean>((resolve) => {
+        const started = Date.now();
+        const tick = () => {
+          const lab = window.__voiceLab;
+          if (lab?.speaking()) resolve(lab.userSpeaks());
+          else if (Date.now() - started > 5000) resolve(true);
+          else setTimeout(tick, 2);
+        };
+        tick();
+      }),
+  );
+  expect(heardBySomeone).toBe(false);
+  await expect(spoken(page)).toHaveCount(LONG_SENTENCES, { timeout: 8000 });
+  await expect(page.locator('[data-testid="voice-lab-spoken"] li[data-cancelled]')).toHaveCount(0);
+});
+
+test("즉시 반응 중에 말하면 반응만 멈추고 기다리며 듣는다", async ({ page }) => {
   await open(page, 2000);
   await say(page, "그래픽카드 추천해 주세요");
   await interruptWhileSpeaking(page);
-  await expect(spoken(page)).toHaveCount(1);
-  await expect(page.getByTestId("voice-notice")).toBeVisible();
+  await expect(spoken(page).first()).toHaveAttribute("data-cancelled", "true");
+  await expect(page.getByTestId("voice-status")).toHaveText("답변 준비 중");
+  // 끊은 뒤 들은 말이 없으면(맞장구도 취소도 아님) 온 답은 그대로 읽습니다.
+  await expect(spoken(page)).toHaveCount(1 + LONG_SENTENCES, { timeout: 8000 });
+  await expect(spoken(page).nth(1)).toContainText("실험용 답입니다.");
+});
+
+test("답을 기다리는 동안 '음' 같은 맞장구는 넘기고 답을 그대로 읽는다", async ({ page }) => {
+  await open(page, 2500);
+  await say(page, "그래픽카드 추천해 주세요");
+  await expect(spoken(page).first()).toHaveText(ACK_PATTERN, { timeout: 3000 });
+  await sayWhenHeard(page, "음");
+  await expect(spoken(page)).toHaveCount(1 + LONG_SENTENCES, { timeout: 8000 });
+  await expect(spoken(page).nth(1)).toContainText("실험용 답입니다.");
+  await expect(page.getByTestId("chat-user")).toHaveCount(1);
+});
+
+test("답을 기다리는 동안 '취소'라고 하면 짧게 답하고, 온 답은 화면에만 둔다", async ({ page }) => {
+  await open(page, 2500);
+  await say(page, "그래픽카드 추천해 주세요");
+  await expect(spoken(page).first()).toHaveText(ACK_PATTERN, { timeout: 3000 });
+  await sayWhenHeard(page, "취소");
+  await expect(spoken(page).nth(1)).toHaveText("네, 앞 답은 읽지 않을게요.", { timeout: 4000 });
+  await expect(page.getByTestId("voice-notice")).toContainText("화면에만 둘게요");
   await expect(page.locator("#conversation")).toContainText("판매가를 확인해 주세요.", {
-    timeout: 5000,
+    timeout: 6000,
   });
-  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 3000 });
+  await page.waitForTimeout(800);
+  await expect(spoken(page)).toHaveCount(2);
+  await expect(page.getByTestId("chat-user")).toHaveCount(1);
+});
+
+test("음성 답을 꺼서 즉시 반응이 없는 턴도 보낸 뒤 바로 기다리며 듣는다", async ({ page }) => {
+  await open(page, 3000);
+  await page.getByTestId("voice-reply").click();
+  await expect(page.getByTestId("voice-reply")).toHaveAttribute("aria-pressed", "false");
+  await say(page, "그래픽카드 추천해 주세요");
+  // 대화 기록의 고객 말은 답과 함께 붙으므로, 보내는 중 말풍선으로 보낸 것을 확인합니다.
+  await expect(page.locator(".chat-pending")).toContainText("그래픽카드 추천해 주세요");
+  // 답이 오기 전에 바로 들어야 합니다(기다리지 않고 한 번만 말해 봅니다).
+  await say(page, "취소");
+  await expect(page.getByTestId("voice-notice")).toContainText("화면에만 둘게요");
+  await expect(page.locator("#conversation")).toContainText("판매가를 확인해 주세요.", {
+    timeout: 6000,
+  });
   await page.waitForTimeout(500);
+  await expect(page.getByTestId("chat-user")).toHaveCount(1);
+});
+
+test("답이 왔을 때 고객이 막 말을 시작했으면 받아쓴 말을 기다렸다가 처리한다", async ({ page }) => {
+  await open(page, 2000);
+  await say(page, "그래픽카드 추천해 주세요");
+  await expect(spoken(page).first()).toHaveText(ACK_PATTERN, { timeout: 3000 });
+  await talkWhenHeard(page);
+  await expect(page.locator("#conversation")).toContainText("판매가를 확인해 주세요.", {
+    timeout: 6000,
+  });
+  // 답이 와도 바로 읽지 않습니다. 읽으면 받아쓰기가 멈춰 고객 말을 놓칩니다.
+  await page.waitForTimeout(400);
   await expect(spoken(page)).toHaveCount(1);
+  await say(page, "취소");
+  await expect(spoken(page).nth(1)).toHaveText("네, 앞 답은 읽지 않을게요.", { timeout: 4000 });
+  await page.waitForTimeout(800);
+  await expect(spoken(page)).toHaveCount(2);
+  await expect(page.getByTestId("chat-user")).toHaveCount(1);
+});
+
+test("말소리 신호만 있고 받아쓴 말이 없으면 잠깐 기다린 뒤 답을 읽는다", async ({ page }) => {
+  await open(page, 2000);
+  await say(page, "그래픽카드 추천해 주세요");
+  await expect(spoken(page).first()).toHaveText(ACK_PATTERN, { timeout: 3000 });
+  await talkWhenHeard(page);
+  await expect(spoken(page)).toHaveCount(1 + LONG_SENTENCES, { timeout: 8000 });
+  await expect(spoken(page).nth(1)).toContainText("실험용 답입니다.");
+});
+
+test("답을 기다리는 동안 새 질문을 하면 앞 답은 읽지 않고 이어서 보낸다", async ({ page }) => {
+  await open(page, 2500);
+  await say(page, "그래픽카드 추천해 주세요");
+  await expect(spoken(page).first()).toHaveText(ACK_PATTERN, { timeout: 3000 });
+  await sayWhenHeard(page, "그럼 메모리는 얼마나 필요해요?");
+  await expect(spoken(page).nth(1)).toHaveText("네, 이어서 볼게요.", { timeout: 4000 });
+  await expect(page.getByTestId("voice-notice")).toContainText("이어서 보낼게요");
+  // 앞 답이 오면 그 답은 화면에만 두고 줄 세운 질문을 바로 보냅니다.
+  await expect(page.locator(".chat-pending")).toContainText("그럼 메모리는 얼마나 필요해요?", {
+    timeout: 6000,
+  });
+  // 줄 세운 질문을 보낸 뒤에도 그 답을 기다리며 듣습니다. 맞장구는 넘깁니다.
+  await sayWhenHeard(page, "음");
+  await expect(page.getByTestId("chat-user")).toHaveCount(2, { timeout: 6000 });
+  await expect(page.getByTestId("chat-user").last()).toContainText(
+    "그럼 메모리는 얼마나 필요해요?",
+  );
+  // 새 질문의 답만 읽습니다(즉시 반응은 줄 세울 때 이미 했습니다).
+  await expect(spoken(page)).toHaveCount(2 + LONG_SENTENCES, { timeout: 8000 });
+  await expect(spoken(page).filter({ hasText: "실험용 답입니다." })).toHaveCount(1);
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 8000 });
+  await expect(page.getByTestId("chat-user")).toHaveCount(2);
+});
+
+test("'다시 말해 줘'는 상담 서버로 보내지 않고 방금 답을 다시 읽는다", async ({ page }) => {
+  await open(page, 100);
+  await say(page, "그래픽카드 추천해 주세요");
+  await expect(spoken(page)).toHaveCount(LONG_SENTENCES, { timeout: 8000 });
+  await sayWhenHeard(page, "다시 말해 줘");
+  await expect(spoken(page)).toHaveCount(2 * LONG_SENTENCES, { timeout: 8000 });
+  await expect(spoken(page).nth(LONG_SENTENCES)).toContainText("실험용 답입니다.");
+  await expect(page.getByTestId("chat-user")).toHaveCount(1);
+});
+
+test("'고마워요'에는 상담 서버를 부르지 않고 바로 답한다", async ({ page }) => {
+  await open(page, 100);
+  await say(page, "고마워요");
+  await expect(spoken(page).first()).toHaveText("천만에요. 더 궁금한 게 있으면 말씀해 주세요.", {
+    timeout: 3000,
+  });
+  await expect(page.getByTestId("voice-notice")).toContainText("천만에요");
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId("chat-user")).toHaveCount(0);
+});
+
+test("읽는 중에 끼어들어 '그만'이라고 하면 보내지 않고 멈춘 상태로 둔다", async ({ page }) => {
+  await open(page, 100);
+  await say(page, "그래픽카드 추천해 주세요");
+  await interruptWhileSpeaking(page);
+  await sayWhenHeard(page, "그만");
+  await expect(page.getByTestId("voice-status")).toHaveText("음성 중단", { timeout: 4000 });
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId("chat-user")).toHaveCount(1);
+  await expect(page.getByTestId("voice-mic")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("방금 읽은 문장이 다시 들리면 스피커 소리로 보고 보내지 않는다", async ({ page }) => {
+  await open(page, 100);
+  await say(page, "그래픽카드 추천해 주세요");
+  await expect(spoken(page)).toHaveCount(LONG_SENTENCES, { timeout: 8000 });
+  await sayWhenHeard(page, MORE_ON_SCREEN);
+  // 말 끝 판정(0.55초)이 지나도 보내지 않고 다시 듣습니다.
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+  await expect(page.getByTestId("chat-user")).toHaveCount(1);
+  // 고객의 다른 말은 그대로 보냅니다.
+  await say(page, "메모리도 추천해 주세요");
+  await expect(page.getByTestId("chat-user")).toHaveCount(2, { timeout: 3000 });
 });
 
 test("읽는 중에 글로 보내면 읽기를 멈춘다", async ({ page }) => {
@@ -170,6 +367,10 @@ const ACK_TEXTS = new Set([
   "답이 많이 늦어지고 있어요. 답이 오면 화면에 글로 보여 드릴게요.",
   // 확인 질문에 "아니요"라고 했을 때 다시 묻는 말.
   "그럼 모델 이름을 한 번 더 말씀해 주시거나, 아래 입력칸에 적어 주세요.",
+  // 기다리는 동안 취소, 새 질문, 인사에 바로 하는 말.
+  "네, 앞 답은 읽지 않을게요.",
+  "네, 이어서 볼게요.",
+  "천만에요. 더 궁금한 게 있으면 말씀해 주세요.",
 ]);
 
 /** 24kHz 모노 16비트 사인파 WAV. */
@@ -442,6 +643,59 @@ test("카탈로그에 없는 번호는 보내기 전에 묻고, 고른 후보를
   await expect(sent.last()).toContainText("RTX 5070 Ti 가격 알려 주세요");
   await expect(card).toHaveCount(0);
   await expect(page.getByTestId("chat-assistant")).toHaveCount(1, { timeout: 8000 });
+});
+
+test("상품 이름을 확인하는 사이 '취소'라고 하면 확인 질문 없이 들은 그대로 보내고 답은 화면에만 둔다", async ({
+  page,
+}) => {
+  await open(page, 200, "&fake-check");
+  await say(page, "천천히 알티엑스 오공팔공 티아이 가격 알려 주세요");
+  // 말 끝을 판정해 확인을 시작한 뒤(즉시 반응을 읽음), 확인이 끝나기 전에 취소합니다.
+  await expect(spoken(page).first()).toHaveText(ACK_PATTERN, { timeout: 3000 });
+  await sayWhenHeard(page, "취소");
+  await expect(page.getByTestId("voice-notice")).toContainText("화면에만 둘게요");
+  // 확인이 끝나도 고객이 듣지 못한 질문을 남기지 않고, 처음 요청을 보냅니다.
+  await expect(page.getByTestId("chat-user")).toHaveCount(1, { timeout: 5000 });
+  await expect(page.getByTestId("chat-user").last()).toContainText("RTX 5080 Ti 가격 알려 주세요");
+  await expect(page.getByTestId("voice-confirm")).toHaveCount(0);
+  await expect(page.getByTestId("chat-assistant")).toHaveCount(1, { timeout: 5000 });
+  await page.waitForTimeout(500);
+  await expect(spoken(page).filter({ hasText: "어느 쪽인가요" })).toHaveCount(0);
+  await expect(spoken(page).filter({ hasText: "실험용 답입니다." })).toHaveCount(0);
+});
+
+test("확인하는 사이 말을 시작해 확인이 끝난 뒤 '취소'로 맺어도 확인 질문 없이 처음 요청을 보낸다", async ({
+  page,
+}) => {
+  await open(page, 200, "&fake-check");
+  await say(page, "천천히 알티엑스 오공팔공 티아이 가격 알려 주세요");
+  await expect(spoken(page).first()).toHaveText(ACK_PATTERN, { timeout: 3000 });
+  // 확인 결과(2.5초)가 오기 전에 말을 시작하고, 결과가 온 뒤까지 말을 이어 갑니다.
+  await interimWhenHeard(page, "취");
+  await page.waitForTimeout(3000);
+  // 고객이 말하는 동안에는 확인 질문을 읽지도, 카드를 띄우지도 않습니다.
+  await expect(spoken(page).filter({ hasText: "어느 쪽인가요" })).toHaveCount(0);
+  await expect(page.getByTestId("voice-confirm")).toHaveCount(0);
+  await say(page, "취소");
+  await expect(page.getByTestId("voice-notice")).toContainText("화면에만 둘게요");
+  await expect(page.getByTestId("chat-user")).toHaveCount(1, { timeout: 5000 });
+  await expect(page.getByTestId("chat-user").last()).toContainText("RTX 5080 Ti 가격 알려 주세요");
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId("voice-confirm")).toHaveCount(0);
+  await expect(spoken(page).filter({ hasText: "어느 쪽인가요" })).toHaveCount(0);
+});
+
+test("확인하는 사이 맞장구만 했으면 그 말이 끝난 뒤 확인 질문을 한다", async ({ page }) => {
+  await open(page, 200, "&fake-check");
+  await say(page, "천천히 알티엑스 오공팔공 티아이 가격 알려 주세요");
+  await expect(spoken(page).first()).toHaveText(ACK_PATTERN, { timeout: 3000 });
+  await interimWhenHeard(page, "음");
+  await page.waitForTimeout(3000);
+  await expect(page.getByTestId("voice-confirm")).toHaveCount(0);
+  await say(page, "음");
+  await expect(page.getByTestId("voice-confirm")).toBeVisible({ timeout: 3000 });
+  await expect(spoken(page).filter({ hasText: "어느 쪽인가요" })).toHaveCount(1, { timeout: 3000 });
+  await expect(page.getByTestId("chat-user")).toHaveCount(0);
 });
 
 test("확인 질문에 말로 답하면 그 후보를 보낸다", async ({ page }) => {

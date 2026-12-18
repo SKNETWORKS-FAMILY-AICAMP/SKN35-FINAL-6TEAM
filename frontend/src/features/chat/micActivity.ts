@@ -64,6 +64,13 @@ export type GateEvent = "start" | "end" | null;
 const FLOOR_ALPHA = 0.05;
 const FAST_ALPHA = 0.3;
 const INITIAL_FLOOR_DB = -70;
+/** 문장이 시작되기 직전 이만큼의 시간에 */
+const CARRY_WINDOW_MS = 150;
+/**
+ * '말하는 중' 문턱(우리 목소리가 되돌아온 크기보다 큰 소리)을 넘은 프레임이 이 비율 이상이면
+ * 사람이 이미 말하는 중으로 봅니다. 평소 문턱으로 세면 앞 문장 소리의 꼬리까지 사람 말로 셉니다.
+ */
+const CARRY_SHARE = 0.5;
 
 export function rmsToDb(samples: ArrayLike<number>): number {
   let sum = 0;
@@ -78,7 +85,18 @@ export function createEnergyGate(options: GateOptions = DEFAULT_GATE) {
   let echoFloor = INITIAL_FLOOR_DB;
   let active = false;
   let lastLoudAt = 0;
-  const window: { at: number; loud: boolean }[] = [];
+  /** 보호 시간을 둘지 정한 문장(시작 시각). 문장마다 한 번만 정합니다. */
+  let decidedUtterance: number | null = null;
+  /** 이 문장은 보호 시간을 두지 않습니다. */
+  let carryOver = false;
+  const window: { at: number; db: number; loud: boolean }[] = [];
+
+  function recentLoudShare(at: number): number {
+    const recent = window.filter((item) => at - item.at <= CARRY_WINDOW_MS);
+    if (recent.length < 2) return 0;
+    const bar = threshold(true);
+    return recent.filter((item) => item.db > bar).length / recent.length;
+  }
 
   function threshold(speaking: boolean): number {
     const idle = idleFloor + options.idleMarginDb;
@@ -90,7 +108,18 @@ export function createEnergyGate(options: GateOptions = DEFAULT_GATE) {
     update(frame: GateFrame): GateEvent {
       startedAt ??= frame.at;
       const warming = frame.at - startedAt < options.warmupMs;
+      if (
+        frame.speaking &&
+        frame.utteranceStartedAt !== null &&
+        frame.utteranceStartedAt !== decidedUtterance
+      ) {
+        decidedUtterance = frame.utteranceStartedAt;
+        // 문장이 시작될 때 이미 큰 소리가 이어지고 있었으면 우리 목소리가 되돌아온 것이 아니라 사람 말로 봅니다.
+        // 그 소리를 보호 시간에 메아리 기준으로 배우면, 남은 읽기 내내 끼어들기를 놓칩니다.
+        carryOver = recentLoudShare(frame.at) >= CARRY_SHARE;
+      }
       const guarded =
+        !carryOver &&
         frame.speaking &&
         frame.utteranceStartedAt !== null &&
         frame.at - frame.utteranceStartedAt < options.utteranceGuardMs;
@@ -111,7 +140,7 @@ export function createEnergyGate(options: GateOptions = DEFAULT_GATE) {
         return null;
       }
 
-      window.push({ at: frame.at, loud });
+      window.push({ at: frame.at, db: frame.db, loud });
       while (window.length && frame.at - window[0].at > options.windowMs) window.shift();
       if (loud) lastLoudAt = frame.at;
 

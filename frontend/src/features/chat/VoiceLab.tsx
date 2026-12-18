@@ -4,6 +4,7 @@
  * ?voice-lab&fake-speech  받아쓰기·읽기·감지기까지 가짜(자동 시험용, window.__voiceLab)
  * &fake-check            받아쓴 글 확인(상품 이름)을 가짜로(오공팔공 티아이는 확인 질문)
  * &tts=server              읽기는 서버 음성 경로(/api/pc-consult/sessions/voice-lab/speech)와 실제 오디오로, 실패하면 위 읽기로
+ * &real-detector          끼어들기 감지기만 진짜(마이크 소리 크기). 시험은 Chrome 가짜 마이크에 합성 소리 파일을 넣어 돌립니다
  */
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { SelectionMap, Survey } from "../pc-consult/types";
@@ -12,6 +13,7 @@ import { ChatPanel } from "./ChatPanel";
 import { createServerSpeech } from "./serverSpeech";
 import { TurnTimer, type TurnRecord } from "./turnTiming";
 import { useChat } from "./useChat";
+import { createMicActivityDetector, type ActivityDetector } from "./micActivity";
 import type { VoiceEngineOptions } from "./useVoiceConsultation";
 import {
   createFakeDetector,
@@ -31,6 +33,31 @@ const FAKE_CORRECTION = new URLSearchParams(window.location.search).has("fake-co
  * "오공팔공 티아이"는 카탈로그에 없는 번호라 확인 질문, "오공칠공 티아이"는 RTX 5070 Ti 로 연결합니다.
  * "확인 실패"가 든 말은 확인 요청이 실패한 것처럼 받아쓴 글을 그대로 돌려줍니다. */
 const FAKE_CHECK = new URLSearchParams(window.location.search).has("fake-check");
+const REAL_DETECTOR = new URLSearchParams(window.location.search).has("real-detector");
+
+/** 진짜 감지기를 감싸 시작 시각과 말소리 신호를 남깁니다(시험이 가짜 마이크 소리 파일의 시간표와 견줍니다). */
+interface DetectorLog {
+  startedAt: number | null;
+  events: { speaking: boolean; at: number }[];
+}
+
+function loggedDetector(log: DetectorLog): ActivityDetector {
+  const real = createMicActivityDetector();
+  return {
+    supported: real.supported,
+    start(listener, context, failed) {
+      log.startedAt = Date.now();
+      return real.start(
+        (speaking, at) => {
+          log.events.push({ speaking, at });
+          listener(speaking, at);
+        },
+        context,
+        failed,
+      );
+    },
+  };
+}
 
 function fakeChecker(text: string): Promise<CheckOutcome> {
   const outcome = (
@@ -49,6 +76,8 @@ function fakeChecker(text: string): Promise<CheckOutcome> {
     serverMs: 2,
     failed: false,
   });
+  // "천천히"가 든 말은 확인을 2.5초 끌어, 확인하는 사이에 한 말을 시험합니다.
+  const delayMs = text.includes("천천히") ? 2500 : 50;
   return new Promise((resolve) => {
     setTimeout(() => {
       if (text.includes("오공팔공 티아이")) {
@@ -77,7 +106,7 @@ function fakeChecker(text: string): Promise<CheckOutcome> {
       } else {
         resolve(outcome(text, null, null));
       }
-    }, 50);
+    }, delayMs);
   });
 }
 
@@ -93,6 +122,9 @@ declare global {
   interface Window {
     __voiceLab?: {
       say: (text: string) => boolean;
+      /** 말소리 신호만 보냅니다(받아쓴 글은 아직 없음). */
+      talk: () => boolean;
+      interim: (text: string) => boolean;
       userSpeaks: () => boolean;
       speaking: () => boolean;
       setLatency: (ms: number) => void;
@@ -101,6 +133,8 @@ declare global {
       setLock: (on: boolean) => void;
       /** 턴마다 서버·브라우저로 읽은 문장 수. */
       readings: () => TurnRecord["reading"][];
+      /** &real-detector 일 때 감지기를 켠 시각과 말소리 신호. */
+      activity: () => DetectorLog;
     };
   }
 }
@@ -121,9 +155,17 @@ export default function VoiceLab() {
     selected: {},
   });
   const { chat, sendChat } = useChat(api, context);
-  const [fakes] = useState(() =>
-    FAKE ? { speech: createFakeSpeech(refresh), detector: createFakeDetector() } : null,
-  );
+  const [detectorLog] = useState<DetectorLog>(() => ({ startedAt: null, events: [] }));
+  const [fakes] = useState(() => {
+    if (!FAKE) return null;
+    const fakeDetector = REAL_DETECTOR ? null : createFakeDetector();
+    return {
+      speech: createFakeSpeech(refresh),
+      detector: fakeDetector ?? loggedDetector(detectorLog),
+      /** 가짜 감지기로 말소리 신호를 한 번 보냅니다. 진짜 감지기일 때는 보낼 곳이 없어 false. */
+      userSpeaks: () => fakeDetector?.userSpeaks() ?? false,
+    };
+  });
   const engine = useMemo<VoiceEngineOptions>(() => {
     const reading = fakes?.speech ?? createBrowserSpeech();
     const speech = SERVER_TTS
@@ -143,7 +185,9 @@ export default function VoiceLab() {
     if (!fakes) return;
     window.__voiceLab = {
       say: (text) => fakes.speech.say(text),
-      userSpeaks: () => fakes.detector.userSpeaks(),
+      talk: () => fakes.speech.talk(),
+      interim: (text) => fakes.speech.interim(text),
+      userSpeaks: () => fakes.userSpeaks(),
       speaking: () => fakes.speech.speaking(),
       setLatency: (latencyMs) => setSettings((current) => ({ ...current, latencyMs })),
       setLength: (length) => setSettings((current) => ({ ...current, length })),
@@ -151,11 +195,12 @@ export default function VoiceLab() {
         lockDuringReply.current = on;
       },
       readings: () => engine.timer?.snapshot().map((record) => record.reading) ?? [],
+      activity: () => ({ startedAt: detectorLog.startedAt, events: [...detectorLog.events] }),
     };
     return () => {
       delete window.__voiceLab;
     };
-  }, [engine, fakes]);
+  }, [detectorLog, engine, fakes]);
 
   return (
     <main className="voice-lab">

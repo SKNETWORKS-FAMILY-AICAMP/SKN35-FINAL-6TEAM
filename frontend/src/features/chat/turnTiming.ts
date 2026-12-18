@@ -48,6 +48,8 @@ export interface TurnRecord {
   progress: boolean;
   /** 답이 너무 늦어 소리 없이 화면에만 둔 턴(90초). */
   late: boolean;
+  /** 앞 답을 기다리는 동안 들은 말을 줄 세웠다가 보낸 턴. 말 시각과 말 끝 시각을 남기지 않습니다. */
+  queued: boolean;
   /** 앞 문장이 끝나고 다음 문장 소리가 나기까지(ms). */
   sentenceGapsMs: number[];
   /** 읽은 경로별 문장 수와 서버 음성 받기 시간(ms). fallback 은 서버가 실패해 브라우저로 넘긴 수. */
@@ -154,6 +156,7 @@ export class TurnTimer {
       shortened: false,
       progress: false,
       late: false,
+      queued: false,
       sentenceGapsMs: [],
       reading: { server: 0, browser: 0, fallback: 0, fetchMs: [] },
     });
@@ -169,7 +172,10 @@ export class TurnTimer {
     this.changed();
   }
 
-  flag(turnId: number, flag: "ack" | "bargeIn" | "shortened" | "progress" | "late"): void {
+  flag(
+    turnId: number,
+    flag: "ack" | "bargeIn" | "shortened" | "progress" | "late" | "queued",
+  ): void {
     const record = this.find(turnId);
     if (!record || record[flag]) return;
     record[flag] = true;

@@ -104,10 +104,13 @@ async function openLive(
     transcription?: string;
     /** 상품 이름 확인(transcript-check)의 답. 없으면 그 요청은 끊겨 받아쓴 글을 그대로 보냅니다. */
     check?: (text: string) => object;
+    /** 설계 요청(plan)의 답을 이만큼 늦춥니다. 화면 명령이 설계하는 동안을 시험합니다. */
+    planDelayMs?: number;
   } = {},
 ) {
   const sent: string[] = [];
   const uploads: string[] = [];
+  const plans: number[] = [];
   const messages: Array<{ id: number; role: string; content: string; created_at: string }> = [];
   await page.route("**/api/pc-consult/sessions**", async (route) => {
     const path = new URL(route.request().url()).pathname.split("/").at(-1);
@@ -151,6 +154,9 @@ async function openLive(
         return route.fulfill({ json: { text: messages.at(-1)!.content, sources: [], messages } });
       }
       case "plan":
+        plans.push(Date.now());
+        if (options.planDelayMs)
+          await new Promise((resolve) => setTimeout(resolve, options.planDelayMs));
         return route.fulfill({
           json: {
             steps: STEPS,
@@ -186,7 +192,7 @@ async function openLive(
   await page.goto("/");
   await page.getByRole("button", { name: "개인용", exact: true }).click();
   await page.getByRole("button", { name: "로그인 없이 PC 상담 시작" }).click();
-  return { sent, uploads };
+  return { sent, uploads, plans };
 }
 
 async function startSelection(page: Page) {
@@ -246,6 +252,34 @@ test("조건 입력 창에서 조건을 말하면 화면이 설문을 채워 후
   // 화면이 받은 답도 소리로 읽고, 다 읽으면 다시 듣습니다.
   await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 8000 });
   await expect.poll(() => spokenTexts(page)).toContain("조건을 반영했습니다");
+  expect(server.sent).toEqual([]);
+});
+
+test("화면 명령이 설계하는 동안에는 듣지 않아, 그사이 한 말을 줄 세우지 않고 설계 결과를 읽는다", async ({
+  page,
+}) => {
+  await fakeRecognition(page);
+  await fakeSpeech(page);
+  const server = await openLive(page, { planDelayMs: 2500 });
+  await page.getByTestId("voice-reply").click();
+  await expect(page.getByTestId("voice-reply")).toHaveAttribute("aria-pressed", "true");
+  await page.locator(".pc-type-new").click();
+  const bar = page.getByTestId("voice-bar-window");
+  await bar.getByRole("button", { name: "마이크 켜기" }).click();
+  await expect(bar).toContainText("듣는 중");
+
+  await hear(page, "게임용으로 맞춰 주세요");
+  // 화면 명령이 설계를 시작했습니다(설계 요청이 서버에 닿음). 그사이 한 말은 받지 않습니다.
+  await expect.poll(() => server.plans.length).toBe(1);
+  await page.waitForTimeout(300);
+  await hear(page, "모니터는 빼 주세요");
+  await expect(page.getByTestId("chat-assistant").last()).toContainText("조건을 반영했습니다", {
+    timeout: 10000,
+  });
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 8000 });
+  await expect.poll(() => spokenTexts(page)).toContain("조건을 반영했습니다");
+  await expect(page.getByTestId("chat-user")).toHaveCount(1);
+  await expect(page.getByText("입력하는 동안 화면이 바뀌었습니다")).toHaveCount(0);
   expect(server.sent).toEqual([]);
 });
 

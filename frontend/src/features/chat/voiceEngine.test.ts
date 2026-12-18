@@ -2,10 +2,10 @@
 import { describe, expect, it } from "vitest";
 import { CONTINUATION_DELAY_MS, FINAL_DELAY_MS, endpointDelay } from "./endpointPolicy";
 import {
-  WAIT_NOTICE,
   createVoiceReducer,
   initialVoiceState,
   isListening,
+  isWaitListening,
   type VoiceAction,
   type VoiceState,
 } from "./voiceState";
@@ -173,13 +173,13 @@ describe("barge-in", () => {
     expect(apply(cut, { type: "speech_ended", speechId: reading.speechId })).toBe(cut);
   });
 
-  it("only stops the ack while the request is still running, and keeps that reply silent", () => {
+  it("only stops the ack while the request is still running, and listens while waiting", () => {
     const cut = apply(acking(), { type: "barge_in", speechId: acking().speechId });
-    expect(cut).toMatchObject({ phase: "sending", silentReply: true, notice: WAIT_NOTICE });
+    expect(cut).toMatchObject({ phase: "sending", silentReply: false, interruption: "barge_in" });
+    expect(isWaitListening(cut)).toBe(true);
+    // 끊은 뒤 들은 말이 없으면 답은 그대로 읽습니다(취소나 새 질문이면 voiceTurns.test.ts).
     const answered = apply(cut, { type: "reply", text: "x", sentences: SENTENCES });
-    expect(answered.phase).toBe("listening");
-    expect(answered.notice).toBe(WAIT_NOTICE);
-    expect(said(answered, "다시 말해요").notice).toBeNull();
+    expect(answered).toMatchObject({ phase: "speaking", speakingKind: "content" });
   });
 
   it("ignores stale signals and signals while the mic is off", () => {
@@ -214,9 +214,15 @@ describe("recovery", () => {
     expect(apply(retried, { type: "recognition_retry", recognitionId: state.recognitionId })).toBe(
       retried,
     );
+    // 답을 기다리며 듣는 중에도 같은 받아쓰기 세션이면 다시 켭니다. 마이크가 꺼져 있으면 그대로 둡니다.
     const waiting = sent();
     expect(
-      apply(waiting, { type: "recognition_retry", recognitionId: waiting.recognitionId }),
-    ).toBe(waiting);
+      apply(waiting, { type: "recognition_retry", recognitionId: waiting.recognitionId })
+        .recognitionId,
+    ).toBe(waiting.recognitionId + 1);
+    const typed = apply(waiting, { type: "mic", enabled: false });
+    expect(apply(typed, { type: "recognition_retry", recognitionId: typed.recognitionId })).toBe(
+      typed,
+    );
   });
 });
