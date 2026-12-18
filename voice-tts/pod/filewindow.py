@@ -3,7 +3,10 @@
 RunPod 프록시(https://{pod}-{port}.proxy.runpod.net)로 열고, 모든 요청에 Bearer 토큰을 요구합니다.
 끊긴 전송은 이어서 받거나 올립니다. 표준 라이브러리만 씁니다(파드 이미지에 따로 깔 것이 없게).
 
-    FILE_TOKEN=... python filewindow.py --root /workspace/out --port 8000
+    FILE_TOKEN_SHA256=<토큰의 sha256> python filewindow.py --root /workspace/out --port 8000
+
+파드에는 토큰의 sha256 만 넘깁니다. 받은 토큰을 해시해 비교하므로 토큰 원문은 노트북 파일에만 있습니다.
+FILE_TOKEN(원문)도 받지만, 파드를 만드는 요청 본문에 원문이 남으므로 podspec.py 는 해시만 넣습니다.
 
 - GET  /health                 토큰 없이 "ok"
 - GET  /list                   [{name, size, sha256}]
@@ -80,8 +83,19 @@ class Store:
         return rows
 
 
-def make_handler(store: Store, token: str):
-    expected = f"Bearer {token}".encode()
+def make_handler(store: Store, token: str = "", *, token_sha256: str = ""):
+    if token_sha256:
+        digest = token_sha256.lower().encode()
+
+        def accepts(header: str) -> bool:
+            given = header[len("Bearer ") :] if header.startswith("Bearer ") else ""
+            return hmac.compare_digest(hashlib.sha256(given.encode()).hexdigest().encode(), digest)
+
+    else:
+        expected = f"Bearer {token}".encode()
+
+        def accepts(header: str) -> bool:
+            return hmac.compare_digest(header.encode(), expected)
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "filewindow"
@@ -92,8 +106,7 @@ def make_handler(store: Store, token: str):
             sys.stderr.write(f"{self.command} {urlsplit(self.path).path} {status}\n")
 
         def _authorized(self) -> bool:
-            given = self.headers.get("Authorization", "").encode()
-            if hmac.compare_digest(given, expected):
+            if accepts(self.headers.get("Authorization", "")):
                 return True
             self._send(HTTPStatus.UNAUTHORIZED, b"unauthorized\n")
             return False
@@ -219,11 +232,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--host", default="0.0.0.0")
     args = parser.parse_args(argv)
     token = os.environ.get("FILE_TOKEN", "")
-    if len(token) < 32:
-        print("FILE_TOKEN 이 없거나 32자보다 짧습니다.", file=sys.stderr)
+    token_sha256 = os.environ.get("FILE_TOKEN_SHA256", "").strip().lower()
+    if token_sha256 and not re.fullmatch(r"[0-9a-f]{64}", token_sha256):
+        print("FILE_TOKEN_SHA256 은 sha256 16진수 64자여야 합니다.", file=sys.stderr)
+        return 2
+    if not token_sha256 and len(token) < 32:
+        print("FILE_TOKEN_SHA256 이 없고 FILE_TOKEN 도 없거나 32자보다 짧습니다.", file=sys.stderr)
         return 2
     store = Store(args.root)
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(store, token))
+    if token_sha256:
+        handler = make_handler(store, token_sha256=token_sha256)
+    else:
+        handler = make_handler(store, token)
+    server = ThreadingHTTPServer((args.host, args.port), handler)
     server.daemon_threads = True
     print(f"filewindow on {args.host}:{args.port} root={store.root}", file=sys.stderr, flush=True)
     server.serve_forever()

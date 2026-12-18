@@ -19,11 +19,13 @@
         (한 줄로 이어서 친다)
 
 job 은 파일 창구를 먼저 띄우고, 팀 저장소의 voice-tts 폴더만 그 커밋으로 받은 뒤(희소 체크아웃) --script 를 돌립니다.
+파일 창구 토큰은 sha256 만 FILE_TOKEN_SHA256 으로 넘깁니다. 원문은 --token-file 에만 있습니다.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -141,7 +143,8 @@ def body(args: argparse.Namespace) -> dict:
         "ports": ["8000/http"],
         "disk": args.disk,
         "env": {
-            "FILE_TOKEN": token,
+            # 원문은 노트북 파일에만 둔다. 파드를 만드는 요청 본문에는 해시만 남는다.
+            "FILE_TOKEN_SHA256": hashlib.sha256(token.encode()).hexdigest(),
             "LIFE_MIN": str(args.life_min),
             "HARD_MIN": str(args.hard_min),
             "BOOT": boot,

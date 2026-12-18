@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -126,6 +127,10 @@ def test_job_spec_fetches_only_voice_tts_and_keeps_watchdog(tmp_path):
     assert spec["gpu"] == {"id": "NVIDIA RTX A5000", "count": 1, "minCudaVersion": "12.8"}
     assert "runpodctl remove pod" in spec["cmd"][0]
     assert spec["env"]["HARD_MIN"] == "300"
+    # 파일 창구 토큰은 해시만 넘기고 원문은 요청 본문 어디에도 없다.
+    assert "FILE_TOKEN" not in spec["env"]
+    assert spec["env"]["FILE_TOKEN_SHA256"] == hashlib.sha256(("t" * 40).encode()).hexdigest()
+    assert "t" * 40 not in json.dumps(spec)
 
 
 def test_job_spec_refuses_script_outside_voice_tts():

@@ -47,6 +47,35 @@ def test_health_needs_no_token_but_list_does(window):
     assert caught.value.code == 401
 
 
+def test_digest_mode_accepts_only_the_token_behind_the_hash(tmp_path):
+    import hashlib
+
+    store = filewindow.Store(tmp_path / "root")
+    digest = hashlib.sha256(TOKEN.encode()).hexdigest()
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", 0), filewindow.make_handler(store, token_sha256=digest.upper())
+    )
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        with _open(f"{base}/list") as response:
+            assert json.loads(response.read()) == []
+        for wrong in ("wrong" * 10, digest, ""):
+            with pytest.raises(urllib.error.HTTPError) as caught:
+                _open(f"{base}/list", token=wrong)
+            assert caught.value.code == 401
+    finally:
+        server.shutdown()
+
+
+def test_main_refuses_a_malformed_digest_or_a_short_token(monkeypatch, tmp_path):
+    monkeypatch.setenv("FILE_TOKEN_SHA256", "abc")
+    assert filewindow.main(["--root", str(tmp_path)]) == 2
+    monkeypatch.delenv("FILE_TOKEN_SHA256")
+    monkeypatch.setenv("FILE_TOKEN", "short")
+    assert filewindow.main(["--root", str(tmp_path)]) == 2
+
+
 def test_path_outside_root_is_rejected(window):
     base, _ = window
     for bad in ("/files/..%2Fsecret", "/files/a/../../b", "/files/%2E%2E/x"):
