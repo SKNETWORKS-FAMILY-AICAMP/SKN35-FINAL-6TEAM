@@ -1,6 +1,6 @@
 /** ?voice-debug 에서만 보이는 턴 시간 표. 숫자만 보여 주고 받아쓴 글은 보여 주지 않습니다. */
 import { useSyncExternalStore } from "react";
-import { summarize, type TurnTimer } from "./turnTiming";
+import { SLOW_ENDPOINT_MS, summarize, voiceChecks, type TurnTimer } from "./turnTiming";
 
 const RULE_LABEL: Record<string, string> = {
   final: "끝맺음",
@@ -17,6 +17,7 @@ function ms(value: number | null | undefined) {
 export function VoiceTimingPanel({ timer }: { timer: TurnTimer }) {
   const records = useSyncExternalStore(timer.subscribe, timer.snapshot, timer.snapshot);
   const rows = summarize(records);
+  const checks = voiceChecks(records);
   const recent = records.slice(-5).reverse();
 
   function download() {
@@ -64,10 +65,16 @@ export function VoiceTimingPanel({ timer }: { timer: TurnTimer }) {
           ))}
         </tbody>
       </table>
+      <p className="voice-timing-checks" data-testid="voice-timing-checks">
+        실제 말 끝을 잰 턴 {checks.measured} · 끊김 의심 {checks.cutoffSuspected}
+        {checks.cutoffDuringAudio > 0 ? ` (상담원 소리가 난 뒤 ${checks.cutoffDuringAudio})` : ""}
+        {` · 판정 늦음(${SLOW_ENDPOINT_MS / 1000}초 넘게) ${checks.slowEndpoint}`}
+      </p>
       {recent.length > 0 && (
         <ol className="voice-timing-recent">
           {recent.map((record) => {
-            const { endpoint, firstAudio, firstContentAudio } = record.marks;
+            const { endpoint, firstAudio, firstContentAudio, voiceEnd, voiceAfterEndpoint } =
+              record.marks;
             const since = (at: number | undefined) =>
               endpoint !== undefined && at !== undefined ? Math.round(at - endpoint) : null;
             return (
@@ -76,6 +83,10 @@ export function VoiceTimingPanel({ timer }: { timer: TurnTimer }) {
                 {record.endpointRule
                   ? ` · ${RULE_LABEL[record.endpointRule]} ${ms(record.endpointDelayMs)}`
                   : ""}
+                {voiceEnd !== undefined && endpoint !== undefined
+                  ? ` · 실제 말 끝 대기 ${Math.round(endpoint - voiceEnd)}`
+                  : ""}
+                {voiceAfterEndpoint !== undefined ? " · 끊김 의심" : ""}
                 {` · 첫 소리 ${ms(since(firstAudio))} · 내용 ${ms(since(firstContentAudio))}`}
                 {record.ack ? " · 즉시 반응" : ""}
                 {record.bargeIn ? " · 끼어듦" : ""}

@@ -13,9 +13,13 @@ export interface SpeakingContext {
 
 export interface ActivityDetector {
   supported: boolean;
-  /** 감지를 시작하고 멈추는 함수를 바로 돌려줍니다. 권한이 없으면 failed 를 부르고 상담은 계속됩니다. */
+  /**
+   * 감지를 시작하고 멈추는 함수를 바로 돌려줍니다. 권한이 없으면 failed 를 부르고 상담은 계속됩니다.
+   * listener 의 at 은 판정한 시각이고, voiceAt 은 실제로 목소리가 시작되거나 끝난 시각입니다.
+   * 판정은 목소리보다 늦게 옵니다(시작은 약 0.3초, 끝은 약 0.4초). voiceAt 이 없으면 at 을 씁니다.
+   */
   start(
-    listener: (speaking: boolean, at: number) => void,
+    listener: (speaking: boolean, at: number, voiceAt?: number) => void,
     context: () => SpeakingContext,
     failed: (reason: string) => void,
   ): () => void;
@@ -85,6 +89,8 @@ export function createEnergyGate(options: GateOptions = DEFAULT_GATE) {
   let echoFloor = INITIAL_FLOOR_DB;
   let active = false;
   let lastLoudAt = 0;
+  /** 마지막 사건의 실제 목소리 시각. 시작이면 창 안의 첫 큰 소리, 끝이면 마지막 큰 소리입니다. */
+  let edgeAt: number | null = null;
   /** 보호 시간을 둘지 정한 문장(시작 시각). 문장마다 한 번만 정합니다. */
   let decidedUtterance: number | null = null;
   /** 이 문장은 보호 시간을 두지 않습니다. */
@@ -149,6 +155,7 @@ export function createEnergyGate(options: GateOptions = DEFAULT_GATE) {
         const loudCount = window.filter((item) => item.loud).length;
         if (span >= options.windowMs * 0.9 && loudCount / window.length >= options.ratio) {
           active = true;
+          edgeAt = window.find((item) => item.loud)?.at ?? frame.at;
           return "start";
         }
         return null;
@@ -156,12 +163,16 @@ export function createEnergyGate(options: GateOptions = DEFAULT_GATE) {
       if (frame.at - lastLoudAt >= options.releaseMs) {
         active = false;
         window.length = 0;
+        edgeAt = lastLoudAt;
         return "end";
       }
       return null;
     },
     get floors() {
       return { idleFloor, echoFloor };
+    },
+    get edgeAt() {
+      return edgeAt;
     },
   };
 }
@@ -225,7 +236,7 @@ export function createMicActivityDetector(): ActivityDetector {
               speaking,
               utteranceStartedAt,
             });
-            if (event) listener(event === "start", now);
+            if (event) listener(event === "start", now, gate.edgeAt ?? now);
           }, FRAME_INTERVAL_MS);
         })
         .catch(() => {

@@ -28,6 +28,7 @@ import {
 import { createTranscriptCorrector, type TranscriptCorrector } from "./transcriptCorrection";
 import { TurnTimer, type TurnMark } from "./turnTiming";
 import { withInjectedRecognition } from "./voiceInject";
+import { createVoiceTrace } from "./voiceTrace";
 import {
   CANCEL_TEXT,
   LATE_AFTER_MS,
@@ -54,6 +55,11 @@ export interface VoiceEngineOptions {
   detector?: ActivityDetector;
   /** 끼어들기 스위치의 처음 값. 자기 목소리 오인 비율을 재기 전까지 기본은 끔입니다. */
   bargeIn?: boolean;
+  /**
+   * 실제 말 끝 측정(?voice-debug). 끼어들기를 꺼 두어도 마이크를 켠 동안 소리 크기 감지기를 돌려
+   * 턴마다 실제 목소리가 끝난 시각을 시간 기록에 남깁니다. 소리는 남기지 않습니다.
+   */
+  measureVoice?: boolean;
   timer?: TurnTimer;
   policy?: EndpointPolicy;
   /** 말 끝 판정 뒤 답이 이만큼 안 오면 즉시 반응을 읽습니다. null 이면 끕니다. */
@@ -194,6 +200,11 @@ export function useVoiceConsultation({
     () => engine?.detector ?? createMicActivityDetector(),
   );
   const [timer] = useState(() => engine?.timer ?? new TurnTimer());
+  /** 실제 말 끝 측정. 감지기 목소리 구간을 판정 시각과 맞춰 시간 기록에 남깁니다. */
+  const [trace] = useState(() =>
+    createVoiceTrace((turnId, mark, at) => timer.mark(turnId, mark, at)),
+  );
+  const measureVoice = engine?.measureVoice === true;
   const [reducer] = useState(() => createVoiceReducer(engine?.policy ?? endpointDelay));
   /** 끼어들기 스위치. 켜져 있어도 마이크를 켠 동안만 소리 크기를 봅니다. */
   const [bargeIn, setBargeIn] = useState(engine?.bargeIn ?? false);
@@ -663,6 +674,12 @@ export function useVoiceConsultation({
       if (draft.current.transcribed !== undefined) marks.transcribed = draft.current.transcribed;
       if (sent) marks.endpoint = sent.at;
     }
+    // 실제 말 끝은 자동으로 판정한 음성 턴만 잽니다. 누르고 말하기와 줄 세운 턴은 앞 목소리만 버립니다.
+    if (measureVoice) {
+      if (sent && !push && !request.queued)
+        Object.assign(marks, trace.decided(request.id, sent.at));
+      else trace.forget();
+    }
     timer.begin(
       request.id,
       push ? "push" : "voice",
@@ -674,7 +691,16 @@ export function useVoiceConsultation({
     // 줄 세운 턴은 "네, 이어서 볼게요."를 아직 읽는 중일 수 있어 끊지 않습니다.
     if (!request.queued) cancelSpeech();
     transmit(request.text, null, request.id, true);
-  }, [cancelSpeech, disabled, transmit, state.request, state.sentEndpoint, timer]);
+  }, [
+    cancelSpeech,
+    disabled,
+    measureVoice,
+    transmit,
+    state.request,
+    state.sentEndpoint,
+    timer,
+    trace,
+  ]);
 
   // 즉시 반응: 음성으로 보낸 턴의 답이 늦으면 짧은 말을 먼저 읽습니다.
   const ackDelay =
@@ -907,13 +933,18 @@ export function useVoiceConsultation({
   }, [state.phase]);
 
   // 끼어들기: 읽는 중에 사람 소리가 잡히면 읽기를 멈추고 다시 듣습니다.
+  // 실제 말 끝 측정이 켜져 있으면 끼어들기를 꺼 두어도 감지기를 돌려 목소리 시각만 남깁니다.
   useEffect(() => {
-    if (!bargeIn || !state.micEnabled || !detector.supported) return;
-    return detector.start(
-      (speaking, at) => {
+    if (!(bargeIn || measureVoice) || !state.micEnabled || !detector.supported) return;
+    trace.reset();
+    const stop = detector.start(
+      (speaking, at, voiceAt) => {
         const now = current.current;
-        if (!speaking || now.phase !== "speaking") return;
+        if (measureVoice) trace.activity(speaking, voiceAt ?? at, now.phase === "speaking");
+        if (!bargeIn || !speaking || now.phase !== "speaking") return;
         if (now.speakingTurn !== null) timer.flag(now.speakingTurn, "bargeIn");
+        // 끼어든 말은 상담원이 말하는 중에 시작했어도 사람 말이라, 그 끝을 다음 턴의 실제 말 끝으로 씁니다.
+        trace.heard();
         bargedInAt.current = at;
         retried.current = false;
         utteranceStartedAt.current = null;
@@ -925,10 +956,15 @@ export function useVoiceConsultation({
         utteranceStartedAt: utteranceStartedAt.current,
       }),
       (reason) => {
-        if (mounted.current) setBargeInError(reason);
+        // 측정만 하던 중이면 끼어들기 안내를 띄우지 않습니다. 그 턴들은 실제 말 끝 없이 남습니다.
+        if (mounted.current && bargeIn) setBargeInError(reason);
       },
     );
-  }, [bargeIn, cancelSpeech, detector, dispatch, state.micEnabled, timer]);
+    return () => {
+      stop();
+      trace.reset();
+    };
+  }, [bargeIn, cancelSpeech, detector, dispatch, measureVoice, state.micEnabled, timer, trace]);
 
   function toggleMic() {
     if (disabled) return;

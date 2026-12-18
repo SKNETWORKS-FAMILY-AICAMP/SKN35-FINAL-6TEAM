@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TurnTimer, intervalValues, percentile, summarize } from "./turnTiming";
+import { TurnTimer, intervalValues, percentile, summarize, voiceChecks } from "./turnTiming";
 
 describe("percentile", () => {
   it("uses nearest rank and handles empty and single values", () => {
@@ -116,5 +116,47 @@ describe("TurnTimer", () => {
         "turnId",
       ].sort(),
     );
+  });
+});
+
+describe("실제 말 끝 측정", () => {
+  it("음수도 세는 실제 말 끝 구간과 끊김 의심, 판정 늦음을 센다", () => {
+    const timer = new TurnTimer();
+    // 1: 목소리 끝 0.7초 뒤 판정. 2: 목소리가 끝나기 0.2초 전에 판정하고 곧 다시 말함.
+    // 3: 목소리 끝 2.5초 뒤 판정. 4: 목소리를 못 잼(마이크 소리가 작음).
+    timer.begin(1, "voice", { voiceEnd: 1000, speechEnd: 1300, endpoint: 1700, requestSent: 1710 });
+    timer.begin(2, "voice", { voiceEnd: 5200, speechEnd: 4800, endpoint: 5000, requestSent: 5010 });
+    timer.mark(2, "voiceAfterEndpoint", 5000);
+    timer.begin(3, "voice", { voiceEnd: 9000, speechEnd: 10_400, endpoint: 11_500 });
+    timer.mark(3, "firstAudio", 11_850);
+    timer.mark(3, "voiceAfterEndpoint", 12_000);
+    timer.begin(4, "voice", { speechEnd: 20_000, endpoint: 20_550 });
+    const records = timer.snapshot();
+
+    expect(intervalValues(records, "voiceToEndpoint")).toEqual([700, -200, 2500]);
+    expect(intervalValues(records, "voiceToSpeechEnd")).toEqual([300, -400, 1400]);
+    expect(intervalValues(records, "voiceToRequest")).toEqual([710, -190]);
+    // 기존 구간은 그대로 음수를 버립니다.
+    expect(intervalValues(records, "endpointWait")).toEqual([400, 200, 1100, 550]);
+    expect(voiceChecks(records)).toEqual({
+      measured: 3,
+      cutoffSuspected: 2,
+      cutoffDuringAudio: 1,
+      slowEndpoint: 1,
+    });
+    expect(summarize(records)[0]).toMatchObject({ key: "voiceToEndpoint", n: 3, p50: 700 });
+  });
+
+  it("내보내기에 측정 수를 싣는다", () => {
+    const timer = new TurnTimer();
+    timer.begin(1, "voice", { voiceEnd: 100, endpoint: 900 });
+    const parsed = JSON.parse(timer.exportJson());
+    expect(parsed.voiceChecks).toEqual({
+      measured: 1,
+      cutoffSuspected: 0,
+      cutoffDuringAudio: 0,
+      slowEndpoint: 0,
+    });
+    expect(parsed.turns[0].marks).toEqual({ voiceEnd: 0, endpoint: 800 });
   });
 });

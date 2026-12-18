@@ -80,6 +80,7 @@ const EMPTY = "무엇을 도와드릴까요? 사려는 장비 · 예산 · 용�
 const NO_NOTES: TeamNote[] = [];
 const PAGE_ENGINE: VoiceEngineOptions = {
   bargeIn: PAGE_VOICE_FLAGS.bargeIn,
+  measureVoice: PAGE_VOICE_FLAGS.debug,
   tts: PAGE_VOICE_FLAGS.tts === "browser" ? "browser" : "auto",
   injectRecognition: PAGE_VOICE_FLAGS.inject,
   shapeSpeech: PAGE_VOICE_FLAGS.shape,
