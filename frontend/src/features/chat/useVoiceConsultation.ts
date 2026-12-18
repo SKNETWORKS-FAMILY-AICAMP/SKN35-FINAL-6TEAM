@@ -30,6 +30,7 @@ import {
   type Transcriber,
 } from "./serverTranscription";
 import { MORE_BEFORE_QUESTION, MORE_ON_SCREEN, shapeForSpeech } from "./speechShaping";
+import { SPOKEN_CONFIRM_TEXTS } from "./spokenConfirm";
 import { toSpoken, type ReadingEntry } from "./speechText";
 import {
   createTranscriptChecker,
@@ -115,6 +116,11 @@ interface Options {
   chat: ChatState;
   /** 음성 턴의 말이 처음 들린 때. 화면 명령이 그때의 화면을 기억해 둡니다. */
   onSpeechStart?: () => void;
+  /**
+   * 화면이 말로 한 승인·결제를 다시 묻고 답을 기다리는지. 그동안에는 '잠깐만요', '그만', '고마워요'도 바로 처리하지
+   * 않고 답으로 보내고, 말 끝 판정 B4 가 받아쓰기를 일찍 자르지 않습니다(확정되지 않은 글로 결제하지 않게).
+   */
+  awaitingConfirm?: () => boolean;
   /** spoken: 말로 한 턴인지. 글을 돌려주면 화면이 바로 처리한 것이라 그 글을 답으로 읽습니다. */
   onSend: (
     text: string,
@@ -162,7 +168,14 @@ export const FIXED_PHRASES = [
  * 스피커 소리 거르기에서 정해 둔 말로 보는 문장. 고객이 그대로 따라 답할 보기가 없어 조각만 들려도 거릅니다.
  * 확인 질문처럼 보기가 든 문장(CONFIRM_WHICH_TEXT 의 "첫 번째")은 넣지 않습니다.
  */
-const ECHO_FIXED = new Set<string>([...FIXED_PHRASES, MORE_ON_SCREEN, MORE_BEFORE_QUESTION]);
+const ECHO_FIXED = new Set<string>([
+  ...FIXED_PHRASES,
+  MORE_ON_SCREEN,
+  MORE_BEFORE_QUESTION,
+  // 말로 한 승인·결제를 다시 묻는 말과 그 뒤 안내. 답 낱말이 없어서, 질문 끝 낱말("결제할까요")이
+  // 되돌아와 고객 말로 잡혀 기다리던 확인을 푸는 일이 없게 조각도 거릅니다.
+  ...SPOKEN_CONFIRM_TEXTS.flatMap((text) => splitSentences(text).map(speakable)),
+]);
 export const ACK_DELAY_MS = 350;
 /** 끼어든 직후 브라우저가 인식을 끊으면(aborted) 이 안에서 한 번만 다시 켭니다. */
 const RETRY_WINDOW_MS = 2000;
@@ -223,6 +236,7 @@ export function useVoiceConsultation({
   chat,
   onSend,
   onSpeechStart,
+  awaitingConfirm,
   disabled,
   paused,
   engine,
@@ -912,14 +926,21 @@ export function useVoiceConsultation({
         const heardAt = draft.current.start ?? now;
         const echo = isEcho(current.current.finalText, spokenLines.current, heardAt);
         const before = current.current.dropped;
-        dispatch({ type: "silence", recognitionId, deadline, now, echo });
+        dispatch({
+          type: "silence",
+          recognitionId,
+          deadline,
+          now,
+          echo,
+          confirming: awaitingConfirm?.() ?? false,
+        });
         // 보내지 않고 끝낸 말의 시각은 다음 말에 섞이지 않게 버립니다.
         if (current.current.dropped !== before) draft.current = {};
       },
       Math.max(0, deadline - Date.now()),
     );
     return () => clearTimeout(timeout);
-  }, [dispatch, listening, state.recognitionId, state.silenceAt]);
+  }, [awaitingConfirm, dispatch, listening, state.recognitionId, state.silenceAt]);
 
   // 보낸 말이나 버린 말의 글 시각은 다음 말에 쓰지 않습니다.
   useEffect(() => {
@@ -944,6 +965,8 @@ export function useVoiceConsultation({
       const heard = heardText.current;
       if (!heard || voice.recognitionId !== recognitionId || !isListening(voice)) return;
       if (voice.endpoint?.flush || flushing.current?.recognitionId === recognitionId) return;
+      // 결제·승인 확인의 답은 브라우저가 확정한 글로만 받습니다. 기본 판정(silence)은 확정을 기다립니다.
+      if (awaitingConfirm?.()) return;
       const plan = planFlush(
         {
           text: [voice.finalText, voice.interimText].filter(Boolean).join(" "),
@@ -973,6 +996,7 @@ export function useVoiceConsultation({
     return () => clearTimeout(timeout);
   }, [
     adapter,
+    awaitingConfirm,
     detector,
     edgeRevision,
     flushable,
@@ -1607,7 +1631,7 @@ export function useVoiceConsultation({
         dispatch({ type: "notice", text: "말씀을 알아듣지 못했어요. 다시 눌러 말씀해 주세요." });
         return;
       }
-      dispatch({ type: "spoken", text, now });
+      dispatch({ type: "spoken", text, now, confirming: awaitingConfirm?.() ?? false });
     } catch (cause) {
       draft.current = {};
       if (cause instanceof TranscriptionCancelled || mine !== talkGeneration.current) return;

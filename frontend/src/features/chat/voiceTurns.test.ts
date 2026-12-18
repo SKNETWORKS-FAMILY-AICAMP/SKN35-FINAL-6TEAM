@@ -60,6 +60,18 @@ function say(state: VoiceState, text: string, echo = false) {
   return end(heard(state, text), echo);
 }
 
+/** 화면이 말로 한 결제·승인을 다시 묻고 답을 기다리는 동안 이 말을 듣고 말이 끝났다고 판정합니다. */
+function answerConfirm(state: VoiceState, text: string) {
+  const spoken = heard(state, text);
+  return apply(spoken, {
+    type: "silence",
+    recognitionId: spoken.recognitionId,
+    deadline: spoken.silenceAt ?? 0,
+    now: spoken.silenceAt ?? 0,
+    confirming: true,
+  });
+}
+
 /** 첫 질문을 보내고 답을 기다리는 상태(즉시 반응은 하지 않음). */
 function waiting(speech = true) {
   return say(ready(speech), "그래픽카드 추천해 주세요");
@@ -309,6 +321,33 @@ describe("서버로 보내지 않고 바로 처리하는 짧은 말", () => {
     const state = say(answered(), "그만");
     expect(state).toMatchObject({ phase: "listening", interruption: "stopped", turnId: 1 });
     expect(state.request).toBeNull();
+  });
+
+  it("화면이 결제·승인을 다시 묻는 동안에는 '잠깐만요', '그만', '고마워요'도 그 답으로 보낸다", () => {
+    for (const text of ["잠깐만요", "그만", "고마워요"]) {
+      const state = answerConfirm(answered(), text);
+      expect(state).toMatchObject({ phase: "sending", interruption: null });
+      expect(state.request?.text).toBe(text);
+    }
+    // 묻는 중이 아니면 지금처럼 바로 처리합니다.
+    expect(say(answered(), "잠깐만요").request).toBeNull();
+  });
+
+  it("다시 묻는 동안에도 '다시 말해 줘'는 질문을 다시 읽는다", () => {
+    const state = answerConfirm(answered(), "다시 말해 줘");
+    expect(state.request).toBeNull();
+    expect(state).toMatchObject({ phase: "speaking", speakingText: SENTENCES[0] });
+  });
+
+  it("누르고 말하기(서버 받아쓰기)로 한 답도 같다", () => {
+    const spoken = (confirming?: boolean): VoiceAction => ({
+      type: "spoken",
+      text: "잠깐만요",
+      now: 5_000,
+      confirming,
+    });
+    expect(apply(answered(), spoken(true)).request?.text).toBe("잠깐만요");
+    expect(apply(answered(), spoken()).request).toBeNull();
   });
 
   it("'고마워'에는 바로 답한다", () => {
