@@ -1,0 +1,87 @@
+for(let n=246;n<=257;n++)bind(n,async()=>{
+ const domain=n<252?'pc':'interior',k=n-(n<252?246:252);
+ await adminLogin(domain);const endpoint='/api/'+(domain==='pc'?'pc-admin':'interior-admin')+'/catalog/health';
+ if(k===5){currentMode='실제 관리자 인증 후 조회 오류 응답 제어';await page.route('**'+endpoint,r=>r.fulfill({status:503,json:{}}));await page.getByRole('navigation',{name:'관리자 메뉴'}).getByRole('button',{name:/^상품 데이터/}).click();await seen(page.locator('.adm-main [role=alert]'));return;}
+ const r=await page.request.get(baseUrl+endpoint);if(r.status()!==200)throw new Blocked('상품 상태 API HTTP '+r.status());const d=await r.json();await page.getByRole('navigation',{name:'관리자 메뉴'}).getByRole('button',{name:/^상품 데이터/}).click();
+ const main=page.locator('.adm-main');
+ if(k===0){await expect(main.locator('.adm-facts dd').first()).toContainText(Number(d.total).toLocaleString('ko-KR'));actual='API total='+d.total+' / '+await main.locator('.adm-facts dd').first().innerText();}
+ if(k===1){const labels=await main.getByRole('table',{name:'분류별 채움 상태'}).locator('tbody th').allTextContents();if(!labels.length)throw new Blocked('API 분류 목록 없음');expect(labels.every(x=>x.trim().length>0)).toBe(true);expect(labels.length).toBe(d.categories.length);actual='API 분류 수 '+d.categories.length+' / 화면 분류 '+labels.join(', ');}
+ if(k===2){if(typeof d.source!=='string')throw new Blocked('출처 응답 구조의 개별 표기 대조 필요');await expect(main).toContainText(d.source);actual='API source='+d.source;}
+ if(k===3){await expect(main).toContainText('매장 판매가와 다를 수');actual='시험 가격·실제 판매가 차이 안내';}
+ if(k===4){await expect(main).toContainText('미검증');actual='API data_status='+JSON.stringify(d.data_status)+' / 미검증 안내 표시';}
+});
+let qaSelected=[];
+const qaChoose=chooseCandidate;
+chooseCandidate=async(data,endpoint='/candidates')=>{
+ const source=data.category==='cooler'?{...data,passed:data.passed.filter(c=>c.part.specs?.cooling_type!=='case_fan')}:data;
+ const item=source.passed[0]??source.needsReview[0];if(!item)throw new Blocked('실제 '+data.category+' 후보 없음');
+ qaSelected.push({part_id:item.part.part_id,price:item.part.current_price});
+ return await qaChoose(source,endpoint);
+};
+for(let n=104;n<=116;n++)bind(n,async()=>{
+ qaSelected=[];let data=await candidates(true);
+ const stages=['cpu','motherboard','ram','gpu','storage','cooler','psu','case'];
+ if(n===104){expect(data.category).toBe('cpu');await seen(page.locator('.pc-selection'));return;}
+ const chooseCount=n<=112?n-104:8;
+ for(let i=0;i<chooseCount;i++)data=await chooseCandidate(data,i===7?'/quotes':'/candidates');
+ if(n<=111){expect(data.category).toBe(stages[n-104]);await seen(page.locator('.pc-selection'));actual='다음 후보 category='+data.category;return;}
+ await seen(page.locator('.pc-quote-screen'));
+ if(n===112){actual='선택 구성 반영 견적 화면 표시';return;}
+ if(n===113){const expected=[...new Set(qaSelected.map(x=>String(x.part_id)))].sort(),observed=[...new Set(data.items.map(x=>String(x.part_id)))].sort();expect(observed).toEqual(expected);actual='선택 IDs='+JSON.stringify(expected)+' / 견적 IDs='+JSON.stringify(observed);}
+ if(n===114){const sum=data.items.reduce((s,x)=>s+Number(x.unit_price)*x.quantity,0);expect(Number(data.total_amount)).toBe(sum);actual='단가×수량 합계='+sum+' / total='+data.total_amount;}
+ if(n===115){await expect(page.locator('.pc-quote-screen')).toContainText('견적 v1');actual='견적 v1';}
+ if(n===116){expect(data.validation.citations.length).toBeGreaterThan(0);actual='RAG 근거 '+data.validation.citations.length+'건';}
+});
+// Recheck stock read cases using the real existing rows, without saving changes.
+for(const n of [259,260,261,263,264,266,267,268,270,271])bind(n,async()=>{
+ const domain=n<=264?'pc':'interior',kind={259:'search',260:'empty',261:'quantity',263:'next',264:'error',266:'search',267:'empty',268:'quantity',270:'next',271:'error'}[n];
+ await adminLogin(domain);const endpoint='/api/'+(domain==='pc'?'pc-admin':'interior-admin')+'/parts';
+ if(kind==='error'){currentMode='실제 관리자 인증 후 목록 오류 응답 제어';await page.route('**'+endpoint+'?**',r=>r.fulfill({status:503,json:{}}));await page.getByRole('navigation',{name:'관리자 메뉴'}).getByRole('button',{name:/^재고 관리/}).click();await visibleText('상품 목록을 불러오지 못했습니다.');return;}
+ const response=await page.request.get(baseUrl+endpoint+'?limit=30');if(response.status()!==200)throw new Blocked('실제 재고 조회 HTTP '+response.status());const data=await response.json();
+ await page.getByRole('navigation',{name:'관리자 메뉴'}).getByRole('button',{name:/^재고 관리/}).click();
+ if(kind==='empty'){await page.getByRole('searchbox').fill('qa-no-match');await page.getByRole('search',{name:''}).getByRole('button',{name:'검색',exact:true}).click();await expect(page.locator('tbody tr')).toHaveCount(0);await expect(page.locator('.stock-card')).toContainText(/없습니다|없어요/);actual='qa-no-match 검색 0건';}
+ if(kind==='search'){if(!data.items.length)throw new Blocked('검색할 기존 상품 없음');const name=data.items[0].name;await page.getByRole('searchbox').fill(name);await page.locator('.stock-search button[type=submit]').click();await expect(page.locator('tbody')).toContainText(name);actual='기존 상품 검색: '+name;}
+ if(kind==='quantity'){if(!data.items.length)throw new Blocked('기존 재고 행 없음');const item=data.items[0],row=page.getByRole('row').filter({hasText:item.name}).first();await expect(row).toBeVisible();const expected=item.stock_quantity===null?'미확인':Number(item.stock_quantity).toLocaleString('ko-KR');await expect(row).toContainText(expected);actual='PK '+item.part_id+' API stock_quantity='+item.stock_quantity+' / 화면 '+await row.innerText();}
+ if(kind==='next'){if(!data.next_after)throw new Blocked('다음 페이지가 있는 기존 자료 필요');const first=data.items[0]?.part_id;await button('다음').click();await expect(page.locator('.stock-pagination')).toContainText('2 페이지');actual='다음 페이지 2 페이지, 이전 첫 PK '+first;}
+});
+async function chatRequest(text){
+ const res=page.waitForResponse(r=>r.url().endsWith('/messages')&&r.request().method()==='POST',{timeout:60000});
+ await page.getByTestId('chat-input').fill(text);await page.getByTestId('chat-send').click();const r=await res,d=await r.json().catch(()=>({}));currentResponses.push({path:'/messages',status:r.status(),body:d});if(r.status()!==200)throw new Blocked('실제 상담 응답 HTTP '+r.status()+' / '+JSON.stringify(d));return d;
+}
+bind(185,async()=>{await personal();await page.getByTestId('chat-input').fill('노트북 추천');await page.getByTestId('chat-send').click();await expect(page.getByTestId('chat-input')).toHaveValue('');actual='제출 후 입력값 초기화';});
+bind(186,async()=>{await personal();currentMode='실제 상담 UI·응답 지연 제어';await page.route('**/messages',async r=>{if(r.request().method()==='POST'){await new Promise(x=>setTimeout(x,1500));await r.fulfill({status:503,json:{detail:'QA 지연'}}).catch(()=>{});}else await r.continue();});await page.getByTestId('chat-input').fill('노트북 추천');await page.getByTestId('chat-send').click();await expect(page.getByTestId('chat-send')).toBeDisabled();actual='전송 중 보내기 disabled';});
+for(let n=187;n<=190;n++)bind(n,async()=>{
+ await personal();const d=await chatRequest('예산 150만원 PC를 추천해 주세요');
+ const history=page.locator('.transcript-history');if(await history.count()&&await history.getAttribute('open')===null)await history.locator('summary').click();
+ const answer=page.getByTestId('chat-assistant').last();
+ if(n===187){await expect(answer).toContainText(d.text);actual=d.text;}
+ if(n===188){const at=d.messages.filter(x=>x.role==='assistant').at(-1)?.created_at;if(!at)throw new Blocked('응답 생성 시각 없음');await expect(answer.locator('time')).toHaveAttribute('datetime',at);actual=at;}
+ if(n===189||n===190){if(!d.sources?.length)throw new Blocked('출처 포함 답변이 필요한 케이스이나 실제 응답 출처가 없음');const s=d.sources.find(x=>n===189||/^https:\/\//.test(x.url));if(!s)throw new Blocked('https 출처 없음');if(n===189){await expect(answer).toContainText(s.title);actual=s.title;}else{const link=answer.getByRole('link',{name:s.title,exact:true});const popup=page.waitForEvent('popup');await link.click();const opened=await popup;await opened.waitForLoadState('domcontentloaded').catch(()=>{});expect(opened.url()).toBe(s.url);actual='새 탭 URL '+opened.url();}}
+});
+bind(195,async()=>{await personal();const history=page.locator('.transcript-history');await history.locator('summary').click();await history.locator('summary').click();await expect(history).not.toHaveAttribute('open','');actual='대화 기록 접힘';});
+bind(202,async()=>{await personal();const toggle=page.getByTestId('voice-reply');if(await toggle.isDisabled())throw new Blocked('음성 합성 미지원');if(await toggle.getAttribute('aria-pressed')!=='true')await toggle.click();await toggle.click();await expect(toggle).toHaveAttribute('aria-pressed','false');actual='음성 답 꺼짐';});
+bind(191,async()=>{
+ await personal();currentMode='실제 상담 UI·시험용 출처 응답 제어';const at='2026-12-03T07:00:00Z';
+ await page.route('**/messages',route=>route.request().method()==='POST'?route.fulfill({json:{text:'시험용 답변',sources:[{title:'시험용 정책 문서',url:''}],messages:[{id:1,role:'user',content:'출처를 알려주세요',created_at:at,sources:[]},{id:2,role:'assistant',content:'시험용 답변',created_at:at,sources:[{title:'시험용 정책 문서',url:''}]}]}}):route.continue());
+ await chatRequest('출처를 알려주세요');const h=page.locator('.transcript-history');if(await h.count()&&await h.getAttribute('open')===null)await h.locator('summary').click();const answer=page.getByTestId('chat-assistant').last();await expect(answer).toContainText('시험용 정책 문서');await expect(answer.getByRole('link')).toHaveCount(0);actual='URL 없는 출처 제목을 일반 텍스트로 표시';
+});
+for(const n of [203,204])bind(n,async()=>{
+ currentMode='브라우저 음성 미지원 환경 제어';
+ await context.addInitScript(({n})=>{if(n===203){Object.defineProperty(window,'SpeechRecognition',{value:undefined,configurable:true});Object.defineProperty(window,'webkitSpeechRecognition',{value:undefined,configurable:true});}else{Object.defineProperty(window,'speechSynthesis',{value:undefined,configurable:true});Object.defineProperty(window,'SpeechSynthesisUtterance',{value:undefined,configurable:true});}},{n});
+ await personal();currentMode='브라우저 음성 미지원 환경 제어';if(n===203)await visibleText('글 입력으로 상담할 수 있어요.');else{await expect(page.getByTestId('voice-reply')).toBeDisabled();actual='음성 읽기 미지원: 음성 답 disabled';}
+});
+bind(530,async()=>{await personal();currentMode='메시지 전송 오류 응답 제어';await page.route('**/messages',r=>r.request().method()==='POST'?r.fulfill({status:503,json:{detail:'시험용 메시지 전송 오류'}}):r.continue());await page.getByTestId('chat-input').fill('PC 상담을 도와주세요');await page.getByTestId('chat-send').click();await seen(page.getByRole('alert'));actual=await page.getByRole('alert').innerText();});
+bind(297,async()=>{await business('기업 홈','agent');const restricted=page.getByRole('navigation',{name:'기업 메뉴'}).locator('[aria-label="관리자 전용"]');expect(await restricted.count()).toBeGreaterThan(0);await expect(restricted.first()).toBeVisible();actual='관리자 전용 접근성 표식·잠금 아이콘 표시';});
+for(const n of [196,197,198,199,200,201,525,527])bind(n,async()=>{
+ currentMode='고정 음성 파일 사용 · 실제 Chrome 음성 인식';
+ if(!process.env.FUNCTIONAL_AUDIO_FILE)throw new Blocked('고정 음성 파일 경로 미설정');
+ await personal();await page.getByTestId('voice-mic').click();
+ try{await expect(page.getByTestId('voice-status')).toContainText('듣는 중',{timeout:10000});}catch{throw new Blocked('고정 음성 파일 사용. Chrome 음성 인식 서비스가 듣는 중 상태로 진입하지 않음: '+(await viewText()).slice(-700));}
+ if(n===196){actual='고정 음성 파일 사용 · 듣는 중 표시';return;}
+ if(n===197){await page.getByTestId('voice-mic').click();await expect(page.getByTestId('voice-mic')).toContainText('마이크 켜기');actual='고정 음성 파일 사용 · 마이크 중지';return;}
+ if(n===198){try{await expect(page.getByTestId('voice-transcript')).toContainText(/예산|백오십|150/,{timeout:15000});actual='고정 음성 파일 사용 · 받아쓰기 표시';}catch{throw new Blocked('고정 음성 파일 사용. 받아쓰기 중간 결과를 Chrome에서 받지 못함.');}return;}
+ if(n===199){try{await expect(page.getByTestId('chat-user').last()).toContainText(/예산|백오십|150/,{timeout:20000});actual='고정 음성 파일 사용 · 확정 인식 문장 전송';}catch{throw new Blocked('고정 음성 파일 사용. 확정 인식 문장 수신/전송 미확인.');}return;}
+ throw new Blocked('고정 음성 파일 사용. 해당 읽기/복구 단계의 선행 음성 응답 상태 추가 확인 필요.');
+});
+bind(735,async()=>{await personal();await page.getByTestId('chat-input').fill('가'.repeat(501));expect((await page.getByTestId('chat-input').inputValue()).length).toBeLessThanOrEqual(500);actual='채팅 입력 길이 '+(await page.getByTestId('chat-input').inputValue()).length;});
+bind(736,async()=>{await personal();await page.getByTestId('chat-input').fill('PC 상담을 도와주세요');await page.getByTestId('chat-input').press('Enter');await expect(page.getByTestId('chat-user').last()).toContainText('PC 상담을 도와주세요');actual='Enter로 고객 대화 전송';});

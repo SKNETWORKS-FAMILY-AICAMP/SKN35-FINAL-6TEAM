@@ -276,7 +276,15 @@ def test_catalog_to_design_returns_selected_part_pk(flow):
     }
     services = Mock()
     services.catalog.return_value = [product]
+    services.retrieve.return_value = [hit()]
+    state.update(nodes.retrieve_rag(state, services))
+    assert state["rag_hits"] == [hit()]
     result = nodes.design(state, services)
+    merged = state | result
+    assert merged["rag_hits"] == [hit()]
+    citation = hit()
+    del citation["verification_status"]
+    assert merged["citations"] == [citation]
     flow.begin(
         "상담 조건",
         "카탈로그 조회 어댑터",

@@ -1,0 +1,30 @@
+const sessionCache = new Map();
+const attempted = new Set();
+const openCustomer = qaCustomerLogin;
+const openAdmin = adminLogin;
+async function reuseSession(key, endpoint, url, ready, open) {
+  const account = (await qaCredentials(key))[0];
+  const existing = sessionCache.get(key);
+  if (existing) await context.addCookies(existing.cookies);
+  const response = await context.request.get(baseUrl + endpoint, {timeout:12000});
+  if (response.ok()) {
+    const profile = await response.json();
+    if (existing || profile.login_id === account.id || (key.startsWith('admin_') && Number.isInteger(profile.company_id) && !!profile.company_name)) {
+      await page.goto(existing?.url ?? url);
+      await expect(ready()).toBeVisible({timeout:10000});
+      sessionCache.set(key,{url:page.url(),cookies:await context.cookies(baseUrl+endpoint)});
+      return profile;
+    }
+  }
+  if (attempted.has(key) || response.status() === 429 || response.status() >= 500) {
+    throw new Blocked('기존 세션 확인 HTTP '+response.status());
+  }
+  attempted.add(key);
+  const profile = await open();
+  await expect(ready()).toBeVisible({timeout:12000});
+  sessionCache.set(key,{url:page.url(),cookies:await context.cookies(baseUrl+endpoint)});
+  return profile;
+}
+qaCustomerLogin = (domain='pc') => reuseSession(domain,'/api/customers/'+domain+'/session',baseUrl+'/?storefront='+domain+'#workspace',()=>page.getByTestId('chat-input'),()=>openCustomer(domain));
+loginCustomer = qaCustomerLogin;
+adminLogin = (domain='pc') => reuseSession('admin_'+domain,'/api/'+domain+'-admin/session',baseUrl+'/#admin-'+domain,()=>page.getByRole('heading',{name:'관리자 화면',exact:true}),()=>openAdmin(domain));

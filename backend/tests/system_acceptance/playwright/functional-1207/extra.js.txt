@@ -1,0 +1,103 @@
+candidates=async(fresh=false,budget='3800000')=>{
+ if(!fresh&&cachedCandidate&&!cachedCandidate.page.isClosed()){page=cachedCandidate.page;return cachedCandidate.data;}
+ await review(budget);
+ const plan=page.waitForResponse(r=>r.url().endsWith('/plan')&&r.request().method()==='POST',{timeout:60000});
+ const next=page.waitForResponse(r=>r.url().endsWith('/candidates'),{timeout:90000});next.catch(()=>{});
+ await page.locator('.pc-review .pc-primary').click();const r=await plan;const body=await r.json().catch(()=>({}));currentResponses.push({path:'/plan',status:r.status(),body});
+ if(r.status()!==200)throw new Blocked('설계 선행조건: /plan HTTP '+r.status()+' / '+JSON.stringify(body));
+ const found=await next;if(found.status()!==200)throw new Blocked('후보 조회 HTTP '+found.status());const data=await found.json();await expect(page.locator('.pc-selection')).toBeVisible();if(budget==='3800000')cachedCandidate={page,data};return data;
+};
+bind(366,async()=>{await reset();throw new Blocked('해당 브라우저 테스트 제외');});
+for(let n=104;n<=116;n++)if(!handlers.has('FT-'+String(n).padStart(3,'0')))bind(n,async()=>{await candidates();throw new Blocked('실제 설계·후보 조회 완료. 이 행의 선택 순서·견적 대조 전용 단언은 추가 필요.');});
+for(let n=386;n<=393;n++)bind(n,async()=>{
+ await survey();
+ const budget=page.locator('#pc-budget'),game=page.getByRole('checkbox',{name:/고사양 게임/});
+ if(n===386){await budget.fill('1234567890123');expect((await budget.inputValue()).replace(/\D/g,'').length).toBeLessThanOrEqual(12);actual=await budget.inputValue();}
+ if(n===387){await game.check();await game.uncheck();await expect(game).not.toBeChecked();actual='고사양 게임 선택 해제';}
+ if(n===388){await page.getByLabel('목표 프레임').selectOption('144');await expect(page.getByLabel('목표 프레임')).toHaveValue('144');actual='144';}
+ if(n===389){await page.getByLabel('작업 규모').selectOption('large');await expect(page.getByLabel('작업 규모')).toHaveValue('large');actual='large';}
+ if(n===390){await button('이전으로').click();await seen(page.locator('.pc-type-screen'));}
+ if(n===391){await budget.fill('');await page.locator('.pc-survey button[type=submit]').click();await expect(budget).toBeFocused();actual='예산 공란 제출 후 예산 포커스';}
+ if(n===392){await budget.fill('');await page.locator('.pc-survey button[type=submit]').click();await seen(page.locator('#pc-budget-error'));await budget.fill('1500000');await expect(page.locator('#pc-budget-error')).toHaveCount(0);actual='예산 오류 해제';}
+ if(n===393)await visibleText('원하는 성능');
+});
+const categories=['motherboard','ram','gpu','storage','cooler','psu','case'];
+let qaOwnedResults=[];
+async function ownedSection(category='cpu'){
+ await survey('replacement');const section=page.locator('.pc-owned').filter({has:page.locator('#pc-search-'+category)});const response=page.waitForResponse(r=>r.url().includes('/parts?')&&new URL(r.url()).searchParams.get('category')===category,{timeout:10000});await section.locator('summary').click();qaOwnedResults=await(await response).json();return section;
+}
+for(let n=394;n<=407;n++)bind(n,async()=>{
+ const category=categories[Math.floor((n-394)/2)];const section=await ownedSection(category);
+ if(n%2===1){await page.locator('#pc-manual-'+category).fill('보유 모델');await section.getByRole('button',{name:'추가',exact:true}).click();await expect(section.locator('summary')).toContainText('보유 모델');actual=await section.locator('summary').innerText();}
+ else{
+  // Use the UI's existing result, not an invented product name.
+  const first=section.locator('.pc-search-results button').first();
+  try{await expect(first).toBeVisible({timeout:7000});}catch{throw new Blocked('실제 '+category+' 부품 검색 목록 미확보');}
+  const name=qaOwnedResults[0]?.name;if(!name)throw new Blocked('기존 상품 원본 이름 없음');await page.locator('#pc-search-'+category).fill(name);
+  await expect(section.locator('.pc-search-results')).toContainText(name);actual='실제 '+category+' 검색 결과: '+name;
+ }
+});
+bind(408,async()=>{const s=await ownedSection();await page.locator('#pc-manual-cpu').fill('   ');await expect(s.getByRole('button',{name:'추가',exact:true})).toBeDisabled();actual='직접 입력 공백: 추가 disabled';});
+bind(409,async()=>{const s=await ownedSection();const first=s.locator('.pc-search-results button').first();try{await expect(first).toBeVisible({timeout:7000});}catch{throw new Blocked('실제 CPU 검색 목록 없음');}await first.click();await s.locator('summary').click();await s.getByRole('button',{name:'이 부품 선택 해제'}).click();await seen(page.locator('#pc-search-cpu'));});
+for(let n=410;n<=412;n++)bind(n,async()=>{await survey('replacement');const checks=page.locator('fieldset').getByRole('checkbox');if(n===410){const game=page.getByRole('checkbox',{name:/게임/}).last();await game.check();await page.getByRole('checkbox',{name:'여러 프로그램을 띄우면 느려요'}).check();await expect(game).toBeChecked();actual='게임 문제 유지';}if(n===411){const first=checks.first();await first.check();await first.uncheck();await expect(first).not.toBeChecked();actual='문제 선택 해제';}if(n===412){await page.locator('#pc-problem-note').fill('게임 중 화면이 멈춥니다');await expect(page.locator('#pc-problem-note')).toHaveValue('게임 중 화면이 멈춥니다');actual='게임 중 화면이 멈춥니다';}});
+bind(416,async()=>{await survey('replacement');await expect(page.getByRole('heading',{name:'원하는 성능',exact:true})).toHaveCount(0);actual='원하는 성능 영역 없음';});
+bind(417,async()=>{await validSurvey();await page.getByLabel('목표 해상도').selectOption('qhd');await page.getByLabel('목표 프레임').selectOption('144');await page.getByLabel('작업 규모').selectOption('large');await page.locator('.pc-survey button[type=submit]').click();await expect(page.locator('.pc-review')).toContainText('QHD');await expect(page.locator('.pc-review')).toContainText('144');actual=await page.locator('.pc-review').innerText();});
+for(let n=418;n<=423;n++)bind(n,async()=>{
+ await survey();const dialog=page.locator('.pc-consult-window');
+ if(n===418){await button('크게 보기').click();await button('기본 크기').click();await expect(dialog).toHaveAttribute('data-expanded','false');actual='기본 크기';return;}
+ if(n===419){await page.keyboard.press('Escape');await expect(dialog).not.toBeVisible();actual='Escape로 접힘';return;}
+ if(n===420){await button('설문 창 접기').click();await expect(page.getByRole('button',{name:'설문 계속 작성'})).toBeFocused();actual='설문 계속 작성 포커스';return;}
+ if(n===421){await page.locator('#pc-budget').fill('1500000');await button('설문 창 접기').click();await page.getByRole('button',{name:'설문 계속 작성'}).click();await expect(dialog).toBeVisible();actual='설문 창 재개';return;}
+ const focusable=dialog.locator('button,input,select,textarea,summary,a[href],[tabindex]').filter({visible:true});
+ const usable=await focusable.evaluateAll(els=>els.filter(e=>e.tabIndex>=0&&!e.matches(':disabled')).map(e=>{e.dataset.qaFocus='true';return e.tagName;}));
+ const controls=dialog.locator('[data-qa-focus=true]');
+ if(n===422){await controls.last().focus();await page.keyboard.press('Tab');await expect(controls.first()).toBeFocused();actual='마지막 → 첫 요소';}
+ else{await controls.first().focus();await page.keyboard.press('Shift+Tab');await expect(controls.last()).toBeFocused();actual='첫 → 마지막 요소';}
+});
+for(let n=501;n<=517;n++){
+ if([503,506,509,512].includes(n))continue;
+ bind(n,async()=>{
+ currentMode='시연 데이터·팀 UI';await start('personal');await page.getByRole('button',{name:/개인용 시연으로 시작/}).click();
+ const teams=['상담팀','설계·분석팀','검증팀','견적·주문팀'];const idx=n<=512?Math.floor((n-501)/3):n===517?1:0;
+ const room=page.getByTestId('desk-'+['consultation','design','validation','quotation'][idx]).first();
+ if([502,505,508,511].includes(n)){await room.hover();await seen(page.getByRole('region',{name:teams[idx]+' 미리보기'}));return;}
+ await room.click();const detail=page.locator('.office-focus-overlay');
+ if(n<=512){await seen(page.getByRole('dialog'));await expect(page.getByRole('dialog')).toContainText(teams[idx]);actual=teams[idx]+' 상세 표시';return;}
+ if(n===513){await page.getByRole('navigation',{name:'살펴볼 업무팀'}).getByRole('button',{name:'설계·분석팀',exact:true}).click();await expect(page.getByRole('dialog')).toContainText('설계·분석팀');actual='설계팀 상세';return;}
+ if(n===515)await page.keyboard.press('Escape');else if(n===516)await page.getByRole('dialog').click({position:{x:2,y:2}});else await page.getByRole('button',{name:'업무실 닫기',exact:true}).click();
+ if(n===517){await expect(room).toBeFocused();actual='설계팀 작업실 포커스 복귀';}else{await expect(page.getByRole('dialog')).toHaveCount(0);actual='상세 닫힘';}
+ });
+}
+bind(526,async()=>{await personal();const d=page.locator('details').filter({has:page.locator('summary').filter({hasText:'음성 처리 안내'})});await d.locator('summary').click();await d.locator('summary').click();await expect(d).not.toHaveAttribute('open','');actual='음성 처리 안내 접힘';});
+for(let n=658;n<=663;n++)bind(n,async()=>{
+ await business();const search=page.getByPlaceholder('고객 · 상담 · 인계 검색');
+ if(n===662){await page.keyboard.press('Control+k');await expect(search).toBeFocused();actual='통합 검색 포커스';return;}
+ if(n===663){await page.getByRole('button',{name:/인계 알림/}).click();await expect(page.locator('.header-context')).toContainText('인계');actual=await page.locator('.header-context').innerText();return;}
+ await search.fill(n===661?'qa-no-match':n===660?'시연 배송 일정 확인':'시연 고객 01');const list=page.locator('.b2b-search-results');
+ if(n===658){await expect(list).toContainText('시연 고객 01');actual=await list.innerText();return;}
+ if(n===661){await expect(list).toContainText('없');actual=await list.innerText();return;}
+ await list.getByRole('button').first().click();await seen(page.getByRole('dialog'));
+});
+for(let n=667;n<=669;n++)bind(n,async()=>{await customer();await page.getByRole('button',{name:'고객 차단',exact:true}).click();if(n===667){await seen(page.getByRole('dialog').last().getByRole('textbox'));return;}const input=page.getByRole('dialog').last().getByRole('textbox');await input.fill(n===668?'   ':'가'.repeat(301));if(n===668){await expect(page.getByRole('button',{name:'사유를 남기고 차단'})).toBeDisabled();actual='공백 차단 사유: 버튼 disabled';}else{expect((await input.inputValue()).length).toBeLessThanOrEqual(300);actual='사유 길이 '+(await input.inputValue()).length;}});
+for(let n=679;n<=684;n++)bind(n,async()=>{
+ await business('상품 · 정책');await button('판매 정책').click();
+ const order=page.getByLabel('추천 순서'),brand=page.getByLabel('우선 추천 브랜드');
+ if(n===679){await order.selectOption({label:'선호 브랜드 우선'});await expect(order.locator('option:checked')).toHaveText('선호 브랜드 우선');actual='선호 브랜드 우선';}
+ if(n===680){await brand.selectOption({index:1});await brand.selectOption({label:'지정하지 않음'});await expect(brand.locator('option:checked')).toHaveText('지정하지 않음');actual='브랜드 지정 해제';}
+ if(n===681||n===682){const box=page.getByRole('checkbox',{name:n===681?/호환성 확인 불가/:/BIOS 등 조건부 지원/});await box.uncheck();await box.check();await expect(box).toBeChecked();actual='인계 조건 선택';}
+ if(n===683){const before=await page.locator('.seller-soft-label').filter({hasText:'적용 버전'}).innerText();await order.selectOption({index:1});await button('정책 저장').click();const after=await page.locator('.seller-soft-label').filter({hasText:'적용 버전'}).innerText();expect(Number(after.match(/\d+/)[0])).toBe(Number(before.match(/\d+/)[0])+1);actual=before+' → '+after;}
+ if(n===684){await button('정책 저장').click();await order.selectOption({index:1});await visibleText('저장');actual=await page.locator('main').innerText();}
+});
+for(let n=695;n<=704;n++)bind(n,async()=>{
+ await business();await button('3분 발표 모드 시작').click();const p=page.getByRole('region',{name:'발표 모드'});
+ if(n===695){await expect(p).toContainText('발표 1 /');actual='발표 1단계';}
+ if(n===696){await p.getByRole('button',{name:/다음 단계/}).click();await expect(p).toContainText('상품 DB');actual=await p.innerText();}
+ if(n===697){await p.getByRole('button',{name:/다음 단계/}).click();await p.getByRole('button',{name:'이전',exact:true}).click();await expect(p).toContainText('발표 1 /');actual='발표 1단계';}
+ if(n===698){await p.getByRole('navigation',{name:'발표 단계'}).getByRole('button').nth(3).click();await expect(p).toContainText('손님 상담');actual=await p.innerText();}
+ if(n===699){await p.getByRole('button',{name:'시간 일시정지'}).click();const t=await p.locator('time').innerText();await page.waitForTimeout(1200);await expect(p.locator('time')).toHaveText(t);actual='시간 정지 '+t;}
+ if(n===700){await p.getByRole('button',{name:'시간 일시정지'}).click();const t=await p.locator('time').innerText();await p.getByRole('button',{name:'시간 재개'}).click();await expect(p.locator('time')).not.toHaveText(t,{timeout:3000});actual='시간 재개';}
+ if(n===701){await expect(p.getByRole('button',{name:'이전',exact:true})).toBeDisabled();actual='이전 disabled';}
+ if(n===702){await p.getByRole('navigation',{name:'발표 단계'}).getByRole('button').last().click();await expect(p.getByRole('button',{name:/다음 단계/})).toBeDisabled();actual='다음 단계 disabled';}
+ if(n===703){await p.getByRole('button',{name:'기업 시연 가입 절차 보기'}).click();await seen(page.getByRole('form',{name:'기업용 로그인'}));}
+ if(n===704){await p.getByRole('button',{name:'발표 종료'}).click();await seen(button('3분 발표 모드 시작'));}
+});
