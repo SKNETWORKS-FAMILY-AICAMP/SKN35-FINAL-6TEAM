@@ -107,6 +107,9 @@ PER_EPOCH=$(((SAMPLES + BATCH * ACCUM - 1) / (BATCH * ACCUM)))
 STEPS=$((PER_EPOCH * EPOCHS))
 WARMUP=$((STEPS / 10))
 LAST_DUP=$(printf 'step_%07d' $((STEPS - 1)))  # 마지막 직전 저장은 마지막과 같아서 평가하지 않는다
+# PyYAML 은 1e-4 처럼 점이 없는 지수 표기를 글자로 읽는다. 학습기의 AdamW 가 글자를 받아 멈췄다(2026-12-18). 소수로 적는다.
+LR_DEC=$(python3 -c 'import sys; s = f"{float(sys.argv[1]):.12f}".rstrip("0"); print(s + "0" if s.endswith(".") else s)' "$LR") \
+  || { note config fail; exit 1; }
 
 cat > "$RUN_DIR/config.yaml" <<EOF
 pretrained_path: $VOXCPM2_PATH
@@ -121,7 +124,7 @@ num_iters: $STEPS
 log_interval: 5
 valid_interval: 100000000
 save_interval: $PER_EPOCH
-learning_rate: $LR
+learning_rate: $LR_DEC
 weight_decay: 0.01
 warmup_steps: $WARMUP
 max_steps: $STEPS
@@ -142,6 +145,17 @@ lora:
 EOF
 printf '{"run":"%s","target":"%s","samples":%s,"per_epoch":%s,"steps":%s,"model_rev":"%s","train_sha256":"%s"}\n' \
   "$RUN" "$TARGET" "$SAMPLES" "$PER_EPOCH" "$STEPS" "$MODEL_REV" "$TRAIN_SHA" > "$RUN_DIR/run.json"
+# 학습기가 읽는 그대로(PyYAML) 다시 읽어 숫자 칸이 숫자인지 본다. GPU 학습을 시작하기 전에 멈추려는 것이다.
+py vox -c '
+import sys, yaml
+c = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
+floats = ["learning_rate", "weight_decay", "max_grad_norm"]
+ints = ["sample_rate", "batch_size", "grad_accum_steps", "num_iters", "save_interval", "warmup_steps", "max_steps"]
+bad = [k for k in floats if not isinstance(c[k], float)] + [k for k in ints if not isinstance(c[k], int)]
+bad += ["lora." + k for k in ("r", "alpha") if not isinstance(c["lora"][k], (int, float))]
+print(c["learning_rate"], c["num_iters"], c["lora"])
+sys.exit("숫자가 아닌 칸: " + ", ".join(bad) if bad else 0)
+' "$RUN_DIR/config.yaml" > "$L/config.log" 2>&1 && note config ok || { note config fail; exit 1; }
 
 extend $((STEPS * 30 + 1800))
 note train start
