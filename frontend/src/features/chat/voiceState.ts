@@ -212,8 +212,18 @@ export type VoiceAction =
   | { type: "recognition_retry"; recognitionId: number }
   /** 음성 인식이 잠깐 끊겨 attempt 번째로 다시 켜기를 기다립니다. */
   | { type: "retry_wait"; recognitionId: number; attempt: number; max: number }
-  /** echo 는 훅이 방금 읽은 문장과 견줘 정합니다(스피커 소리로 보이면 보내지 않음). */
-  | { type: "silence"; recognitionId: number; deadline: number; now: number; echo?: boolean }
+  /**
+   * echo 는 훅이 방금 읽은 문장과 견줘 정합니다(스피커 소리로 보이면 보내지 않음).
+   * confirming 은 화면이 말로 한 승인·결제를 다시 묻고 답을 기다리는지입니다(localTurn).
+   */
+  | {
+      type: "silence";
+      recognitionId: number;
+      deadline: number;
+      now: number;
+      echo?: boolean;
+      confirming?: boolean;
+    }
   | { type: "manual_send" }
   | { type: "ack_due"; turnId: number; text: string }
   | { type: "reply"; text: string; sentences?: string[] }
@@ -233,8 +243,8 @@ export type VoiceAction =
   | { type: "disabled" }
   /** 대화 칸이 잠깐 잠김(설계 수정 중 등). 듣던 말만 비우고 마이크·읽기 설정과 기다리던 답은 그대로 둡니다. */
   | { type: "hold" }
-  /** 서버 받아쓰기(누르고 말하기)로 받은 글을 한 턴으로 보냅니다. */
-  | { type: "spoken"; text: string; now: number }
+  /** 서버 받아쓰기(누르고 말하기)로 받은 글을 한 턴으로 보냅니다. confirming 은 silence 와 같습니다. */
+  | { type: "spoken"; text: string; now: number; confirming?: boolean }
   | { type: "progress_due"; turnId: number }
   | { type: "reply_late"; turnId: number }
   | { type: "notice"; text: string | null }
@@ -350,14 +360,23 @@ function sendQueued(state: VoiceState, queued: QueuedTurn): VoiceState {
   };
 }
 
-/** 평소 듣는 중에 서버로 보내지 않고 바로 처리하는 짧은 말. 해당하지 않으면 null. */
-function localTurn(state: VoiceState, intent: TurnIntent | null): VoiceState | null {
+/**
+ * 평소 듣는 중에 서버로 보내지 않고 바로 처리하는 짧은 말. 해당하지 않으면 null.
+ * confirming: 화면이 말로 한 승인·결제를 다시 묻고 답을 기다리는 중. 이때 '잠깐만요', '그만', '고마워요'를 여기서
+ * 버리면 확인이 남아 다음 '응'에 실행되므로 보내서 확인의 답으로 씁니다. '다시 말해 줘'는 질문을 다시 읽습니다.
+ */
+function localTurn(
+  state: VoiceState,
+  intent: TurnIntent | null,
+  confirming = false,
+): VoiceState | null {
   if (intent === "repeat") {
     const dropped = drop(state, null);
     if (!state.lastReply.length) return { ...dropped, notice: NOTHING_TO_REPEAT };
     if (!state.speechEnabled) return { ...dropped, notice: SPEECH_OFF_REPEAT };
     return sayAgain(dropped, state.lastReply);
   }
+  if (confirming) return null;
   // 끼어들기로 읽기를 멈춘 뒤 들린 '그만'은 이미 처리됐습니다. 서버로 보내지 않습니다.
   if (intent === "stop") return { ...drop(state, null), interruption: "stopped" };
   if (intent === "thanks") return sayFixed(drop(state, THANKS_TEXT), THANKS_TEXT, "content");
@@ -633,7 +652,7 @@ export function createVoiceReducer(policy: EndpointPolicy) {
         if (action.echo) return drop(state);
         const intent = turnIntent(state.finalText);
         if (state.awaitingReply) return waitTurn(state, intent, action.now);
-        const local = localTurn(state, intent);
+        const local = localTurn(state, intent, action.confirming);
         if (local) return local;
         if (state.finalText.length > 500) return fail(state, LENGTH_ERROR, "recognition", true);
         const turnId = state.turnId + 1;
@@ -856,7 +875,11 @@ export function createVoiceReducer(policy: EndpointPolicy) {
       case "spoken": {
         const text = action.text.trim();
         if (!text || state.awaitingReply) return state;
-        const local = localTurn({ ...state, error: null, errorKind: null }, turnIntent(text));
+        const local = localTurn(
+          { ...state, error: null, errorKind: null },
+          turnIntent(text),
+          action.confirming,
+        );
         if (local) return local;
         if (text.length > 500) return fail(state, LENGTH_ERROR, "recognition", true);
         const turnId = state.turnId + 1;

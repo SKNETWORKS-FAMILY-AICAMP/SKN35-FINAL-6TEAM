@@ -31,6 +31,13 @@ import {
 import type { Team } from "../../api/client";
 import { currentQuickReplies, type ChatState } from "./chatState";
 import {
+  awaitingSpokenConfirm,
+  confirmQuestion,
+  settleSpokenConfirm,
+  spokenConfirmKind,
+  type SpokenConfirm,
+} from "./spokenConfirm";
+import {
   consoleDisplay,
   mergeTranscript,
   workingTeam,
@@ -200,24 +207,52 @@ export function ChatPanel({
   const activeCommand = controls?.active;
   const speechScope = useRef<object | null>(null);
   const typedScope = useRef<object | null>(null);
+  /** 말로 한 승인·결제를 다시 묻고 답을 기다리는 중. 다음 입력 하나로 풀립니다. */
+  const spokenConfirm = useRef<SpokenConfirm | null>(null);
   const captureSpeechScope = useCallback(() => {
     speechScope.current = activeCommand?.current?.scope ?? null;
   }, [activeCommand]);
+  const awaitingConfirm = useCallback(
+    () => awaitingSpokenConfirm(spokenConfirm.current, Date.now()),
+    [],
+  );
   async function send(input: string, chip: QuickReplyIn | null, spoken: boolean) {
-    if (paused) return "변경한 조건으로 설계 중입니다. 새 후보가 나오면 선택해 주세요.";
+    if (paused) {
+      spokenConfirm.current = null;
+      return "변경한 조건으로 설계 중입니다. 새 후보가 나오면 선택해 주세요.";
+    }
     if (commandPending.current) return;
-    const text = commandText(input);
+    let text = commandText(input);
     const modal = document.querySelector("dialog[open]:modal");
     const canAct = !modal || (controls?.inputHost && modal.contains(controls.inputHost));
-    const changed =
-      (spoken ? speechScope.current : typedScope.current) !==
-      (activeCommand?.current?.scope ?? null);
+    const scope = activeCommand?.current?.scope ?? null;
+    const changed = (spoken ? speechScope.current : typedScope.current) !== scope;
+    // 말로 한 승인·결제를 다시 물었으면 이 말이 그 답인지 먼저 봅니다. 물음은 다음 입력 하나에만 씁니다.
+    const settled = settleSpokenConfirm(spokenConfirm.current, {
+      text,
+      chip: chip !== null,
+      now: Date.now(),
+      scope,
+    });
+    spokenConfirm.current = null;
+    if (settled.type === "run") text = settled.command;
+    // 말로 한 승인·결제는 바로 실행하지 않고 한 번 더 묻습니다. 글 입력과 선택지는 묻지 않습니다.
+    const ask =
+      settled.type === "none" && spoken && !chip && !changed && canAct && activeCommand?.current
+        ? spokenConfirmKind(text)
+        : null;
+    if (ask) spokenConfirm.current = { command: text, kind: ask, scope, askedAt: Date.now() };
     const action =
-      !chip && changed
-        ? "입력하는 동안 화면이 바뀌었습니다. 현재 후보나 견적을 확인하고 다시 말씀해 주세요."
-        : canAct
-          ? (activeCommand?.current?.run(text) ?? (!modal ? onWorkspaceCommand?.(text) : undefined))
-          : undefined;
+      settled.type === "reply"
+        ? settled.text
+        : ask
+          ? confirmQuestion(ask, text)
+          : !chip && changed
+            ? "입력하는 동안 화면이 바뀌었습니다. 현재 후보나 견적을 확인하고 다시 말씀해 주세요."
+            : canAct
+              ? (activeCommand?.current?.run(text) ??
+                (!modal ? onWorkspaceCommand?.(text) : undefined))
+              : undefined;
     const reply =
       action ??
       (controls && (approval.test(text) || payment.test(text))
@@ -260,6 +295,7 @@ export function ChatPanel({
     chat: state,
     onSend: send,
     onSpeechStart: captureSpeechScope,
+    awaitingConfirm,
     disabled,
     // 설계 수정 중과 화면 명령이 도는 동안에는 듣지 않습니다. 그사이 한 말은 바뀐 화면에서 막히기 때문입니다.
     paused: paused || executing,
