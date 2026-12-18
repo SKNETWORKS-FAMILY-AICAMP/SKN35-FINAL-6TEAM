@@ -117,6 +117,27 @@ describe("상담 전사 화면", () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
+  it("끼어들기 스위치는 음성 답 스위치 옆에 있고, 처음 값은 엔진 설정을 따른다(기본 끔)", () => {
+    const switchOf = (markup: string) =>
+      markup.match(/<button[^>]*data-testid="voice-barge-in"[^>]*>/)?.[0] ?? "";
+    const plain = renderToStaticMarkup(
+      createElement(ChatPanel, { state, disabled: false, onSend: () => {} }),
+    );
+    expect(switchOf(plain)).toContain('aria-pressed="false"');
+    expect(plain.indexOf('data-testid="voice-barge-in"')).toBeLessThan(
+      plain.indexOf('data-testid="voice-reply"'),
+    );
+    const on = renderToStaticMarkup(
+      createElement(ChatPanel, {
+        state,
+        disabled: false,
+        onSend: () => {},
+        voiceEngine: { bargeIn: true },
+      }),
+    );
+    expect(switchOf(on)).toContain('aria-pressed="true"');
+  });
+
   it("실서버 화면은 팀 기록이 없으면 기존 대화 흐름 그대로이고 시연 문구를 싣지 않는다", () => {
     const markup = renderToStaticMarkup(
       createElement(ChatPanel, { state, disabled: false, onSend: () => {} }),
@@ -129,7 +150,9 @@ describe("상담 전사 화면", () => {
     expect(markup).toContain('data-testid="voice-reply"');
     expect(markup).toContain('data-variant="primary"');
     expect(markup).toContain('placeholder="예: 노트북 추천, 예산 300만 원"');
-    expect(markup).toContain("음성 상담 대기");
+    // 고객 말에 답이 와 있으니 다음 말을 기다립니다.
+    expect(markup).toContain("추가 질문 대기");
+    expect(markup).toContain('data-status="awaiting"');
     expect(markup).toContain("녹음 파일은 만들거나 저장하지 않습니다");
     expect(markup).not.toContain("시연 대본입니다");
   });
@@ -144,18 +167,48 @@ describe("상담 전사 화면", () => {
           ...props,
         }),
       );
+    expect(render({})).toContain("음성 상담 대기");
     const working = render({ officeRunStatus: "running" });
     expect(working).toContain('data-display="working"');
-    expect(working).toContain("팀이 작업 중이에요");
+    expect(working).toContain('data-status="working"');
+    expect(working).toContain("에이전트 작업 중");
     expect(working).not.toContain("음성 상담 대기");
-    expect(render({ officeRunStatus: "pending" })).toContain("팀이 작업 중이에요");
-    expect(render({ officeRunStatus: "needs_input" })).toContain("고객 확인을 기다려요");
+    expect(render({ officeRunStatus: "pending" })).toContain("에이전트 작업 중");
+    const team = render({
+      officeRunStatus: "running",
+      officeTeams: {
+        design: { status: "running", message: "CPU 후보를 찾는 중", activeTasks: 1, log: [] },
+      },
+    });
+    expect(team).toContain("설계·분석팀 작업 중");
+    expect(team).toContain("CPU 후보를 찾는 중");
+    expect(render({ officeRunStatus: "needs_input" })).toContain("추가 질문 대기");
     const done = render({ officeRunStatus: "completed" });
     expect(done).toContain('data-display="done"');
-    expect(done).toContain("답변 준비됨");
+    expect(done).toContain("추가 질문 대기");
     expect(done).toContain('data-phase="idle"');
     expect(done).toContain('data-variant="primary"');
     expect(done).toContain('placeholder="예: 노트북 추천, 예산 300만 원"');
+  });
+
+  it("첫 화면의 대화 기록은 고객이 말을 꺼낸 뒤에는 접어 두지 않는다", () => {
+    const render = (chat: Parameters<typeof ChatPanel>[0]["state"]) =>
+      renderToStaticMarkup(
+        createElement(ChatPanel, {
+          state: chat,
+          disabled: false,
+          onSend: () => {},
+          compactWelcome: true,
+        }),
+      );
+    const greeting = state.messages.filter((message) => message.role === "assistant");
+    expect(render({ messages: greeting, pending: null, error: null })).toContain(
+      '<details class="transcript-history">',
+    );
+    expect(render({ messages: greeting, pending: "노트북 추천", error: null })).toContain(
+      '<div class="transcript-history">',
+    );
+    expect(render(state)).toContain('<div class="transcript-history">');
   });
 
   it("영문 장식 라벨과 내부 용어를 화면 글자에 싣지 않는다", () => {

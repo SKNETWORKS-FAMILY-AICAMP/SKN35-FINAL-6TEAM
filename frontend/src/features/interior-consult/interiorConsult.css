@@ -25,7 +25,8 @@
   flex-direction: column;
   gap: 16px;
   min-width: 0;
-  max-height: calc(100svh - 32px);
+  /* 처음 화면에서는 머리말(약 144px) 아래에서 시작한다. 그 자리에서도 음성 칸과 입력칸이 보이도록 높이를 잡는다 */
+  max-height: calc(100svh - 160px);
 }
 
 /* 오른쪽: 방 */
@@ -1029,6 +1030,10 @@
     margin: 12px -14px -18px;
     padding: 10px 14px;
     border-radius: 0 0 16px 16px;
+  }
+  /* 아래쪽 음성 줄(높이 46px, 메뉴 띠 위 70px)이 떠 있으면 합계 띠를 그 위로 올려 가리지 않는다 */
+  body:has(.voice-bar[data-placement="dock"]) .ic-sum {
+    bottom: calc(124px + env(safe-area-inset-bottom));
   }
   .ic-sum > p {
     flex: 1 1 0;
