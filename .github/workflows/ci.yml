@@ -241,12 +241,10 @@ jobs:
         run: exit 1
       - uses: actions/checkout@v7
         with:
-          # 커밋 범위 검사에는 부모 이력이 필요하다. 작업 트리에는 규칙 파일만 받는다.
+          # 커밋 범위 검사에는 부모 이력이 필요하다.
+          # sparse-checkout 을 쓰면 파일 내용이 없는 부분 클론(--filter=blob:none)이 되고,
+          # dev 를 여러 번 합친 PR 에서 --remerge-diff 가 서버에 없는 개체를 요청하다 멈춘다. 그래서 전체를 받는다.
           fetch-depth: ${{ github.event_name == 'workflow_dispatch' && 2 || needs.changes.outputs.revisions == 'snapshot' && 1 || 0 }}
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /.gitleaks.toml
-            /.gitleaksignore
       - name: gitleaks 설치 (체크섬 확인)
         working-directory: ${{ runner.temp }}
         run: |
