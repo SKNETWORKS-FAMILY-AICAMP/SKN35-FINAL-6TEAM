@@ -3,6 +3,7 @@
 from contextlib import closing
 
 from app.db.connection import get_connection
+from app.db.reference_quotes import ReferenceQuoteConflict
 from app.domains.hardware.pc_consultation.parts_db import SHOP_COMPANY_ID, SHOP_SOURCE
 
 _SCOPE = """
@@ -15,6 +16,39 @@ _SCOPE = """
 
 class StockConflict(Exception):
     """The quantity changed after the administrator read it."""
+
+
+def deduct_purchase_stock(cursor, company_id: int, items):
+    """Use the receipt transaction and lock overlapping baskets in the same order."""
+    for item in sorted(items, key=lambda line: line.part_id):
+        if item.quantity < 1:
+            raise ReferenceQuoteConflict("구매 수량을 확인해 주세요.")
+        # Only bundled and reused CPU coolers have a zero price in a server quote.
+        if item.category == "cooler" and item.unit_price == 0:
+            continue
+        cursor.execute(
+            "UPDATE parts p JOIN (SELECT %s AS company_id, %s AS source) shop"
+            " ON p.specs->>'$._provenance.source'=shop.source"
+            " SET p.stock_quantity=p.stock_quantity-%s"
+            " WHERE shop.company_id=%s AND p.part_id=%s"
+            " AND p.specs->>'$._provenance.source_key'=%s AND p.current_price=%s"
+            " AND p.stock_quantity>=%s",
+            (
+                SHOP_COMPANY_ID,
+                SHOP_SOURCE,
+                item.quantity,
+                company_id,
+                item.part_id,
+                item.source_key,
+                item.unit_price,
+                item.quantity,
+            ),
+        )
+        if cursor.rowcount != 1:
+            raise ReferenceQuoteConflict(
+                f"{item.part_name_snapshot}의 재고가 부족하거나 가격이 변경됐습니다. "
+                "부품을 다시 선택해 주세요."
+            )
 
 
 def _stock_part(row):

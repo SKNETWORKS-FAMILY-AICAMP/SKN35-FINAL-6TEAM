@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 from collections.abc import Iterator, Sequence
 from contextlib import ExitStack, closing, contextmanager
 from dataclasses import dataclass
@@ -34,6 +35,7 @@ COLLECTION = "buildwise_interior_consultation"
 _CONSULTATION = "침실 상담"
 _LAYOUT_REFERENCE = "배치 테스트 참고"
 _SOURCE_CHECKED = "source_checked"
+PULL_OUT_COMPARTMENT = re.compile(r"칸(?:을|은|도)\s*(?:잡아)?당[기겨길]")
 _LOG = logging.getLogger(__name__)
 
 
@@ -250,6 +252,9 @@ class ConsultationRetriever:
         }
         if topics:
             filters["topic"] = topics
+        elif "서랍" not in query and PULL_OUT_COMPARTMENT.search(query):
+            # 수납칸을 당기는 표현이 앞선 대화의 의자 이동으로 검색되는 것을 줄인다.
+            query += " 서랍 개폐"
         fetch_limit = max(limit * 4, 12) if self._reranker is not None else limit
         if self._embedder is None:
             points = self._store.evidence_points(filters)

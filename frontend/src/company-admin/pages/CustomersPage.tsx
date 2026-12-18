@@ -271,15 +271,19 @@ function Detail({ userId, staff, go, onError, toast, onChanged }: DetailProps) {
             <li key={q.quote_id}>
               <details>
                 <summary>
-                  <b>견적 {q.quote_id}번</b>
+                  <b>{typeof q.quote_id === "number" ? `견적 ${q.quote_id}번` : "결제 영수증"}</b>
                   <span>{won(q.total_amount)}</span>
                   <small>
-                    {when(q.paid_at)} · 부품 {q.items.length}종
+                    {when(q.paid_at)} · 상품 {q.items.length}종
                   </small>
                 </summary>
                 <p className="culine">
-                  {q.consultation_type === "NEW_BUILD" ? "신규 조립" : "업그레이드"} ·{" "}
-                  {q.payment_reference}
+                  {q.consultation_type === "FURNITURE"
+                    ? "가구"
+                    : q.consultation_type === "NEW_BUILD"
+                      ? "신규 조립"
+                      : "업그레이드"}{" "}
+                  · {q.payment_reference}
                 </p>
                 <table className="sltable">
                   <tbody>
@@ -294,13 +298,15 @@ function Detail({ userId, staff, go, onError, toast, onChanged }: DetailProps) {
                   </tbody>
                 </table>
               </details>
-              <button
-                type="button"
-                className="lnk"
-                onClick={() => go("runs", `?quote=${q.quote_id}`)}
-              >
-                처리 상태 보기
-              </button>
+              {typeof q.quote_id === "number" && (
+                <button
+                  type="button"
+                  className="lnk"
+                  onClick={() => go("runs", `?quote=${q.quote_id}`)}
+                >
+                  처리 상태 보기
+                </button>
+              )}
             </li>
           ))}
         </ul>
