@@ -222,7 +222,8 @@ def follow(
     while clock() - started < max_hours * 3600:
         try:
             rows = listing(base, token)
-        except SystemExit as exc:
+        except (SystemExit, urllib.error.HTTPError) as exc:
+            # 파드가 막 켜져 창구가 아직 없거나 지워진 뒤에는 프록시가 404 를 돌려준다. 끊김과 같게 보고 기다린다.
             log("list-failed", error=str(exc))
             if clock() - last_ok >= give_up_minutes * 60:
                 log("gave-up")
@@ -239,7 +240,7 @@ def follow(
             if not (local.exists() and sha256_of(local) == sha):
                 try:
                     get(base, token, name, local)
-                except SystemExit as exc:
+                except (SystemExit, urllib.error.HTTPError) as exc:
                     log("get-failed", name=name, error=str(exc))
                     part = local.with_name(local.name + ".part")
                     if "불일치" in str(exc) and part.exists():

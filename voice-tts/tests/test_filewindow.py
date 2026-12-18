@@ -190,3 +190,20 @@ def test_follow_gives_up_when_the_window_is_gone(monkeypatch, tmp_path):
     server.server_close()
     code = transfer.follow(gone, TOKEN, tmp_path / "local", interval=0, give_up_minutes=0, sleep=lambda _s: None)
     assert code == 2
+
+
+def test_follow_waits_through_404_while_the_pod_starts(monkeypatch, tmp_path):
+    calls = []
+
+    def starting(base, token):
+        calls.append(base)
+        raise urllib.error.HTTPError(f"{base}/list", 404, "Not Found", {}, None)
+
+    monkeypatch.setattr(transfer, "listing", starting)
+    ticks = iter(range(0, 100_000, 600))
+    code = transfer.follow(
+        "http://pod", TOKEN, tmp_path / "local", interval=0, give_up_minutes=30,
+        sleep=lambda _s: None, clock=lambda: next(ticks),
+    )  # fmt: skip
+    assert code == 2
+    assert len(calls) > 1
