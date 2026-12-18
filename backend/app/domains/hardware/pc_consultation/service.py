@@ -79,7 +79,10 @@ def plan(survey):
     rows = _resolve(_read(part_ids=owned.values()), owned) if owned else {}
     design = designer.design(survey, rows)
     market = _read(include_market=True, survey={**survey, "_design": design})
-    prices = {row["category"]: row["price"] for row in market.parts}
+    prices = {}
+    for row in market.parts:
+        role, price = row["category"], row["price"]
+        prices[role] = min(prices.get(role, price), price)
     if market.platform_prices is not None:
         if not market.platform_prices:
             raise InputError(
@@ -97,13 +100,25 @@ def plan(survey):
             f"현재 설계의 호환 조합과 나머지 부품의 최저가 합계는 {minimum_total:,}원입니다. "
             "총예산이나 목표 성능을 조정해 주세요."
         )
+    locked = {}
+    if survey["mode"] == "new" and "gpu" in roles:
+        plan = quote_answers.budget_plan("", survey.get("_history", []), survey["budget"])
+        if amount := plan.get("confirmed_gpu_krw"):
+            other_minimum = minimum_total - prices["gpu"]
+            if amount < prices["gpu"] or amount + other_minimum > survey["budget"]:
+                raise InputError(
+                    f"확정한 그래픽카드 예산은 {amount:,}원입니다. "
+                    f"그래픽카드 최저가 {prices['gpu']:,}원과 나머지 부품 최소 비용 "
+                    f"{other_minimum:,}원을 고려해 그래픽카드 예산이나 총예산을 조정해 주세요."
+                )
+            locked["gpu"] = amount
     survey["_design"] = design
     return {
         "steps": roles,
         "reasons": design["reasons"],
         "criteria": [],
         "allocations": flow.allocations(
-            survey["budget"], roles, design["weights"], minimums=design["minimum_prices"]
+            survey["budget"], roles, design["weights"], locked, minimums=design["minimum_prices"]
         ),
     }
 
@@ -427,7 +442,11 @@ def candidates(
     if (
         is_new
         and "case" not in known
-        and (role == "psu" or (role == "cooler" and {"motherboard", "gpu"} <= known.keys()))
+        and (
+            role == "psu"
+            or (role == "cooler" and {"motherboard", "gpu"} <= known.keys())
+            or (role == "gpu" and {"cpu", "motherboard", "ram"} <= known.keys())
+        )
     ):
         # Include both endpoints of any catalog conflict in the lookahead.
         case_catalog = _read(
@@ -871,6 +890,39 @@ def _purchase_items(survey, rows, buy):
     ]
 
 
+def _compatibility_answer(question, checks, rows):
+    """For a direct status request, report existing checks without a model's verdict."""
+    if not re.search(
+        r"호환|지원하|지원되|장착\s*가능|맞나요", question
+    ) or quote_answers.hypothetical(question):
+        return None
+    if re.search(r"cpu|프로세서", question, re.I) and re.search(r"보드|소켓", question):
+        if not {"cpu", "motherboard"} <= rows.keys() or re.search(
+            r"\d{3}|바꿔|교체|메모리|램|쿨러|그래픽", question
+        ):
+            return None
+        subject = "현재 CPU와 메인보드의 호환성"
+        relevant = [c for c in checks if c["check_type"] == "CPU_SUPPORT"]
+    elif re.search(r"이\s*조합|현재\s*구성|전체\s*부품|지금\s*선택한\s*부품", question):
+        subject = "현재 선택한 부품의 호환성"
+        relevant = [c for c in checks if c["result"] != "PASS"]
+    else:
+        return None
+    labels = {
+        "FAIL": "호환 불가",
+        "UNKNOWN": "확인 필요",
+        "CONDITIONAL": "조건부 지원",
+        "PASS": "지원 확인",
+    }
+    for status, label in labels.items():
+        if check := next((c for c in relevant if c["result"] == status), None):
+            return {
+                "text": f"{subject} 검사 결과는 ‘{label}’입니다. {check['reason']}",
+                "sources": check.get("sources", []),
+            }
+    return None
+
+
 def chat(question, survey, selected, history, shortlists=None, *, store_policy=None):
     if not isinstance(question, str) or not question.strip():
         raise InputError("상담 질문을 입력해 주세요.")
@@ -886,6 +938,10 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
         return advisor.advise(question, {**context, "store_policy": store_policy}, history)
     if advisor.seller_topic(question):
         return advisor.advise(question, context, history)
+    if recall := quote_answers.recalled_budget(question, history, context.get("budget_krw")):
+        return {"text": recall, "sources": []}
+    if preview and (answer := quote_answers.survey_answer(question, survey["budget"], history)):
+        return {"text": answer, "sources": []}
     asks_progress = survey and quote_answers.asks_for_progress(question)
     shortlist = next(reversed(shortlists.values())) if shortlists else {}
     can_apply = bool(survey and not preview and shortlist.get("shown"))
@@ -901,7 +957,12 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
     filters = {}
     if switch and not preview:
         filters["cpu"] = "Intel" if switch["target"].lower() in {"intel", "인텔"} else "AMD"
-    elif not preview and (can_apply or not asks_progress) and designer.enabled():
+    elif (
+        not preview
+        and not quote_answers.hypothetical(question)
+        and (can_apply or not asks_progress)
+        and designer.enabled()
+    ):
         preference = designer.generate(
             designer.Preference,
             "고객이 특정 부품의 브랜드나 성능 하한을 변경하라고 명시한 경우만 category와 "
@@ -968,6 +1029,8 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
         checks = _raw_checks(cooling.check_rows(rows, survey), snapshot)
         if survey.get("_fans"):
             checks.append(cooling.case_fit(rows, survey["_fans"]))
+        if answer := _compatibility_answer(question, checks, rows):
+            return answer
         documents = {s["chunk_key"]: s for c in checks for s in c.get("sources", ())}
         context.update(
             {

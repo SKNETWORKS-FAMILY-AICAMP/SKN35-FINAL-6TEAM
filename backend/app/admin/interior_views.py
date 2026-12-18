@@ -20,4 +20,4 @@ def records(kind: str, staff=Depends(current_staff), db=Depends(get_db)):
     else:
         query = "SELECT payload FROM admin_interior_records WHERE kind=? ORDER BY source_id"
         params = (kind,)
-    return [store.loads(row[0], {}) for row in db.execute(query, params)]
+    return [store.loads(row[0], {}) for row in db.execute(query, params).fetchall()]

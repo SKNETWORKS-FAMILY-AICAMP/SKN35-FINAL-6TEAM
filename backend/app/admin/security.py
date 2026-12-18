@@ -117,8 +117,15 @@ def get_db():
         connection.close()
 
 
-def current_staff(request: Request, db=Depends(get_db)) -> dict:
-    staff = staff_for_token(db, request.cookies.get(session_cookie()))
+def _staff_token(request: Request) -> str:
+    token = request.cookies.get(session_cookie())
+    if not token:
+        raise HTTPException(401, "로그인이 필요합니다.")
+    return token
+
+
+def current_staff(token: str = Depends(_staff_token), db=Depends(get_db)) -> dict:
+    staff = staff_for_token(db, token)
     if staff is None:
         raise HTTPException(401, "로그인이 필요합니다.")
     return staff
