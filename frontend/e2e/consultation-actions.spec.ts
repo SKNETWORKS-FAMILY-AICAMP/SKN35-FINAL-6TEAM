@@ -66,8 +66,24 @@ test("PC 음성·채팅·버튼이 같은 구성으로 견적 승인과 모의 �
   await sayOrType(page, "승인할게");
   if (await dialog.getByRole("checkbox").isVisible()) await sayOrType(page, "조건에 동의할게");
   await expect(page.getByRole("heading", { name: "선택하신 견적을 승인했어요." })).toBeVisible();
+  // 말로 한 결제는 한 번 더 묻고, 분명한 '네'에만 실행한다.
+  const feedback = page.locator(".screen-command-feedback");
+  const paid = page.getByRole("dialog", { name: "결제가 성공적으로 되었습니다!" });
   await sayOrType(page, "결제할게", true);
-  await expect(page.getByRole("dialog", { name: "결제가 성공적으로 되었습니다!" })).toBeVisible();
+  await expect(feedback).toContainText("정말 이 견적으로 결제할까요?");
+  await sayOrType(page, "아니요", true);
+  await expect(feedback).toContainText("결제하지 않았어요.");
+  await expect(paid).toHaveCount(0);
+  // 평소 음성 엔진이 바로 처리하는 '잠깐만요'도 묻는 동안에는 거절로 받는다.
+  await sayOrType(page, "결제할게", true);
+  await expect(feedback).toContainText("정말 이 견적으로 결제할까요?");
+  await sayOrType(page, "잠깐만요", true);
+  await expect(feedback).toContainText("결제하지 않았어요.");
+  await expect(paid).toHaveCount(0);
+  await sayOrType(page, "결제할게", true);
+  await expect(feedback).toContainText("정말 이 견적으로 결제할까요?");
+  await sayOrType(page, "네", true);
+  await expect(paid).toBeVisible();
 });
 
 test("대화로 확인한 방과 보유 가구가 설문에 반영되고 추천 세 개가 방에 미리 보인다", async ({
@@ -284,10 +300,23 @@ for (const bulk of [false, true])
       await expect(page.getByTestId("quote-total")).toHaveText(price);
       await sayOrType(page, "결제할게");
       expect(purchases).toHaveLength(0);
-      await sayOrType(page, bulk ? "견적 저장해 줘" : "이 견적 승인할게");
+      if (bulk) {
+        // 말로 한 승인도 한 번 더 묻는다. 글로 한 승인(아래)은 묻지 않고 바로 실행한다.
+        await sayOrType(page, "견적 저장해 줘", true);
+        await expect(page.locator(".screen-command-feedback")).toContainText(
+          "정말 이 견적을 저장할까요?",
+        );
+        expect(approvals).toHaveLength(0);
+        await sayOrType(page, "네", true);
+      } else await sayOrType(page, "이 견적 승인할게");
       await expect(page.getByTestId("quote-confirmed")).toBeVisible();
       await page.getByRole("button", { name: "결제하기", exact: true }).click();
       await sayOrType(page, "결제할게", true);
+      await expect(page.locator(".screen-command-feedback")).toContainText(
+        "정말 이 견적으로 결제할까요?",
+      );
+      expect(purchases).toHaveLength(0);
+      await sayOrType(page, "네", true);
       await expect(
         page.getByRole("dialog", { name: "결제가 성공적으로 되었습니다!" }),
       ).toBeVisible();
@@ -561,6 +590,11 @@ for (const [mode, title] of [
       await expect(page.locator(".screen-command-feedback")).toContainText("이미");
       await sayOrType(page, "견적 저장해 줘");
       await sayOrType(page, "결제해 줘", true);
+      await expect(page.locator(".screen-command-feedback")).toContainText(
+        "정말 이 견적으로 결제할까요?",
+      );
+      expect(attempts).toBe(0);
+      await sayOrType(page, "네", true);
       await expect(page.getByRole("alert")).toContainText("시험 저장 실패");
       await sayOrType(page, "결제할게");
       await expect(

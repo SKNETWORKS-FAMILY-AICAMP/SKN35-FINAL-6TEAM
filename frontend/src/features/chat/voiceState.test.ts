@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "../../api/client";
 import {
+  canAnnounce,
   findVoiceReply,
   initialVoiceState,
   isListening,
@@ -193,6 +194,43 @@ describe("voiceReducer", () => {
     expect(voiceReducer(state, { type: "speech_ended", speechId })).toBe(state);
   });
 
+  it("reads what the screen announces without a customer turn, then listens again", () => {
+    const quiet = listening();
+    expect(voiceReducer(quiet, { type: "announce", sentences: ["후보가 나왔어요."] })).toBe(quiet);
+    let state = voiceReducer(quiet, { type: "speech", enabled: true });
+    state = voiceReducer(state, {
+      type: "announce",
+      sentences: ["후보가 나왔어요.", " ", "이걸로 담을까요?"],
+    });
+    expect(state).toMatchObject({
+      phase: "speaking",
+      speakingText: "후보가 나왔어요.",
+      speechQueue: ["이걸로 담을까요?"],
+      speakingKind: "content",
+      speakingTurn: null,
+    });
+    state = voiceReducer(state, { type: "announce", sentences: ["견적이 나왔어요."] });
+    expect(state.speechQueue).toEqual(["이걸로 담을까요?", "견적이 나왔어요."]);
+    for (let read = 0; read < 3; read += 1)
+      state = voiceReducer(state, { type: "speech_ended", speechId: state.speechId });
+    expect(isListening(state)).toBe(true);
+  });
+
+  it("keeps announcements on screen while the customer talks or waits for a reply", () => {
+    const ready = voiceReducer(listening(), { type: "speech", enabled: true });
+    expect(canAnnounce(ready)).toBe(true);
+    const talking = result(ready, "", "추천으로");
+    expect(canAnnounce(talking)).toBe(false);
+    expect(voiceReducer(talking, { type: "announce", sentences: ["후보가 나왔어요."] })).toBe(
+      talking,
+    );
+    const waiting = silence(result(ready, "파워는 몇 와트면 돼요"));
+    expect(waiting.awaitingReply).toBe(true);
+    expect(voiceReducer(waiting, { type: "announce", sentences: ["후보가 나왔어요."] })).toBe(
+      waiting,
+    );
+  });
+
   it("turning off the microphone cancels pending automatic submission", () => {
     let state = result(listening(), "보내지 마세요");
     const recognitionId = state.recognitionId;
@@ -308,6 +346,72 @@ describe("voiceReducer", () => {
     expect(state.phase).toBe("error");
     expect(state.request).toBeNull();
     expect(state.finalText).toHaveLength(501);
+  });
+
+  it("marks length and usage failures as limits, not connection errors", () => {
+    expect(silence(result(listening(), "가".repeat(501))).errorKind).toBe("limit");
+    const lost = voiceReducer(listening(), {
+      type: "failed",
+      source: "recognition",
+      error: "마이크를 찾지 못했습니다.",
+    });
+    expect(lost.errorKind).toBe("connection");
+    const limited = voiceReducer(listening(), {
+      type: "failed",
+      source: "send",
+      error: "이 상담의 대화 한도에 도달했습니다.",
+      limit: true,
+    });
+    expect(limited).toMatchObject({ phase: "error", errorKind: "limit" });
+    expect(voiceReducer(limited, { type: "mic", enabled: true }).errorKind).toBeNull();
+  });
+
+  it("remembers how the customer cut the reading until they speak or send again", () => {
+    const reading = (state: VoiceState) =>
+      voiceReducer(voiceReducer(state, { type: "speech", enabled: true }), {
+        type: "announce",
+        sentences: ["후보가 나왔어요."],
+      });
+    let state = reading(listening());
+    expect(state.phase).toBe("speaking");
+    const cut = voiceReducer(state, { type: "barge_in", speechId: state.speechId });
+    expect(cut).toMatchObject({ phase: "listening", interruption: "barge_in" });
+    // 끼어든 말을 듣는 동안에는 그대로 두고, 그 말을 보내면 지웁니다.
+    state = result(cut, "그거 말고", "", 10);
+    expect(state.interruption).toBe("barge_in");
+    expect(silence(state, 5000).interruption).toBeNull();
+
+    const stopped = voiceReducer(reading(listening()), { type: "stop_reading" });
+    expect(stopped).toMatchObject({ phase: "listening", interruption: "stopped" });
+    expect(result(stopped, "", "다시").interruption).toBeNull();
+
+    const ended = voiceReducer(reading(listening()), { type: "end" });
+    expect(ended).toMatchObject({ phase: "idle", micEnabled: false, interruption: "stopped" });
+    expect(voiceReducer(ended, { type: "mic", enabled: true }).interruption).toBeNull();
+  });
+
+  it("shows a recognition retry only while it waits to listen again", () => {
+    const state = listening();
+    const waiting = voiceReducer(state, {
+      type: "retry_wait",
+      recognitionId: state.recognitionId,
+      attempt: 1,
+      max: 3,
+    });
+    expect(waiting.retry).toEqual({ attempt: 1, max: 3 });
+    expect(waiting.notice).toContain("(1/3)");
+    const stale: VoiceAction = {
+      type: "retry_wait",
+      recognitionId: state.recognitionId - 1,
+      attempt: 1,
+      max: 3,
+    };
+    expect(voiceReducer(state, stale)).toBe(state);
+    const again = voiceReducer(waiting, {
+      type: "recognition_retry",
+      recognitionId: waiting.recognitionId,
+    });
+    expect(again.retry).toBeNull();
   });
 });
 
