@@ -4,6 +4,9 @@ import { designRevision, spokenGpuBudget } from "./designRevision";
 it.each([
   ["나 엄마한테 용돈 받아서 예산이 600만원이 되었어 다시 견적 짜줘", { budget: 6_000_000 }],
   ["전체 예산을 6,000,000원으로 바꿔줘", { budget: 6_000_000 }],
+  ["예산을 150만으로 바꿔줘", { budget: 1_500_000 }],
+  ["예산 200만원이면 다시 견적 짜줘", null],
+  ["모니터 포함 예산을 150만원으로 바꿔줘", null],
   ["CPU AMD에서 인텔로 바꾸고 싶어", { cpuBrand: "Intel" }],
   ["Intel에서 AMD CPU로 바꿔줘", { cpuBrand: "AMD" }],
   [

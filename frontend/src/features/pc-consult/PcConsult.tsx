@@ -36,8 +36,11 @@ import {
   useScreenCommand,
   type ScreenCommand,
 } from "../chat/screenCommands";
-import { quoteIntake, replacementIntake, surveyAnswer } from "./quoteIntake";
+import { needsTowerBudget, quoteIntake, replacementIntake, surveyAnswer } from "./quoteIntake";
 import "./pcConsult.css";
+
+const towerBudgetQuestion =
+  "현재 견적은 본체 부품만 포함합니다. 모니터 비용을 뺀 본체 예산은 얼마인가요?";
 
 export function PcConsult({
   source,
@@ -537,6 +540,7 @@ export function PcConsult({
         const intake = replacement ? null : quoteIntake(text);
         if (replacement || intake) {
           const survey = chooseMode(replacement ? "replacement" : "new", text);
+          if (needsTowerBudget(text)) return towerBudgetQuestion;
           const missing = Object.values(surveyErrors(survey));
           if (missing.length) return missing.join(" ");
           if (/설문.{0,8}(?:먼저|확인)|먼저.{0,8}확인/.test(text))
@@ -550,6 +554,7 @@ export function PcConsult({
         );
         if (pending) {
           pendingIntake.current = pending;
+          if (needsTowerBudget(text)) return towerBudgetQuestion;
           return "말씀하신 조건을 기억했어요. 새 PC 조립인지, 기존 PC 부품 교체인지 알려주세요.";
         }
         return;
@@ -561,6 +566,11 @@ export function PcConsult({
       const current = state.screen === "survey" ? (draft ?? state.survey) : state.survey;
       const survey = surveyAnswer(text, current) ?? (proceed ? current : null);
       if (!survey) return;
+      if (needsTowerBudget(text)) {
+        setDraft(survey);
+        if (state.screen === "review") dispatch({ type: "EDIT_SURVEY" });
+        return towerBudgetQuestion;
+      }
       const missing = Object.values(surveyErrors(survey));
       if (missing.length) {
         setDraft(survey);
@@ -584,6 +594,8 @@ export function PcConsult({
   } | null>(null);
   const workspaceCommand: ScreenCommand = (text) => {
     const current = stateRef.current;
+    if (["selection", "budget", "quote"].includes(current.screen) && needsTowerBudget(text))
+      return towerBudgetQuestion;
     if (acceptRecommendation.test(text)) {
       if (current.screen === "quote" || current.receipt)
         return "선택한 부품은 이미 견적에 담겨 있습니다.";

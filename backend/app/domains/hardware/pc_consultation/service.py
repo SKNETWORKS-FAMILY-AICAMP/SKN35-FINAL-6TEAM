@@ -73,6 +73,92 @@ def _public(row):
     } | {"part_id": row["id"], "current_price": row["price"]}
 
 
+def _platform_budgets(market):
+    """Price a supported platform with documented cooling and room to mount it."""
+    parts = {p["id"]: p for p in market.parts}
+    ordered = sorted(market.parts, key=lambda p: (p["price"], p["id"]))
+    coolers = [p for p in ordered if p["category"] == "cooler" and not cooling.is_fan(p)]
+    supplies = [p for p in ordered if p["category"] == "psu" and p["specs"].get("length_mm")]
+    cases = [p for p in ordered if p["category"] == "case" and p["specs"].get("max_psu_length_mm")]
+    by_cpu = {}
+    mounting = {}
+    for path in market.platforms:
+        rows = {role: parts[pid] for role, pid in path.items()}
+        cpu = rows["cpu"]
+        if cpu["id"] not in by_cpu:
+            by_cpu[cpu["id"]] = [
+                unit
+                for unit in coolers
+                if all(check["result"] == "PASS" for check in cooler_checks(cpu, unit))
+            ]
+        if not by_cpu[cpu["id"]]:
+            continue
+        checks = _evaluate({"mode": "new", "budget": 0}, rows, set(), market, run_graph=False)[
+            "checks"
+        ]
+        if any(_blocking(c) for c in checks) or not _memory_support(checks):
+            continue
+        prices = {role: row["price"] for role, row in rows.items()}
+        best = None
+        for unit in by_cpu[cpu["id"]]:
+            cost = 0 if cooling.free_mode(cpu, unit, None) else unit["price"]
+            key = path["motherboard"], unit["id"]
+            if key not in mounting:
+                mounting[key] = _mounting_prices(market, rows["motherboard"], unit, supplies, cases)
+            if fit := mounting[key]:
+                proposal = {**prices, "cooler": cost, **fit}
+                if best is None or sum(proposal.values()) < sum(best.values()):
+                    best = proposal
+        if best:
+            yield path, best
+
+
+def _mounting_prices(market, board, unit, supplies, cases):
+    best = None
+    base = {"motherboard": board, "cooler": unit}
+    # A front radiator shares clearance with the GPU.
+    if unit["specs"].get("radiator_size_mm") and (
+        card := next((p for p in market.parts if p["category"] == "gpu"), None)
+    ):
+        base["gpu"] = card
+
+    def fits(rows):
+        fit = _evaluate(
+            {"mode": "new", "budget": 0}, rows, set(), market, run_graph=False, scope="case"
+        )
+        return not any(_blocking(c) for c in fit["checks"])
+
+    for case in cases:
+        if not supplies or (best and supplies[0]["price"] + case["price"] >= sum(best.values())):
+            break
+        rows = {**base, "case": case}
+        if not fits(rows):
+            continue
+        for supply in supplies:
+            if best and supply["price"] + case["price"] >= sum(best.values()):
+                break
+            if fits({**rows, "psu": supply}):
+                best = {"psu": supply["price"], "case": case["price"]}
+                break
+    return best
+
+
+def _affordable_platform(design, ids, available):
+    # The UI carries savings forward. Future shares cannot pay for an earlier step.
+    for path, prices in design["platforms"]:
+        if any(ids.get(role, pid) != pid for role, pid in path.items()):
+            continue
+        spare = available
+        for role in CATEGORY_ORDER:
+            if role in prices and role not in ids:
+                spare += design["allocations"][role] - prices[role]
+                if spare < 0:
+                    break
+        else:
+            return True
+    return False
+
+
 def plan(survey):
     flow.money(survey.get("budget"))
     owned = flow.owned(survey)
@@ -83,26 +169,31 @@ def plan(survey):
     for row in market.parts:
         role, price = row["category"], row["price"]
         prices[role] = min(prices.get(role, price), price)
-    if market.platform_prices is not None:
-        if not market.platform_prices:
+    if market.platforms is not None:
+        paths = list(_platform_budgets(market))
+        if not paths:
             raise InputError(
-                "현재 카탈로그에서 설계 조건과 제조사 지원 자료를 함께 충족하는 CPU·보드·RAM 조합이 없습니다."
+                "설계 조건과 CPU 지원·RAM QVL·냉각 및 장착 근거를 함께 충족하는 조합이 없습니다. "
+                "CPU와 RAM 조건을 조정하거나 판매점에 호환 자료를 요청해 주세요."
             )
-        prices.update(market.platform_prices)
+        design["platforms"] = paths
+        prices.update(min((cost for _, cost in paths), key=lambda cost: sum(cost.values())))
     roles = list(design["reasons"])
     absent = [LABELS[r] for r in roles if r not in prices]
     if absent:
         raise InputError("판매처에서 가격을 확인할 수 없는 분류입니다. " + ", ".join(absent))
     design["minimum_prices"] = {r: prices[r] for r in roles}
     minimum_total = sum(design["minimum_prices"].values())
-    if market.platform_prices and minimum_total > survey["budget"]:
+    if market.platforms and minimum_total > survey["budget"]:
         raise InputError(
             f"현재 설계의 호환 조합과 나머지 부품의 최저가 합계는 {minimum_total:,}원입니다. "
             "총예산이나 목표 성능을 조정해 주세요."
         )
     locked = {}
     if survey["mode"] == "new" and "gpu" in roles:
-        plan = quote_answers.budget_plan("", survey.get("_history", []), survey["budget"])
+        plan = quote_answers.budget_plan(
+            "", survey.get("_history", []), survey["budget"], note=survey.get("problemNote", "")
+        )
         if amount := plan.get("confirmed_gpu_krw"):
             other_minimum = minimum_total - prices["gpu"]
             if amount < prices["gpu"] or amount + other_minimum > survey["budget"]:
@@ -112,14 +203,15 @@ def plan(survey):
                     f"{other_minimum:,}원을 고려해 그래픽카드 예산이나 총예산을 조정해 주세요."
                 )
             locked["gpu"] = amount
+    design["allocations"] = flow.allocations(
+        survey["budget"], roles, design["weights"], locked, minimums=design["minimum_prices"]
+    )
     survey["_design"] = design
     return {
         "steps": roles,
         "reasons": design["reasons"],
         "criteria": [],
-        "allocations": flow.allocations(
-            survey["budget"], roles, design["weights"], locked, minimums=design["minimum_prices"]
-        ),
+        "allocations": design["allocations"],
     }
 
 
@@ -183,6 +275,14 @@ def _memory_support(checks):
     )
 
 
+def _fit_checks(role, checks):
+    return [
+        {key: check[key] for key in ("code", "status", "message")}
+        for check in checks
+        if role in _CHECK_PARTS.get(check["code"], ())
+    ]
+
+
 def _result(raw):
     checks = []
     for row in raw:
@@ -230,6 +330,7 @@ def _evaluate(survey, rows, buy, snapshot, *, run_graph, scope=None):
     if run_graph:
         originals = {r["id"]: r for r in snapshot.parts}
         owned = flow.owned(survey)
+        assembly = _result(raw)["checks"]
         for role in buy:
             if floor_reason := designer.below_minimum(survey, rows[role]):
                 raw.append(
@@ -247,8 +348,9 @@ def _evaluate(survey, rows, buy, snapshot, *, run_graph, scope=None):
                 role,
                 [rows[role]],
                 originals.get(owned.get(role)),
-                selected_cpu=rows.get("cpu"),
-                memory_support={rows[role]["id"]: _memory_support(_result(raw)["checks"])}
+                selected=rows,
+                fit_checks={rows[role]["id"]: _fit_checks(role, assembly)},
+                memory_support={rows[role]["id"]: _memory_support(assembly)}
                 if role == "ram"
                 else None,
             )[0]
@@ -503,6 +605,20 @@ def candidates(
                 reject(row, floor_reason)
                 rejected += 1
                 continue
+            if (
+                role in {"cpu", "motherboard", "ram"}
+                and not lowest_price
+                and survey["_design"].get("platforms")
+                and not _affordable_platform(
+                    survey["_design"], {**ids, role: row["id"]}, available - row["price"]
+                )
+            ):
+                reject(
+                    row,
+                    "배정 예산 안에서 제조사 지원 보드·RAM과 냉각·장착 조건을 함께 맞출 수 없습니다.",
+                )
+                rejected += 1
+                continue
             if coolers is not None and not any(
                 (
                     unit["price"] <= survey["budget"] - other_cost - row["price"]
@@ -576,7 +692,8 @@ def candidates(
                 role,
                 [r for r, _ in batch],
                 original,
-                selected_cpu=known.get("cpu"),
+                selected=known,
+                fit_checks={r["id"]: _fit_checks(role, v["checks"]) for r, v in batch},
                 memory_support={r["id"]: _memory_support(v["checks"]) for r, v in batch}
                 if role == "ram"
                 else None,
@@ -660,7 +777,12 @@ def candidates(
             if case_obstacle(free_survey, rows):
                 continue
             accepted, why, _ = designer.assess(
-                {**survey, "mode": "new"}, role, [row], None, selected_cpu=cpu
+                {**survey, "mode": "new"},
+                role,
+                [row],
+                None,
+                selected=known,
+                fit_checks={row["id"]: _fit_checks(role, validation["checks"])},
             )[0]
             if accepted:
                 passed = [option for option in passed if option["part"]["part_id"] != row["id"]]
@@ -736,6 +858,16 @@ def candidates(
             sort_label = "현재 구성에 맞는 CPU 냉각 방식 우선"
     ranked_reasons = sorted(reasons, key=reasons.get, reverse=True)
     criteria = []
+    if passed and not any(o["recommended"] for o in passed):
+        criteria.append(
+            f"{LABELS[role]} 조립 검사를 통과한 후보는 {len(passed)}개지만 용도에 맞는 추천 근거가 부족해 자동 선택을 보류했습니다."
+        )
+        if "gaming" in survey["purposes"] and role in {"cpu", "gpu"}:
+            criteria.append("주로 하는 게임과 그래픽 설정을 알려 주세요.")
+        elif role in {"cpu", "gpu", "storage", "ram"}:
+            criteria.append("주로 쓰는 프로그램과 작업 규모를 알려 주세요.")
+        else:
+            criteria.append("판매점에 선택 부품의 제조사 지원 자료를 요청해 주세요.")
     if not passed:
         if missing_psu_dimensions:
             ranked_reasons = [
@@ -745,6 +877,10 @@ def candidates(
             criteria.extend(ranked_reasons)
         else:
             criteria.extend(closest_case or ranked_reasons[:3])
+        if not criteria:
+            criteria.append(
+                f"{LABELS[role]}에 배정된 {available:,}원 안에서 조건에 맞는 상품이 없습니다. 예산이나 선택 조건을 조정해 주세요."
+            )
     if note := payload.get("note"):
         criteria.append(f"추가 요청 {note} · 자유 입력 조건은 별도 확인이 필요합니다.")
     if explanation is not None:
@@ -938,9 +1074,14 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
         return advisor.advise(question, {**context, "store_policy": store_policy}, history)
     if advisor.seller_topic(question):
         return advisor.advise(question, context, history)
-    if recall := quote_answers.recalled_budget(question, history, context.get("budget_krw")):
+    note = (survey or {}).get("problemNote", "")
+    if recall := quote_answers.recalled_budget(
+        question, history, context.get("budget_krw"), note=note
+    ):
         return {"text": recall, "sources": []}
-    if preview and (answer := quote_answers.survey_answer(question, survey["budget"], history)):
+    if preview and (
+        answer := quote_answers.survey_answer(question, survey["budget"], history, note=note)
+    ):
         return {"text": answer, "sources": []}
     asks_progress = survey and quote_answers.asks_for_progress(question)
     shortlist = next(reversed(shortlists.values())) if shortlists else {}

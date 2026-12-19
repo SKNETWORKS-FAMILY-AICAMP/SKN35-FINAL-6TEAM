@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from app.domains.hardware.pc_consultation import complete, cooling, designer, service
+from app.domains.hardware.pc_consultation import complete, cooling, designer, intent, service
 from app.domains.hardware.pc_consultation.flow import InputError
 from app.domains.hardware.pc_consultation.parts_db import CatalogSnapshot
 
@@ -166,6 +166,33 @@ def test_reuse_cooler_only_for_the_registered_owned_sku(shop):
         service.quote(config, {"cooler": BUILD["gpu"]})
 
 
+def test_initial_survey_uses_explicit_gpu_limit_and_augmented_search(shop, monkeypatch):
+    questions = []
+    monkeypatch.setattr(designer, "documents", lambda text: questions.append(text) or [])
+    hint = intent.Hint(intent="build", ask=None, query="배틀그라운드 QHD 60fps")
+    monkeypatch.setattr(intent, "predict", lambda *_: hint)
+    note = "총예산 150만원, GPU 예산 50만으로 확정. 배그용 PC 맞춰줘"
+    survey = {**SURVEY, "problemNote": note, "budget": 1500000, "_history": []}
+    allocations = service.plan(survey)["allocations"]
+    assert allocations["gpu"] == 500000
+    assert sum(allocations.values()) == 1500000
+    assert hint.query in questions and any(note in query for query in questions)
+    history = [{"role": "user", "content": "GPU 예산 45만원으로 변경해 줘"}]
+    assert service.plan({**survey, "_history": history})["allocations"]["gpu"] == 450000
+    assert "500,000원" in service.chat("처음 GPU 예산 얼마였어요?", survey, {}, history)["text"]
+    assert "450,000원" in service.chat("확정한 GPU 예산 알려줘", survey, {}, history)["text"]
+
+
+@pytest.mark.parametrize(
+    "note", ["GPU 예산 50만원이면 어때", "GPU 가격 50만원", "GPU 50만원짜리 샀어"]
+)
+def test_survey_does_not_lock_gpu_limit_from_a_trial_or_price(shop, note):
+    assert (
+        service.plan({**SURVEY, "problemNote": note})["allocations"]
+        == service.plan(SURVEY)["allocations"]
+    )
+
+
 def test_plan_preserves_confirmed_gpu_allowance_and_rejects_infeasible_split(shop):
     history = [
         {"role": "user", "content": "GPU 예산은 50만원으로 확정합니다."},
@@ -182,6 +209,33 @@ def test_plan_preserves_confirmed_gpu_allowance_and_rejects_infeasible_split(sho
         history.append({"role": "user", "content": f"GPU 예산은 {amount}만원으로 변경해 주세요."})
         with pytest.raises(InputError, match="총예산을 조정"):
             service.plan(survey)
+
+
+def test_platform_budget_reserves_matching_board_ram_and_documented_cooling(shop):
+    path = {role: BUILD[role] for role in ("cpu", "motherboard", "ram")}
+    shop.platforms = [path]
+    assert not list(service._platform_budgets(shop))
+    for record in shop.compatibility:
+        record["source_url"] = "https://example.test/official"
+    [(matched, prices)] = service._platform_budgets(shop)
+    assert matched == path
+    assert all(prices[role] > 0 for role in ("cpu", "motherboard", "ram", "cooler", "psu", "case"))
+    shares = {**prices, "motherboard": prices["motherboard"] - 1, "ram": prices["ram"] + 1}
+    design = {"platforms": [(path, prices)], "allocations": shares}
+    assert not service._affordable_platform(design, {"cpu": path["cpu"]}, 0)
+    assert service._affordable_platform(design, {"cpu": path["cpu"]}, 1)
+    assert not service._affordable_platform(design, {"cpu": 999}, 1_000_000)
+    for item in shop.parts:
+        if item["category"] == "cooler":
+            item["specs"].pop("cooling_limit_w", None)
+    assert not list(service._platform_budgets(shop))
+
+
+def test_unranked_candidates_explain_why_automatic_selection_stopped(shop, monkeypatch):
+    monkeypatch.setattr(designer, "recommend", lambda *_: None)
+    rows = service.candidates(dict(survey=SURVEY, category="cpu", budget=500000, selected={}))
+    assert rows["passed"] and not any(o["recommended"] for o in rows["passed"])
+    assert "보류" in rows["criteria"][0] and "게임" in rows["criteria"][1]
 
 
 def test_new_plan_prices_budgets_and_complete_quote_uses_locked_build(shop):
@@ -201,6 +255,51 @@ def test_new_plan_prices_budgets_and_complete_quote_uses_locked_build(shop):
     improved = service.quote(SURVEY, BUILD)
     assert improved["validation"]["workflow_status"] == "completed"
     assert improved["validation"]["status"] in {"CONDITIONAL", "UNKNOWN"}
+
+
+def test_quote_reviews_the_selected_system_and_preserves_actual_clearance(shop, monkeypatch):
+    model = Mock(wraps=designer.generate)
+    monkeypatch.setattr(designer, "generate", model)
+    search = Mock(return_value=[])
+    monkeypatch.setattr(designer, "documents", search)
+    survey = {**SURVEY, "problemNote": "게임용 PC", "_assessments": {}}
+
+    def reviews(role):
+        return [
+            call.args[2]
+            for call in model.call_args_list
+            if call.args[0] is designer.Assessments and call.args[2]["role"] == role
+        ]
+
+    service.quote(survey, BUILD)
+    (cpu,) = reviews("cpu")
+    assert cpu["selected_gpu"]["specs"]["vram_gb"] == 12
+    assert cpu["selected_ram"]["specs"]["capacity_gb"] == 32
+    assert any(
+        all(
+            name in call.args[0]
+            for name in ("모아 코어 C6", "모아 그래픽 G2 12GB", "모아 메모리 32GB")
+        )
+        for call in search.call_args_list
+    )
+    (cooler,) = reviews("cooler")
+    checks = {c["code"]: c for c in cooler["candidates"][0][1]["assembly_checks"]}
+    assert checks["COOLER_CLEARANCE"]["status"] == "PASS"
+    assert "165" in checks["COOLER_CLEARANCE"]["message"]
+    assert "GPU_CLEARANCE" not in checks
+
+    # 같은 CPU라도 조합이 달라지면 이전 판단을 그대로 사용하지 않는다.
+    parts = {row["id"]: row for row in shop.parts}
+    parts[BUILD["gpu"]]["specs"]["vram_gb"] = 8
+    parts[BUILD["case"]]["specs"]["max_cooler_height_mm"] = 140
+    with pytest.raises(InputError, match="호환성"):
+        service.quote(survey, BUILD)
+    assert reviews("cpu")[-1]["selected_gpu"]["specs"]["vram_gb"] == 8
+    assert len(reviews("cpu")) == 2
+    assert any(
+        c["code"] == "COOLER_CLEARANCE" and c["status"] == "FAIL"
+        for c in reviews("cooler")[-1]["candidates"][0][1]["assembly_checks"]
+    )
 
 
 def test_new_build_cpu_requires_a_cooler_with_verified_socket_and_capacity(shop):

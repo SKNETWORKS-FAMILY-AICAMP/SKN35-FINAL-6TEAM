@@ -1,6 +1,45 @@
 import { expect, it } from "vitest";
-import { consultReducer, initialConsultState, surveyErrors } from "./state";
-import { quoteIntake, replacementIntake, surveyAnswer, surveyFields } from "./quoteIntake";
+import { blankSurvey, consultReducer, initialConsultState, surveyErrors } from "./state";
+import {
+  needsTowerBudget,
+  quoteIntake,
+  replacementIntake,
+  surveyAnswer,
+  surveyFields,
+} from "./quoteIntake";
+
+it.each([
+  "일단 200만원이면 어떤 구성까지 가능해",
+  "예산을 200만으로 올리면",
+  "GPU를 65만원으로 바꾸면?",
+])("가정은 설문에 적용하지 않는다 %s", (text) => {
+  expect(surveyAnswer(text, blankSurvey("new"))).toBeNull();
+});
+
+it("주사율을 별도로 언급했을 때 목표 FPS만 사용한다", () => {
+  expect(surveyFields("QHD 144Hz 모니터로 144fps 목표").frameRate).toBe("144");
+  expect(surveyFields("모니터 144헤르츠, 60프레임 원해").frameRate).toBe("60");
+  expect(surveyFields("모니터는 144Hz 게임용이야").frameRate).toBeUndefined();
+});
+
+it("모니터 포함 예산은 본체 금액을 확인한 후 적용한다", () => {
+  const text = "모니터 포함 150만원으로 게임용 PC 맞춰줘";
+  expect(needsTowerBudget(text)).toBe(true);
+  const next = surveyAnswer(text, blankSurvey("new"))!;
+  expect(next.budget).toBe(0);
+  expect(next.purposes).toEqual(["gaming"]);
+  expect(surveyAnswer("본체만 120만으로", next)?.budget).toBe(1200000);
+  expect(surveyFields("모니터 포함 총 150만 원이고 본체만 120만 원").budget).toBe(1200000);
+  expect(surveyFields("본체만 120만 원, 모니터 포함 총 150만 원").budget).toBe(1200000);
+});
+
+it("원 생략과 부품별 금액을 구분한다", () => {
+  expect(quoteIntake("게임용 본체 150만으로 맞춰줘")?.budget).toBe(1500000);
+  expect(surveyFields("GPU 예산 50만").budget).toBe(0);
+  expect(surveyFields("그래픽카드만 65만원으로").budget).toBe(0);
+  expect(surveyFields("재생 수 150만개").budget).toBe(0);
+  expect(surveyFields("전체 예산 150만, GPU 50만").budget).toBe(1500000);
+});
 
 it.each(["150만 원 안에서 게임용 PC 맞춰줘", "150만원으로 게임용 새 PC 견적 맞춰줘"])(
   "신규 조립 견적 발화에서 예산과 용도를 채운다: %s",

@@ -1,5 +1,158 @@
 [
   {
+    "chunk_key": "NOCTUA:CPU:amd-ryzen-5-8400f",
+    "title": "Noctua AMD Ryzen 5 8400F 쿨러 호환성 표",
+    "source_url": "https://www.noctua.at/en/compatibility/by-components/cpus/amd-ryzen-5-8400f",
+    "document_hash": "8549dc8ce2959481fc50e381a002a7838b536d258ae2c1c7c9f7fad26e0055c3",
+    "hash_basis": "CPU 이름, Socket 행, 전체 호환표(머리글 포함, 아이콘 대체 텍스트, UTF-8 TSV, LF, 끝 개행 없음)",
+    "text": "Noctua는 AMD Ryzen 5 8400F에서 NH-D12L(oc2), NH-D12L chromax.black(oc2), NH-U12S redux(oc2)의 기본 장착을 지원한다. 괄호 안은 제조사 냉각 성능 등급이다.",
+    "model": "AMD Ryzen 5 8400F",
+    "publisher": "Noctua",
+    "topic": "CPU별 쿨러 장착 및 냉각 성능",
+    "socket": "AM5",
+    "compatible_coolers": [
+      "Noctua NH-D12L",
+      "Noctua NH-D12L chromax.black",
+      "Noctua NH-U12S redux"
+    ]
+  },
+  {
+    "chunk_key": "NOCTUA:CPU:amd-ryzen-5-8500g",
+    "title": "Noctua AMD Ryzen 5 8500G 쿨러 호환성 표",
+    "source_url": "https://www.noctua.at/en/compatibility/by-components/cpus/amd-ryzen-5-8500g",
+    "document_hash": "7faabc75ba27b25862463063cef21227aabdc2884f3f55a0c523c9e0d02e6aeb",
+    "hash_basis": "CPU 이름, Socket 행, 전체 호환표(머리글 포함, 아이콘 대체 텍스트, UTF-8 TSV, LF, 끝 개행 없음)",
+    "text": "Noctua는 AMD Ryzen 5 8500G에서 NH-D12L(oc2), NH-D12L chromax.black(oc2), NH-U12S redux(oc2)의 기본 장착을 지원한다. 괄호 안은 제조사 냉각 성능 등급이다.",
+    "model": "AMD Ryzen 5 8500G",
+    "publisher": "Noctua",
+    "topic": "CPU별 쿨러 장착 및 냉각 성능",
+    "socket": "AM5",
+    "compatible_coolers": [
+      "Noctua NH-D12L",
+      "Noctua NH-D12L chromax.black",
+      "Noctua NH-U12S redux"
+    ]
+  },
+  {
+    "chunk_key": "NOCTUA:CPU:amd-ryzen-5-9600x",
+    "title": "Noctua AMD Ryzen 5 9600X 쿨러 호환성 표",
+    "source_url": "https://www.noctua.at/en/compatibility/by-components/cpus/amd-ryzen-5-9600x",
+    "document_hash": "fb6e0fe2584cfa74869c83e7186cabf673aeb3510090629354f079dce7af9eff",
+    "hash_basis": "CPU 이름, Socket 행, 전체 호환표(머리글 포함, 아이콘 대체 텍스트, UTF-8 TSV, LF, 끝 개행 없음)",
+    "text": "Noctua는 AMD Ryzen 5 9600X에서 NH-D12L(oc3), NH-D12L chromax.black(oc3), NH-U12S redux(oc3)의 기본 장착을 지원한다. 괄호 안은 제조사 냉각 성능 등급이다.",
+    "model": "AMD Ryzen 5 9600X",
+    "publisher": "Noctua",
+    "topic": "CPU별 쿨러 장착 및 냉각 성능",
+    "socket": "AM5",
+    "compatible_coolers": [
+      "Noctua NH-D12L",
+      "Noctua NH-D12L chromax.black",
+      "Noctua NH-U12S redux"
+    ]
+  },
+  {
+    "chunk_key": "NOCTUA:CPU:amd-ryzen-7-9700x",
+    "title": "Noctua AMD Ryzen 7 9700X 쿨러 호환성 표",
+    "source_url": "https://www.noctua.at/en/compatibility/by-components/cpus/amd-ryzen-7-9700x",
+    "document_hash": "0c249c8bb5519c28b6742ccc94c3d2e9ac4b398016ede434f10983c0f947ba87",
+    "hash_basis": "CPU 이름, Socket 행, 전체 호환표(머리글 포함, 아이콘 대체 텍스트, UTF-8 TSV, LF, 끝 개행 없음)",
+    "text": "Noctua는 AMD Ryzen 7 9700X에서 NH-D12L(oc3), NH-D12L chromax.black(oc3), NH-U12S redux(oc3)의 기본 장착을 지원한다. 괄호 안은 제조사 냉각 성능 등급이다.",
+    "model": "AMD Ryzen 7 9700X",
+    "publisher": "Noctua",
+    "topic": "CPU별 쿨러 장착 및 냉각 성능",
+    "socket": "AM5",
+    "compatible_coolers": [
+      "Noctua NH-D12L",
+      "Noctua NH-D12L chromax.black",
+      "Noctua NH-U12S redux"
+    ]
+  },
+  {
+    "chunk_key": "NOCTUA:CPU:amd-ryzen-9-9900x",
+    "title": "Noctua AMD Ryzen 9 9900X 쿨러 호환성 표",
+    "source_url": "https://www.noctua.at/en/compatibility/by-components/cpus/amd-ryzen-9-9900x",
+    "document_hash": "c122c15b3d2bcff1616fc83db7ec45784edd6f8ed9bef3b6e337f62cce94c329",
+    "hash_basis": "CPU 이름, Socket 행, 전체 호환표(머리글 포함, 아이콘 대체 텍스트, UTF-8 TSV, LF, 끝 개행 없음)",
+    "text": "Noctua는 AMD Ryzen 9 9900X에서 NH-D12L(oc3), NH-D12L chromax.black(oc3), NH-U12S redux(oc2)의 기본 장착을 지원한다. 괄호 안은 제조사 냉각 성능 등급이다.",
+    "model": "AMD Ryzen 9 9900X",
+    "publisher": "Noctua",
+    "topic": "CPU별 쿨러 장착 및 냉각 성능",
+    "socket": "AM5",
+    "compatible_coolers": [
+      "Noctua NH-D12L",
+      "Noctua NH-D12L chromax.black",
+      "Noctua NH-U12S redux"
+    ]
+  },
+  {
+    "chunk_key": "NOCTUA:CPU:amd-ryzen-7-9800x3d",
+    "title": "Noctua AMD Ryzen 7 9800X3D 쿨러 호환성 표",
+    "source_url": "https://www.noctua.at/en/compatibility/by-components/cpus/amd-ryzen-7-9800x3d",
+    "document_hash": "9a88a31abb0f60d87bb069107ec1f74c539fa0a342008c1719bd355a24a400bc",
+    "hash_basis": "CPU 이름, Socket 행, 전체 호환표(머리글 포함, 아이콘 대체 텍스트, UTF-8 TSV, LF, 끝 개행 없음)",
+    "text": "Noctua는 AMD Ryzen 7 9800X3D에서 NH-D12L(oc3), NH-D12L chromax.black(oc3), NH-U12S redux(oc3)의 기본 장착을 지원한다. 괄호 안은 제조사 냉각 성능 등급이다.",
+    "model": "AMD Ryzen 7 9800X3D",
+    "publisher": "Noctua",
+    "topic": "CPU별 쿨러 장착 및 냉각 성능",
+    "socket": "AM5",
+    "compatible_coolers": [
+      "Noctua NH-D12L",
+      "Noctua NH-D12L chromax.black",
+      "Noctua NH-U12S redux"
+    ]
+  },
+  {
+    "chunk_key": "NOCTUA:CPU:amd-ryzen-5-7600",
+    "title": "Noctua AMD Ryzen 5 7600 쿨러 호환성 표",
+    "source_url": "https://www.noctua.at/en/compatibility/by-components/cpus/amd-ryzen-5-7600",
+    "document_hash": "21eaf684db6e3342e053fd5a782ebc2a102a8895dd038bc2e2c5e78df14627fd",
+    "hash_basis": "CPU 이름, Socket 행, 전체 호환표(머리글 포함, 아이콘 대체 텍스트, UTF-8 TSV, LF, 끝 개행 없음)",
+    "text": "Noctua는 AMD Ryzen 5 7600에서 NH-D12L(oc3), NH-D12L chromax.black(oc3), NH-U12S redux(oc3)의 기본 장착을 지원한다. 괄호 안은 제조사 냉각 성능 등급이다.",
+    "model": "AMD Ryzen 5 7600",
+    "publisher": "Noctua",
+    "topic": "CPU별 쿨러 장착 및 냉각 성능",
+    "socket": "AM5",
+    "compatible_coolers": [
+      "Noctua NH-D12L",
+      "Noctua NH-D12L chromax.black",
+      "Noctua NH-U12S redux"
+    ]
+  },
+  {
+    "chunk_key": "NOCTUA:CPU:amd-ryzen-5-7600x",
+    "title": "Noctua AMD Ryzen 5 7600X 쿨러 호환성 표",
+    "source_url": "https://www.noctua.at/en/compatibility/by-components/cpus/amd-ryzen-5-7600x",
+    "document_hash": "ffe48e9c8d0c9147f1ebf9685e592279e1d9d924c30be633cd4455aa8f8fa8e9",
+    "hash_basis": "CPU 이름, Socket 행, 전체 호환표(머리글 포함, 아이콘 대체 텍스트, UTF-8 TSV, LF, 끝 개행 없음)",
+    "text": "Noctua는 AMD Ryzen 5 7600X에서 NH-D12L(oc3), NH-D12L chromax.black(oc3), NH-U12S redux(oc3)의 기본 장착을 지원한다. 괄호 안은 제조사 냉각 성능 등급이다.",
+    "model": "AMD Ryzen 5 7600X",
+    "publisher": "Noctua",
+    "topic": "CPU별 쿨러 장착 및 냉각 성능",
+    "socket": "AM5",
+    "compatible_coolers": [
+      "Noctua NH-D12L",
+      "Noctua NH-D12L chromax.black",
+      "Noctua NH-U12S redux"
+    ]
+  },
+  {
+    "chunk_key": "NOCTUA:CPU:amd-ryzen-7-7800x3d",
+    "title": "Noctua AMD Ryzen 7 7800X3D 쿨러 호환성 표",
+    "source_url": "https://www.noctua.at/en/compatibility/by-components/cpus/amd-ryzen-7-7800x3d",
+    "document_hash": "66f7ad96bf7b786ee8c44c68a6c0634d985253e164bd6123bc63b2198f7a1f3d",
+    "hash_basis": "CPU 이름, Socket 행, 전체 호환표(머리글 포함, 아이콘 대체 텍스트, UTF-8 TSV, LF, 끝 개행 없음)",
+    "text": "Noctua는 AMD Ryzen 7 7800X3D에서 NH-D12L(oc2), NH-D12L chromax.black(oc2), NH-U12S redux(oc2)의 기본 장착을 지원한다. 괄호 안은 제조사 냉각 성능 등급이다.",
+    "model": "AMD Ryzen 7 7800X3D",
+    "publisher": "Noctua",
+    "topic": "CPU별 쿨러 장착 및 냉각 성능",
+    "socket": "AM5",
+    "compatible_coolers": [
+      "Noctua NH-D12L",
+      "Noctua NH-D12L chromax.black",
+      "Noctua NH-U12S redux"
+    ]
+  },
+  {
     "chunk_key": "NOCTUA:CPU:amd-ryzen-9-7900x",
     "title": "Noctua AMD Ryzen 9 7900X 쿨러 호환성 표",
     "url": "https://www.noctua.at/en/compatibility/by-components/cpus/amd-ryzen-9-7900x",

@@ -7,12 +7,69 @@ from pathlib import Path
 from unittest.mock import patch
 
 import prepare
+import serve_intent
 from heldout import heldout
 from run import INTENTS, check, dumps, messages, rag_queries, score, tokenize, valid
 from scenarios import plans
 
 
 class IntentTests(unittest.TestCase):
+    def test_search_projection_does_not_execute_an_action_or_apply_money(self):
+        target = dict(
+            intent="what_if",
+            trial_gpu_krw=800000,
+            budget_krw=1500000,
+            uses=["배틀그라운드"],
+            exclude=["가상 브랜드"],
+            resolution="QHD",
+            fps=144,
+        )
+        self.assertEqual(
+            serve_intent.project(dumps(target)),
+            dict(intent="what_if", ask=None, query="배틀그라운드 QHD 144fps"),
+        )
+        self.assertIsNone(serve_intent.project(dumps(dict(intent="accept", items=["가상 부품"]))))
+        self.assertEqual(
+            serve_intent.project(dumps(dict(intent="unclear", ask="reference"))),
+            dict(intent="unclear", ask="reference", query=""),
+        )
+        for invalid in (
+            '{"intent":"build","intent":"accept"}',
+            "{}",
+            "설명",
+            '{"intent":"build","extra":1}',
+        ):
+            with self.assertRaises(ValueError):
+                serve_intent.project(invalid)
+
+    def test_serve_checks_base_manifest_and_weights(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(serve_intent, "DATA", Path(temp)):
+            root = Path(temp)
+            (root / "adapter").mkdir()
+            weights = root / "adapter/adapter_model.safetensors"
+            weights.write_bytes(b"fixture")
+            manifest = root / "manifest.json"
+            manifest.write_text("{}", encoding="utf8")
+            checksum = serve_intent.digest(weights)
+            config = dict(
+                revision="test",
+                system=serve_intent.PROMPTS,
+                input_sha256=[dict(file=manifest.name, sha256=serve_intent.digest(manifest))],
+            )
+            (root / "run.json").write_text(dumps(config), encoding="utf8")
+            (root / "complete.json").write_text(
+                dumps(dict(adapter_sha256=checksum)), encoding="utf8"
+            )
+            self.assertEqual(serve_intent.verify(root, "test"), checksum)
+            with self.assertRaises(ValueError):
+                serve_intent.verify(root, "other")
+            weights.write_bytes(b"wrong")
+            with self.assertRaisesRegex(ValueError, "체크섬"):
+                serve_intent.verify(root, "test")
+            manifest.write_text("[]", encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "데이터"):
+                serve_intent.verify(root, "test")
+
     def test_labels_and_holdouts(self):
         seen = {}
         intents = {}

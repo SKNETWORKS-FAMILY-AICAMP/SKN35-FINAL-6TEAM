@@ -26,10 +26,33 @@ def card(score):
 
 
 def test_recommendation_distinguishes_limits_and_measurements_from_guarantees():
+    assert designer._supported_reason("TDP 65W", {"default_tdp_w": 65})
+    assert not designer._supported_reason("TDP 65W", {"default_tdp_w": 95})
     assert not designer._supported_reason("TDP/전력(125W)입니다.", {"cpu_power_limit_w": 125})
     assert designer._supported_reason("TDP 125W", {"tdp_w": 125})
     assert not designer._supported_reason("144 FPS 달성 확실", {})
     assert designer._supported_reason("평균 150 FPS이며 실사용 FPS는 보장하지 않습니다.", {})
+
+
+def test_single_cpu_requires_its_own_reviewed_source(survey):
+    survey["mode"] = "new"
+    row = {
+        "part_id": 42,
+        "name": "가상 CPU",
+        "specs": {"threads": 12, "threads_source_url": "https://example.test/cpu"},
+    }
+    source = next(designer._catalog_references(row))
+    check = {
+        "code": "DESIGN_GOAL",
+        "message": "검증한 12스레드",
+        "status": "PASS",
+        "sources": [{**source, "chunk_key": "CATALOG-101-threads"}],
+    }
+    options = [{"part": row, "validation": {"checks": [check]}}]
+    assert not designer._rank_fit(survey, "cpu", options)
+    check["sources"] = [source]
+    assert designer._rank_fit(survey, "cpu", options)
+    assert options[0]["validation"]["checks"][-1]["sources"] == [source]
 
 
 def verdict(**overrides):
@@ -75,6 +98,82 @@ def test_invalid_model_evidence_cannot_enter_a_quote(survey, monkeypatch, change
     assert not survey["_assessments"]
 
 
+def test_per_candidate_model_output_restricts_evidence_and_rejects_omissions(monkeypatch):
+    import json
+    import secrets
+
+    data = {
+        "candidates": [
+            (0, {"specs": {"cores": 6}, "manufacturer_specs": ["first"]}),
+            (1, {"specs": {"threads": 16}, "manufacturer_specs": ["second"]}),
+        ],
+        "documents": [{"chunk_key": key} for key in ("first", "second", "shared")],
+    }
+    monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", secrets.token_hex(8))
+    replies = {
+        str(i): verdict(index=i, spec_fields=[field], citations=[ref]).decisions[0].model_dump()
+        for i, field, ref in ((0, "cores", "first"), (1, "threads", "second"))
+    }
+
+    def respond(_key, payload):
+        schema = payload["text"]["format"]["schema"]
+        assert schema["required"] == ["0", "1"]
+        first = schema["properties"]["0"]["properties"]
+        assert first["index"]["enum"] == [0]
+        assert first["spec_fields"]["items"]["enum"] == ["cores"]
+        assert first["citations"]["items"]["enum"] == ["first", "shared"]
+        return {
+            "status": "completed",
+            "output": [
+                {
+                    "role": "assistant",
+                    "content": [{"type": "output_text", "text": json.dumps(replies)}],
+                }
+            ],
+        }
+
+    monkeypatch.setattr(advisor, "_request_openai", respond)
+    assert len(designer.generate(designer.Assessments, "가상 평가", data).decisions) == 2
+    replies["1"]["index"] = 0
+    with pytest.raises(advisor.AdvisorError):
+        designer.generate(designer.Assessments, "가상 평가", data)
+    del replies["1"]
+    with pytest.raises(advisor.AdvisorError):
+        designer.generate(designer.Assessments, "가상 평가", data)
+
+
+def test_final_cpu_review_uses_only_selected_gpu_family_evidence(survey, monkeypatch):
+    survey.update(mode="new")
+    source = {"chunk_key": "fixture-game", "text": "가상 게임의 특정 설정 측정치"}
+    survey["_design"]["gpu_family_decisions"] = {("fixture", 12): (True, "가상 비교", [source])}
+    provider = Mock(return_value=verdict(spec_fields=["cores"], citations=[]))
+    monkeypatch.setattr(designer, "generate", provider)
+    cpu = {"name": "가상 CPU", "specs": {"cores": 8}}
+    gpu = {"name": "가상 GPU", "specs": {"chipset": "fixture", "vram_gb": 12}}
+    designer.assess(survey, "cpu", [cpu], None, selected={"gpu": gpu})
+    assert provider.call_args.args[2]["selected_gpu_goal"]["citations"] == ["fixture-game"]
+    gpu["specs"]["vram_gb"] = 8
+    designer.assess(survey, "cpu", [cpu], None, selected={"gpu": gpu})
+    assert provider.call_count == 2
+    assert "selected_gpu_goal" not in provider.call_args.args[2]
+
+
+def test_general_photo_card_review_reuses_only_unchanged_performance(survey, monkeypatch):
+    survey.update(mode="new", purposes=["image"], problemNote="")
+    row = {"id": 4, "name": "가상 GPU", "specs": {"vram_gb": 8}}
+    provider = Mock(return_value=verdict(spec_fields=["vram_gb"], citations=[]))
+    monkeypatch.setattr(designer, "generate", provider)
+    for status in ("PENDING", "PASS"):
+        checks = {4: [{"code": "GPU_CLEARANCE", "status": status}]}
+        assert designer.assess(survey, "gpu", [row], None, fit_checks=checks)[0][0]
+    provider.assert_called_once()
+    assert "4K 이상 전용" in provider.call_args.args[2]["criteria"]
+    row["specs"]["vram_gb"] = 4
+    designer.assess(survey, "gpu", [row], None)
+    assert provider.call_count == 2
+
+
 def test_invalid_row_in_batch_does_not_discard_a_verified_candidate(survey, monkeypatch):
     result = verdict()
     result.decisions.append(
@@ -117,6 +216,39 @@ def test_new_build_uses_server_order_and_rejects_duplicate_or_invalid_steps(surv
     design.steps.pop(0)
     with pytest.raises(advisor.AdvisorError):
         designer.design(survey, {})
+
+
+@pytest.mark.parametrize(
+    ("goal", "reference"), [("image", "PHOTOSHOP"), ("video", "PREMIERE"), ("other", None)]
+)
+def test_non_gaming_surveys_exclude_game_targets_and_use_workload_evidence(
+    survey, monkeypatch, goal, reference
+):
+    survey.update(mode="new", purposes=[goal], problems=[], budget=1_800_000)
+    search = Mock(return_value=[{"chunk_key": "game", "text": "배틀필드 6 144 FPS"}])
+    monkeypatch.setattr(designer, "documents", search)
+    plan = designer.Design(
+        steps=[
+            designer.Step(category=r, reason=r, budget_weight=1, minimum_spec=None)
+            for r in designer.CATEGORY_ORDER
+        ],
+        clarification="",
+        requires_ssd=True,
+        required_gpu_chipset=None,
+    )
+    model = Mock(side_effect=[plan, verdict(spec_fields=["cores"], citations=[])])
+    monkeypatch.setattr(designer, "generate", model)
+    survey["_design"] = designer.design(survey, {})
+    designer.assess(survey, "cpu", [{"name": "가상 CPU", "specs": {"cores": 8}}], None)
+    assert "144" not in search.call_args_list[0].args[0]
+    assessment = model.call_args.args[2]
+    assert "target_fps" not in assessment
+    keys = [d["chunk_key"] for d in assessment["documents"]]
+    assert "game" not in keys
+    if reference:
+        assert any(reference in key for key in keys)
+    else:
+        assert keys == []
 
 
 def test_provider_disabled_has_no_recommendation_fallback(monkeypatch):
@@ -172,6 +304,20 @@ def test_general_gaming_references_match_target_without_claiming_a_named_game(su
     refs = designer._gaming_references(survey)
     assert refs and all("1440p" in r["text"] and "144 FPS" in r["text"] for r in refs)
     survey["problemNote"] = "스파이더맨 2"
+    assert designer._gaming_references(survey) == []
+
+
+def test_fhd_cpu_references_follow_the_game_and_frame_target(survey):
+    survey.update(resolution="fhd", frameRate="60")
+    refs = designer._gaming_references(survey)
+    assert {"PLAYSTATION:SPIDERMAN2:1080P:60", "PLAYSTATION:HORIZONFW:1080P:60"} <= {
+        row["chunk_key"] for row in refs
+    }
+    for game, cpu in [("스파이더맨 2", "i5-8400"), ("호라이즌 포비든 웨스트", "i5-8600")]:
+        survey["problemNote"] = game
+        (ref,) = designer._gaming_references(survey)
+        assert cpu in ref["text"] and "1080p" in ref["text"] and "60 FPS" in ref["text"]
+    survey["frameRate"] = "144"
     assert designer._gaming_references(survey) == []
 
 

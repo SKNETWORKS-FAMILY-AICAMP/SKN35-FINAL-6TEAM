@@ -20,6 +20,10 @@ _ASSUMPTION = re.compile(
     r"한다고\s*치면|(?:만|원)이면|어떨|어때|한다고\s*하면"
 )
 _RECALL = re.compile(r"원래|처음|기존|확정한|정했던|얼마였|기억")
+_GPU_ALLOWANCE = re.compile(
+    rf"(?:{_GPU.pattern})(?:에|는|은|만|에는|으로)?\s*(?:예산|한도|배정액)?[은는이가을를]?\s*(?:최대|약|한)?\s*{_MONEY.pattern}",
+    re.I,
+)
 
 
 def hypothetical(text: str) -> bool:
@@ -53,13 +57,15 @@ def gpu_amounts(question, awaiting):
     return values
 
 
-def budget_plan(question, history, total):
+def budget_plan(question, history, total, *, note=""):
     """Reconstruct spoken allowances from user turns, never from generated prices."""
     confirmed = scenario = first = None
     follow_up = False
     survey_total = total
     turns = [m.get("content", m.get("text", "")) for m in history if m.get("role") == "user"]
-    for text in [*turns, question]:
+    # The first survey can go straight to /plan without a chat turn. Newer chat changes win.
+    initial = [line for line in note.splitlines() if _GPU_ALLOWANCE.search(line)]
+    for text in [*initial, *turns, question]:
         scenario_turn = bool(_ASSUMPTION.search(text))
         implicit = follow_up and (scenario_turn or bool(re.search(r"확정|변경|바꿔", text)))
         amounts = list(_amounts(text, implicit))
@@ -98,7 +104,7 @@ def budget_plan(question, history, total):
     return plan
 
 
-def recalled_budget(question, history, total):
+def recalled_budget(question, history, total, *, note=""):
     if not (_RECALL.search(question) and _GPU.search(question) and "예산" in question):
         return None
     if (
@@ -107,7 +113,7 @@ def recalled_budget(question, history, total):
         or not re.search(r"얼마|알려|기억|뭐였", question)
     ):
         return None
-    plan = budget_plan(question, history, total)
+    plan = budget_plan(question, history, total, note=note)
     amount = plan.get("confirmed_gpu_krw")
     if "처음" in question:
         amount = plan.get("initial_gpu_krw", amount)
@@ -137,13 +143,13 @@ def asks_for_progress(question: str) -> bool:
     return bool(_PROGRESS.search("".join(question.split())))
 
 
-def survey_answer(question, total, history):
+def survey_answer(question, total, history, *, note=""):
     """The preview has no selected items or payment record to total."""
     text = "".join(question.split())
     if re.search(
         r"(?:실제|이미).{0,6}(?:(?:주문|결제)(?:까지|가|이|된|했|됐|완료|금액)|구매한금액)", text
     ):
-        amount = budget_plan(question, history, total).get("confirmed_gpu_krw")
+        amount = budget_plan(question, history, total, note=note).get("confirmed_gpu_krw")
         detail = f"그래픽카드에 배정한 {amount:,}원은 예산입니다. " if amount else ""
         return detail + "현재 설문에서는 주문이나 결제가 진행되지 않았습니다."
     if re.search(r"견적(?:의)?(?:총액|합계|금액)|실제(?:총액|합계)", text):

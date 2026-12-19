@@ -4,13 +4,14 @@ import hashlib
 import json
 import os
 import re
+from copy import deepcopy
 
 from pydantic import BaseModel, ConfigDict
 
 from app.contracts.pc_consult import Category
 from app.core.config import REPO_ROOT
 
-from . import advisor
+from . import advisor, intent, official_references
 from .catalog import CATEGORY_ORDER, SCREEN_FIELDS
 from .flow import ClarificationNeeded, purpose
 from .reviewed_documents import cooling_evidence
@@ -147,10 +148,70 @@ class GoalPick(Decision):
     spec_fields: list[str]
 
 
+_WORKLOADS = {
+    "gaming": "게임은 해상도와 목표 FPS를 전체 구성의 목표로 평가한다. 게임 미지정 시 개별 게임의 최고 사양을 강제하지 않는다.",
+    "other": "사무·일반 작업은 문서·웹·멀티태스킹과 화면 표시, 응답성 및 예산 효율을 우선한다.",
+    "image": "사진 편집은 멀티코어 CPU, 작업 메모리, 고해상도 표시와 GPU 가속, SSD를 검토한다.",
+    "video": "영상 편집은 CPU 병렬 처리, GPU·VRAM, 해상도별 RAM과 미디어·캐시 저장 공간을 검토한다.",
+}
+
+
+def _criteria(survey):
+    goals = [_WORKLOADS[p] for p in survey["purposes"] if p in _WORKLOADS]
+    if "gaming" not in survey["purposes"]:
+        goals.append(
+            "게임 성능과 프레임은 평가에서 제외한다. 해상도는 작업 화면이나 영상 기준이다."
+        )
+    if (
+        "image" in survey["purposes"]
+        and not survey.get("problemNote", "").strip()
+        and not survey.get("_history")
+    ):
+        goals.append(
+            "프로그램을 지정하지 않은 일반 사진 편집이다. Photoshop을 필수 앱으로 가정하지 않는다. "
+            "전용 API 지원은 미확인으로 두고 사진 편집용 GPU의 칩셋과 메모리, 해상도를 대조한다. "
+            "4K 이상 전용 권장 조건은 QHD나 FHD에 적용하지 않는다."
+        )
+    goals.append(
+        "미지정 프로그램 사양은 참고 예시다. 특정 앱 지원이나 구동 성능을 확약하지 않는다."
+    )
+    return " ".join(goals)
+
+
+def _workload_documents(survey, query):
+    refs = documents(query)
+    if "gaming" in survey["purposes"]:
+        return refs
+    return [
+        d
+        for d in refs
+        if d.get("origin") != "게임 배급사 공개 자료"
+        and not re.search(
+            r"게임|프레임|\bfps\b|\d\s*fps", d.get("title", "") + " " + d.get("text", ""), re.I
+        )
+    ]
+
+
+def _catalog_references(row):
+    by_url = {}
+    specs = row["specs"]
+    for field, value in specs.items():
+        url = specs.get(field + "_source_url")
+        if value is not None and isinstance(url, str) and url.startswith("https://"):
+            by_url.setdefault(url, []).append(field)
+    for url, fields in by_url.items():
+        yield {
+            "chunk_key": f"CATALOG-{row.get('part_id', row.get('id'))}-{fields[0]}",
+            "title": row["name"] + " 제조사 사양",
+            "url": url,
+            "text": f"{row['name']} · " + ", ".join(f"{f}={specs[f]}" for f in fields),
+        }
+
+
 def _supported_reason(reason, specs):
     # CPU power limits and TDP are distinct even when both are expressed in watts.
     for watts in re.findall(r"\bTDP[^.!?\n]{0,16}?(\d+)\s*W\b", reason, re.I | re.ASCII):
-        if specs.get("tdp_w") != int(watts):
+        if specs.get("tdp_w", specs.get("default_tdp_w")) != int(watts):
             return False
     return not re.search(
         r"(?:fps|프레임).{0,18}?(?:확실|보장)(?!할 수 없|하지 않|되지 않|은 어렵|은 불가)",
@@ -159,8 +220,73 @@ def _supported_reason(reason, specs):
     )
 
 
+def _rank(options, index, reason, sources):
+    target = options.pop(index)
+    target.update(recommended=True, reason=reason)
+    target["validation"]["checks"].append(
+        {"code": "DESIGN_RANK", "status": "PASS", "message": reason, "sources": sources}
+    )
+    options.insert(0, target)
+
+
+def _rank_fit(survey, role, options):
+    code = {
+        "cpu": "DESIGN_GOAL" if len(options) == 1 else None,
+        "motherboard": "CPU_SUPPORT",
+        "ram": "RAM_QVL",
+        "storage": "STORAGE_INTERFACE",
+        "psu": "PSU_CAPACITY",
+        "case": "BOARD_CASE",
+    }.get(role)
+    if (
+        not code
+        or survey.get("mode") != "new"
+        or survey.get("problemNote", "").strip()
+        or survey.get("_preferences", {}).get(role)
+    ):
+        return False
+    # Only use the matching server check after both assembly and goal assessment passed.
+    for index, opt in enumerate(options):
+        checks = {c["code"]: c for c in opt["validation"]["checks"]}
+        match = checks.get(code)
+        if not match or checks.get("DESIGN_GOAL", {}).get("status") != "PASS":
+            continue
+        if match["status"] != "PASS" and not (role == "ram" and match["status"] == "CONDITIONAL"):
+            continue
+        sources = [
+            s
+            for s in match.get("sources", [])
+            if s.get("chunk_key") and s.get("url", "").startswith("https://")
+        ]
+        row = opt["part"]
+        if role == "cpu":
+            # A single qualified CPU needs no second comparison. Its suitability
+            # review must actually cite this model's verified manufacturer data.
+            own = {d["chunk_key"] for d in _catalog_references(row)}
+            if not any(s["chunk_key"] in own for s in sources) or not _supported_reason(
+                match["message"], row["specs"]
+            ):
+                continue
+        if role == "psu":
+            sources = [
+                d
+                for d in _catalog_references(row)
+                if d["url"] == row["specs"].get("wattage_w_source_url")
+            ]
+        if not sources:
+            continue
+        reason = match["message"]
+        if role in {"ram", "storage"}:
+            reason = checks["DESIGN_GOAL"]["message"] + " " + reason
+        _rank(options, index, reason, sources)
+        return True
+    return False
+
+
 def recommend(survey, role, options, budget):
     """Choose among server-validated options using comparable specs and retrieved evidence."""
+    if _rank_fit(survey, role, options):
+        return
     shared = {doc["chunk_key"]: doc for doc in survey["_design"].get("documents", [])}
     docs = shared.copy()
     ranked_parts = []
@@ -176,20 +302,9 @@ def recommend(survey, role, options, budget):
                 if doc.get("chunk_key") and doc.get("url", "").startswith("https://"):
                     docs[doc["chunk_key"]] = doc
                     citations.add(doc["chunk_key"])
-        by_url = {}
-        for field, value in specs.items():
-            url = specs.get(field + "_source_url")
-            if value is not None and isinstance(url, str) and url.startswith("https://"):
-                by_url.setdefault(url, []).append(field)
-        for url, fields in by_url.items():
-            key = f"CATALOG-{row['part_id']}-{fields[0]}"
-            docs[key] = {
-                "chunk_key": key,
-                "title": row["name"] + " 제조사 사양",
-                "url": url,
-                "text": f"{row['name']} · " + ", ".join(fields),
-            }
-            citations.add(key)
+        for doc in _catalog_references(row):
+            docs[doc["chunk_key"]] = doc
+            citations.add(doc["chunk_key"])
         ranked_parts.append(
             {
                 **part(row),
@@ -205,7 +320,12 @@ def recommend(survey, role, options, budget):
             }
         )
     names = " ".join(dict.fromkeys(o["part"]["name"] for o in options))
-    shared.update({d["chunk_key"]: d for d in documents(f"{purpose(survey)} {role} {names[:550]}")})
+    shared.update(
+        {
+            d["chunk_key"]: d
+            for d in _workload_documents(survey, f"{purpose(survey)} {role} {names[:550]}")
+        }
+    )
     docs.update(shared)
     docs = {k: d for k, d in docs.items() if d.get("url", "").startswith("https://")}
     if not docs:
@@ -214,7 +334,8 @@ def recommend(survey, role, options, budget):
         "goal": purpose(survey),
         "role": role,
         "resolution": survey["resolution"],
-        "fps": survey["frameRate"],
+        **({"fps": survey["frameRate"]} if "gaming" in survey["purposes"] else {}),
+        "criteria": _criteria(survey),
         "work": survey["workScale"],
         "request": survey.get("problemNote", ""),
         "preference": survey.get("_preferences", {}).get(role),
@@ -228,7 +349,7 @@ def recommend(survey, role, options, budget):
     )
     limits = (
         " 특정 게임의 평균 FPS는 시험 조건과 함께 쓰고 달성을 확약하지 않는다. "
-        "전력 한도나 소비전력을 TDP로 쓰지 않는다. TDP 수치는 후보의 tdp_w로만 확인한다."
+        "전력 한도나 소비전력을 TDP로 쓰지 않는다. TDP 수치는 후보의 tdp_w 또는 default_tdp_w로만 확인한다."
     )
     pick = (
         GoalPick.model_validate(cache[key])
@@ -241,7 +362,9 @@ def recommend(survey, role, options, budget):
             "승자의 실제 specs 필드명과 그 비교를 뒷받침하는 documents의 chunk_key를 그대로 반환한다. "
             "verified_goal은 이 후보가 고객 목표에 맞는지 출처와 대조한 결과다. "
             "근거가 있는 후보끼리 우선 비교하고, 게임별 실측값이 없으면 정확한 FPS를 보장하지 않는다. "
-            "게임 FPS를 직접 비교할 수 없는 보드·메모리 등은 목표 구성 지원, 규격·용량·확장성과 예산으로 판단한다. "
+            "criteria에 맞춰 판단한다. CPU는 코어·스레드·아키텍처·캐시와 작업 적합성을 비교한다. "
+            "고객이 게임을 지정하지 않으면 CPU 단독 게임 실측 자료는 요구하지 않는다. "
+            "보드·메모리 등은 목표 구성 지원, 규격·용량·확장성과 예산으로 판단한다. "
             "근거가 부족하면 index=null, 한국어 이유 한 문장을 반환한다." + limits,
             data,
         )
@@ -256,7 +379,6 @@ def recommend(survey, role, options, budget):
     ):
         raise advisor.AdvisorError("추천 후보의 제품과 검색 근거를 확인할 수 없습니다.")
     index = pick.index
-    target = options[index]
     option = ranked_parts[index]
     eligible_docs = (shared.keys() | set(option["evidence_keys"])) & docs.keys()
 
@@ -284,16 +406,7 @@ def recommend(survey, role, options, budget):
         if not grounded(pick):
             return
     cache[key] = pick.model_dump()
-    target.update(recommended=True, reason=pick.reason)
-    target["validation"]["checks"].append(
-        {
-            "code": "DESIGN_RANK",
-            "status": "PASS",
-            "message": pick.reason,
-            "sources": [docs[k] for k in dict.fromkeys(pick.citations)],
-        }
-    )
-    options.insert(0, options.pop(index))
+    _rank(options, index, pick.reason, [docs[k] for k in dict.fromkeys(pick.citations)])
 
 
 class Preference(Decision):
@@ -306,6 +419,42 @@ class Preference(Decision):
 def enabled():
     settings = {**advisor.dotenv_values(REPO_ROOT / ".env", interpolate=False), **os.environ}
     return settings.get("BUILDWISE_CONSULTATION_PROVIDER") == "openai"
+
+
+def _assessment_sources(candidate):
+    return set(candidate.get("memory_qvl", ())) | set(candidate.get("manufacturer_specs", ()))
+
+
+def _assessment_schema(data):
+    # A required property per input prevents duplicate or missing indices and
+    # constrains citations and spec fields to the correct SKU before generation.
+    template = Assessment.model_json_schema()
+    shared = {s["chunk_key"] for s in data["documents"]}
+    for _, candidate in data["candidates"]:
+        shared.difference_update(_assessment_sources(candidate))
+    decisions = {}
+    for index, candidate in data["candidates"]:
+        entry = deepcopy(template)
+        properties = entry["properties"]
+        properties["index"]["enum"] = [index]
+        fields = {
+            k
+            for k, v in candidate["specs"].items()
+            if v is not None and not k.endswith("_source_url") and not k.startswith("_")
+        }
+        evidence = shared | _assessment_sources(candidate)
+        for name, allowed in (("spec_fields", fields), ("citations", evidence)):
+            if allowed:
+                properties[name]["items"]["enum"] = sorted(allowed)
+            else:
+                properties[name]["maxItems"] = 0
+        decisions[str(index)] = entry
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": decisions,
+        "required": list(decisions),
+    }
 
 
 def generate(schema, instruction, data):
@@ -324,17 +473,7 @@ def generate(schema, instruction, data):
                 minItems=len(CATEGORY_ORDER), maxItems=len(CATEGORY_ORDER)
             )
     if schema is Assessments:
-        fields = {
-            k for _, row in data["candidates"] for k, v in row["specs"].items() if v is not None
-        }
-        evidence = {s["chunk_key"] for s in data["documents"]}
-        properties = output_schema["$defs"]["Assessment"]["properties"]
-        properties["index"]["enum"] = [i for i, _ in data["candidates"]]
-        for name, allowed in (("spec_fields", fields), ("citations", evidence)):
-            if allowed:
-                properties[name]["items"]["enum"] = sorted(allowed)
-            else:
-                properties[name]["maxItems"] = 0
+        output_schema = _assessment_schema(data)
     if schema is GoalPick:
         properties = output_schema["properties"]
         properties["index"]["anyOf"][0]["enum"] = [opt["index"] for opt in data["options"]]
@@ -387,6 +526,17 @@ def generate(schema, instruction, data):
             for p in msg["content"]
             if p["type"] == "output_text"
         )
+        if schema is Assessments:
+            indexed = json.loads(output)
+            if (
+                not isinstance(indexed, dict)
+                or indexed.keys() != output_schema["properties"].keys()
+            ):
+                raise ValueError
+            result = Assessments(decisions=list(indexed.values()))
+            if any(str(d.index) != key for key, d in zip(indexed, result.decisions, strict=True)):
+                raise ValueError
+            return result
         return schema.model_validate_json(output)
     except (KeyError, TypeError, ValueError) as exc:
         raise advisor.AdvisorError(
@@ -466,7 +616,7 @@ def screen_gpu_families(survey, rows, original):
     families = list(dict.fromkeys(f for row in rows if (f := gpu_family(row)) is not None))
     general_build = (
         survey["mode"] == "new"
-        and survey["purposes"] == ["gaming"]
+        and "gaming" in survey["purposes"]
         and not survey.get("problemNote", "").strip()
         and not survey.get("_preferences", {}).get("gpu")
     )
@@ -475,7 +625,8 @@ def screen_gpu_families(survey, rows, original):
     inputs = {
         "purposes": survey["purposes"],
         "resolution": survey["resolution"],
-        "target_fps": survey["frameRate"],
+        **({"target_fps": survey["frameRate"]} if "gaming" in survey["purposes"] else {}),
+        "criteria": _criteria(survey),
         "work_scale": survey["workScale"],
         "note": survey.get("problemNote", ""),
         "preference": survey.get("_preferences", {}).get("gpu"),
@@ -493,6 +644,7 @@ def screen_gpu_families(survey, rows, original):
                 "GPU를 추천받으려는 요청이다. 카탈로그의 칩셋과 VRAM을 함께 보고 해당 용도와 "
                 "해상도에서 고주사율이 가능한 게임별 참고 구성을 대조한다. 특정 게임을 요청하지 "
                 "않았으므로 모든 참고 게임의 최고 요구사양을 동시에 만족할 필요는 없다. "
+                "겸용이면 criteria의 다른 작업과 메모리 조건도 함께 확인한다. "
                 "추천할 성능 등급의 조합을 모두 고른다. 특정 게임에서 항상 목표 FPS를 "
                 "달성한다는 보장은 하지 않는다. 근거는 칩셋 성능 등급과 참고 구성의 비교로 "
                 "설명한다. 세대 번호나 메모리 용량만으로 성능을 비교하지 않는다. 적합한 조합만 "
@@ -541,12 +693,21 @@ def design(survey, owned):
                 *survey["problems"],
                 survey.get("problemNote", ""),
                 survey["resolution"],
-                survey["frameRate"],
+                survey["frameRate"] if "gaming" in survey["purposes"] else "",
             ],
         )
     )
+    hint = intent.predict(survey.get("problemNote", ""), survey.get("_history", []))
+    extra = _workload_documents(survey, hint.query) if hint and hint.query and not hint.ask else []
+    if not survey.get("problemNote", "").strip():
+        for goal, app in (("image", "Photoshop"), ("video", "Premiere")):
+            if goal in survey["purposes"]:
+                extra.extend(official_references.retrieve(f"{app} 편집 권장 사양") or [])
     sources = list(
-        {s["chunk_key"]: s for s in (*documents(query), *_gaming_references(survey))}.values()
+        {
+            s["chunk_key"]: s
+            for s in (*_workload_documents(survey, query), *extra, *_gaming_references(survey))
+        }.values()
     )
     result = generate(
         Design,
@@ -558,6 +719,8 @@ def design(survey, owned):
         "Ti·SUPER·XT 같은 접미사를 정확히 보존한다. 사양 하한, 비교, 예시, 보유품, "
         "여러 대안 또는 미지정은 null이다. 제조사나 VRAM 용량을 칩셋명에 덧붙이지 않는다. "
         "단순 자료 보관과 백업은 용도를 구분한다. "
+        "criteria를 우선하고 지정하지 않은 앱이나 게임의 권장 사양을 필수 하한으로 적용하지 않는다. "
+        "저장소는 제조사 표기 1TB=1000GB, 2TB=2000GB다. RAM과 VRAM의 단위는 GB다. "
         "minimum_spec은 해당 역할의 screen_fields 단위로, 고객 용도상 명백히 부족한 후보를 "
         "거르는 보수적인 정수 하한이다. 적절한 하한이나 필드가 없으면 null. 코어나 VRAM만으로 "
         "성능을 보장하지 않는다. 특정 게임을 지정하지 않았다면 배급사 자료는 참고 사례다. "
@@ -567,6 +730,7 @@ def design(survey, owned):
         "안전하게 교체 대상을 판단할 수 없으면 무리하게 부품을 권하지 말고 점검 방법을 안내한다.",
         {
             "survey": public,
+            "criteria": _criteria(survey),
             "history": survey.get("_history", []),
             "order": CATEGORY_ORDER,
             "screen_fields": SCREEN_FIELDS,
@@ -604,7 +768,7 @@ def design(survey, owned):
     }
 
 
-def assess(survey, role, rows, original, *, selected_cpu=None, memory_support=None):
+def assess(survey, role, rows, original, *, selected=None, fit_checks=None, memory_support=None):
     design = survey["_design"]
     docs = {s["chunk_key"]: s for s in design["documents"]}
     compare = survey["mode"] == "replacement"
@@ -618,13 +782,34 @@ def assess(survey, role, rows, original, *, selected_cpu=None, memory_support=No
         "role": role,
         "purposes": survey["purposes"],
         "target_resolution": survey["resolution"],
-        "target_fps": survey["frameRate"],
+        **({"target_fps": survey["frameRate"]} if "gaming" in survey["purposes"] else {}),
+        "criteria": _criteria(survey),
         "work_scale": survey["workScale"],
         "note": survey.get("problemNote", ""),
         "preference": preference,
         "replacement": compare,
         "original": part(original) if original else survey.get("owned", {}).get(role),
     }
+    selected = selected or {}
+    selected_cpu = selected.get("cpu")
+    if role == "cpu" and "gaming" in survey["purposes"]:
+        for component in ("gpu", "ram"):
+            if component in selected:
+                context[f"selected_{component}"] = part(selected[component])
+        if (
+            not compare
+            and not context["note"].strip()
+            and not survey.get("_preferences", {}).get("gpu")
+            and (gpu := selected.get("gpu"))
+            and (fit := design.get("gpu_family_decisions", {}).get(gpu_family(gpu)))
+            and fit[0]
+            and fit[2]
+        ):
+            context["selected_gpu_goal"] = {
+                "reason": fit[1],
+                "citations": [s["chunk_key"] for s in fit[2]],
+            }
+            docs.update({s["chunk_key"]: s for s in fit[2]})
     if role == "cooler" and selected_cpu:
         context["selected_cpu"] = part(selected_cpu)
         for row in rows:
@@ -634,6 +819,22 @@ def assess(survey, role, rows, original, *, selected_cpu=None, memory_support=No
 
     def review_part(row):
         candidate = part(row)
+        if role in {"cpu", "gpu"}:
+            refs = list(_catalog_references(row))
+            docs.update({s["chunk_key"]: s for s in refs})
+            candidate["manufacturer_specs"] = [s["chunk_key"] for s in refs]
+        # Display/workload suitability of a standalone GPU is independent of
+        # case and PSU selection. The server revalidates both at quote time.
+        standalone_gpu = (
+            role == "gpu"
+            and not compare
+            and not preference
+            and not context["note"].strip()
+            and "gaming" not in survey["purposes"]
+            and not survey.get("_history")
+        )
+        if not standalone_gpu and (checks := (fit_checks or {}).get(row.get("id"))):
+            candidate["assembly_checks"] = checks
         if sources := (memory_support or {}).get(row.get("id")):
             docs.update({s["chunk_key"]: s for s in sources})
             candidate["memory_qvl"] = [s["chunk_key"] for s in sources]
@@ -664,13 +865,20 @@ def assess(survey, role, rows, original, *, selected_cpu=None, memory_support=No
                 cache[key] = (True, "설문에 별도 보드 조건이 없어 조립 규격으로 선별했습니다.", [])
             elif role in {"psu", "case"}:
                 cache[key] = (True, "선택한 부품에 적용되는 전력·장착 규격으로 검증합니다.", [])
-            elif role == "ram":
+            elif role in {"ram", "storage"}:
                 minimum = design.get("minimum_specs", {}).get(role)
                 capacity = row["specs"].get("capacity_gb")
-                if minimum and type(capacity) in (int, float):
+                if (
+                    minimum
+                    and type(capacity) in (int, float)
+                    and (
+                        role == "ram"
+                        or (row["specs"].get("type") == "SSD" and row["specs"].get("interface"))
+                    )
+                ):
                     cache[key] = (
                         capacity >= minimum,
-                        f"설계 용량 기준 {minimum} GB, 이 메모리 구성은 {capacity} GB입니다.",
+                        f"설계 용량 기준 {minimum} GB, 이 제품은 {capacity} GB입니다.",
                         [],
                     )
     unverified = {}
@@ -678,17 +886,36 @@ def assess(survey, role, rows, original, *, selected_cpu=None, memory_support=No
     if missing:
         parts = list(missing.values())
         models = [p["model_number"] or p["name"] for p in parts]
+        for key in ("selected_gpu", "selected_ram"):
+            if component := context.get(key):
+                models.append(component["model_number"] or component["name"])
         if original:
             models.append(original.get("model_number") or original["name"])
         query = f"{purpose(survey)} {role} {context['note']} {preference or ''} " + " ".join(
             dict.fromkeys(models)
         )
-        docs.update({s["chunk_key"]: s for s in documents(query)})
+        docs.update({s["chunk_key"]: s for s in _workload_documents(survey, query)})
+        scoped_keys = set().union(*map(_assessment_sources, candidates))
+        for unused in scoped_keys - set().union(*map(_assessment_sources, parts)):
+            docs.pop(unused, None)
         result = generate(
             Assessments,
             "PC 설계 검토자로서 각 후보의 목표 적합성과 교체 시 기존 대비 해당 작업 성능 향상을 판단한다. "
+            "criteria에 없는 작업을 가정하지 않는다. manufacturer_specs는 해당 후보의 제조사 사양 근거다. "
+            "판단에 사용한 제조사 사양은 해당 후보의 manufacturer_specs에 있는 문서 키를 인용한다. "
+            "CPU는 아키텍처·코어·스레드·캐시·클럭과 작업의 특성을 대조한다. 구체적 게임이 없으면 "
+            "게임별 CPU 동급 증명이나 CPU 단독 벤치마크를 필수로 요구하지 않는다. "
             "게임명이나 설정이 지정되지 않은 전체 PC의 FPS 목표는 부품 단독의 실측 합격 조건이 아니다. "
-            "CPU는 아키텍처·코어·클럭 등 실제 사양과 참고 구성에서 맡는 역할로 판단한다. "
+            "selected_gpu_goal은 선택한 칩셋·VRAM에 대한 근거 있는 사전 검토다. 게임 미지정이면 "
+            "이 참고 사례와 CPU·RAM 사양으로 구성의 용도 적합성을 검토하고 특정 게임이나 정확히 "
+            "같은 전체 구성의 실측값을 필수로 요구하지 않는다. 성능 미달 근거는 반영하고, 다른 구성의 "
+            "측정치를 이 PC의 결과로 제시하지 않는다. "
+            "CPU 후보와 selected_gpu·selected_ram이 자료의 시험 구성과 일치하면 해당 게임·설정에서 "
+            "그 조합의 결과를 우선 사용하고 문서 키를 인용한다. 그 경우 CPU 단독 FPS나 다른 게임의 "
+            "권장 CPU와의 동급 여부를 별도로 요구하지 않는다. "
+            "코어 수나 클럭만으로 다른 아키텍처와 동급이라고 단정하지 않는다. "
+            "assembly_checks는 이 후보와 선택한 부품의 서버 조립 검사 결과다. 장착·규격·전력은 "
+            "해당 검사 결과를 따르고, 조건부 사항과 미확인은 유지한다. 호환 판정은 성능 근거가 아니다. "
             "보드·RAM·저장소·냉각·전원·케이스에는 FPS 실측을 요구하지 않는다. GPU도 "
             "실측 또는 근거 있는 동급 비교로 적합성을 판단하되 특정 프레임 달성을 보장하지 않는다. "
             "참고 문서가 다른 게임 또는 제품에 관한 것이면 이 후보의 측정 결과로 인용하지 않는다. "
@@ -711,17 +938,12 @@ def assess(survey, role, rows, original, *, selected_cpu=None, memory_support=No
         if len(result.decisions) != len(parts) or set(by_index) != set(range(len(parts))):
             raise advisor.AdvisorError("설계 AI가 후보 전체를 검토하지 못했습니다.")
         fresh = {}
-        qvl_keys = {k for candidate in candidates for k in candidate.get("memory_qvl", [])}
         for i, key in enumerate(missing):
             d = by_index[i]
             if (
                 not d.reason.strip()
                 or set(d.citations) - docs.keys()
-                or any(
-                    cited not in parts[i].get("memory_qvl", [])
-                    for cited in d.citations
-                    if cited in qvl_keys
-                )
+                or (set(d.citations) & scoped_keys) - _assessment_sources(parts[i])
                 or any(parts[i]["specs"].get(f) is None for f in d.spec_fields)
             ):
                 # 다른 상품의 사양을 인용한 행은 재사용하지 않고 확인할 수 있는 다른 후보는 계속 평가한다.

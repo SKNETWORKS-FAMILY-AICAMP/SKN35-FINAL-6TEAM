@@ -72,6 +72,18 @@ it("자동 배정에서 절약한 금액은 다음 부품에 쓰고 직접 지�
   ).toBe(150_000);
 });
 
+it("첫 설문에 명시한 GPU 상한은 다른 부품을 절약해도 유지된다", () => {
+  const intake = { ...survey, problemNote: "총예산 150만 GPU 예산 50만원으로 게임용 PC 맞춰줘" };
+  const state = consultReducer(initialConsultState(), {
+    type: "START",
+    consultationId: "intake",
+    survey: intake,
+    plan: { ...start().plan!, allocations: { ...allocations, gpu: 500000 } },
+  });
+  const selected = { cpu: { ...part("cpu"), current_price: 50_000 } };
+  expect(categoryBudget(intake, state.plan!, selected, "gpu")).toBe(500000);
+});
+
 function start(
   steps: Category[] = [...NEW_BUILD_STEPS],
   mode: Survey["mode"] = "new",

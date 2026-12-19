@@ -1,6 +1,6 @@
 import { CATEGORIES, selectionLines, type FanSelection, type Part } from "./types";
 import type { DesignRevision } from "./designRevision";
-import type { QuoteIntake } from "./quoteIntake";
+import { confirmedGpuLimit, type QuoteIntake } from "./quoteIntake";
 import type {
   AccountKind,
   BudgetProposal,
@@ -297,6 +297,9 @@ export function consultReducer(state: ConsultState, event: ConsultEvent): Consul
         survey: event.survey,
         plan: {
           ...event.plan,
+          gpuBudgetLimit:
+            event.plan.gpuBudgetLimit ??
+            confirmedGpuLimit(event.survey, event.plan.allocations.gpu),
           steps: [...event.plan.steps],
           allocations: { ...event.plan.allocations },
         },

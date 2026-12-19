@@ -27,7 +27,7 @@ class CatalogSnapshot:
     parts: list[dict]
     compatibility: list[dict]
     missing_color_count: int = 0
-    platform_prices: dict | None = None
+    platforms: list[dict] | None = None
 
 
 # This shared import is assigned to a single shop. Other shops have no access.
@@ -227,7 +227,7 @@ def load_catalog(
         raise ValueError("잘못된 조회 개수입니다.")
     scoped = (SHOP_COMPANY_ID, SHOP_SOURCE, company_id)
     rows = {}
-    platform_prices = None
+    platforms = None
     design = (survey or {}).get("_design", {})
     minima = design.get("minimum_specs", {})
     missing_color_count = 0
@@ -332,23 +332,30 @@ def load_catalog(
                     rows.update((r["part_id"], r) for r in cursor.fetchall())
                 if include_market and survey and survey["mode"] == "new":
                     sql, args = _platform_query(
-                        "cpu.current_price cpu, board.current_price motherboard, kit.current_price ram",
+                        "DISTINCT cpu.part_id cpu, board.part_id motherboard, kit.part_id ram",
                         company_id,
                         {},
                         None,
                         minima,
                     )
-                    cursor.execute(
-                        sql
-                        + " ORDER BY cpu.current_price + board.current_price + kit.current_price,"
-                        " cpu.part_id, board.part_id, kit.part_id LIMIT 1",
-                        tuple(args),
-                    )
-                    platform_prices = {k: int(v) for k, v in (cursor.fetchone() or {}).items()}
+                    cursor.execute(sql, tuple(args))
+                    platforms = cursor.fetchall()
+                    # Read the supported triples and their mounting options at the same prices.
+                    keys = sorted({part_id for path in platforms for part_id in path.values()})
+                    if keys:
+                        placeholders = ", ".join("%s" for _ in keys)
+                        cursor.execute(
+                            _SCOPED
+                            + f" AND (p.part_id IN ({placeholders}) OR p.category IN ('psu','case')"
+                            " OR (p.category='cooler' AND "
+                            "COALESCE(p.specs->>'$.cooling_type','') <> 'case_fan'))",
+                            (*scoped, *keys),
+                        )
+                        rows.update((r["part_id"], r) for r in cursor.fetchall())
             parts = [_part(row, company_id) for row in rows.values()]
             evidence = list_compatibility(connection, part_ids=list(rows)) if rows else []
     except (mysql.connector.Error, ValueError, KeyError, TypeError, OSError) as error:
         raise PartsCatalogError(
             "부품 DB를 읽을 수 없습니다. 연결과 카탈로그 설정을 확인해 주세요."
         ) from error
-    return CatalogSnapshot(parts, evidence, missing_color_count, platform_prices)
+    return CatalogSnapshot(parts, evidence, missing_color_count, platforms)

@@ -36,6 +36,7 @@ from app.rag.reranker import create_reranker
 from app.rag.routing import IdentifierIndex
 from app.rag.search import _eligible, _normalize, search
 
+from . import intent as pc_intent
 from . import official_references, preview, quote_answers
 from .reviewed_documents import ORIGIN, cpu_board_reference, manufacturer_points
 
@@ -719,7 +720,14 @@ def advise(question: str, context: dict, history: list[dict]) -> dict:
     if (
         not seller
         and policy is None
-        and (plan := quote_answers.budget_plan(question, recent, context.get("budget_krw")))
+        and (
+            plan := quote_answers.budget_plan(
+                question,
+                recent,
+                context.get("budget_krw"),
+                note=(context.get("survey") or {}).get("problemNote", ""),
+            )
+        )
     ):
         context = {**context, "budget_plan": plan}
     if policy is not None:
@@ -751,9 +759,21 @@ def advise(question: str, context: dict, history: list[dict]) -> dict:
                 selected = context.get("selected", {}) or (context.get("survey") or {}).get(
                     "owned", {}
                 )
-                query = llm.context_query(
-                    question, recent, terms=[row["name"] for row in selected.values()]
-                )
+                terms = [row["name"] for row in selected.values()]
+                if not context.get("check_documents") and (
+                    hint := pc_intent.predict(question, recent)
+                ):
+                    if hint.ask and not selected and not context.get("survey"):
+                        return {
+                            "text": pc_intent.QUESTIONS[hint.ask],
+                            "sources": [],
+                            "intent": "chat",
+                            "amount": None,
+                            "retrieval_mode": mode,
+                        }
+                    if hint.query and not hint.ask:
+                        terms.append(hint.query)
+                query = llm.context_query(question, recent, terms=terms)
                 if query != question:
                     _, additional = _retrieve(query, context)
                     sources = list({s["chunk_key"]: s for s in [*sources, *additional]}.values())

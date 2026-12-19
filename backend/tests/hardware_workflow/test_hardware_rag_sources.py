@@ -84,7 +84,27 @@ def test_advisor_retrieves_extended_verified_specs_and_blocks_unverified(monkeyp
         assert platforms == {
             f"PCREF:PLATFORM:{key}" for key in ("AM5", "AM4", "LGA1700", "RADEON_INTEL")
         }
-        assert len(points) == 85 + 14 + 3141 + len(platforms)
+        cooling_keys = {
+            f"NOCTUA:CPU:amd-ryzen-{model}"
+            for model in (
+                "5-8400f",
+                "5-8500g",
+                "5-9600x",
+                "7-9700x",
+                "9-9900x",
+                "7-9800x3d",
+                "5-7600",
+                "5-7600x",
+                "7-7800x3d",
+            )
+        }
+        cooling = [p.payload for p in points if p.payload["chunk_key"] in cooling_keys]
+        assert {p["chunk_key"] for p in cooling} == cooling_keys
+        assert len(cooling) == len(cooling_keys)
+        for p in cooling:
+            assert p["source_url"].endswith("/cpus/" + p["chunk_key"].split(":")[-1])
+            assert len(bytes.fromhex(p["metadata"]["source_sha256"])) == 32
+        assert len(points) - len(cooling) == 85 + 14 + 3141 + len(platforms)
 
         _, nzxt_sources = advisor._retrieve("NZXT H5 Flow (2024) 최대 GPU 길이가 몇 mm인가요?", {})
         assert any(
