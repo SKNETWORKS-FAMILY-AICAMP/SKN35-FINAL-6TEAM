@@ -16,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 BUNDLED = (HERE / "runtime.py").is_file()
 DATA = HERE if BUNDLED else HERE.parents[2] / "var/buildwise-pc/intent-v1"
 SPLITS = ("train", "validation", "test")
+NEW_VALIDATION = "validation_new"
 ROUTES = {"recommend", "compare", "price", "compatibility", "spec", "stock", "support"}
 INTENTS = ROUTES | {"build", "upgrade", "change", "what_if", "recall", "accept", "unclear"}
 NUMBERS = {"budget_krw", "gpu_krw", "trial_budget_krw", "trial_gpu_krw", "hz", "fps"}
@@ -92,7 +93,9 @@ def check(folder):
     if info["version"] != 1 or info["prompts"] != PROMPTS:
         raise ValueError("데이터와 학습 지침 버전이 다릅니다.")
     groups, seen, rows, utterances = {}, {}, {}, {}
-    for split in SPLITS:
+    v4 = info.get("dataset") == "intent-v4"
+    splits = (*SPLITS, NEW_VALIDATION) if v4 else SPLITS
+    for split in splits:
         file = folder / f"{split}.jsonl"
         if digest(file) != info["files"][file.name]:
             raise ValueError(f"{split} SHA-256 mismatch")
@@ -113,7 +116,13 @@ def check(folder):
                 and valid(row["target"], task)
             ):
                 raise ValueError(f"{split}:{i + 1} 데이터 형식 오류")
-            if row["source"] == "aihub102":
+            if v4 and task == "route" and row["source"] != "aihub102":
+                source = {"train": "synthetic_route", NEW_VALIDATION: "authored_route"}
+                if split not in source or row["source"] != source[split] or len(turns) != 1:
+                    raise ValueError("가상 Route 분할 오류")
+            elif row["source"] == "aihub102":
+                if split == NEW_VALIDATION:
+                    raise ValueError("신규 검증에는 별도 작성한 사례만 허용합니다.")
                 if task != "route" or row["locator"][0] != (
                     "Training" if split == "train" else "Validation"
                 ):
@@ -137,6 +146,8 @@ def check(folder):
             stats[row["source"] + "/" + row["target"]["intent"]] += 1
         if not stats or stats != info["counts"][split]:
             raise ValueError("분할별 건수 불일치")
+        if split == NEW_VALIDATION and {r["task"] for r in rows[split]} != set(PROMPTS):
+            raise ValueError("신규 검증에 Route와 Plan이 모두 필요합니다.")
         print(
             split, len(rows[split]), dict(sorted(Counter(e["source"] for e in rows[split]).items()))
         )
@@ -266,15 +277,23 @@ def training_progress(metrics):
     )
 
 
-def evaluate(out, rows, split, tok, *, progress=False):
+def evaluate(out, rows, splits, tok, *, progress=False):
     from peft import PeftModel
-    from runtime import generate, load_model
-    from train import write_json
+    from runtime import load_model
 
     complete = json.loads((out / "complete.json").read_text("utf8"))
     if digest(out / "adapter/adapter_model.safetensors") != complete["adapter_sha256"]:
         raise ValueError("어댑터 해시 오류")
     model = PeftModel.from_pretrained(load_model(), out / "adapter", is_trainable=False).eval()
+    for split in splits:
+        print(f"{split} | {len(rows[split])}건 | 기본 모델과 학습 모델 비교", flush=True)
+        evaluate_split(out, rows, split, tok, model, progress=progress)
+
+
+def evaluate_split(out, rows, split, tok, model, *, progress):
+    from runtime import generate
+    from train import write_json
+
     report = {}
     for task in PROMPTS:
         subset = [r for r in rows[split] if r["task"] == task]
@@ -316,7 +335,7 @@ def evaluate(out, rows, split, tok, *, progress=False):
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=["check", "train", "resume", "validation", "test"])
-    parser.add_argument("--dataset", choices=["v1", "v2"], default="v1")
+    parser.add_argument("--dataset", choices=["v1", "v2", "v3", "v4"], default="v1")
     parser.add_argument("--run")
     parser.add_argument("--progress", action="store_true")
     args = parser.parse_args(argv)
@@ -331,13 +350,14 @@ def main(argv=None):
     if info.get("dataset", "intent-v1") != data.name:
         parser.error("선택한 버전과 데이터 폴더의 manifest가 다릅니다.")
     out = data / "runs" / name
-    split = "test" if args.mode == "test" else "validation"
-    report = out / f"{split}-metrics.json"
     print(f"{args.dataset.upper()} | {args.mode} | {data}", flush=True)
     rows = check(data)
     if args.mode == "check":
         print("데이터 검사 통과. 학습은 실행하지 않았습니다.")
         return
+    splits = ["test"] if args.mode == "test" else ["validation"]
+    if args.mode != "test" and NEW_VALIDATION in rows:
+        splits.append(NEW_VALIDATION)
     print(f"결과 폴더 | {out}", flush=True)
     if args.mode == "train" and out.exists():
         parser.error("기존 실행을 보존합니다. 새 학습에는 --run으로 다른 이름을 지정하세요.")
@@ -348,8 +368,9 @@ def main(argv=None):
     if args.mode in {"validation", "test"}:
         if not (out / "complete.json").is_file():
             parser.error("학습 완료 기록이 없습니다.")
-        if report.exists():
-            print(f"기존 평가 결과를 보존합니다. {report}")
+        splits = [s for s in splits if not (out / f"{s}-metrics.json").is_file()]
+        if not splits:
+            print(f"기존 평가 결과를 보존합니다. {out}")
             return
     if not BUNDLED:
         sys.path.insert(0, str(HERE.parent / "interior_sft"))
@@ -386,11 +407,13 @@ def main(argv=None):
     config = json.loads((out / "run.json").read_text("utf8"))
     if config["input_sha256"] != files or config["system"] != PROMPTS:
         raise ValueError("학습 당시 데이터와 다릅니다.")
-    print(f"{split} | {len(rows[split])}건 | 기본 모델과 학습 모델 비교", flush=True)
-    evaluate(out, rows, split, tok, progress=args.progress)
-    if not report.is_file():
-        raise SystemExit(f"평가 결과 파일이 없습니다. {report}")
-    print(f"{'시험' if split == 'test' else '검증'} 완료 | {report}")
+    evaluate(out, rows, splits, tok, progress=args.progress)
+    for split in splits:
+        report = out / f"{split}-metrics.json"
+        if not report.is_file():
+            raise SystemExit(f"평가 결과 파일이 없습니다. {report}")
+        print(f"{split} | {report}")
+    print("시험 완료" if args.mode == "test" else "검증 완료")
 
 
 if __name__ == "__main__":
