@@ -225,10 +225,62 @@ def test_platform_budget_reserves_matching_board_ram_and_documented_cooling(shop
     assert not service._affordable_platform(design, {"cpu": path["cpu"]}, 0)
     assert service._affordable_platform(design, {"cpu": path["cpu"]}, 1)
     assert not service._affordable_platform(design, {"cpu": 999}, 1_000_000)
+    shop.compatibility.append(
+        {
+            "check_type": "KNOWN_CONFLICT",
+            "support_status": "UNSUPPORTED",
+            "compatibility_id": 999,
+            "part_a_id": path["ram"],
+            "part_b_id": path["cpu"],
+        }
+    )
+    assert not list(service._platform_budgets(shop))
+    shop.compatibility.pop()
     for item in shop.parts:
         if item["category"] == "cooler":
             item["specs"].pop("cooling_limit_w", None)
     assert not list(service._platform_budgets(shop))
+
+
+def test_standard_cpu_uses_combined_price_and_drops_unverified_candidates(shop, monkeypatch):
+    cpus = sorted((r for r in shop.parts if r["category"] == "cpu"), key=lambda r: r["price"])
+    for r in cpus:
+        r["specs"].update(
+            cores=6, threads=12, threads_source_url=f"https://example.test/cpu/{r['id']}"
+        )
+    expensive, cheap = cpus[:2]
+    paths = [
+        (
+            {"cpu": cpu["id"], "motherboard": 201, "ram": 302},
+            {"cpu": cpu["price"], "motherboard": board_price, "ram": 50000},
+        )
+        for cpu, board_price in [(expensive, 500000), (cheap, 50000)]
+    ]
+    survey = {
+        **SURVEY,
+        "purposes": ["other"],
+        "_design": {
+            **SURVEY["_design"],
+            "standard": True,
+            "platforms": paths,
+            "minimum_specs": {"cpu": 4},
+        },
+    }
+    provider = Mock(side_effect=AssertionError("기본 설문 후보 중복 호출"))
+    monkeypatch.setattr(designer, "generate", provider)
+    request = dict(survey=survey, category="cpu", budget=1100000, selected={})
+    for _ in range(2):
+        result = service.candidates(request)
+        pick = next(o for o in result["passed"] if o["recommended"])
+        assert pick["part"]["part_id"] == cheap["id"]
+        assert (
+            pick["validation"]["checks"][-1]["sources"][0]["url"]
+            == cheap["specs"]["threads_source_url"]
+        )
+        shop.parts.reverse()
+    for r in cpus:
+        r["specs"].pop("threads_source_url")
+    assert not service.candidates(request)["passed"]
 
 
 def test_unranked_candidates_explain_why_automatic_selection_stopped(shop, monkeypatch):
@@ -255,6 +307,22 @@ def test_new_plan_prices_budgets_and_complete_quote_uses_locked_build(shop):
     improved = service.quote(SURVEY, BUILD)
     assert improved["validation"]["workflow_status"] == "completed"
     assert improved["validation"]["status"] in {"CONDITIONAL", "UNKNOWN"}
+
+
+def test_shop_build_holds_unresolved_memory_instead_of_issuing_conditional_quote(shop):
+    for record in shop.compatibility:
+        record["source_url"] = "https://example.test/official"
+    path = {role: BUILD[role] for role in ("cpu", "motherboard", "ram")}
+    survey = {
+        **SURVEY,
+        "_design": {**SURVEY["_design"], "platforms": [(path, {})], "default_memory": True},
+    }
+    with pytest.raises(InputError, match="조립 조건"):
+        service.quote(survey, BUILD)
+    with pytest.raises(InputError, match="메모리 속도"):
+        service.candidates(
+            dict(survey=survey, category="ram", budget=200000, selected={}, note="XMP 적용")
+        )
 
 
 def test_quote_reviews_the_selected_system_and_preserves_actual_clearance(shop, monkeypatch):

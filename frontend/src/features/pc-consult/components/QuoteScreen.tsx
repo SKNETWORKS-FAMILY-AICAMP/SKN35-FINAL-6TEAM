@@ -46,6 +46,15 @@ export function QuoteScreen({
     quote.validation.status === "FAIL" ||
     (quote.validation.workflow_status != null && quote.validation.workflow_status !== "completed");
   const isLatest = quote.version === latest.version;
+  const memory =
+    quote.validation.basis === "api" &&
+    quote.validation.status === "PASS" &&
+    quote.validation.workflow_status === "completed" &&
+    !quote.handoff?.required &&
+    !quote.reviewItems?.length &&
+    quote.validation.checks.find(
+      (check) => check.code === "RAM_QVL" && check.status === "PASS" && check.sources?.length,
+    );
   useScreenCommand(
     (text) => {
       if (confirming && /^(?:취소|돌아가기)$/.test(text)) {
@@ -167,6 +176,17 @@ export function QuoteScreen({
                         </small>
                         <strong>{item.part_name_snapshot}</strong>
                         <small>수량 {item.quantity}개</small>
+                        {item.category === "ram" && memory && (
+                          <>
+                            <small>{memory.message}</small>
+                            <details className="no-print">
+                              <summary>메모리 호환 근거 보기</summary>
+                              <ValidationDetails
+                                validation={{ ...quote.validation, checks: [memory] }}
+                              />
+                            </details>
+                          </>
+                        )}
                         {review && (
                           <div className="pc-quote-item-review" data-testid="pc-quote-item-review">
                             <span className="pc-status pc-status-unknown">확인 필요</span>

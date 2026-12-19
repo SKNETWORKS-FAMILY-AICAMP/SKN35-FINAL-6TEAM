@@ -6,7 +6,7 @@ import os
 import re
 from copy import deepcopy
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.contracts.pc_consult import Category
 from app.core.config import REPO_ROOT
@@ -29,6 +29,7 @@ class Step(Decision):
 
 
 class Design(Decision):
+    extra_requirements: list[str] = Field(default_factory=list)
     steps: list[Step]
     clarification: str
     requires_ssd: bool
@@ -230,8 +231,11 @@ def _rank(options, index, reason, sources):
 
 
 def _rank_fit(survey, role, options):
+    standard = uses_catalog_rules(survey)
     code = {
-        "cpu": "DESIGN_GOAL" if len(options) == 1 else None,
+        "cpu": "DESIGN_GOAL" if standard or len(options) == 1 else None,
+        "gpu": "DESIGN_GOAL" if standard else None,
+        "cooler": "DESIGN_GOAL" if standard else None,
         "motherboard": "CPU_SUPPORT",
         "ram": "RAM_QVL",
         "storage": "STORAGE_INTERFACE",
@@ -241,7 +245,7 @@ def _rank_fit(survey, role, options):
     if (
         not code
         or survey.get("mode") != "new"
-        or survey.get("problemNote", "").strip()
+        or (survey.get("problemNote", "").strip() and not standard)
         or survey.get("_preferences", {}).get(role)
     ):
         return False
@@ -251,7 +255,7 @@ def _rank_fit(survey, role, options):
         match = checks.get(code)
         if not match or checks.get("DESIGN_GOAL", {}).get("status") != "PASS":
             continue
-        if match["status"] != "PASS" and not (role == "ram" and match["status"] == "CONDITIONAL"):
+        if match["status"] != "PASS":
             continue
         sources = [
             s
@@ -259,20 +263,26 @@ def _rank_fit(survey, role, options):
             if s.get("chunk_key") and s.get("url", "").startswith("https://")
         ]
         row = opt["part"]
-        if role == "cpu":
-            # A single qualified CPU needs no second comparison. Its suitability
-            # review must actually cite this model's verified manufacturer data.
+        if role in {"cpu", "gpu"}:
+            # A shared workload example alone cannot establish product identity.
             own = {d["chunk_key"] for d in _catalog_references(row)}
             if not any(s["chunk_key"] in own for s in sources) or not _supported_reason(
                 match["message"], row["specs"]
             ):
                 continue
         if role == "psu":
-            sources = [
+            rating = [
                 d
                 for d in _catalog_references(row)
                 if d["url"] == row["specs"].get("wattage_w_source_url")
             ]
+            if not rating:
+                continue
+            sources.extend(rating)
+        if survey["_design"].get("platforms") and role in {"case", "storage"}:
+            field = "board_sizes" if role == "case" else "drive_protocol"
+            if not any(s["url"] == row["specs"].get(field + "_source_url") for s in sources):
+                continue
         if not sources:
             continue
         reason = match["message"]
@@ -285,7 +295,7 @@ def _rank_fit(survey, role, options):
 
 def recommend(survey, role, options, budget):
     """Choose among server-validated options using comparable specs and retrieved evidence."""
-    if _rank_fit(survey, role, options):
+    if _rank_fit(survey, role, options) or uses_catalog_rules(survey):
         return
     shared = {doc["chunk_key"]: doc for doc in survey["_design"].get("documents", [])}
     docs = shared.copy()
@@ -381,6 +391,16 @@ def recommend(survey, role, options, budget):
     index = pick.index
     option = ranked_parts[index]
     eligible_docs = (shared.keys() | set(option["evidence_keys"])) & docs.keys()
+    item = options[index]["part"]
+    product_docs = {d["chunk_key"] for d in _catalog_references(item)}
+    support_code = {"motherboard": "CPU_SUPPORT", "ram": "RAM_QVL", "cooler": "COOLER_POWER"}.get(
+        role
+    )
+    for check in options[index]["validation"]["checks"]:
+        if check["code"] == support_code:
+            product_docs.update(
+                s["chunk_key"] for s in check.get("sources", []) if s.get("chunk_key")
+            )
 
     def grounded(decision):
         return (
@@ -388,6 +408,10 @@ def recommend(survey, role, options, budget):
             and decision.reason.strip()
             and _supported_reason(decision.reason, option["specs"])
             and bool(decision.citations)
+            and (
+                not survey["_design"].get("platforms")
+                or bool(product_docs.intersection(decision.citations))
+            )
             and set(decision.citations) <= eligible_docs
             and bool(decision.spec_fields)
             and set(decision.spec_fields) <= option["specs"].keys()
@@ -466,6 +490,8 @@ def generate(schema, instruction, data):
         )
     output_schema = schema.model_json_schema()
     if schema is Design:
+        # Real structured responses must explicitly classify the customer's note.
+        output_schema["required"] = list(output_schema["properties"])
         step = output_schema["$defs"]["Step"]["properties"]
         step["budget_weight"].update(minimum=1, maximum=10_000)
         if data["survey"]["mode"] == "new":
@@ -683,6 +709,133 @@ def screen_gpu_families(survey, rows, original):
     return cache[key]
 
 
+def _plain_survey(survey):
+    note = survey.get("problemNote", "").strip()
+    return (
+        survey["mode"] == "new"
+        and (not note or note == survey.get("_design", {}).get("survey_note"))
+        and not survey.get("problems")
+        and not survey.get("_history")
+        and not survey.get("_preferences")
+        and not survey.get("owned")
+    )
+
+
+def uses_catalog_rules(survey):
+    return survey.get("_design", {}).get("standard", False) and _plain_survey(survey)
+
+
+def catalog_minima(survey):
+    """Sizing policy for unqualified new builds, not application requirements."""
+    if not _plain_survey(survey):
+        return {}
+    goals = survey["purposes"]
+    gaming = "gaming" in goals
+    if gaming and not _gaming_references(survey):
+        return {}
+    large = survey["workScale"] == "large"
+    video = "video" in goals
+    editing = video or "image" in goals
+    intensive = (
+        large
+        or (gaming and survey["frameRate"] == "144")
+        or (video and survey["resolution"] == "4k")
+    )
+    return {
+        "cpu": 8 if intensive else 6 if gaming or editing else 4,
+        "ram": 32 if intensive else 16,
+        "gpu": 8 if video or gaming else 4,
+        "storage": 2000 if large else 1000 if editing or gaming else 500,
+    }
+
+
+def _game_match(survey, row):
+    if "gaming" not in survey["purposes"]:
+        return None
+    if row["category"] == "cpu":
+        model = re.sub(r"^(AMD|Intel)\s+", "", row["name"], flags=re.I)
+    else:
+        model = re.sub(
+            r"^(?:NVIDIA |AMD )?(?:GeForce |Radeon )?",
+            "",
+            row["specs"].get("chipset") or "",
+            flags=re.I,
+        )
+        model = re.sub(r"\s+\d+\s*GB$", "", model, flags=re.I)
+    if not model or not re.search(r"[a-z]", model, re.I) or not re.search(r"\d{3,}", model):
+        return None
+    # A base model cannot borrow a Ti, SUPER, XT or XTX result.
+    pattern = re.compile(
+        r"(?<![a-z0-9])" + re.escape(model) + r"(?![a-z0-9]|\s+(?:Ti|SUPER|XT|XTX)\b)", re.I
+    )
+    reference = (
+        survey.get("_design", {}).get("game_reference") if row["category"] == "cpu" else None
+    )
+    return next(
+        (
+            d
+            for d in _gaming_references(survey)
+            if (not reference or d["chunk_key"] == reference)
+            and pattern.search(d["text"])
+            and d["url"].startswith("https://")
+        ),
+        None,
+    )
+
+
+def catalog_goal(survey, row):
+    """Recheck the actual SKU on every request, including final quote validation."""
+    specs, role = row["specs"], row["category"]
+    minimum = survey["_design"]["minimum_specs"][role]
+    value = specs.get(SCREEN_FIELDS[role])
+    missing = (False, "설계 기준과 이 제품의 제조사 사양을 함께 확인할 근거가 부족합니다.", [])
+    if type(value) not in (int, float) or value < minimum:
+        return missing
+    fields = {"cpu": ("threads",), "gpu": ("vram_gb", "chipset"), "storage": ("drive_protocol",)}[
+        role
+    ]
+    refs = list(_catalog_references(row))
+
+    def verified(field):
+        return specs.get(field) and any(d["url"] == specs.get(field + "_source_url") for d in refs)
+
+    if not all(verified(field) for field in fields):
+        return missing
+    goals = survey["purposes"]
+    if role == "storage":
+        if specs.get("type") != "SSD" or not specs.get("interface"):
+            return missing
+        reason = f"저장공간 설계 기준 {minimum}GB, 카탈로그 {value}GB SSD이며 제조사 규격은 {specs['drive_protocol']}입니다."
+    elif role == "cpu":
+        reason = f"{purpose(survey)} 설계 기준 {minimum}코어 이상에 맞는 카탈로그 {value}코어, 제조사 확인 {specs['threads']}스레드입니다."
+        if "gaming" in goals:
+            if match := _game_match(survey, row):
+                refs.append(match)
+                reason += f" {match['title']}에서 같은 CPU를 사용했습니다."
+            reason += " CPU 사양만으로 목표 프레임 달성 여부는 알 수 없습니다."
+    else:
+        reason = f"제조사 사양은 {specs['chipset']}, VRAM {value}GB입니다."
+        if "gaming" in goals:
+            if not (match := _game_match(survey, row)):
+                return False, "목표 해상도와 프레임에 해당하는 동일 칩셋 게임 자료가 없습니다.", []
+            refs.append(match)
+            reason += f" {match['title']}의 동일 칩셋 사례입니다. 다른 설정이나 구성에서의 FPS는 미확인입니다."
+        elif not {"video", "image"}.intersection(goals):
+            if not verified("hdmi_4k60"):
+                return False, "일반 작업용 화면 출력 규격을 확인할 수 없습니다.", []
+            reason += " HDMI 최대 4K 60Hz 화면 출력을 확인했습니다."
+        if "image" in goals and verified("directx_12_ultimate"):
+            reason += " 제조사가 DirectX 12 Ultimate 지원을 명시했습니다."
+        for goal, app in (("video", "Premiere"), ("image", "Photoshop")):
+            if goal in goals:
+                examples = official_references.retrieve(f"{app} 편집 권장 사양")
+                if not examples:
+                    return missing
+                refs.extend(examples)
+                reason += f" {app} 사양은 편집 참고용이며 앱별 가속 지원은 별도 확인이 필요합니다."
+    return True, reason, refs
+
+
 def design(survey, owned):
     public = {k: v for k, v in survey.items() if not k.startswith("_")}
     query = " ".join(
@@ -720,6 +873,11 @@ def design(survey, owned):
         "여러 대안 또는 미지정은 null이다. 제조사나 VRAM 용량을 칩셋명에 덧붙이지 않는다. "
         "단순 자료 보관과 백업은 용도를 구분한다. "
         "criteria를 우선하고 지정하지 않은 앱이나 게임의 권장 사양을 필수 하한으로 적용하지 않는다. "
+        "먼저 extra_requirements에 고객의 발화에서 설문 필드로 표현되지 않는 제약만 원문으로 추출한다. "
+        "특정 게임·프로그램·옵션, 부품별 예산·사양·선호·제외, 특수 작업, 애매한 요구는 포함한다. "
+        "문서나 criteria에만 있는 예시는 제외한다. 설문에 이미 반영된 총예산·용도·화면 해상도·"
+        "목표 프레임·작업 규모와 해당 용도의 일반적인 작업 설명은 제외한다. 추가 제약이 없으면 빈 배열이다. "
+        "추가 제약이 없을 때 catalog_minima와 SSD를 기본 설계 기준으로 사용한다. 고객 필수 조건으로 표현하지 않는다. "
         "저장소는 제조사 표기 1TB=1000GB, 2TB=2000GB다. RAM과 VRAM의 단위는 GB다. "
         "minimum_spec은 해당 역할의 screen_fields 단위로, 고객 용도상 명백히 부족한 후보를 "
         "거르는 보수적인 정수 하한이다. 적절한 하한이나 필드가 없으면 null. 코어나 VRAM만으로 "
@@ -734,6 +892,7 @@ def design(survey, owned):
             "history": survey.get("_history", []),
             "order": CATEGORY_ORDER,
             "screen_fields": SCREEN_FIELDS,
+            "catalog_minima": catalog_minima({**survey, "problemNote": ""}),
             "owned": {k: part(r) for k, r in owned.items()},
             "documents": sources,
             "preferences": survey.get("_preferences", {}),
@@ -756,6 +915,9 @@ def design(survey, owned):
     return {
         "reasons": {s.category: s.reason for s in steps},
         "weights": {s.category: s.budget_weight for s in steps},
+        "survey_note": survey.get("problemNote", "").strip()
+        if "extra_requirements" in result.model_fields_set and not result.extra_requirements
+        else None,
         "documents": sources,
         "requires_ssd": result.requires_ssd,
         "required_gpu_chipset": result.required_gpu_chipset,
@@ -770,6 +932,17 @@ def design(survey, owned):
 
 def assess(survey, role, rows, original, *, selected=None, fit_checks=None, memory_support=None):
     design = survey["_design"]
+    if uses_catalog_rules(survey):
+        if role in {"cpu", "gpu", "storage"}:
+            return [catalog_goal(survey, row) for row in rows]
+        if role == "cooler":
+            cpu = (selected or {}).get("cpu")
+            return [
+                (True, source["text"], [source])
+                if cpu and (source := cooling_evidence(cpu, row))
+                else (False, "해당 CPU와 쿨러의 냉각 근거가 없습니다.", [])
+                for row in rows
+            ]
     docs = {s["chunk_key"]: s for s in design["documents"]}
     compare = survey["mode"] == "replacement"
     if compare and not original:
@@ -846,7 +1019,11 @@ def assess(survey, role, rows, original, *, selected=None, fit_checks=None, memo
 
     candidates = [review_part(row) for row in rows]
     keys = [fingerprint(candidate) for candidate in candidates]
-    if not compare and not preference and not context["note"].strip():
+    if (
+        not compare
+        and not preference
+        and (not context["note"].strip() or uses_catalog_rules(survey))
+    ):
         for key, row in zip(keys, rows, strict=True):
             if (
                 role == "cooler"

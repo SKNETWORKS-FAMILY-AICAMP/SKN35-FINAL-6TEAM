@@ -21,6 +21,50 @@ def survey(monkeypatch):
     }
 
 
+def test_standard_gpu_needs_both_actual_card_and_matching_goal(survey, monkeypatch):
+    survey.update(mode="new", resolution="fhd", frameRate="60")
+    survey["_design"].update(standard=True, minimum_specs=designer.catalog_minima(survey))
+    provider = Mock(side_effect=AssertionError("근거가 없을 때 모델이 추정하지 않아야 합니다."))
+    monkeypatch.setattr(designer, "generate", provider)
+    specs = dict(
+        chipset="GeForce RTX 3060 12GB",
+        vram_gb=12,
+        chipset_source_url="https://example.test/test-card",
+        vram_gb_source_url="https://example.test/test-card",
+    )
+    row = dict(id=1, category="gpu", name="가상 테스트 카드", specs=specs)
+
+    def evaluate():
+        return designer.assess(survey, "gpu", [row], None)[0]
+
+    accepted, _, refs = evaluate()
+    assert accepted and {r["chunk_key"] for r in refs} == {
+        "CATALOG-1-chipset",
+        "PLAYSTATION:SPIDERMAN2:1080P:60",
+    }
+    specs["chipset"] = "GeForce RTX 3060 Ti"
+    assert not evaluate()[0]
+    specs["chipset"] = "GeForce RTX 3060 12GB"
+    specs.pop("vram_gb_source_url")
+    assert not evaluate()[0]
+    designer.recommend(survey, "gpu", [{"part": row, "validation": {"checks": []}}], 500000)
+    provider.assert_not_called()
+    survey["_preferences"] = {"gpu": "다른 제품만"}
+    assert not designer.uses_catalog_rules(survey)
+
+
+def test_game_cpu_must_appear_in_the_reserved_gpu_example(survey):
+    survey.update(mode="new")
+    gpu = {"category": "gpu", "specs": {"chipset": "Radeon RX 7700 XT"}}
+    reference = designer._game_match(survey, gpu)
+    assert reference["chunk_key"] == "AMD:RX7000:1440P:OVERWATCH2"
+    survey["_design"]["game_reference"] = reference["chunk_key"]
+    assert not designer._game_match(survey, {"category": "cpu", "name": "AMD Ryzen 7 7800X3D"})
+    assert (
+        designer._game_match(survey, {"category": "cpu", "name": "AMD Ryzen 9 7900X"}) == reference
+    )
+
+
 def card(score):
     return {"name": f"가상 부품 {score}", "specs": {"measured_qhd_fps": score}}
 
@@ -298,6 +342,35 @@ def test_gpu_provider_schema_limits_references_to_the_supplied_catalog_and_docum
     assert payload["reasoning"] == {"effort": effort}
     assert properties["index"]["enum"] == [0]
     assert properties["citations"]["items"]["enum"] == ["fixture-source"]
+
+
+def test_catalog_rules_only_apply_to_the_reviewed_general_request(survey, monkeypatch):
+    note = "사진을 고르고 밝기를 보정할 컴퓨터가 필요해요."
+    survey.update(mode="new", purposes=["image"], problemNote=note, problems=[], budget=1_800_000)
+    steps = [
+        designer.Step(category=role, reason=role, budget_weight=1, minimum_spec=None)
+        for role in designer.CATEGORY_ORDER
+    ]
+    plan = designer.Design(
+        steps=steps,
+        clarification="",
+        requires_ssd=True,
+        required_gpu_chipset=None,
+        extra_requirements=[],
+    )
+    monkeypatch.setattr(designer, "generate", Mock(return_value=plan))
+    survey["_design"] = designer.design(survey, {}) | {"standard": True}
+    assert designer.uses_catalog_rules(survey)
+    assert not designer.uses_catalog_rules(
+        survey | {"problemNote": note + " 저소음으로 해 주세요."}
+    )
+    assert not designer.uses_catalog_rules(survey | {"_preferences": {"ram": "용량 우선"}})
+    assert not designer.uses_catalog_rules(
+        survey | {"_history": [{"role": "user", "content": "변경"}]}
+    )
+    plan.extra_requirements = ["특정 프로그램 지원"]
+    survey["_design"] = designer.design(survey, {}) | {"standard": True}
+    assert not designer.uses_catalog_rules(survey)
 
 
 def test_general_gaming_references_match_target_without_claiming_a_named_game(survey):

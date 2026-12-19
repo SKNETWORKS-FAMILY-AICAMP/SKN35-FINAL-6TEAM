@@ -1,5 +1,8 @@
 """Verify extended hardware RAG sources (staging + reviewed fit/power/GPU tables)."""
 
+import json
+
+from app.core.config import REPO_ROOT
 from app.domains.hardware.pc_consultation import advisor
 from app.domains.hardware.rag_sources import (
     hardware_corpus_summary,
@@ -104,7 +107,55 @@ def test_advisor_retrieves_extended_verified_specs_and_blocks_unverified(monkeyp
         for p in cooling:
             assert p["source_url"].endswith("/cpus/" + p["chunk_key"].split(":")[-1])
             assert len(bytes.fromhex(p["metadata"]["source_sha256"])) == 32
-        assert len(points) - len(cooling) == 85 + 14 + 3141 + len(platforms)
+        support_keys = {
+            "ASUS:PRIME-B650M-R:SLOTS",
+            "MONTECH:APX-650W:ATX",
+            "ZOTAC:ZT-A30600E-10M:FIT",
+            "MSI:GT1030-4GD4-LP-OC:DISPLAY",
+            "ASUS:SPD:PRIME-B650M-R",
+            "ASUS:SPD:TUF-GAMING-B850-PLUS-WIFI",
+            *(
+                f"KINGSTON:JEDEC:{part}"
+                for part in (
+                    "KF552C40BB-16",
+                    "KF552C40BBK2-32",
+                    "KF556C36BBE-16",
+                    "KF556C36BBEK2-32",
+                )
+            ),
+            *(
+                f"AMD:MEMORY:Ryzen-{cpu}"
+                for cpu in (
+                    "5-7600",
+                    "5-7600X",
+                    "7-7700X",
+                    "7-7800X3D",
+                    "9-7900X",
+                    "5-8400F",
+                    "5-8500G",
+                    "5-9600X",
+                    "7-9700X",
+                    "7-9800X3D",
+                    "9-9900X",
+                )
+            ),
+            *(f"ASUS:QVL:PRIME-B650M-R:{series}" for series in (8000, 9000)),
+            *(f"ASUS:QVL:TUF-GAMING-B850-PLUS-WIFI:{series}" for series in (7000, 8000, 9000)),
+        }
+        boards = json.loads(
+            (REPO_ROOT / "data/rag/consultation/board_memory.json").read_text(encoding="utf-8")
+        )
+        board_keys = {row["chunk_key"] for row in boards}
+        assert len(board_keys) == len(boards) > 0
+        assert board_keys.isdisjoint(support_keys)
+        support_keys.update(board_keys)
+        support = [p.payload for p in points if p.payload["chunk_key"] in support_keys]
+        assert {p["chunk_key"] for p in support} == support_keys
+        assert len(support) == len(support_keys)
+        for p in support:
+            assert p["source_url"].startswith("https://")
+            assert len(bytes.fromhex(p["metadata"]["source_sha256"])) == 32
+        assert len(points) - len(cooling) - len(support) == 85 + 14 + 3141 + len(platforms)
 
         _, nzxt_sources = advisor._retrieve("NZXT H5 Flow (2024) 최대 GPU 길이가 몇 mm인가요?", {})
         assert any(

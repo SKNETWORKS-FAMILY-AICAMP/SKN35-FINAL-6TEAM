@@ -7,7 +7,7 @@ from app.domains.hardware.assembly import AssemblyCheck, AssemblyPart, validate_
 from app.domains.hardware.power_planning import rated_watts
 from app.domains.hardware.reviewed_fit import add_reviewed_fit
 
-from .reviewed_documents import cooling_evidence
+from .reviewed_documents import cooling_evidence, default_memory_evidence
 
 LABELS = {
     "cpu": "CPU",
@@ -136,7 +136,9 @@ def cooler_checks(cpu, cooler):
     return checks
 
 
-def validate_selection(selection: dict[str, int], parts, compatibility=()) -> list[dict]:
+def validate_selection(
+    selection: dict[str, int], parts, compatibility=(), *, default_memory=False
+) -> list[dict]:
     """Evaluate the complete or partial configuration. Each selected ID is one SKU or kit."""
     indexed = parts if isinstance(parts, dict) else {part["id"]: part for part in parts}
     selected = {}
@@ -174,10 +176,12 @@ def validate_selection(selection: dict[str, int], parts, compatibility=()) -> li
                 label = "메모리 QVL" if is_memory else "CPU 지원 목록"
                 sources.append(
                     {
-                        "chunk_key": f"DB-COMPAT-{record_id}",
+                        "chunk_key": row.get("chunk_key", f"DB-COMPAT-{record_id}"),
                         "title": f"{board} {label}",
                         "url": url,
-                        "origin": "부품 DB의 제조사 호환 근거",
+                        "origin": "제조사 메모리 지원표"
+                        if record_id < 0
+                        else "부품 DB의 제조사 호환 근거",
                         "text": f"{board} / {target}. {check.reason}",
                     }
                 )
@@ -299,6 +303,34 @@ def validate_selection(selection: dict[str, int], parts, compatibility=()) -> li
             )
         )
     qvl = next(c for c in checks if c["check_type"] == "RAM_QVL")
+    support = next(c for c in checks if c["check_type"] == "CPU_SUPPORT")
+    if (
+        default_memory
+        and qvl["result"] == "CONDITIONAL"
+        and qvl["sources"]
+        and len(qvl["compatibility_ids"]) == 1
+        and len(support["compatibility_ids"]) == 1
+        and support["sources"]
+        and all(
+            c["result"] == "PASS"
+            for c in checks
+            if c["check_type"]
+            in {"CPU_SUPPORT", "RAM_TYPE", "RAM_SLOTS", "RAM_CAPACITY", "RAM_FORM_FACTOR"}
+        )
+    ):
+        proof = default_memory_evidence(
+            selected, records[support["compatibility_ids"][0]], records[qvl["compatibility_ids"][0]]
+        )
+        if proof:
+            reason, documents = proof
+            qvl["sources"][0]["text"] = (
+                f"{selected['motherboard']['name']} · {selected['ram']['name']} 한 키트의 CPU 계열별 지원표 등재를 확인했습니다."
+            )
+            qvl.update(
+                result="PASS",
+                reason=reason,
+                sources=[*qvl["sources"], *support["sources"], *documents],
+            )
     shape = next(c for c in checks if c["check_type"] == "RAM_FORM_FACTOR")
     if shape["result"] == "UNKNOWN" and qvl["result"] == "CONDITIONAL" and qvl["sources"]:
         # An official test with this board and kit establishes physical fit for

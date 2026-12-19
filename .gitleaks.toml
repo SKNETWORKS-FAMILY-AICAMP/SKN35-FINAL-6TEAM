@@ -10,6 +10,13 @@ useDefault = true
 id = "generic-api-key"
 
 [[rules.allowlists]]
+description = "PRIME B650-PLUS WIFI catalog identifier from docyx_compatibility.json"
+condition = "AND"
+regexTarget = "match"
+paths = ['''^data/rag/consultation/board_memory\.json$''']
+regexes = ['''^(?:board_key|source_key)"[ \t]*:[ \t]*"mb-asus-prime-b650-plus"$''']
+
+[[rules.allowlists]]
 description = "SHA-256 of the normalized question in the two evaluation outputs"
 condition = "AND"
 regexTarget = "match"
