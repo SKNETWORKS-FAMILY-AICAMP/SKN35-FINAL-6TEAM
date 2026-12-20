@@ -5,6 +5,8 @@
 """Launch the PC trainer from the repository root with the local CUDA interpreter."""
 
 import argparse
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -13,6 +15,24 @@ ROOT = Path(__file__).resolve().parent
 PYTHON = ROOT / "var/buildwise-interior/llama-sft/.venv/Scripts/python.exe"
 RUNNER = ROOT / "scripts/rag_ml/pc_intent/run.py"
 MODES = ("check", "train", "resume", "validation", "test")
+
+
+def model_environment():
+    # bitsandbytes probes for Gaudi with "pip list | grep ..." even on CUDA.
+    # A missing grep makes cmd.exe write a localized error to a UTF-8 pipe.
+    if sys.platform != "win32" or shutil.which("grep"):
+        return None
+    git = shutil.which("git.exe")
+    if not git:
+        return None
+    tools = Path(git).parent.parent / "usr" / "bin"
+    if not (tools / "grep.exe").is_file():
+        return None
+
+    # Append Git for Windows' tools only in the child, preserving PATH priority.
+    env = os.environ.copy()
+    env["PATH"] = os.pathsep.join(filter(None, (env.get("PATH"), str(tools))))
+    return env
 
 
 def main(argv=None):
@@ -38,7 +58,8 @@ def main(argv=None):
     cmd.extend([args.mode, "--dataset", args.version, "--progress"])
     if args.run is not None:
         cmd.extend(["--run", args.run])
-    return subprocess.run(cmd, check=False).returncode
+    env = None if args.mode == "check" else model_environment()
+    return subprocess.run(cmd, check=False, env=env).returncode
 
 
 if __name__ == "__main__":

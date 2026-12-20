@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -67,6 +68,47 @@ class LauncherTests(unittest.TestCase):
             for unknown in ("v6", "v3/../v1", "v4/../v3", "v5/../v4"):
                 with self.assertRaises(SystemExit):
                     train_pc.main([unknown])
+
+    def test_windows_grep_path_only_reaches_new_model_processes(self):
+        install = self.folder / "Git for Windows"
+        tools = install / "usr" / "bin"
+        tools.mkdir(parents=True)
+        (tools / "grep.exe").touch()
+        commands = {"git.exe": str(install / "cmd" / "git.exe")}
+        original = str(self.folder / "existing tools")
+        with (
+            patch.object(sys, "platform", "win32"),
+            patch.dict(os.environ, {"PATH": original}),
+            patch.object(train_pc.shutil, "which", side_effect=commands.get),
+            patch.object(train_pc.subprocess, "run") as launch,
+        ):
+            for mode in ("train", "resume", "validation", "test"):
+                train_pc.main(["v5", mode])
+                env = launch.call_args.kwargs["env"]
+                self.assertEqual(env["PATH"], original + os.pathsep + str(tools))
+                self.assertEqual(os.environ["PATH"], original)
+                self.assertEqual(launch.call_args.args[0][1:5], ["-B", "-X", "utf8", "-u"])
+            train_pc.main(["v5", "check"])
+            self.assertIsNone(launch.call_args.kwargs["env"])
+
+    def test_existing_grep_or_missing_windows_tools_keep_inherited_path(self):
+        commands = {"grep": "grep.exe"}
+        with (
+            patch.object(sys, "platform", "win32"),
+            patch.object(train_pc.shutil, "which", side_effect=commands.get) as which,
+        ):
+            self.assertIsNone(train_pc.model_environment())
+            which.assert_called_once_with("grep")
+            commands.clear()
+            self.assertIsNone(train_pc.model_environment())
+            commands["git.exe"] = str(self.folder / "cmd" / "git.exe")
+            self.assertIsNone(train_pc.model_environment())
+        with (
+            patch.object(sys, "platform", "darwin"),
+            patch.object(train_pc.shutil, "which") as which,
+        ):
+            self.assertIsNone(train_pc.model_environment())
+            which.assert_not_called()
 
     def test_v3_check_and_run_are_isolated(self):
         with patch.object(run, "check") as check:
