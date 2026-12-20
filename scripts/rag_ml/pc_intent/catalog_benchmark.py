@@ -375,8 +375,8 @@ def run_cases(args, cases, mode):
         workers[reply.model] += 1
         return reply
 
-    def predicted(question, history):
-        hint = predict(question, history)
+    def predicted(question, history, **options):
+        hint = predict(question, history, **options)
         if question and mode != "openai":
             if not hint or not hint.plan or not hint.model:
                 raise advisor.AdvisorError("로컬 의도 모델 응답 누락 또는 검색 대체")

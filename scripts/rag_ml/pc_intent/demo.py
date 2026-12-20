@@ -107,9 +107,9 @@ def execute(client, run, request, cases, send, *, expected_worker=None):
     def event(kind, **values):
         send({"event": kind, "elapsed": round(monotonic() - start, 2), **values})
 
-    def observe_plan(question, history):
+    def observe_plan(question, history, **options):
         before = monotonic()
-        hint = predict(question, history)
+        hint = predict(question, history, **options)
         if not hint or not hint.plan or hint.model != run:
             raise advisor.AdvisorError(
                 "지정한 로컬 모델의 조건 추출을 확인할 수 없습니다."

@@ -225,6 +225,63 @@ def test_v5_excluding_the_shown_product_requires_replanning(local, catalog_snaps
         assert alternatives and all(p["part_id"] != original["part_id"] for p in alternatives)
 
 
+@pytest.mark.parametrize("local", ["v5/fixture"], indirect=True)
+@pytest.mark.parametrize(
+    ("label", "delegated", "expected"),
+    [("accept", True, True), ("accept", False, False), ("recommend", True, False)],
+)
+def test_v5_selection_requires_both_model_decisions(local, monkeypatch, label, delegated, expected):
+    plans, requests = local
+    plans.append(prediction(label) | {"model": "v5/fixture"})
+    survey = {"mode": "new", "budget": 1_000_000}
+    shown = {"category": "cpu", "shown": ["가상 후보"]}
+    shortlists = {"cpu": shown}
+    assert service._candidate_step({**survey, "_preview": True}, shortlists) is None
+    assert service._candidate_step(survey, {"cpu": {**shown, "shown": []}}) is None
+    assert service._candidate_step(survey, None) is None
+    assert service._candidate_step(None, shortlists) is None
+    monkeypatch.setattr(service.candidate_answers, "shortlist_context", lambda *_: {})
+    monkeypatch.setattr(advisor, "advise", lambda *_: {"text": "가상 응답"})
+
+    def choose(schema, instruction, data):
+        assert data["candidate_step"] == shown["category"]
+        return schema(
+            apply_recommended_build=delegated, category=None, requirement="", clarification=""
+        )
+
+    monkeypatch.setattr(designer, "generate", choose)
+    message = "가상 고객 발화"
+    answer = service.chat(message, survey, {}, [], shortlists)
+    assert requests == [{"turns": [message], "selecting": True}]
+    assert (answer.get("action") == "apply_recommended_build") is expected
+
+
+def test_local_reply_receives_only_changed_fields_and_the_current_conditions(local):
+    plans, requests = local
+    previous = {"budget_krw": 1_430_000, "uses": ["가상 작업"], "prefer": ["저소음"]}
+    plans.append(prediction("change", budget_krw=1_430_000, uses=["가상 작업"]))
+    reply = service.chat("저소음 선호를 철회할게요.", None, {}, [], previous=previous)
+    current = json.loads(requests[-1]["input"])["current"]
+    assert current["condition_update"] == {"before": {"prefer": ["저소음"]}, "after": {}}
+    assert (
+        current["customer_conditions"]
+        == reply["_conditions"]
+        == {
+            "budget_krw": 1_430_000,
+            "uses": ["가상 작업"],
+        }
+    )
+    assert previous["prefer"] == ["저소음"]
+
+    plans.append(prediction("what_if", trial_budget_krw=2_170_000))
+    trial = service.chat("만약 217만 원이면 어때요?", None, {}, [], previous=reply["_conditions"])
+    current = json.loads(requests[-1]["input"])["current"]
+    assert current["scenario"] == {"trial_budget_krw": 2_170_000}
+    assert current["customer_conditions"] == reply["_conditions"]
+    assert "condition_update" not in current
+    assert "_conditions" not in trial
+
+
 def test_withdrawal_ownership_and_exclusion():
     def change(state, question, **fields):
         return conditions.update(state, intent.Hint(**prediction("change", **fields)), question)

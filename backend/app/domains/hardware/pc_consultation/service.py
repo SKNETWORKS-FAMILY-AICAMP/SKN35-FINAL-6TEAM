@@ -1265,12 +1265,21 @@ def _compatibility_answer(question, checks, rows):
     return None
 
 
+def _candidate_step(survey, shortlists):
+    """Only server-side results shown for the active survey permit a selection."""
+    if not survey or survey.get("_preview") or not shortlists:
+        return None
+    latest = next(reversed(shortlists.values()))
+    return latest.get("category") if latest.get("shown") else None
+
+
 def chat(question, survey, selected, history, shortlists=None, *, store_policy=None, previous=None):
     if not isinstance(question, str) or not question.strip():
         raise InputError("상담 질문을 입력해 주세요.")
     hint = None
     if store_policy is None and not advisor.seller_topic(question):
-        hint = intent.predict(question, history)
+        selecting = _candidate_step(survey, shortlists) is not None
+        hint = intent.predict(question, history, selecting=selecting)
     prior = previous if previous is not None else (survey or {}).get("_conditions", {})
     state = conditions.update(prior, hint, question)
     if (
@@ -1288,7 +1297,9 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
         and not advisor.seller_topic(question)
         else None
     )
-    answer = _chat(question, survey, selected, history, shortlists, store_policy, hint, state)
+    answer = _chat(
+        question, survey, selected, history, shortlists, store_policy, hint, state, prior
+    )
     # 재설계 요청은 아직 새 견적이 아니다. 선택한 제품의 유지 여부는 이후 검증에서 결정된다.
     if (
         revision
@@ -1324,7 +1335,7 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
     return answer
 
 
-def _chat(question, survey, selected, history, shortlists, store_policy, hint, state):
+def _chat(question, survey, selected, history, shortlists, store_policy, hint, state, prior):
     context = {}
     preview = bool(survey and survey.get("_preview"))
     if survey:
@@ -1355,8 +1366,8 @@ def _chat(question, survey, selected, history, shortlists, store_policy, hint, s
     ):
         return {"text": answer, "sources": []}
     asks_progress = survey and quote_answers.asks_for_progress(question)
-    shortlist = next(reversed(shortlists.values())) if shortlists else {}
-    can_apply = bool(survey and not preview and shortlist.get("shown"))
+    candidate_step = _candidate_step(survey, shortlists)
+    can_apply = candidate_step is not None
     # In an explicit switch the destination, not the previously selected brand, is the filter.
     brand = r"인텔|intel|AMD|에이엠디"
     switch = re.fullmatch(
@@ -1391,7 +1402,7 @@ def _chat(question, survey, selected, history, shortlists, store_policy, hint, s
                 "question": question,
                 **{k: v for k, v in context.items() if k != "_hint"},
                 "history": history,
-                "candidate_step": shortlist.get("category") if can_apply else None,
+                "candidate_step": candidate_step,
                 "preferences": (survey or {}).get("_preferences", {}),
             },
         )
@@ -1418,6 +1429,13 @@ def _chat(question, survey, selected, history, shortlists, store_policy, hint, s
             and preference.requirement.strip()
         ):
             filters[preference.category] = preference.requirement
+    # Give the local writer the server's actual changes, separate from the
+    # transcript and the customer's hypothetical alternatives. Never persist this diff.
+    if state != prior and advisor.provider() == intent.LOCAL:
+        context["condition_update"] = {
+            "before": {k: v for k, v in prior.items() if state.get(k) != v},
+            "after": {k: v for k, v in state.items() if prior.get(k) != v},
+        }
     if asks_progress:
         if preview:
             context["quote_progress"] = {"survey_only": True}

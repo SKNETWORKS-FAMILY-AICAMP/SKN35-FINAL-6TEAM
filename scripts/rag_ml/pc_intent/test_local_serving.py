@@ -19,6 +19,61 @@ with patch.object(
 
 
 class LocalServingTests(unittest.TestCase):
+    def test_selection_uses_the_model_at_each_step_and_keeps_the_last_message(self):
+        runtime = MagicMock()
+        prompt = [{"role": "user", "content": "가상 발화"}]
+        with (
+            patch.dict(sys.modules, runtime=runtime, torch=MagicMock()),
+            patch.object(
+                worker, "classify", side_effect=["delegate", "statement", "Yes"]
+            ) as classify,
+        ):
+            actual = worker.infer_plan(None, None, prompt, selecting=True)
+        self.assertEqual(actual, {"intent": "accept"})
+        self.assertEqual(classify.call_count, 3)
+        for item in classify.call_args_list:
+            self.assertEqual(item.args[3], prompt[-1]["content"])
+        runtime.generate.assert_not_called()
+
+    def test_selection_disagreement_never_executes_a_generic_accept(self):
+        runtime = MagicMock()
+        runtime.generate.return_value = dumps({"intent": "accept"})
+        prompt = [{"role": "user", "content": "가상 발화"}]
+        for labels in (
+            ["edit"],
+            ["payment"],
+            ["cancel"],
+            ["other"],
+            ["inquiry"],
+            ["delegate", "question"],
+            ["delegate", "statement", "No"],
+        ):
+            with (
+                self.subTest(labels=labels),
+                patch.dict(sys.modules, runtime=runtime, torch=MagicMock()),
+                patch.object(worker, "classify", side_effect=labels),
+            ):
+                actual = worker.infer_plan(None, None, prompt, selecting=True)
+                self.assertEqual(actual, {"intent": "unclear"})
+
+    def test_selection_preserves_real_changes_and_never_runs_on_general_plans(self):
+        runtime = MagicMock()
+        prompt = [{"role": "user", "content": "가상 변경 발화"}]
+        change = {"intent": "change", "exclude": ["가상 부품"]}
+        runtime.generate.return_value = dumps(change)
+        with (
+            patch.dict(sys.modules, runtime=runtime, torch=MagicMock()),
+            patch.object(worker, "classify", return_value="edit") as classify,
+        ):
+            self.assertEqual(
+                worker.infer_plan(None, None, prompt, selecting=False), change
+            )
+            classify.assert_not_called()
+            self.assertEqual(
+                worker.infer_plan(None, None, prompt, selecting=True), change
+            )
+            classify.assert_called_once()
+
     def test_v5_and_custom_run_match_backend_and_blind_evaluation(self):
         with (
             TemporaryDirectory() as folder,

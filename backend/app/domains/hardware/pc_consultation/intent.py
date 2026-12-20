@@ -163,7 +163,7 @@ def enabled(settings=None):
     return LOCAL in (provider(settings), settings.get("BUILDWISE_PC_INTENT"))
 
 
-def predict(question, history):
+def predict(question, history, *, selecting=False):
     settings = llm.settings()
     required = provider(settings) == LOCAL
     if not question or len(question) > 2000 or not enabled(settings):
@@ -178,7 +178,10 @@ def predict(question, history):
     if len(turns) % 2 == 0:
         turns.pop(0)
     try:
-        text = _worker({"turns": turns}, timeout=10, limit=8192)
+        request = {"turns": turns}
+        if selecting:
+            request["selecting"] = True
+        text = _worker(request, timeout=10, limit=8192)
         if not text and not required and not settings.get("BUILDWISE_PC_EXPECTED_RUN"):
             return None
         hint = Hint.model_validate(_parse_object(text))
