@@ -22,13 +22,41 @@ const request = /(?:맞춰|맞추어|짜|뽑아|구성해|조립해|설계해|�
 
 export const hypothetical =
   /만약|라면|다면|으면|이면|(?:올리|내리|늘리|줄이|바꾸|쓰|하|잡|되)면(?!서)|가정(?!용)|어때|어떨|얼마|비교|가능할까/;
+// 서버 quote_answers와 같이 만 단위와 뒤의 잔액을 한 금액으로 읽는다.
 export const amountPattern =
-  /(?<![\d,.\-−])(\d+(?:,\d{3})*(?:\.\d+)?)\s*(만\s*원|천\s*원|원|만(?=$|[\s.,!?]|으로|까지|정도|이하|선|인데|이야|이에요))/g;
+  /(?<![\d,.\-−])([-−]\s*)?(?:(?<![가-힣])([일이삼사오육칠팔구십백천]{1,12})만(?:\s*([일이삼사오육칠팔구]?천))?\s*원|(\d+(?:,\d{3})*(?:\.\d+)?)\s*(만(?:\s*(\d+)\s*(천)?\s*원|\s*원|(?=$|[\s.,!?]|으로|까지|정도|이하|선|인데|이야|이에요))|천\s*원|원))/g;
 
-export function wonValue(digits: string, unit: string) {
+function spokenNumber(text: string) {
+  let last = 10000,
+    digit = 0,
+    total = 0;
+  for (const ch of text) {
+    const number = "일이삼사오육칠팔구".indexOf(ch) + 1;
+    if (number) {
+      if (digit) return NaN;
+      digit = number;
+    } else {
+      const unit = 10 ** ("십백천".indexOf(ch) + 1);
+      if (unit >= last) return NaN;
+      last = unit;
+      total += (digit || 1) * unit;
+      digit = 0;
+    }
+  }
+  return total + digit;
+}
+
+export function wonValue(match: RegExpExecArray) {
+  const [, negative, spoken, rest, digits, unit, tail, thousand] = match;
+  if (negative) return NaN;
+  if (spoken) return spokenNumber(spoken) * 10000 + spokenNumber(rest ?? "");
+  if (tail && (tail.length > (thousand ? 1 : 4) || digits.includes("."))) return NaN;
+  const [whole, fraction = ""] = digits.replaceAll(",", "").split(".");
+  const places = unit.startsWith("만") ? 4 : unit.startsWith("천") ? 3 : 0;
+  if (/[1-9]/.test(fraction.slice(places))) return NaN;
   return (
-    Number(digits.replaceAll(",", "")) *
-    (unit.startsWith("만") ? 10_000 : unit.startsWith("천") ? 1_000 : 1)
+    Number(whole + fraction.slice(0, places).padEnd(places, "0")) +
+    Number(tail ?? 0) * (thousand ? 1000 : 1)
   );
 }
 
@@ -41,7 +69,7 @@ export function confirmedGpuLimit(survey: Survey, allocation: number) {
         /(?:gpu|그래픽\s*카드|글카)(?:에는?|은|는|만|으로)?\s*(?:예산|한도|배정액)?[은는이가을를]?\s*(?:최대|약|한)?\s*$/i.test(
           line.slice(0, amount.index),
         ) &&
-        wonValue(amount[1], amount[2]) === allocation
+        wonValue(amount) === allocation
       )
         return allocation;
     }
@@ -54,7 +82,7 @@ export function needsTowerBudget(text: string) {
     /모니터(?:\s*까지|도|를|랑|와)?\s*(?:포함|합쳐|같이|함께)|모니터까지\s*(?:해서|총|\d)/.test(
       text,
     ) &&
-    !/모니터(?:를)?\s*포함하지(?:는)?\s*(?:마|않)|본체(?:만|에|는)\s*(?:예산)?[은는이가]?\s*\d+/.test(
+    !/모니터(?:를)?\s*포함하지(?:는)?\s*(?:마|않)|본체(?:만|에|는)\s*(?:예산)?[은는이가]?\s*(?:\d+|[일이삼사오육칠팔구십백천]+만)/.test(
       text,
     )
   );
@@ -116,16 +144,17 @@ export function surveyFields(message: string): QuoteIntake {
   const amounts = needsTowerBudget(text) ? [] : [...text.matchAll(amountPattern)];
   let budget = 0;
   for (const amount of amounts) {
-    const [match, digits, unit] = amount;
+    const [match] = amount;
     const before = text.slice(0, amount.index);
     const after = text.slice(amount.index + match.length);
     if (
       !componentBudget.test(before) &&
+      !/시세|판매가|가격|구매했|얼마짜리/.test(text) &&
       !/^\s*(?:을|를)?\s*(?:더|추가|할인|이상)/.test(after) &&
       (amounts.length === 1 ||
         /(?:전체|총|총액|총합|본체(?:만|에)?)\s*(?:예산)?[은는이가]?\s*$/.test(before))
     ) {
-      const value = wonValue(digits, unit);
+      const value = wonValue(amount);
       if (Number.isSafeInteger(value) && value > 0 && value <= 1_000_000_000) {
         budget = value;
         if (/본체(?:만|에|는)\s*(?:예산)?[은는이가]?\s*$/.test(before)) break;

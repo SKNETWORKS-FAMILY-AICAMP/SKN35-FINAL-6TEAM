@@ -3,22 +3,22 @@
     {
       "text": "문서 작업용으로 새 컴퓨터를 조립할게요. 총예산은 163만 원입니다.",
       "plan": {"intent": "build", "budget_krw": 1630000},
-      "state": {"budget_krw": 1630000}
+      "state": {"budget_krw": 1630000, "uses": ["문서 작업"]}
     },
     {
       "text": "만약 총예산을 219만 원으로 올리면 뭐가 좋아질까요?",
       "plan": {"intent": "what_if", "trial_budget_krw": 2190000},
-      "state": {"budget_krw": 1630000}
+      "state": {"budget_krw": 1630000, "uses": ["문서 작업"]}
     },
     {
       "text": "총예산을 187만 원으로 변경해서 확정할게요.",
       "plan": {"intent": "change", "budget_krw": 1870000},
-      "state": {"budget_krw": 1870000}
+      "state": {"budget_krw": 1870000, "uses": ["문서 작업"]}
     },
     {
       "text": "지금 확정한 전체 예산은 얼마였나요?",
       "plan": {"intent": "recall"},
-      "state": {"budget_krw": 1870000},
+      "state": {"budget_krw": 1870000, "uses": ["문서 작업"]},
       "recall": "budget_krw"
     }
   ],
@@ -26,12 +26,12 @@
     {
       "text": "코딩용 조립 PC를 172만원 안에서 사고 싶어요. 저소음이 좋아요.",
       "plan": {"intent": "build", "prefer": ["저소음"]},
-      "state": {"budget_krw": 1720000, "prefer": ["저소음"]}
+      "state": {"budget_krw": 1720000, "uses": ["코딩"], "prefer": ["저소음"]}
     },
     {
       "text": "조용해야 한다는 조건은 취소해 주세요. 금액은 그대로요.",
       "plan": {"intent": "change"},
-      "state": {"budget_krw": 1720000, "prefer": null}
+      "state": {"budget_krw": 1720000, "uses": ["코딩"], "prefer": null}
     }
   ],
   "교체 대상 변경": [
@@ -50,12 +50,12 @@
     {
       "text": "사진 편집에 쓸 조립 컴퓨터 본체를 새로 맞추고 싶어요. 얼마까지 쓸지는 아직 못 정했어요.",
       "plan": {"intent": "build", "ask": "budget"},
-      "state": {"budget_krw": null}
+      "state": {"budget_krw": null, "uses": ["사진 편집"]}
     },
     {
       "text": "본체 예산은 193만 원까지로 정할게요.",
       "plan": {"intent": "build", "budget_krw": 1930000},
-      "state": {"budget_krw": 1930000}
+      "state": {"budget_krw": 1930000, "uses": ["사진 편집"]}
     }
   ]
 }

@@ -163,6 +163,7 @@ def test_local_conversation_design_and_revision(catalog_snapshot, local, monkeyp
     plan = client.post(path + "/plan", json={"survey": survey})
     assert plan.is_success, plan.text
     assert "문서 편집" in str(json.loads(requests[-1]["input"])["criteria"])
+    assert requests[-1]["schema"]["properties"]["clarification"]["enum"] == [""]
     ask("만약 200만원으로 올리면요?", "what_if", trial_budget_krw=2_000_000)
     assert session.survey and session.conditions["budget_krw"] == 1_500_000
     assert json.loads(requests[-1]["input"])["current"]["scenario"] == {
@@ -427,3 +428,114 @@ def test_bad_structured_payload_cannot_trigger_automatic_selection(local, monkey
     )
     with pytest.raises(advisor.AdvisorError):
         designer.generate(designer.Preference, "", {})
+
+
+def test_partial_correction_preserves_unrelated_constraints_and_clears_conflicts():
+    prior = dict(
+        uses=["코딩"],
+        prefer=["저소음", "흰색"],
+        exclude=["가상 제조사"],
+        keep=["SSD"],
+        budget_krw=1720000,
+        resolution="FHD",
+    )
+    hint = intent.Hint(**prediction("change", prefer=["저소음"]))
+    state = conditions.update(prior, hint, "조용해야 한다는 조건은 취소해 주세요. 금액은 그대로요.")
+    assert state == {**prior, "prefer": ["흰색"]}
+    assert prior["prefer"] == ["저소음", "흰색"]
+    hint = intent.Hint(**prediction("change", prefer=["가상 제조사"]))
+    assert conditions.update(state, hint, "가상 제조사를 선호할게요.") == {
+        **{k: v for k, v in state.items() if k != "exclude"},
+        "prefer": ["흰색", "가상 제조사"],
+    }
+
+
+def test_reject_false_budget_claims_without_changing_price_or_scenario(local, monkeypatch):
+    plans, _ = local
+    prior = {"budget_krw": 1720000, "gpu_krw": 600000}
+    for text in ("예산을 300만원으로 변경했습니다.", "그래픽카드 예산은 172만 원입니다."):
+        plans.append(prediction("what_if", trial_budget_krw=3000000))
+        monkeypatch.setattr(
+            service, "_chat", Mock(return_value={"text": text, "action": "apply_recommended_build"})
+        )
+        answer = service.chat("300만 원으로 올리면요?", None, {}, [], previous=prior)
+        assert "1,720,000원" in answer["text"] and "600,000원" in answer["text"]
+        assert "action" not in answer and "_conditions" not in answer
+    for text in (
+        "예산을 300만원으로 올리면 선택지가 늘어요.",
+        "그래픽카드 가격은 54만원입니다.",
+        "본체 예산 172만 원, GPU 한도 60만 원입니다.",
+    ):
+        assert not quote_answers.conflicting_budget(text, prior)
+
+
+def test_reviewed_history_allows_standard_sizing_only_without_extra_constraints():
+    survey = dict(
+        mode="new",
+        purposes=["other"],
+        workScale="basic",
+        problemNote="가상 사무용",
+        _history=[{"role": "user", "content": "본체 예산을 올려서 다시 설계해 주세요."}],
+    )
+    assert not designer.catalog_minima(survey)
+    survey["_design"] = {
+        "survey_note": survey["problemNote"],
+        "reviewed_history": list(survey["_history"]),
+    }
+    assert designer.catalog_minima(survey)
+    assert not designer.catalog_minima(
+        {**survey, "_history": [*survey["_history"], {"role": "user", "content": "새 조건"}]}
+    )
+    assert not designer.catalog_minima({**survey, "_conditions": {"exclude": ["테스트 제조사"]}})
+    assert not designer.catalog_minima({**survey, "problemNote": "추가 작업"})
+
+
+def test_verified_build_requires_full_pass_completed_workflow_and_one_original():
+    source = dict(title="가상 호환표", url="https://example.test/qvl")
+    memory = dict(code="RAM_QVL", status="PASS", message="테스트", sources=[source])
+    valid = dict(status="PASS", workflow_status="completed", checks=[memory])
+    service._require_verified_build(valid)
+    for checks in (
+        [],
+        [memory, memory],
+        [dict(memory, sources=[])],
+        [dict(memory, sources=[dict(source, url="https://")])],
+        [memory, dict(memory, code="OTHER", status="PENDING")],
+        [dict(memory, status="CONDITIONAL")],
+    ):
+        with pytest.raises(flow.InputError):
+            service._require_verified_build(dict(valid, checks=checks))
+    with pytest.raises(flow.InputError):
+        service._require_verified_build(dict(valid, workflow_status=None))
+
+
+def test_budget_redesign_acknowledges_request_without_promising_parts(local, monkeypatch):
+    plans, _ = local
+    plans.append(prediction("change", budget_krw=2127000))
+    monkeypatch.setattr(
+        service,
+        "_chat",
+        Mock(return_value={"text": "지금 부품은 그대로 둬도 될까요?", "sources": []}),
+    )
+    answer = service.chat(
+        "전체 예산을 212만 7천 원으로 바꿔서 재설계해 주세요.", {"budget": 1900000}, {}, []
+    )
+    assert "2,127,000원" in answer["text"] and "?" not in answer["text"]
+    assert answer["_conditions"]["budget_krw"] == 2127000
+    for text in (
+        "GPU 예산을 100만원으로 재설계해 줘",
+        "총예산 100만원이면 재설계할까?",
+        "예산 10만원 더 올려서 다시 설계해줘",
+        "모니터 포함 예산 200만원으로 재설계해 줘",
+    ):
+        assert quote_answers.redesign_budget(text) is None
+
+
+def test_withdrawing_one_owned_part_retains_others():
+    prior = {"keep": ["SSD", "파워"], "prefer": ["흰색", "저소음"], "fps": 60}
+    hint = intent.Hint(**prediction("change"))
+    assert conditions.update(prior, hint, "SSD 재사용과 소음 선호는 취소합니다.") == {
+        "keep": ["파워"],
+        "prefer": ["흰색"],
+        "fps": 60,
+    }

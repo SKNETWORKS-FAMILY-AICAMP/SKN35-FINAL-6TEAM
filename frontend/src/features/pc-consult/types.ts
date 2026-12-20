@@ -130,6 +130,7 @@ export interface PartReview {
 export type Quote = Omit<Wire["QuoteOut"], "validation"> & {
   validation: ValidationResult;
   reviewItems?: PartReview[];
+  recommendationEvidence?: Record<string, ValidationCheck>;
   handoff?: HandoffDecision;
   policyLabel?: string;
 };

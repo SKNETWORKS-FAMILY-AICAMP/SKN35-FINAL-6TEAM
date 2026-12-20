@@ -6,6 +6,7 @@ import os
 from collections import Counter
 from time import monotonic
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 from app.domains.hardware.pc_consultation import (
     advisor,
@@ -191,7 +192,16 @@ def evaluate_survey(client, result, survey, *, manual=None, delegation=None):
             ),
             None,
         )
-        if rows["basis"] != "api" or not rank:
+        references = [
+            {"title": s["title"], "url": s["url"]}
+            for s in (rank or {}).get("sources", [])
+            if s["title"].strip()
+            and (url := urlsplit(s["url"])).scheme == "https"
+            and url.hostname
+            and not url.username
+            and not url.password
+        ]
+        if rows["basis"] != "api" or not references or not pick["reason"].strip():
             raise Stopped("자동 선택용 검증 또는 추천 출처 없음")
         parts = [pick["part"]]
         if role == "cooler":
@@ -235,7 +245,8 @@ def evaluate_survey(client, result, survey, *, manual=None, delegation=None):
             limit=limit,
             picked=[p["name"] for p in parts],
             reason=pick["reason"],
-            sources=len(rank["sources"]),
+            sources=len(references),
+            references=references,
         )
 
     check_quote(client, path, survey, selected, cooling, result)

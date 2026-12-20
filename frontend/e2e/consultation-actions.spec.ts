@@ -378,7 +378,18 @@ for (const [mode, title] of [
         currency: "KRW",
         created_at: new Date().toISOString(),
         total_amount: parts.reduce((sum, p) => sum + p.current_price!, 0),
-        validation,
+        validation: {
+          ...validation,
+          workflow_status: "completed",
+          checks: [
+            {
+              code: "RAM_QVL",
+              status: "PASS",
+              message: "시험 조합의 메모리 검증",
+              sources: [{ title: "시험 호환표", url: "https://example.test/qvl" }],
+            },
+          ],
+        },
         items: parts.map((p) => ({
           part_id: p.part_id,
           source_key: p.source_key,
@@ -475,6 +486,7 @@ for (const [mode, title] of [
             passed: (body.category === "gpu" ? [gpu] : cpus).map((part) => ({
               part,
               validation,
+              reason: "시험 검색 근거",
               recommended:
                 part === (body.note === "시험 대안" ? cpus[0] : selected) || part === gpu,
             })),

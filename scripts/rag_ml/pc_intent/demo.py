@@ -16,7 +16,7 @@ from uuid import UUID
 import catalog_benchmark as bench
 from app.api.pc_sessions import COOKIE
 from app.contracts.pc_consult import Survey
-from app.domains.hardware.pc_consultation import advisor, intent, service
+from app.domains.hardware.pc_consultation import advisor, intent, quote_answers, service
 from app.domains.hardware.pc_consultation.catalog import LABELS
 from app.main import create_app
 from blind import identify, local_env
@@ -108,6 +108,7 @@ def execute(client, run, request, cases, send, *, expected_worker=None):
         send({"event": kind, "elapsed": round(monotonic() - start, 2), **values})
 
     def observe_plan(question, history):
+        before = monotonic()
         hint = predict(question, history)
         if not hint or not hint.plan or hint.model != run:
             raise advisor.AdvisorError(
@@ -117,6 +118,7 @@ def execute(client, run, request, cases, send, *, expected_worker=None):
         event(
             "plan",
             model=hint.model,
+            seconds=round(monotonic() - before, 3),
             history=len(history),
             plan=hint.plan.model_dump(exclude_none=True),
             query=hint.query,
@@ -124,20 +126,28 @@ def execute(client, run, request, cases, send, *, expected_worker=None):
         return hint
 
     def observe_generation(payload):
+        before = monotonic()
         answer = generate(payload)
         if answer.model != run:
             raise advisor.AdvisorError("기본 모델 실행명이 다릅니다.")
         counts["structured"] += 1
-        event("generation", schema=payload["text"]["format"]["name"])
+        event(
+            "generation",
+            schema=payload["text"]["format"]["name"],
+            seconds=round(monotonic() - before, 3),
+        )
         return answer
 
     def observe_search(query, context):
+        before = monotonic()
         mode, docs = retrieve(query, context)
         counts["search"] += 1
         counts["documents"] += len(docs)
         event(
             "search",
             mode=mode,
+            query=query,
+            seconds=round(monotonic() - before, 3),
             total=len(docs),
             sources=[{"title": d["title"], "url": d["url"]} for d in docs],
         )
@@ -169,6 +179,8 @@ def execute(client, run, request, cases, send, *, expected_worker=None):
                 category=LABELS[step["stage"]],
                 items=step["picked"],
                 sources=step["sources"],
+                reason=step["reason"],
+                references=step["references"],
             )
         elif step["stage"] == "plan":
             event("design", budget=sum(step["allocations"].values()))
@@ -274,6 +286,7 @@ def execute(client, run, request, cases, send, *, expected_worker=None):
 def review_dialogue(client, worker, turns, send):
     session = None
     passed = True
+    prior = {}
     for number, turn in enumerate(turns, 1):
         trace = []
         request = Request(session=session, question=turn["text"])
@@ -296,6 +309,21 @@ def review_dialogue(client, worker, turns, send):
             errors.extend(
                 f"{key}.{k}" for k, v in turn[key].items() if actual.get(k) != v
             )
+        for key in (prior.keys() | state.keys()) - turn["state"].keys():
+            if key in prior and state.get(key) != prior[key]:
+                errors.append(f"기존 조건 변경 {key}")
+            elif key not in prior and key in {
+                "budget_krw",
+                "gpu_krw",
+                "exclude",
+                "keep",
+                "prefer",
+                "items",
+            }:
+                errors.append(f"요청하지 않은 조건 {key}")
+        prior = dict(state)
+        if quote_answers.conflicting_budget(reply["text"], state):
+            errors.append("응답 예산 불일치")
         if (ask := turn["plan"].get("ask")) and reply["text"] != intent.QUESTIONS[ask]:
             errors.append("추가 질문")
         if (key := turn.get("recall")) and f"{turn['state'][key]:,}원" not in reply[

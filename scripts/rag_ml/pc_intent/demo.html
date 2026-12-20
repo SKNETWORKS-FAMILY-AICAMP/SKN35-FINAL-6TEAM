@@ -448,8 +448,8 @@
             </div>
             <p id="expected" class="muted"></p>
             <div class="numbers">
-              <div><small>의도 추론</small><b id="plans">—</b></div>
-              <div><small>응답 생성</small><b id="gens">—</b></div>
+              <div><small>PC LoRA · 의도</small><b id="plans">—</b></div>
+              <div><small>기본 모델 · 생성</small><b id="gens">—</b></div>
               <div><small>검색</small><b id="search">—</b></div>
               <div><small>DB 조회</small><b id="catalog">—</b></div>
             </div>
@@ -466,6 +466,7 @@
               <h2>처리 기록</h2>
               <code id="elapsed"></code>
             </div>
+            <p id="timing" class="muted"></p>
             <ol id="log" aria-label="이번 요청의 실행 기록"></ol>
             <details>
               <summary id="sourceTitle">검색 및 인용 근거</summary>
@@ -494,6 +495,7 @@
         ready = false,
         busy = false,
         recorded = [],
+        timings = {},
         links = new Set(),
         workerSeen = false;
       const fields = {
@@ -558,6 +560,8 @@
       }
       function resetTrace() {
         recorded = [];
+        timings = { plan: 0, generation: 0, search: 0 };
+        text("timing", "");
         links.clear();
         workerSeen = false;
         for (let id of ["log", "sources", "parts", "plan"]) el(id).replaceChildren();
@@ -574,7 +578,7 @@
         let row = make("li", "");
         row.append(make("time", e.elapsed.toFixed(2) + "초"), make("span", msg));
         el("log").prepend(row);
-        text("elapsed", e.elapsed.toFixed(2) + "초");
+        text("elapsed", "전체 " + e.elapsed.toFixed(2) + "초");
       }
       function sources(items, label) {
         for (let s of items) {
@@ -612,6 +616,19 @@
       }
       function apply(e) {
         const step = e.event;
+        if (Object.hasOwn(timings, step)) {
+          timings[step] += e.seconds;
+          text(
+            "timing",
+            "누적 호출 시간 · 의도 " +
+              timings.plan.toFixed(2) +
+              "초 · 생성 " +
+              timings.generation.toFixed(2) +
+              "초 · 검색 " +
+              timings.search.toFixed(2) +
+              "초",
+          );
+        }
         if (step === "start") {
           statusOf("실행 중", "running");
           entry(e, "모델 연결 확인");
@@ -637,7 +654,7 @@
           entry(e, "기본 모델 응답 수신 · " + e.schema);
         } else if (step === "search") {
           add("search");
-          entry(e, "문서 검색 · " + e.mode + " · " + e.total + "건");
+          entry(e, "문서 검색 · " + e.mode + " · " + e.total + "건 · 검색어 " + e.query);
           sources(e.sources, "검색");
         } else if (step === "catalog") {
           add("catalog");
@@ -651,7 +668,8 @@
         } else if (step === "delegation") {
           say(e.text, "customer");
         } else if (step === "pick") {
-          entry(e, e.category + " · " + e.items.join(", ") + " · 근거 " + e.sources + "건");
+          entry(e, e.category + " · " + e.items.join(", ") + " · " + e.reason);
+          sources(e.references, e.category + " 추천");
         } else if (step === "error") {
           if (!workerSeen) text("worker", "미확인");
           entry(e, e.message);

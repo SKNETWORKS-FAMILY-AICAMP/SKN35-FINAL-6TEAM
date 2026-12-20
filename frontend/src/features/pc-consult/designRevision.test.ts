@@ -30,3 +30,11 @@ it("GPU 금액의 단위를 확인하며 가격 질문과 해상도 변경을 �
   expect(spokenGpuBudget("gpu에 한 200 쓰면 얼마야?")).toBeNull();
   expect(designRevision("1080p 로 해줘 그럼")).toEqual({ resolution: "fhd" });
 });
+
+it("재설계와 그래픽카드 재배정도 복합 금액을 쓴다", () => {
+  expect(designRevision("예산을 이백삼만 원으로 변경해 주세요")).toEqual({ budget: 2030000 });
+  expect(designRevision("예산을 183만5천원으로 바꿔줘")).toEqual({ budget: 1835000 });
+  expect(spokenGpuBudget("GPU 예산 칠십육만 이천 원")).toEqual({ amount: 762000, explicit: true });
+  expect(spokenGpuBudget("글카에 76만2천원까지")).toEqual({ amount: 762000, explicit: true });
+  expect(spokenGpuBudget("GPU 예산 32만 75천원")).toBeNull();
+});

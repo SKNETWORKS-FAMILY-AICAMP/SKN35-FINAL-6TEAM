@@ -6,6 +6,7 @@ from contextlib import nullcontext
 from dataclasses import replace
 from itertools import batched, zip_longest
 from time import monotonic
+from urllib.parse import urlsplit
 
 from app.domains.hardware.reviewed_fit import m2_drive
 
@@ -1177,18 +1178,38 @@ def quote(survey, selected, *, validation_stage=nullcontext):
             if check["code"].startswith(("PREFERENCE_", "PERFORMANCE_")):
                 raise InputError(check["message"])
         raise InputError("예산 또는 호환성 검사를 통과하지 못했습니다.")
-    if survey["_design"].get("platforms") and validation["status"] != "PASS":
-        reason = next(
-            (c["message"] for c in validation["checks"] if c["status"] not in {"PASS", "PENDING"}),
-            "",
-        )
-        raise InputError("조립 조건을 확인한 뒤 견적을 발급할 수 있습니다. " + reason)
+    if survey["_design"].get("platforms"):
+        _require_verified_build(validation)
     items = _purchase_items(survey, rows, buy)
     return {
         "items": items,
         "validation": validation,
         "total_amount": sum(i["unit_price"] * i["quantity"] for i in items),
     }
+
+
+def _require_verified_build(validation):
+    checks = validation["checks"]
+    if (
+        validation["status"] != "PASS"
+        or validation.get("workflow_status") != "completed"
+        or any(c["status"] != "PASS" for c in checks)
+    ):
+        reason = next(
+            (c["message"] for c in checks if c["status"] != "PASS"),
+            "",
+        )
+        raise InputError("조립 조건을 확인한 뒤 견적을 발급할 수 있습니다. " + reason)
+    memory = [c for c in checks if c["code"] == "RAM_QVL"]
+    if len(memory) != 1 or not any(
+        source.get("title", "").strip()
+        and (url := urlsplit(source.get("url", ""))).scheme == "https"
+        and url.hostname
+        and not url.username
+        and not url.password
+        for source in memory[0].get("sources", [])
+    ):
+        raise InputError("메모리 호환 목록 원문을 확인한 뒤 견적을 발급할 수 있습니다.")
 
 
 def _purchase_items(survey, rows, buy):
@@ -1259,11 +1280,46 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
         and (amount := state.get("budget_krw") or (survey or {}).get("budget"))
     ):
         return {"text": f"현재 본체 예산은 {amount:,}원입니다.", "sources": []}
+    revision = (
+        quote_answers.redesign_budget(question)
+        if survey
+        and not survey.get("_preview")
+        and store_policy is None
+        and not advisor.seller_topic(question)
+        else None
+    )
     answer = _chat(question, survey, selected, history, shortlists, store_policy, hint, state)
+    # 재설계 요청은 아직 새 견적이 아니다. 선택한 제품의 유지 여부는 이후 검증에서 결정된다.
+    if (
+        revision
+        and (not hint or hint.intent in {"change", "build"})
+        and state.get("budget_krw", revision) == revision
+        and (
+            re.search(r"[?？]|까요|나요|해도\s*될|알려\s*주", answer["text"])
+            or quote_answers.conflicting_budget(answer["text"], {**state, "budget_krw": revision})
+        )
+    ):
+        answer = {
+            "text": f"본체 예산 {revision:,}원으로 재설계를 요청하셨어요. 새 구성의 가격과 호환성을 다시 확인할게요.",
+            "sources": [],
+        }
+    if (
+        hint
+        and hint.plan
+        and hint.intent in {"build", "upgrade", "change", "what_if", "recall", "recommend"}
+    ):
+        confirmed = {**({"budget_krw": survey["budget"]} if survey else {}), **state}
+        if quote_answers.conflicting_budget(answer.get("text", ""), confirmed):
+            facts = [
+                f"{label} 예산은 {confirmed[key]:,}원입니다."
+                for key, label in (("budget_krw", "본체"), ("gpu_krw", "그래픽카드"))
+                if key in confirmed
+            ]
+            answer = {"text": " ".join(facts) or intent.QUESTIONS["budget"], "sources": []}
     if state != prior:
         answer["_conditions"] = state
         answer.pop("action", None)
-        if survey and not survey.get("_preview"):
+        if survey and not survey.get("_preview") and not revision:
             answer["text"] += "\n변경한 조건은 설문을 확인하고 다시 설계하면 반영됩니다."
     return answer
 

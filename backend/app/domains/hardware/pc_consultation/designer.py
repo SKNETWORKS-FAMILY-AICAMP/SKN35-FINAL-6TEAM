@@ -501,6 +501,8 @@ def generate(schema, instruction, data):
         step = output_schema["$defs"]["Step"]["properties"]
         step["budget_weight"].update(minimum=1, maximum=10_000)
         if data["survey"]["mode"] == "new":
+            # 필수 설문과 대화 조건은 설계 전에 대조한다. 선택 사양을 필수 질문으로 만들지 않는다.
+            output_schema["properties"]["clarification"]["enum"] = [""]
             output_schema["properties"]["steps"].update(
                 minItems=len(CATEGORY_ORDER), maxItems=len(CATEGORY_ORDER)
             )
@@ -741,11 +743,17 @@ def screen_gpu_families(survey, rows, original):
 
 def _plain_survey(survey):
     note = survey.get("problemNote", "").strip()
+    design = survey.get("_design", {})
+    history = survey.get("_history", [])
     return (
         survey["mode"] == "new"
-        and (not note or note == survey.get("_design", {}).get("survey_note"))
+        and (not note or note == design.get("survey_note"))
         and not survey.get("problems")
-        and not survey.get("_history")
+        # 설계 당시 검토한 대화에 새 발화가 붙으면 이전 판정을 재사용하지 않는다.
+        and (
+            not history
+            or (design.get("survey_note") == note and history == design.get("reviewed_history"))
+        )
         and not survey.get("_preferences")
         and not any(
             survey.get("_conditions", {}).get(k)
@@ -923,7 +931,8 @@ def design(survey, owned):
         "여러 대안 또는 미지정은 null이다. 제조사나 VRAM 용량을 칩셋명에 덧붙이지 않는다. "
         "단순 자료 보관과 백업은 용도를 구분한다. "
         "criteria를 우선하고 지정하지 않은 앱이나 게임의 권장 사양을 필수 하한으로 적용하지 않는다. "
-        "먼저 extra_requirements에 고객의 발화에서 설문 필드로 표현되지 않는 제약만 원문으로 추출한다. "
+        "먼저 extra_requirements에 고객의 이번 발화와 대화 이력에서 아직 유효하며 설문 필드로 표현되지 않는 제약만 원문으로 추출한다. "
+        "고객이 철회한 조건, 이전 견적의 품목, 과거 금액의 회상과 단순한 선택 위임은 제약이 아니다. "
         "특정 게임·프로그램·옵션, 부품별 예산·사양·선호·제외, 특수 작업, 애매한 요구는 포함한다. "
         "문서나 criteria에만 있는 예시는 제외한다. 설문에 이미 반영된 총예산·용도·화면 해상도·"
         "목표 프레임·작업 규모와 해당 용도의 일반적인 작업 설명은 제외한다. 추가 제약이 없으면 빈 배열이다. "
@@ -967,6 +976,7 @@ def design(survey, owned):
     return {
         "reasons": {s.category: s.reason for s in steps},
         "weights": {s.category: s.budget_weight for s in steps},
+        "reviewed_history": [dict(row) for row in survey.get("_history", [])],
         "survey_note": survey.get("problemNote", "").strip()
         if "extra_requirements" in result.model_fields_set and not result.extra_requirements
         else None,

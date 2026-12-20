@@ -7,7 +7,7 @@ import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 with patch.object(
     sys, "path", [str(Path(__file__).resolve().parents[3] / "backend"), *sys.path]
@@ -298,5 +298,45 @@ class DemoTests(unittest.TestCase):
                 self.assertEqual(events[-1]["counts"]["plan"], 1)
                 self.assertGreater(events[-1]["counts"]["search"], 0)
                 self.assertGreater(events[-1]["counts"]["structured"], 0)
+                for event in events:
+                    if event["event"] in {"plan", "generation", "search"}:
+                        self.assertGreaterEqual(event["seconds"], 0)
+                    if event["event"] == "search":
+                        self.assertTrue(event["query"])
                 session = events[-1]["session"]
             self.assertEqual(turns[-1], [turns[0][0], "가상 상담 응답", question])
+
+    def test_dialogue_detects_incorrect_answer_and_lost_conditions(self):
+        client = Mock()
+        model = worker("v4/fixture")
+        turns = demo.dialogues()["예산 가정과 확정"][:2]
+        guest = client.app.state.pc_sessions.read.return_value
+        session = str(demo.UUID(int=1))
+        sequence = iter(enumerate(turns))
+
+        def synthetic(client, run, request, cases, send, **kwargs):
+            index, turn = next(sequence)
+            guest.conditions = dict(turn["state"])
+            if not index:
+                guest.conditions["resolution"] = "FHD"
+            else:
+                guest.conditions["exclude"] = ["가상 제조사"]
+            send({"event": "plan", "plan": turn["plan"], "history": 2 * index})
+            send(
+                {
+                    "event": "done",
+                    "session": session,
+                    "elapsed": 1,
+                    "text": "예산을 300만원으로 변경했습니다."
+                    if index
+                    else "가상 응답",
+                }
+            )
+            return True
+
+        trace = []
+        with patch.object(demo, "execute", synthetic):
+            self.assertFalse(demo.review_dialogue(client, model, turns, trace.append))
+        self.assertIn("응답 예산 불일치", trace[-1]["errors"])
+        self.assertIn("기존 조건 변경 resolution", trace[-1]["errors"])
+        self.assertIn("요청하지 않은 조건 exclude", trace[-1]["errors"])

@@ -1,3 +1,4 @@
+import { recommended } from "../recommendation";
 import { useState } from "react";
 import {
   acceptRecommendation,
@@ -140,7 +141,7 @@ export function CandidateScreen({
           return c.part.name + " 선택";
         },
         label,
-        (c) => !!c.recommended && c.validation.status !== "UNKNOWN",
+        recommended,
         true,
       );
     },

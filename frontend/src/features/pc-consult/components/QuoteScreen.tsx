@@ -1,3 +1,4 @@
+import { evidence } from "../recommendation";
 import { approval, consent, payment, useScreenCommand } from "../../chat/screenCommands";
 import { useRef, useState, type FormEvent } from "react";
 import {
@@ -52,9 +53,8 @@ export function QuoteScreen({
     quote.validation.workflow_status === "completed" &&
     !quote.handoff?.required &&
     !quote.reviewItems?.length &&
-    quote.validation.checks.find(
-      (check) => check.code === "RAM_QVL" && check.status === "PASS" && check.sources?.length,
-    );
+    quote.validation.checks.every((c) => c.status === "PASS") &&
+    evidence(quote.validation, "RAM_QVL");
   useScreenCommand(
     (text) => {
       if (confirming && /^(?:취소|돌아가기)$/.test(text)) {
@@ -151,6 +151,7 @@ export function QuoteScreen({
           </thead>
           <tbody>
             {quote.items.map((item) => {
+              const rank = quote.recommendationEvidence?.[item.source_key];
               const review = quote.reviewItems?.find(
                 (entry) => entry.source_key === item.source_key,
               );
@@ -176,6 +177,14 @@ export function QuoteScreen({
                         </small>
                         <strong>{item.part_name_snapshot}</strong>
                         <small>수량 {item.quantity}개</small>
+                        {rank && (
+                          <details className="no-print">
+                            <summary>추천 이유와 출처 보기</summary>
+                            <ValidationDetails
+                              validation={{ ...quote.validation, checks: [rank] }}
+                            />
+                          </details>
+                        )}
                         {item.category === "ram" && memory && (
                           <>
                             <small>{memory.message}</small>

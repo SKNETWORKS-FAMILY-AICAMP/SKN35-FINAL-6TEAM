@@ -77,6 +77,40 @@ def _amounts(text, implicit_gpu=False, *, implicit_total=False):
             yield target, int(amount)
 
 
+def redesign_budget(text):
+    """Only a single, explicit tower amount can start an unambiguous budget revision."""
+    if "예산" not in text or not re.search(
+        r"재설계|재견적|다시\s*(?:설계|견적|짜|구성)|(?:설계|견적|구성)[을를]?\s*다시", text
+    ):
+        return None
+    if re.search(r"추가|할인|더\s*(?:올|늘|줄)|모니터|말아|하지\s*마", text) or any(
+        m.lastgroup != "total" for m in _TARGET.finditer(text)
+    ):
+        return None
+    amounts = list(_amounts(text, implicit_total=True))
+    if len(amounts) == 1 and confirmed_amount(text, "total", amounts[0][1]):
+        return amounts[0][1]
+    return None
+
+
+def conflicting_budget(text, state):
+    """Check explicit budget statements, excluding component prices and hypothetical scenarios."""
+    for clause in re.split(r"[!?。\n]|(?<!\d)\.|,\s+|(?:하지만|반면)", text):
+        if not re.search(r"예산|한도|배정액", clause):
+            continue
+        if _ASSUMPTION.search(clause) and not re.search(r"변경했|확정했|반영했", clause):
+            continue
+        if re.search(r"판매가|잔액|남은\s*예산|초과|절약|추가\s*비용|가격", clause):
+            continue
+        for role, value in _amounts(clause, implicit_total=True):
+            field = "gpu_krw" if role == "gpu" else "budget_krw"
+            if value != state.get(field) and (
+                field in state or re.search(r"확정|변경했|반영했|설정했", clause)
+            ):
+                return True
+    return False
+
+
 def asks_total_budget(question):
     return (
         "예산" in question

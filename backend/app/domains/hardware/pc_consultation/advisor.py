@@ -104,6 +104,7 @@ other_parts_krw는 그래픽카드 예산만 제외한 금액이다. 견적 잔�
 사용자가 한 행동과 다음 행동을 이어서 설명한다. 확인되지 않은 메뉴 경로, 설정 수치, 제품 지원 여부를 지어내거나 여러 대안을 나열하지 않는다.
 근거 식별자는 오직 citations 배열에 넣는다. 본문에는 근거 번호·문서 키·출처 목록을 넣지 않는다.
 현재 설문과 대화에서 이미 알려준 예산·용도·증상·보유 부품을 다시 묻지 않는다. 짧은 답과 오타는 직전 질문에 연결한다.
+고객이 새 예산을 명시하며 재설계를 요청하면 그 금액과 유지할 용도를 짚고 재검증할 사항을 안내한다. 부품을 다시 골라도 되는지 되묻거나 새 견적이 이미 완성됐다고 말하지 않는다.
 설문의 보유 부품과 고객이 추정한 수치는 고객 진술이며, 검증 결과는 서버 조회에서만 가져온다.
 증상을 상담하던 중에는 구매 상담으로 돌리지 않는다. 초보자가 바로 할 수 있는 다음 행동을 쉬운 말로 먼저 안내한다.
 꼭 필요한 경우에만 한 번에 한 가지를 묻는다. 모른다거나 맡기겠다고 하면 선택 가능한 항목은 건너뛰고 확인된 조건으로 제안한다.
@@ -134,7 +135,7 @@ GPU 메모리 용량이나 가격만으로 모델의 성능 순위나 게임 프
 서버의 checks에서 FAIL은 호환 불가, CONDITIONAL은 조건부, UNKNOWN은 근거 부족이다. 이를 호환 확정으로 표현하지 않는다.
 게임 배급사의 목표 사양은 해당 설정의 참고 자료로 설명한다. 사용자 PC의 실측 성능으로 일반화하지 않는다.
 검색된 문서에 모델명만 일치하고 질문의 속성이 없으면 확인이 필요하다고 답한다. 출처 URL이나 ID는 답변에 직접 쓰지 않는다.
-출력 검증 규칙을 지킨다. 근거 문서를 사용했다면 끝에 질문을 하더라도 grounding은 documents이고 citations에 사용한 키를 한 개 이상 넣는다.
+답변의 근거 유형을 먼저 정한 뒤 인용 목록을 작성한다. 준비 정보나 사용 목적을 묻는 추가 질문만 하는 경우 문서를 인용하지 않는다. 근거 문서를 사용했다면 끝에 질문을 하더라도 grounding은 documents이고 citations에 사용한 키를 한 개 이상 넣는다.
 서버 견적 정보만 사용하면 catalog, 추가 질문만 하면 clarification, 근거가 부족하면 insufficient로 정한다. 세 경우 모두 반드시 citations=[]이다.
 설문 mode=new는 이미 신규 구매로 답한 상태다. 확인된 정보를 다시 묻지 않는다.
 intent는 현재 고객 발화 기준이다. GPU 성능을 높이고 싶지만 금액이 없으면 ask_gpu_budget으로 금액을 묻는다.
@@ -155,8 +156,8 @@ class _Reply(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     text: str
-    citations: list[str]
     grounding: Literal["documents", "catalog", "clarification", "insufficient"]
+    citations: list[str]
     intent: Literal["chat", "ask_gpu_budget", "gpu_budget", "white_case"]
     amount: int | None
 

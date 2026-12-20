@@ -1,3 +1,4 @@
+import { automaticSelection, verifiedQuote } from "./recommendation";
 import { describe, expect, it } from "vitest";
 import { fixtureParts } from "./fixtures/snapshot.fixture";
 import {
@@ -551,4 +552,50 @@ describe("PC consultation event reducer", () => {
     const editing = consultReducer(history, { type: "EDIT_QUOTE", category: "gpu" });
     expect(consultReducer(editing, { type: "SHOW_SAVED" })).toBe(editing);
   });
+});
+
+it("자동 선택과 발급은 API 검사와 원문 근거를 분리해서 확인한다", () => {
+  const source = { title: "가상 제조사", url: "https://example.test/original" };
+  const rank = {
+    code: "DESIGN_RANK",
+    status: "PASS" as const,
+    message: "가상 비교",
+    sources: [source],
+  };
+  const pending = { code: "OTHER", status: "PENDING" as const, message: "선택 전" };
+  const validation = { ...pass, checks: [rank, pending] };
+  const entry = candidate(part("cpu"), validation);
+  const result = provide(start(), entry).candidates!;
+  const budget = entry.part.current_price!;
+  expect(automaticSelection(result, budget)?.candidate).toBe(entry);
+  expect(automaticSelection(result, budget - 1)).toBeUndefined();
+  for (const invalid of [
+    { ...validation, status: "CONDITIONAL" as const },
+    { ...validation, checks: [] },
+    { ...validation, checks: [rank, { ...pending, status: "UNKNOWN" as const }] },
+    { ...validation, checks: [{ ...rank, sources: [] }] },
+    { ...validation, checks: [{ ...rank, sources: [{ ...source, url: "https://" }] }] },
+  ]) {
+    expect(
+      automaticSelection({ ...result, passed: [{ ...entry, validation: invalid }] }, budget),
+    ).toBeUndefined();
+  }
+  const memory = { ...rank, code: "RAM_QVL" };
+  const quote = {
+    total_amount: budget,
+    validation: { ...pass, workflow_status: "completed", checks: [memory] },
+  } as Quote;
+  expect(verifiedQuote(quote, budget, true)).toBe(true);
+  expect(verifiedQuote(quote, budget - 1, true)).toBe(false);
+  for (const patch of [
+    { workflow_status: null },
+    { status: "CONDITIONAL" as const },
+    { checks: [rank] },
+    { checks: [memory, pending] },
+    { checks: [memory, memory] },
+  ]) {
+    expect(
+      verifiedQuote({ ...quote, validation: { ...quote.validation, ...patch } }, budget, true),
+    ).toBe(false);
+  }
 });
