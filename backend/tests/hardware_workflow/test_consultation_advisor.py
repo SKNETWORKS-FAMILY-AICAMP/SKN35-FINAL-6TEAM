@@ -851,7 +851,7 @@ def test_answered_survey_mode_is_not_requested_again():
 def test_no_api_key_stops_before_attempting_a_call(monkeypatch):
     monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", "openai")
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    monkeypatch.setattr(advisor, "dotenv_values", lambda *_args, **_kwargs: {})
+    monkeypatch.setattr(advisor.llm, "dotenv_values", lambda *_args, **_kwargs: {})
     with pytest.raises(advisor.AdvisorError, match="OPENAI_API_KEY"):
         advisor.advise("안녕하세요", {}, [])
 

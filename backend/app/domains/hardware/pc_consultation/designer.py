@@ -2,16 +2,14 @@
 
 import hashlib
 import json
-import os
 import re
 from copy import deepcopy
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.contracts.pc_consult import Category
-from app.core.config import REPO_ROOT
 
-from . import advisor, intent, official_references
+from . import advisor, conditions, intent, official_references
 from .catalog import CATEGORY_ORDER, SCREEN_FIELDS
 from .flow import ClarificationNeeded, purpose
 from .reviewed_documents import cooling_evidence
@@ -159,6 +157,11 @@ _WORKLOADS = {
 
 def _criteria(survey):
     goals = [_WORKLOADS[p] for p in survey["purposes"] if p in _WORKLOADS]
+    if state := survey.get("_conditions"):
+        goals.append(
+            "고객이 유지하는 조건이다. keep은 재사용, prefer는 선호, exclude는 제외다. "
+            "철회된 과거 조건을 다시 적용하지 않는다. " + json.dumps(state, ensure_ascii=False)
+        )
     if "gaming" not in survey["purposes"]:
         goals.append(
             "게임 성능과 프레임은 평가에서 제외한다. 해상도는 작업 화면이나 영상 기준이다."
@@ -441,8 +444,7 @@ class Preference(Decision):
 
 
 def enabled():
-    settings = {**advisor.dotenv_values(REPO_ROOT / ".env", interpolate=False), **os.environ}
-    return settings.get("BUILDWISE_CONSULTATION_PROVIDER") == "openai"
+    return advisor.provider() in {"openai", intent.LOCAL}
 
 
 def _assessment_sources(candidate):
@@ -481,13 +483,17 @@ def _assessment_schema(data):
     }
 
 
+def _check_evidence(decision, properties):
+    # Local generation does not enforce the request's per-candidate JSON schema.
+    for name in ("spec_fields", "citations"):
+        if name in properties:
+            allowed = properties[name]["items"].get("enum", ())
+            if not set(getattr(decision, name)).issubset(allowed):
+                raise ValueError("후보의 근거 범위를 벗어났습니다.")
+
+
 def generate(schema, instruction, data):
-    settings = {**advisor.dotenv_values(REPO_ROOT / ".env", interpolate=False), **os.environ}
-    key = settings.get("OPENAI_API_KEY")
-    if settings.get("BUILDWISE_CONSULTATION_PROVIDER", "local") != "openai" or not key:
-        raise advisor.AdvisorError(
-            "설계 AI 연결이 필요합니다. 서버의 상담 모델 설정을 확인해 주세요."
-        )
+    key = advisor.provider_key()
     output_schema = schema.model_json_schema()
     if schema is Design:
         # Real structured responses must explicitly classify the customer's note.
@@ -517,7 +523,7 @@ def generate(schema, instruction, data):
             citations["items"]["enum"] = evidence
         else:
             citations["maxItems"] = 0
-    response = advisor._request_openai(
+    response = advisor.request_model(
         key,
         {
             "model": advisor.MODEL,
@@ -543,15 +549,18 @@ def generate(schema, instruction, data):
         },
     )
     try:
-        if response["status"] != "completed":
-            raise ValueError
-        output = "".join(
-            p["text"]
-            for msg in response["output"]
-            if msg.get("role") == "assistant"
-            for p in msg["content"]
-            if p["type"] == "output_text"
-        )
+        if isinstance(response, intent.Generation):
+            output = response.text
+        else:
+            if response["status"] != "completed":
+                raise ValueError
+            output = "".join(
+                p["text"]
+                for msg in response["output"]
+                if msg.get("role") == "assistant"
+                for p in msg["content"]
+                if p["type"] == "output_text"
+            )
         if schema is Assessments:
             indexed = json.loads(output)
             if (
@@ -562,8 +571,27 @@ def generate(schema, instruction, data):
             result = Assessments(decisions=list(indexed.values()))
             if any(str(d.index) != key for key, d in zip(indexed, result.decisions, strict=True)):
                 raise ValueError
+            for decision in result.decisions:
+                _check_evidence(
+                    decision, output_schema["properties"][str(decision.index)]["properties"]
+                )
             return result
-        return schema.model_validate_json(output)
+        result = schema.model_validate_json(output)
+        if schema is Design and "extra_requirements" not in result.model_fields_set:
+            raise ValueError
+        if schema is GoalPick:
+            if (
+                result.index is not None
+                and result.index not in properties["index"]["anyOf"][0]["enum"]
+            ):
+                raise ValueError
+            _check_evidence(result, properties)
+        if schema is GpuDesign:
+            for choice in result.suitable:
+                if choice.index not in properties["index"]["enum"]:
+                    raise ValueError
+                _check_evidence(choice, properties)
+        return result
     except (KeyError, TypeError, ValueError) as exc:
         raise advisor.AdvisorError(
             "설계 AI의 응답을 확인할 수 없습니다. 다시 시도해 주세요."
@@ -604,6 +632,8 @@ def _chipset_key(name):
 
 
 def below_minimum(survey, row):
+    if conditions.matches(row, survey.get("_conditions", {}).get("exclude")):
+        return "고객이 제외한 상품 조건에 해당합니다."
     role = row["category"]
     design = survey["_design"]
     if (
@@ -717,6 +747,10 @@ def _plain_survey(survey):
         and not survey.get("problems")
         and not survey.get("_history")
         and not survey.get("_preferences")
+        and not any(
+            survey.get("_conditions", {}).get(k)
+            for k in ("prefer", "exclude", "keep", "items", "hz")
+        )
         and not survey.get("owned")
     )
 
@@ -850,8 +884,24 @@ def design(survey, owned):
             ],
         )
     )
-    hint = intent.predict(survey.get("problemNote", ""), survey.get("_history", []))
+    note = survey.get("problemNote", "")
+    hint = (
+        intent.predict(note, survey.get("_history", []))
+        if note and note != survey.get("_prior_note")
+        else None
+    )
+    state = survey.get("_conditions", {})
+    if hint and hint.plan:
+        state = conditions.update(state, hint, note)
+        survey["_conditions"] = state
+    if state:
+        conditions.check_survey(state, survey)
+    kept = conditions.retained(state, owned)
     extra = _workload_documents(survey, hint.query) if hint and hint.query and not hint.ask else []
+    if state and not hint:
+        terms = [*state.get("uses", []), *state.get("items", []), *state.get("keep", [])]
+        if terms:
+            extra.extend(_workload_documents(survey, " ".join(terms)))
     if not survey.get("problemNote", "").strip():
         for goal, app in (("image", "Photoshop"), ("video", "Premiere")):
             if goal in survey["purposes"]:
@@ -902,6 +952,8 @@ def design(survey, owned):
         raise ClarificationNeeded(result.clarification.strip())
     steps = result.steps
     roles = [s.category for s in steps]
+    if kept.intersection(roles):
+        raise ClarificationNeeded("교체 항목과 재사용 조건이 겹칩니다. 보유 부품을 확인해 주세요.")
     if (
         not roles
         or len(set(roles)) != len(roles)

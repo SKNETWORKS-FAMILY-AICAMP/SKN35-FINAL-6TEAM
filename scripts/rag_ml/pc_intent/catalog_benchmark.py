@@ -7,7 +7,13 @@ from collections import Counter
 from time import monotonic
 from unittest.mock import patch
 
-from app.domains.hardware.pc_consultation import advisor, designer, parts_db
+from app.domains.hardware.pc_consultation import (
+    advisor,
+    designer,
+    flow,
+    intent,
+    parts_db,
+)
 from app.domains.hardware.pc_consultation.catalog import CATEGORY_ORDER
 from app.main import create_app
 from fastapi.testclient import TestClient
@@ -82,7 +88,18 @@ def evaluate(client, name, result, note, manual):
         "problemNote": note,
         "owned": {},
     }
-    evaluate_survey(client, result, survey, manual=manual)
+    delegation = None
+    if result.get("dialogue"):
+        if not note:
+            goal = flow.purpose(survey)
+            target = f" 목표는 {fps}fps입니다." if "gaming" in purposes else ""
+            work = " 큰 작업이 많습니다." if scale == "large" else ""
+            survey["problemNote"] = (
+                f"{goal}용으로 새 PC를 맞춰 주세요. 본체 예산은 {amount}만 원이고 "
+                f"화면은 {resolution.upper()}입니다.{target}{work}"
+            )
+        delegation = "남은 부품 전부 추천대로 선택해 주세요."
+    evaluate_survey(client, result, survey, manual=manual, delegation=delegation)
 
 
 def evaluate_survey(client, result, survey, *, manual=None, delegation=None):
@@ -263,13 +280,25 @@ def check_quote(client, path, survey, selected, cooling, result):
 
 
 def main():
+    summary = benchmark()
+    if summary["completed"] != summary["requested"]:
+        raise SystemExit(1)
+
+
+def benchmark(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--live",
         action="store_true",
         required=True,
-        help="유료 상담 API와 판매점 DB 사용",
+        help="판매점 DB와 실제 모델 사용. openai·hybrid 모드는 유료 API 호출",
     )
+    parser.add_argument(
+        "--mode",
+        choices=("openai", "hybrid", "local"),
+        help="동일한 설문·선택 위임으로 생성기와 의도 모델을 비교",
+    )
+    parser.add_argument("--expected-run", help="실행할 의도 모델의 버전/이름")
     parser.add_argument("--case", choices=CASES, action="append")
     parser.add_argument(
         "--detail",
@@ -284,21 +313,44 @@ def main():
         type=int,
         help="추천과 별도로 --case마다 CPU, 보드, RAM, GPU, 저장장치, 쿨러, 파워, 케이스 번호를 입력",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     cases = args.case or (DETAILS if args.detail else DEFAULT_CASES)
     if args.manual and (not args.case or len(args.manual) != len(cases)):
         parser.error("각 --case에 대응하는 --manual 조합을 하나씩 지정하세요.")
     if not 1 <= args.call_limit <= 210 or (args.detail and set(cases) - DETAILS.keys()):
         parser.error("호출 한도(1~210)와 상세 조건 대상 사례를 확인하세요.")
+    if not args.mode and not designer.enabled():
+        parser.error("상담 모델을 활성화하거나 --mode local을 지정하세요.")
+    mode = args.mode or ("local" if advisor.provider() == intent.LOCAL else "openai")
+    if args.expected_run and mode == "openai":
+        parser.error("로컬 의도 모델이 필요한 모드를 선택하세요.")
+    if args.mode in {"openai", "hybrid"} and advisor.provider() != "openai":
+        parser.error("외부 모델은 상담 서버에서 명시적으로 활성화해야 합니다.")
+    env = {
+        "BUILDWISE_RECORDER": "off",
+        "BUILDWISE_PC_INTENT": "off" if mode == "openai" else intent.LOCAL,
+        "BUILDWISE_PC_PROVIDER": intent.LOCAL if mode == "local" else "openai",
+    }
+    if args.expected_run:
+        env["BUILDWISE_PC_EXPECTED_RUN"] = args.expected_run
+    with patch.dict(os.environ, env):
+        return run_cases(args, cases, mode)
+
+
+def run_cases(args, cases, mode):
     if not designer.enabled():
-        parser.error("기존 상담 모델 설정을 확인하세요.")
-    os.environ["BUILDWISE_RECORDER"] = "off"
-    os.environ["BUILDWISE_PC_INTENT"] = "off"
-    calls, models = Counter(), Counter()
+        raise SystemExit("기존 상담 모델 설정을 확인하세요.")
+    calls, models, local, workers = Counter(), Counter(), Counter(), Counter()
     completed = 0
-    request = advisor._request_openai
+    request, generate, predict = (
+        advisor._request_openai,
+        intent.generate,
+        intent.predict,
+    )
 
     def counted(key, payload):
+        if mode == "local":
+            raise AssertionError("로컬 모드에서 외부 모델 호출을 시도했습니다.")
         if calls.total() >= args.call_limit or calls.total() - start >= 45:
             raise advisor.AdvisorError("평가 호출 상한 도달")
         calls[payload["text"]["format"]["name"]] += 1
@@ -306,20 +358,39 @@ def main():
         models[response.get("model", "unknown")] += 1
         return response
 
+    def generated(payload):
+        reply = generate(payload)
+        local["structured"] += 1
+        workers[reply.model] += 1
+        return reply
+
+    def predicted(question, history):
+        hint = predict(question, history)
+        if question and mode != "openai":
+            if not hint or not hint.plan or not hint.model:
+                raise advisor.AdvisorError("로컬 의도 모델 응답 누락 또는 검색 대체")
+            local["plan"] += 1
+            workers[hint.model] += 1
+        return hint
+
     points, encoder, _ = advisor._start_index()[1].result()
-    emit(model=advisor.MODEL, documents=len(points), dense=encoder is not None)
+    emit(mode=mode, documents=len(points), dense=encoder is not None)
     with (
         TestClient(
             create_app(), headers={"X-Buildwise-Customer-Session": "guest"}
         ) as client,
         patch.object(advisor, "_request_openai", counted),
+        patch.object(intent, "generate", generated),
+        patch.object(intent, "predict", predicted),
     ):
         for index, name in enumerate(cases):
             start, before = calls.total(), monotonic()
+            prior = local.copy()
             result = {
                 "case": name,
                 "detail": args.detail,
                 "manual": bool(args.manual),
+                "dialogue": bool(args.mode) or mode == "local",
                 "lines": [],
             }
             try:
@@ -330,20 +401,41 @@ def main():
                     DETAILS[name] if args.detail else "",
                     args.manual[index] if args.manual else None,
                 )
+                if mode != "openai" and (
+                    local["plan"] == prior["plan"] or len(workers) != 1
+                ):
+                    raise Stopped("의도 모델 미사용 또는 실행 중 버전 변경")
+                if mode == "local" and local["structured"] == prior["structured"]:
+                    raise Stopped("로컬 생성 미실행")
+                if (
+                    args.mode in {"openai", "hybrid"}
+                    and not args.manual
+                    and calls.total() == start
+                ):
+                    raise Stopped("OpenAI 생성 미실행")
             except Stopped as exc:
                 result["error"] = str(exc)
-            if result["stage"] == "completed":
+            if result.get("stage") == "completed" and not result.get("error"):
                 completed += 1
             emit(
                 result=result,
+                local_calls=local - prior,
                 calls=calls.total() - start,
                 seconds=round(monotonic() - before, 1),
             )
             if calls.total() >= args.call_limit or calls.total() != models.total():
                 break
-    emit(calls=calls, models=models, completed=completed, requested=len(cases))
-    if completed != len(cases):
-        raise SystemExit(1)
+    summary = {
+        "mode": mode,
+        "local_calls": local,
+        "runs": workers,
+        "calls": calls,
+        "models": models,
+        "completed": completed,
+        "requested": len(cases),
+    }
+    emit(**summary)
+    return summary
 
 
 if __name__ == "__main__":

@@ -1,0 +1,763 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>PC 상담 실시간 추론 · BUILDWISE</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        font:
+          15px/1.6 -apple-system,
+          BlinkMacSystemFont,
+          "Malgun Gothic",
+          sans-serif;
+        color: #172a36;
+        background: #f2f5f6;
+        --ink: #102833;
+        --green: #006c5b;
+        --muted: #526875;
+        --line: #dce4e8;
+      }
+      body,
+      h1,
+      h2,
+      p,
+      dl,
+      dd,
+      ol {
+        margin: 0;
+      }
+      body {
+        word-break: keep-all;
+        overflow-wrap: anywhere;
+      }
+      header {
+        background: var(--ink);
+        color: white;
+      }
+      nav,
+      main {
+        width: min(1200px, 94vw);
+        margin: auto;
+      }
+      nav,
+      .row,
+      .line,
+      .numbers {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      nav {
+        min-height: 66px;
+        flex-wrap: wrap;
+        padding: 12px 0;
+      }
+      nav svg {
+        width: 28px;
+      }
+      nav strong {
+        letter-spacing: 1.5px;
+      }
+      nav small {
+        color: #bacdd4;
+      }
+      .push {
+        margin-left: auto;
+      }
+      .tag {
+        border-radius: 6px;
+        background: #24434d;
+        color: #e4f2f4;
+        padding: 4px 10px;
+        font-size: 13px;
+      }
+      main {
+        padding: 26px 0 40px;
+      }
+      h1 {
+        font-size: 26px;
+        letter-spacing: -1px;
+      }
+      h2 {
+        font-size: 17px;
+        letter-spacing: -0.4px;
+      }
+      small,
+      dt,
+      .muted {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1.12fr 1fr;
+        gap: 18px;
+        margin-top: 20px;
+      }
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        min-width: 0;
+      }
+      .panel {
+        background: white;
+        border-radius: 15px;
+        border: 1px solid var(--line);
+        box-shadow: 0 3px 6px #16233004;
+        padding: 20px;
+        min-width: 0;
+      }
+      .line {
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 7px;
+      }
+      button,
+      select,
+      textarea {
+        font: inherit;
+        color: inherit;
+        border: 1px solid #bccbd2;
+        background: white;
+        border-radius: 9px;
+        padding: 9px 13px;
+        min-width: 0;
+      }
+      button {
+        cursor: pointer;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      button.primary {
+        color: white;
+        background: var(--green);
+        border-color: var(--green);
+      }
+      button:hover {
+        filter: brightness(0.95);
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: wait;
+      }
+      button:focus-visible,
+      select:focus-visible,
+      textarea:focus-visible,
+      summary:focus-visible {
+        outline: 3px solid #4385eb;
+        outline-offset: 3px;
+      }
+      select {
+        flex: 1;
+      }
+      .row {
+        margin: 14px 0 8px;
+      }
+      form {
+        display: flex;
+        align-items: end;
+        gap: 10px;
+        padding-top: 12px;
+        border-top: 1px solid var(--line);
+      }
+      textarea {
+        resize: vertical;
+        flex: 1;
+        min-height: 70px;
+        max-height: 180px;
+      }
+      #conversation {
+        min-height: 280px;
+        max-height: 52vh;
+        overflow: auto;
+        padding: 15px 3px;
+        scrollbar-width: thin;
+      }
+      #intro {
+        text-align: center;
+        padding: 58px 12px;
+      }
+      #intro svg {
+        width: 46px;
+        display: block;
+        margin: 0 auto 18px;
+      }
+      .bubble {
+        margin: 10px 0;
+        max-width: 95%;
+        width: fit-content;
+        padding: 12px 16px;
+        border-radius: 4px 14px 14px 14px;
+        background: #eff4f6;
+        white-space: pre-wrap;
+      }
+      .customer {
+        margin-left: auto;
+        border-radius: 14px 4px 14px 14px;
+        background: #dcf4eb;
+      }
+      .warning {
+        color: #933610;
+        background: #fff0e1;
+      }
+      #status {
+        display: inline-block;
+        border-radius: 18px;
+        background: #e5ecef;
+        color: #405861;
+        padding: 5px 13px;
+        font-weight: 600;
+        font-size: 14px;
+      }
+      #status[data-state="running"] {
+        color: #2459a1;
+        background: #e0edfc;
+      }
+      #status[data-state="error"] {
+        color: #9d3417;
+        background: #ffeadf;
+      }
+      #status[data-state="done"] {
+        background: #d3f3e9;
+        color: var(--green);
+      }
+      .numbers {
+        gap: 0;
+        margin-top: 15px;
+      }
+      .numbers > div {
+        flex: 1;
+        padding-left: 12px;
+        border-left: 1px solid var(--line);
+      }
+      .numbers > div:first-child {
+        border: 0;
+        padding: 0;
+      }
+      .numbers b {
+        display: block;
+        font-size: 23px;
+        font-variant-numeric: tabular-nums;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: minmax(92px, auto) 1fr;
+        gap: 7px 14px;
+        margin-top: 12px;
+      }
+      dd {
+        font-weight: 600;
+      }
+      dt {
+        align-self: center;
+      }
+      code {
+        font-size: 13px;
+        color: #345968;
+      }
+      ol {
+        list-style: none;
+        padding: 0;
+        margin-top: 10px;
+        max-height: 244px;
+        overflow: auto;
+      }
+      li {
+        display: grid;
+        grid-template-columns: 54px 1fr;
+        gap: 8px;
+        border-top: 1px solid #ebeff0;
+        padding: 8px 0;
+        font-size: 14px;
+      }
+      time {
+        font-variant-numeric: tabular-nums;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      a {
+        display: block;
+        color: var(--green);
+        font-size: 14px;
+        margin: 7px 0;
+      }
+      details {
+        margin-top: 12px;
+      }
+      summary {
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 14px;
+      }
+      #sources {
+        max-height: 180px;
+        overflow: auto;
+      }
+      #parts > div {
+        font-size: 14px;
+        padding: 9px 0;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 10px;
+        border-top: 1px solid var(--line);
+      }
+      #parts small {
+        display: block;
+      }
+      #total {
+        font-size: 22px;
+        color: var(--green);
+      }
+      #memory {
+        margin-top: 12px;
+        color: #135849;
+        background: #eff9f6;
+        padding: 12px;
+        border-radius: 8px;
+      }
+      #evidence {
+        margin-top: 6px;
+      }
+      @media (max-width: 830px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        #conversation {
+          min-height: 110px;
+          max-height: 40vh;
+        }
+        #intro {
+          padding: 24px 4px;
+        }
+        main {
+          padding: 15px 0;
+        }
+        nav small {
+          display: none;
+        }
+        .panel {
+          padding: 15px;
+        }
+        .row {
+          flex-wrap: wrap;
+        }
+        .row select {
+          flex-basis: 100%;
+        }
+        h1 {
+          font-size: 21px;
+        }
+        .numbers > div {
+          padding-left: 8px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <path
+            fill="#62e0bd"
+            d="M2 7l14-6 14 6-14 6zM2 11l12 5v15L2 25zm16 5 12-5v6l-12 5zm0 10 12-5v4l-12 6z"
+          />
+        </svg>
+        <strong>BUILDWISE</strong><small>PC 상담 시연</small
+        ><span class="push tag">로컬 전용 · 외부 생성 차단</span>
+      </nav>
+    </header>
+    <main>
+      <div class="line">
+        <h1>실시간 추론과 견적 검증</h1>
+        <span id="status" role="status">준비 중</span>
+      </div>
+      <div class="grid">
+        <div class="stack">
+          <section class="panel">
+            <div class="line">
+              <h2>자유 상담</h2>
+              <button id="reset" type="button">새 대화</button>
+            </div>
+            <div id="conversation" role="log" aria-label="상담 대화">
+              <div id="intro">
+                <svg viewBox="0 0 48 48" aria-hidden="true">
+                  <rect
+                    x="4"
+                    y="6"
+                    width="40"
+                    height="29"
+                    rx="6"
+                    fill="#daf2eb"
+                    stroke="#147766"
+                    stroke-width="2"
+                  />
+                  <path
+                    stroke="#147766"
+                    stroke-width="2"
+                    fill="none"
+                    d="M25 35v7m-10 0h19M11 22h7l4-7 5 13 4-6h6"
+                  />
+                </svg>
+                <b>고객의 말로 상담을 시작해 보세요.</b>
+                <p class="muted">조건을 바꾸거나 가정한 뒤 이전 예산을 물어볼 수 있어요.</p>
+              </div>
+            </div>
+            <form>
+              <textarea
+                aria-label="고객 질문"
+                placeholder="용도와 예산을 입력하세요"
+                maxlength="2000"
+                rows="2"
+                required
+              ></textarea
+              ><button class="primary" disabled>보내기</button>
+            </form>
+            <small>Enter로 전송 · Shift+Enter로 줄바꿈</small>
+          </section>
+          <section class="panel">
+            <h2>실상품 견적 리허설</h2>
+            <div class="row">
+              <select aria-label="리허설 사례"></select
+              ><button id="run" class="primary" disabled>리허설 시작</button>
+            </div>
+            <p class="muted">
+              새 게스트 세션에서 설문과 선택 위임을 재생합니다. 등록 상품의 테스트 가격으로 임시 견적까지만
+              확인합니다.
+            </p>
+          </section>
+          <section id="quote" class="panel" hidden>
+            <div class="line">
+              <h2>임시 견적</h2>
+              <b id="total"></b>
+            </div>
+            <p class="muted" id="checks"></p>
+            <div id="parts"></div>
+            <div id="memory"></div>
+          </section>
+        </div>
+        <div class="stack">
+          <section class="panel">
+            <div class="line">
+              <h2>모델 실행</h2>
+              <code id="worker"></code>
+            </div>
+            <p id="expected" class="muted"></p>
+            <div class="numbers">
+              <div><small>의도 추론</small><b id="plans">—</b></div>
+              <div><small>응답 생성</small><b id="gens">—</b></div>
+              <div><small>검색</small><b id="search">—</b></div>
+              <div><small>DB 조회</small><b id="catalog">—</b></div>
+            </div>
+          </section>
+          <section class="panel">
+            <div class="line">
+              <h2>모델이 추출한 조건</h2>
+              <small id="planTitle"></small>
+            </div>
+            <div id="plan"><p class="muted">검증된 모델 출력이 여기에 표시됩니다.</p></div>
+          </section>
+          <section class="panel">
+            <div class="line">
+              <h2>처리 기록</h2>
+              <code id="elapsed"></code>
+            </div>
+            <ol id="log" aria-label="이번 요청의 실행 기록"></ol>
+            <details>
+              <summary id="sourceTitle">검색 및 인용 근거</summary>
+              <div id="sources"></div>
+            </details>
+          </section>
+        </div>
+      </div>
+    </main>
+    <script>
+      const el = (id) => document.getElementById(id),
+        text = (id, t) => {
+          el(id).textContent = t;
+        },
+        form = document.querySelector("form"),
+        question = document.querySelector("textarea"),
+        select = document.querySelector("select");
+      const make = (tag, t) => {
+        let item = document.createElement(tag);
+        item.textContent = t;
+        return item;
+      };
+      const won = (n) => n.toLocaleString("ko-KR") + "원";
+      let expected = "",
+        session = null,
+        ready = false,
+        busy = false,
+        recorded = [],
+        links = new Set(),
+        workerSeen = false;
+      const fields = {
+        intent: "의도",
+        budget_krw: "전체 예산",
+        gpu_krw: "그래픽카드 예산",
+        trial_budget_krw: "가정한 총액",
+        trial_gpu_krw: "가정한 GPU 한도",
+        resolution: "해상도",
+        hz: "주사율",
+        fps: "목표 FPS",
+        scope: "구매 범위",
+        uses: "사용 목적",
+        keep: "재사용",
+        items: "문의 대상",
+        exclude: "제외",
+        prefer: "선호",
+        ask: "추가 질문",
+      };
+      const labels = {
+        build: "신규 조립",
+        upgrade: "업그레이드",
+        what_if: "가정",
+        recall: "조건 조회",
+        accept: "선택 수락",
+        unclear: "대상 불명",
+        recommend: "추천",
+        change: "조건 변경",
+        compare: "비교",
+        price: "가격",
+        spec: "사양",
+        compatibility: "호환성",
+        stock: "재고",
+        support: "고장·수리",
+        tower: "본체만",
+        with_monitor: "모니터 포함",
+        budget: "예산",
+        usage: "용도",
+        scope: "구매 범위",
+        target: "제품",
+        reference: "지칭 대상",
+      };
+      function statusOf(value, state) {
+        text("status", value);
+        el("status").dataset.state = state;
+      }
+      function controls(active) {
+        busy = active;
+        document.querySelectorAll("button,textarea,select").forEach((x) => (x.disabled = busy || !ready));
+      }
+      function say(t, cls = "") {
+        el("intro").hidden = true;
+        let node = make("p", t);
+        node.className = "bubble " + cls;
+        el("conversation").append(node);
+        el("conversation").scrollTop = el("conversation").scrollHeight;
+      }
+      function clearChat() {
+        session = null;
+        document.querySelectorAll(".bubble").forEach((e) => e.remove());
+        el("intro").hidden = false;
+      }
+      function resetTrace() {
+        recorded = [];
+        links.clear();
+        workerSeen = false;
+        for (let id of ["log", "sources", "parts", "plan"]) el(id).replaceChildren();
+        for (let id of ["plans", "gens", "search", "catalog"]) text(id, "—");
+        text("expected", "지정한 실행 " + expected);
+        text("worker", "실행 전");
+        text("elapsed", "");
+        text("sourceTitle", "검색 및 인용 근거");
+        text("planTitle", "");
+        text("plan", "아직 추출된 조건이 없습니다.");
+        el("quote").hidden = true;
+      }
+      function entry(e, msg) {
+        let row = make("li", "");
+        row.append(make("time", e.elapsed.toFixed(2) + "초"), make("span", msg));
+        el("log").prepend(row);
+        text("elapsed", e.elapsed.toFixed(2) + "초");
+      }
+      function sources(items, label) {
+        for (let s of items) {
+          let url;
+          try {
+            url = new URL(s.url);
+          } catch {
+            continue;
+          }
+          const key = label + url.href;
+          if (url.protocol !== "https:" || url.username || url.password || links.has(key)) continue;
+          let link = make("a", label + " · " + s.title);
+          link.href = url.href;
+          link.rel = "noopener noreferrer";
+          link.target = "_blank";
+          el("sources").append(link);
+          links.add(key);
+        }
+        text("sourceTitle", "검색 및 인용 근거 (" + links.size + ")");
+      }
+      function showPlan(e) {
+        let dl = make("dl", "");
+        for (let [k, v] of Object.entries(e.plan)) {
+          let value = Array.isArray(v)
+            ? v.join(", ")
+            : k.endsWith("_krw")
+              ? won(v)
+              : Object.hasOwn(labels, v)
+                ? labels[v]
+                : v;
+          dl.append(make("dt", fields[k] || k), make("dd", value));
+        }
+        if (e.query) dl.append(make("dt", "검색어 제안"), make("dd", e.query));
+        return dl;
+      }
+      function apply(e) {
+        const step = e.event;
+        if (step === "start") {
+          statusOf("실행 중", "running");
+          entry(e, "모델 연결 확인");
+          return;
+        }
+        if (step === "worker") {
+          workerSeen = true;
+          text("worker", e.model);
+          text("expected", "어댑터 지문 " + e.adapter);
+          for (let id of ["plans", "gens", "search", "catalog"]) text(id, "0");
+          entry(e, "실행명 확인");
+          return;
+        }
+        const add = (id) => text(id, Number(el(id).textContent) + 1);
+        if (step === "plan") {
+          add("plans");
+          recorded.push(e);
+          text("planTitle", recorded.length + "회 · 시간순");
+          el("plan").replaceChildren(...recorded.map(showPlan));
+          entry(e, "의도 분석 · " + (labels[e.plan.intent] || e.plan.intent));
+        } else if (step === "generation") {
+          add("gens");
+          entry(e, "기본 모델 응답 수신 · " + e.schema);
+        } else if (step === "search") {
+          add("search");
+          entry(e, "문서 검색 · " + e.mode + " · " + e.total + "건");
+          sources(e.sources, "검색");
+        } else if (step === "catalog") {
+          add("catalog");
+          entry(e, (e.category || "상품") + " 조회 · " + e.total + "개");
+        } else if (step === "survey") {
+          say(e.opening, "customer");
+          say(e.answer, "customer");
+          entry(e, "화면 설문 · " + won(e.budget));
+        } else if (step === "design") {
+          entry(e, "예산 배분 완료 · " + won(e.budget));
+        } else if (step === "delegation") {
+          say(e.text, "customer");
+        } else if (step === "pick") {
+          entry(e, e.category + " · " + e.items.join(", ") + " · 근거 " + e.sources + "건");
+        } else if (step === "error") {
+          if (!workerSeen) text("worker", "미확인");
+          entry(e, e.message);
+          say(e.message, "warning");
+          statusOf("실행 중단", "error");
+        } else if (step === "done") {
+          if (e.session) {
+            session = e.session;
+            say(e.text);
+            sources(e.sources, "인용");
+            entry(e, "상담 응답 완료");
+            if (!recorded.length) text("plan", "이 답변에서 의도 모델을 호출하지 않았습니다.");
+            statusOf("상담 완료", "done");
+          } else {
+            text("total", won(e.total));
+            text("checks", "예산 " + won(e.budget) + " · " + e.checks + "개 검사 " + e.status);
+            for (let p of e.parts) {
+              let row = make("div", ""),
+                desc = make("span", p.name);
+              desc.prepend(make("small", p.category));
+              row.append(desc, make("b", won(p.price)));
+              el("parts").append(row);
+            }
+            text("memory", "RAM QVL " + e.memory.status + " · " + e.memory.message);
+            sources(e.memory.sources, "QVL");
+            el("quote").hidden = false;
+            entry(e, "임시 견적 검증 완료");
+            say("임시 견적 " + won(e.total) + " · 예산 잔액 " + won(e.budget - e.total));
+            statusOf("견적 검증 완료", "done");
+          }
+        }
+      }
+      async function start(data) {
+        if (busy || !ready) return;
+        controls(true);
+        resetTrace();
+        statusOf("요청 중", "running");
+        try {
+          const response = await fetch("/events", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(data),
+          });
+          if (!response.ok)
+            throw Error(response.status === 409 ? "다른 시연을 진행 중입니다." : "요청을 확인하세요.");
+          const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+          let buf = "",
+            finished = false;
+          for (;;) {
+            let { done, value } = await reader.read();
+            if (done) break;
+            buf += value;
+            const lines = buf.split("\n");
+            buf = lines.pop();
+            for (const line of lines) {
+              let e = JSON.parse(line);
+              if (finished) throw Error();
+              apply(e);
+              finished = ["done", "error"].includes(e.event);
+            }
+          }
+          if (!finished || buf.trim()) throw Error();
+        } catch (err) {
+          statusOf("연결 중단", "error");
+          el("quote").hidden = true;
+          say(err.message || "시연 서버 연결을 확인하세요.", "warning");
+        } finally {
+          controls(false);
+        }
+      }
+      form.onsubmit = (event) => {
+        event.preventDefault();
+        const q = question.value.trim();
+        if (!q || busy || !ready) return;
+        say(q, "customer");
+        question.value = "";
+        start({ question: q, session });
+      };
+      question.onkeydown = (e) => {
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          form.requestSubmit();
+        }
+      };
+      el("reset").onclick = () => {
+        clearChat();
+        resetTrace();
+        statusOf("입력 대기", "");
+        question.value = "";
+        question.focus();
+      };
+      el("run").onclick = () => {
+        clearChat();
+        start({ case: select.value });
+      };
+      fetch("/config")
+        .then((r) => r.json())
+        .then((config) => {
+          for (let c of config.cases) select.add(new Option(c.label + " · " + won(c.budget), c.id));
+          expected = config.run;
+          text("expected", "지정한 실행 " + expected);
+          ready = true;
+          controls(false);
+          statusOf("입력 대기", "");
+        })
+        .catch(() => statusOf("시연 설정 오류", "error"));
+    </script>
+  </body>
+</html>

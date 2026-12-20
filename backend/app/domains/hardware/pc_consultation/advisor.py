@@ -13,10 +13,10 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import Lock, Thread
 from typing import Literal
+from uuid import uuid4
 from zipfile import BadZipFile
 
 import numpy as np
-from dotenv import dotenv_values
 from pydantic import BaseModel, ConfigDict
 from qdrant_client import QdrantClient
 
@@ -637,9 +637,38 @@ def _memory_specs(text):
     return {re.sub(r"[-\s]", "", v.casefold()) for v in _MEMORY_SPEC.findall(text)}
 
 
-def _parse_reply(response: dict, sources: list[dict]) -> tuple[_Reply, list[dict]]:
+def provider():
+    return pc_intent.provider(llm.settings())
+
+
+def provider_key():
+    settings = llm.settings()
+    selected = pc_intent.provider(settings)
+    if selected == pc_intent.LOCAL:
+        return None
+    if selected != "openai":
+        raise AdvisorError(
+            "상담 모델이 연결되어 있지 않습니다. 서버의 상담 모델 설정을 확인해 주세요."
+        )
+    key = (settings.get("OPENAI_API_KEY") or "").strip()
+    if not key:
+        raise AdvisorError("서버에 OPENAI_API_KEY를 설정해 주세요.")
+    return key
+
+
+def request_model(key, request):
+    if key is None:
+        return pc_intent.generate(request)
+    return _request_openai(key, request)
+
+
+def _parse_reply(
+    response: dict | pc_intent.Generation, sources: list[dict]
+) -> tuple[_Reply, list[dict]]:
     try:
-        if (
+        if isinstance(response, pc_intent.Generation):
+            texts = [response.text]
+        elif (
             response["status"] != "completed"
             or not isinstance(response["id"], str)
             or not response["id"].startswith("resp_")
@@ -647,13 +676,14 @@ def _parse_reply(response: dict, sources: list[dict]) -> tuple[_Reply, list[dict
             or not (response["model"] == MODEL or response["model"].startswith(MODEL + "-"))
         ):
             raise ValueError
-        texts = [
-            part["text"]
-            for message in response["output"]
-            if message["type"] == "message" and message["role"] == "assistant"
-            for part in message["content"]
-            if part["type"] == "output_text"
-        ]
+        else:
+            texts = [
+                part["text"]
+                for message in response["output"]
+                if message["type"] == "message" and message["role"] == "assistant"
+                for part in message["content"]
+                if part["type"] == "output_text"
+            ]
         reply = _Reply.model_validate_json("".join(texts))
         if (
             not reply.text.strip()
@@ -698,15 +728,11 @@ def advise(question: str, context: dict, history: list[dict]) -> dict:
     if not 1 <= len(question) <= 2000:
         raise AdvisorError("질문을 1~2,000자로 입력해 주세요.")
     seller = seller_topic(question)
-    settings = {**dotenv_values(REPO_ROOT / ".env", interpolate=False), **os.environ}
-    use_openai = settings.get("BUILDWISE_CONSULTATION_PROVIDER", "local") == "openai"
-    if not use_openai:
-        raise AdvisorError(
-            "상담 모델이 연결되어 있지 않습니다. 서버의 상담 모델 설정을 확인해 주세요."
-        )
-    key = settings.get("OPENAI_API_KEY")
-    if not key or not key.strip():
-        raise AdvisorError("서버에 OPENAI_API_KEY를 설정해 주세요.")
+    key = provider_key()
+    predicted = "_hint" in context
+    hint = context.get("_hint")
+    if predicted:
+        context = {k: v for k, v in context.items() if k != "_hint"}
     if len(json.dumps(context, default=str, ensure_ascii=False)) > 32_000:
         raise AdvisorError("상담 정보가 너무 큽니다. 현재 선택과 설문 항목을 확인해 주세요.")
     recent = []
@@ -760,9 +786,9 @@ def advise(question: str, context: dict, history: list[dict]) -> dict:
                     "owned", {}
                 )
                 terms = [row["name"] for row in selected.values()]
-                if not context.get("check_documents") and (
-                    hint := pc_intent.predict(question, recent)
-                ):
+                if not predicted and not context.get("check_documents"):
+                    hint = pc_intent.predict(question, recent)
+                if not context.get("check_documents") and hint:
                     if hint.ask and not selected and not context.get("survey"):
                         return {
                             "text": pc_intent.QUESTIONS[hint.ask],
@@ -829,7 +855,7 @@ def advise(question: str, context: dict, history: list[dict]) -> dict:
             }
         },
     }
-    response = _request_openai(key.strip(), request)
+    response = request_model(key, request)
     try:
         reply, cited = _parse_reply(response, sources)
     except AdvisorError:
@@ -851,7 +877,7 @@ def advise(question: str, context: dict, history: list[dict]) -> dict:
             " citations가 한 개 이상이면 반드시 grounding=documents이다."
             " citations=[]이면 반드시 catalog, clarification, insufficient 중 하나를 고른다."
         )
-        response = _request_openai(key.strip(), request)
+        response = request_model(key, request)
         reply, cited = _parse_reply(response, sources)
     incompatible = (
         reference
@@ -895,8 +921,12 @@ def advise(question: str, context: dict, history: list[dict]) -> dict:
         intent, amount = _budget_intent(reply, question, context)
     return {
         "text": _omit_answered_mode(reply.text.strip(), context),
-        "model": response["model"],
-        "response_id": response["id"],
+        "model": response.model
+        if isinstance(response, pc_intent.Generation)
+        else response["model"],
+        "response_id": str(uuid4())
+        if isinstance(response, pc_intent.Generation)
+        else response["id"],
         "sources": cited,
         "intent": intent,
         "amount": amount,

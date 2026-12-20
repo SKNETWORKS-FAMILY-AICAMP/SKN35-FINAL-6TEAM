@@ -712,7 +712,7 @@ def test_future_checks_remain_pending_and_explicit_database_conflicts_fail(shop)
 
 def test_local_answer_never_calls_external_provider_by_default(monkeypatch):
     monkeypatch.delenv("BUILDWISE_CONSULTATION_PROVIDER", raising=False)
-    monkeypatch.setattr(service.advisor, "dotenv_values", lambda *a, **k: {})
+    monkeypatch.setattr(service.advisor.llm, "dotenv_values", lambda *a, **k: {})
     passage = {
         "chunk_key": "doc-1",
         "title": "검토 문서",

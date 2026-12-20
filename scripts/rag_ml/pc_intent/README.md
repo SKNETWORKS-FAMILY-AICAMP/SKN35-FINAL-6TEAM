@@ -1,5 +1,79 @@
 # PC 구매 상담 의도 학습
 
+## 로컬 시연과 V1 대비 최종 모델 평가
+
+시연과 비교는 본체 학습·자동 검증이 끝나고 GPU가 비었을 때 실행한다. 아래 도구는 학습을 시작하거나 재개하지 않는다. 외부 생성 API를 차단하고 PC 전용 설정을 프로세스 안에서만 적용한다. 기존 서버가 실행 중이라면 현재 코드의 `identity` 요청을 지원하는지 확인한다.
+
+### 맥북에서 입력과 코드 검수
+
+저장소 루트에서 실행한다. [리허설 입력](rehearsal.cjs)은 [기존 실상품 평가](../../../docs/김경민/파인튜닝데이터/상담평가/PC_판매점_DB_추천과_견적.md)의 세 문장씩을 사용한다. Node와 기존 `frontend/node_modules`의 TypeScript로 실제 화면 함수를 호출한다. 신규 조립 인식, 예산 질문 및 답변, 용도, 해상도, 목표 프레임과 작업 규모를 검사한다. 이 단계에서 GPU와 상품 DB는 필요하지 않다.
+
+```sh
+PYTHONPATH=backend .venv/bin/python -B scripts/rag_ml/pc_intent/demo.py --check
+PYTHONPATH=backend .venv/bin/python -B scripts/rag_ml/pc_intent/blind.py --audit
+.venv/bin/python -B -m unittest discover -s scripts/rag_ml/pc_intent
+```
+
+### Windows에서 학습 종료 후 로컬 종합 검사
+
+본체에서 `검증 완료`가 출력되고 GPU가 비면 저장소 루트에서 실행한다. 기존 CUDA 환경과 가중치, 백엔드 환경, Node와 프런트엔드 의존성, PC 검색 자료, 판매점 상품이 있는 로컬 MySQL과 루트 `.env`의 [DB 설정](../../../docs/database/README.md#빠른-사용)이 필요하다.
+
+```powershell
+uv run --project backend --frozen python -B -X utf8 compare_pc.py --dataset v5 --local-only
+```
+
+- 기본 실행명은 버전에서 정한다. 별도 이름으로 학습했다면 `--run 실제실행명`을 추가한다. V4도 `--dataset v4`로 선택할 수 있다. `--local-only`와 유료 비교 옵션은 함께 쓸 수 없다.
+- 완료 기록과 검증 파일, 검증별 과제 건수, 데이터 해시, 학습과 평가 코드의 개발 문항을 대조한다. 실행명·기본 모델 리비전·어댑터가 맞는 로컬 워커만 사용한다. 워커가 없으면 시작하며 직접 시작한 워커만 종료한다. 학습과 자동 검증을 재개하지 않는다.
+- V5 개발용 Plan 문항은 공통 100건, V4 신규 100건, V5 신규 100건으로 나누어 측정한다. 의도 정확도와 전체 조건 일치율은 별도 수치로 보고하고 호출 실패도 오답에 포함한다. 자동 검증의 Route 문항, 최종 시험, 블라인드 평가는 이 검사에서 모델에 보내지 않는다.
+- 검색 40건은 근거가 있는 질문에서 정답 문서를 실제로 찾고 같은 문서를 인용했는지, 근거가 부족하면 인용을 생략했는지 검사한다. 인용 여부만으로 답변의 사실성을 보장하지 않는다.
+- [자유 대화 검수 문항](dialogues.json)은 이 프로젝트에서 따로 작성한 가상 대화 4건, 고객 발화 10개다. 각 대화는 독립 게스트 세션으로 시작한다. 고객 발화만 전송하고 실제 직전 답변을 이어 쓴다. 예산 가정·확정·회상, 선호 철회, 교체 대상과 재사용 부품, 추가 질문과 후속 답변을 의도 출력과 저장된 조건으로 대조한다. 예상 상태에서 `null`은 해당 조건이 없어야 한다는 뜻이다.
+- 실상품 견적은 아래 화면 리허설과 같은 6건을 실행한다. 추천 위임, 검색 결과, 상품 조회, 추천 출처, 예산, 품목·단가, 모든 최종 검사 PASS, RAM QVL 원문 링크와 워크플로 완료가 필요하다. 주문과 결제는 실행하지 않는다.
+
+실행할 때마다 `var/buildwise-pc/demo/<버전>/<실행명>/<실행시각>/`에 `events.jsonl`을 만들고 완료 시 `report.md`를 저장한다. 오답 문항 ID, 대화별 응답·조건, 견적 품목·가격·근거, 실패한 단계를 확인할 수 있다. 호출 장애, 검색·인용 불일치, 대화 오류 또는 견적 미완료가 있으면 종료 코드가 0이 아니다. 의도 정확도 자체에는 임의의 통과선을 두지 않는다. 입력 형식 검사나 가상 워커 테스트 결과를 실제 모델 성적으로 사용하지 않는다.
+
+### Windows 시연
+
+두 PowerShell 창에서 저장소 루트를 사용한다. 첫 창에서 시연할 완료 모델 한 개를 실행한다. 아래는 V5 예시다. 다른 버전을 사용할 때 양쪽 창의 실행명을 맞춘다. 백엔드와 CUDA 서버는 같은 호스트의 루프백에서 통신한다.
+
+```powershell
+$gpu = '.\var\buildwise-interior\llama-sft\.venv\Scripts\python.exe'
+& $gpu -B -X utf8 -u scripts/rag_ml/pc_intent/serve_intent.py --dataset v5 --run pc-v5
+```
+
+두 번째 창에는 기존 백엔드 환경과 PC 검색 자료, 판매점 DB 설정, Node와 기존 프런트엔드 의존성이 필요하다. `--rehearse`로 여섯 사례를 자동 실행한 뒤 화면 서버를 실행한다. [시연 화면](http://127.0.0.1:18763/)을 열면 자유 상담과 개별 리허설을 선택할 수 있다. 화면 서버는 Ctrl+C로 종료한다.
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path .\backend).Path
+$pc = 'scripts/rag_ml/pc_intent'
+$run = 'v5/pc-v5'
+uv run --project backend --frozen python -B -X utf8 "$pc/demo.py" --expected-run $run --rehearse
+uv run --project backend --frozen python -B -X utf8 "$pc/demo.py" --expected-run $run
+```
+
+- 자유 상담은 새 게스트 세션에서 시작한다. 같은 창에서 예산을 정하고 가정 후 다시 묻거나, 선호를 철회해 보자. 새 대화는 이전 세션을 이어받지 않는다. 모의 고객 문장만 입력한다.
+- 실상품 리허설은 독립 세션에서 첫 두 문장으로 화면 설문을 만들고, 첫 후보 이후 세 번째 문장으로 선택을 위임한다. 모델은 설문 요청 문구와 상담 메시지에서 호출된다. 화면 설문 값, PC 어댑터의 조건 추출, 기본 모델의 구조화 응답, 실제 문서 검색 및 DB 조회를 따로 표시한다. 표시되는 처리 시간은 해당 요청의 시작부터 잰다.
+- 추천 품목과 가격을 지정하지 않는다. 추천 출처, 예산, 견적 품목과 수량·단가, 모든 최종 검사 PASS, RAM QVL 원문 근거, 워크플로 완료를 확인한다. 임시 견적까지만 실행한다. 테스트 가격과 호환 판정은 실물 성능을 보장하지 않는다. 워커가 없거나 잘못된 버전이면 중단한다. 자동 실행은 미완료가 하나라도 있으면 종료 코드 1을 반환한다.
+
+### V1과 최종 모델만 비교
+
+[블라인드 평가](blind.jsonl)는 이 프로젝트에서 별도 작성한 가상 상담 42건이다. 14개 의도별로 3건씩, 단일 발화 18건과 다중 대화 24건으로 구성했다. 제품명은 고객 발화의 예시다. 성능·가격을 사실로 단정하는 문항은 없다. 학습·튜닝이나 시연 대본으로 재사용하지 않는다. `--audit`는 해당 PC에 실제로 있는 버전별 분할을 읽고, 각 측정은 선택한 버전과 중복을 검사한다. 기존 정규화·문자 3개 단위 Dice 기준을 적용한다. 모델에는 대화만 보내며 정답은 채점기에만 남는다.
+
+1. 첫 창의 시연 워커를 종료하고 `--dataset v1 --run pc-v1`으로 실행한다. 두 번째 창에서 아래 첫 측정 명령을 실행한다.
+2. 첫 창에서 V1을 종료하고 최종으로 선정한 어댑터를 실행한다. 두 번째 창에서 아래 최종 측정과 비교를 실행한다. 최종 버전을 미리 정하지 않는다.
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path .\backend).Path
+$pc = 'scripts/rag_ml/pc_intent'
+uv run --project backend --frozen python -B -X utf8 "$pc/blind.py" --measure v1/pc-v1
+
+# 최종 모델로 워커를 바꾼 뒤 실행
+$final = Read-Host '최종 모델의 버전/실행명'
+uv run --project backend --frozen python -B -X utf8 "$pc/blind.py" --measure $final
+uv run --project backend --frozen python -B -X utf8 "$pc/blind.py" --compare v1/pc-v1 $final
+```
+
+실측 예측은 `var/buildwise-pc/demo/<버전>/<실행명>/blind.json`, 두 모델 비교는 최종 실행 폴더의 `v1-final.md`에 새로 저장한다. 기존 결과는 덮어쓰지 않는다. 문항·지침, 실행명과 기본 모델 리비전을 대조하고 같은 어댑터 중복 비교를 거절한다. 연결 중단이나 워커 교체로 유효한 측정을 확보하지 못하면 보고서를 만들지 않는다. 개별 출력 오류는 오답으로 포함한다. 모델 간 정확도 변화는 퍼센트포인트로 표시한다. 이전 V3 개발 검증 수치는 이 표에 합치지 않는다.
+
 ## VS Code 터미널에서 버전 선택
 
 저장소 최상위 폴더에서 아래 명령을 실행한다. `--project .`은 VS Code의 백엔드 프로젝트 설정과 별개로 현재 폴더를 지정한다. 실행기는 기존 CUDA 가상환경을 사용한다.
@@ -93,6 +167,49 @@ V4의 두 검증은 각각 원문 예측과 지표를 별도 저장한다. V3의
 ```powershell
 & .\var\buildwise-interior\llama-sft\.venv\Scripts\python.exe -B -X utf8 scripts/rag_ml/pc_intent/prepare_v5.py --check
 ```
+
+## V4 검증 완료 후 세 가지 상담 방식 한 번에 비교
+
+Windows 데스크톱에서 V4 학습이 `검증 완료`까지 끝나면 저장소 루트의 PowerShell에서 한 줄을 실행한다. 기존 CUDA 학습 환경과 기본 가중치, 판매점 상품이 들어 있는 로컬 MySQL, PC 검색 자료, 루트 `.env`의 DB 설정과 `OPENAI_API_KEY`가 필요하다. [DB 연결 확인](../../../docs/database/README.md#빠른-사용)
+
+```powershell
+uv run --project backend --frozen python compare_pc.py --allow-paid
+```
+
+`--allow-paid`는 평가용 설문과 상품·검색 근거를 OpenAI로 보내고 유료 호출을 허용한다. OpenAI 단독과 혼합 방식의 요청 수는 **합산 최대 210회**다. 금액 한도는 아니다. 먼저 150만 원 게임용 한 건만 비교하려면 같은 명령 끝에 `--case fhd --call-limit 45`를 붙인다. 학습 실행명만 바꿨다면 `--run 실제실행명`도 붙인다.
+
+- [비교 실행기](../../../compare_pc.py)가 `127.0.0.1:18762`에서 V4를 시작한다. 같은 버전과 어댑터가 이미 실행 중이면 재사용한다. 직접 띄운 서버만 종료한다. 백엔드는 프로세스 안에서 실행하므로 웹 화면이나 별도 서버를 시작할 필요가 없다. 기존 `.env`와 가구 상담은 그대로 유지한다.
+- [판매점 평가기](catalog_benchmark.py)의 기본 설문 6건을 로컬, OpenAI, 혼합 순서로 각각 실행한다. 로컬은 의도 분석에 V4, 설계와 후보 판단에 기본 Llama를 사용한다. 혼합은 의도 분석에 V4, 생성에 OpenAI를 사용한다. 동일한 판매점 자료로 비교할 수 있도록 실행 중에는 DB와 검색 자료를 변경하지 않는다. 임시 견적까지만 진행한다.
+- 터미널과 `var/buildwise-pc/intent-v4/runs/pc-v4/comparisons/<실행시각>/report.md`에 비교표가 남는다. VS Code에서 파일을 열고 `Ctrl+Shift+V`로 표를 볼 수 있다. 같은 폴더의 `events.jsonl`에는 단계별 결과가 저장된다. 오류나 한도 때문에 평가가 끝나지 않은 경우에도 앞서 기록한 결과를 확인할 수 있다.
+- 성공한 공통 설문끼리만 견적 시간을 비교한다. 모델 시작과 색인 준비 시간은 제외한다. 실패·미실행 사례가 있으면 종료 코드는 1이다. 이 비교는 견적 완료와 검증을 측정한다. 대화의 자연스러움과 의도 정답률은 별도 평가 항목이다.
+
+## 학습 완료 후 PC 상담에 연결하기
+
+학습과 자동 검증을 마치고 GPU가 비었을 때 실행한다. 저장소 루트에서 PowerShell 창 두 개를 사용한다. 첫 창의 서버는 학습 데이터 파일과 manifest, 기본 모델 리비전, 지침, 완료 기록, 어댑터 해시를 검사한다. 학습 재개나 모델 다운로드는 하지 않는다.
+
+```powershell
+$gpu = '.\var\buildwise-interior\llama-sft\.venv\Scripts\python.exe'
+& $gpu -B -X utf8 -u scripts/rag_ml/pc_intent/serve_intent.py --dataset v4 --run pc-v4
+```
+
+`127.0.0.1:18762` 준비 문구가 뜨면 같은 호스트의 두 번째 창에서 아래 설정으로 평가하거나 백엔드를 직접 실행한다. Docker 컨테이너 안에서의 루프백 주소는 호스트가 아니다. V3를 비교할 때는 서버를 종료하고 두 창의 버전과 실행명을 모두 `v3`, `pc-v3`로 바꾼다. 사용자 지정 실행명은 학습 당시의 `--run`을 쓴다.
+
+PC 상담의 의도 분석·답변·설계는 `BUILDWISE_PC_PROVIDER`를 우선하고, 값이 없거나 비어 있으면 기존 `BUILDWISE_CONSULTATION_PROVIDER`를 따른다. 가구 상담은 PC 설정을 읽지 않는다. 가구를 OpenAI로 유지하려면 공통 설정 `openai`와 기존 API 키를 유지하고 `BUILDWISE_INTERIOR_GENERATOR`는 비워 둔다.
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path .\backend).Path
+$env:BUILDWISE_PC_PROVIDER = 'local-qlora'
+$env:BUILDWISE_PC_EXPECTED_RUN = 'v4/pc-v4'
+uv run --project backend --frozen python -B -X utf8 scripts/rag_ml/pc_intent/evaluate_local.py --expected-run $env:BUILDWISE_PC_EXPECTED_RUN --retrieval
+uv run --project backend --frozen python -B -X utf8 scripts/rag_ml/pc_intent/catalog_benchmark.py --live --mode local --expected-run $env:BUILDWISE_PC_EXPECTED_RUN
+```
+
+백엔드는 프로젝트 의존성이 설치된 Python 환경과 기존 RAG 설정을 사용한다. 판매점 평가는 로컬 상품 DB 연결도 필요하다. 전체 로컬 모드에서 의도 분석은 PC LoRA, 상담 답변과 설계·후보 판단은 같은 기본 모델에서 어댑터를 끄고 수행한다. 기본 모델의 구조화 출력 품질은 별도로 검증해야 한다. 형식 오류, 근거 불일치, 서버 장애나 지정 버전 불일치가 발생하면 해당 요청을 실패 처리한다. OpenAI로 자동 전환하지 않는다. 실행 폴더의 `inference.jsonl`에는 작업 종류, 모델 식별자, 해시, 활성 어댑터, 응답 크기가 남는다.
+
+- 의도 분석에는 최근 두 쌍까지의 대화와 현재 발화를 보낸다. 입력 한도를 넘으면 오래된 대화 쌍부터 제외한다. 현재 발화 자체가 한도를 초과하면 거부한다. 모델의 가정 금액과 구매 수락을 주문에 적용하지 않는다. 확정 금액은 고객 발화와 대조하고, 설문과 충돌하거나 재사용 상품을 확인할 수 없으면 재확인을 요청한다. 조건 변경 후에는 재설계해야 한다.
+- `evaluate_local.py`는 공통 Plan 100건과 V4 신규 Plan 100건을 따로 평가한다. V5에서는 V5 신규 Plan 100건도 측정한다. 개발 문항만 사용하며 오류도 분모에 포함한다. `--retrieval`은 검수 문항 40건에서 정답 문서 검색, 실제 답변 인용, 정답 문서 없는 경우의 무인용을 구분한다. 무인용만으로 답변 내용의 정확성을 보장하지 않는다.
+- `catalog_benchmark.py`는 75만원을 제외한 여섯 설문에서 선택 위임, 추천 근거, 품목과 가격, 예산, 견적 검증 상태, 실행 모델과 호출 수, 소요 시간을 출력한다. 필수 검사가 모두 PASS이고 워크플로가 완료된 임시 견적만 성공이다. 구매와 결제는 실행하지 않는다. `benchmark.py`는 별도의 가상 상품 검사로, 호환 근거 부족도 실패로 보고한다.
+- 유료 비교는 별도로 허가받은 경우만 실행한다. 두 번째 창의 `BUILDWISE_PC_PROVIDER`를 `openai`로 설정하고 API 키가 준비된 환경에서 같은 판매점 평가 명령에 `--mode hybrid`를 쓰면 로컬 의도와 OpenAI 생성을 조합한다. `--mode openai`는 `--expected-run` 없이 실행한다. 한도는 실행당 최대 210회이고 `--call-limit`으로 줄일 수 있다. 평가기 밖에서 혼합 모드를 쓰려면 `BUILDWISE_PC_INTENT=local-qlora`도 설정한다. 혼합 모드에서 실행명을 지정하지 않으면 의도 모델 장애 시 기존 검색을 사용한다.
 
 ## Windows 데스크톱에서 V1 ZIP으로 처음 실행하기
 

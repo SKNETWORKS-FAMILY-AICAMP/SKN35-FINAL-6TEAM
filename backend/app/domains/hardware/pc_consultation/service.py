@@ -3,6 +3,7 @@
 import re
 from collections import Counter
 from contextlib import nullcontext
+from dataclasses import replace
 from itertools import batched, zip_longest
 from time import monotonic
 
@@ -11,9 +12,11 @@ from app.domains.hardware.reviewed_fit import m2_drive
 from . import (
     advisor,
     candidate_answers,
+    conditions,
     cooling,
     designer,
     flow,
+    intent,
     parts_db,
     quote_answers,
     reviewed_documents,
@@ -237,6 +240,13 @@ def plan(survey):
         design = planned
         # Later candidate and quote requests do not carry the initial chat history.
         design["default_memory"] = not _memory_request(survey)
+    if excluded := survey.get("_conditions", {}).get("exclude"):
+        market = replace(
+            market, parts=[row for row in market.parts if not conditions.matches(row, excluded)]
+        )
+        if market.platforms is not None:
+            allowed = {row["id"] for row in market.parts}
+            market.platforms = [p for p in market.platforms if allowed.issuperset(p.values())]
     config = {**survey, "_design": design}
     standard = designer.uses_catalog_rules(config)
     prices = {}
@@ -282,10 +292,13 @@ def plan(survey):
         )
     locked = {}
     if survey["mode"] == "new" and "gpu" in roles:
-        plan = quote_answers.budget_plan(
-            "", survey.get("_history", []), survey["budget"], note=survey.get("problemNote", "")
-        )
-        if amount := plan.get("confirmed_gpu_krw"):
+        if "_conditions" in survey:
+            amount = survey["_conditions"].get("gpu_krw")
+        else:
+            amount = quote_answers.budget_plan(
+                "", survey.get("_history", []), survey["budget"], note=survey.get("problemNote", "")
+            ).get("confirmed_gpu_krw")
+        if amount:
             other_minimum = minimum_total - prices["gpu"]
             if amount < prices["gpu"] or amount + other_minimum > survey["budget"]:
                 raise InputError(
@@ -591,6 +604,9 @@ def candidates(
     ordered = sorted(
         snapshot.parts,
         key=lambda r: (
+            not conditions.matches(r, survey.get("_conditions", {}).get("prefer"))
+            if not lowest_price
+            else False,
             not designer._game_match(survey, r)
             if standard and not lowest_price and role == "cpu" and r["category"] == "cpu"
             else False,
@@ -1228,9 +1244,31 @@ def _compatibility_answer(question, checks, rows):
     return None
 
 
-def chat(question, survey, selected, history, shortlists=None, *, store_policy=None):
+def chat(question, survey, selected, history, shortlists=None, *, store_policy=None, previous=None):
     if not isinstance(question, str) or not question.strip():
         raise InputError("상담 질문을 입력해 주세요.")
+    hint = None
+    if store_policy is None and not advisor.seller_topic(question):
+        hint = intent.predict(question, history)
+    prior = previous if previous is not None else (survey or {}).get("_conditions", {})
+    state = conditions.update(prior, hint, question)
+    if (
+        hint
+        and hint.intent == "recall"
+        and quote_answers.asks_total_budget(question)
+        and (amount := state.get("budget_krw") or (survey or {}).get("budget"))
+    ):
+        return {"text": f"현재 본체 예산은 {amount:,}원입니다.", "sources": []}
+    answer = _chat(question, survey, selected, history, shortlists, store_policy, hint, state)
+    if state != prior:
+        answer["_conditions"] = state
+        answer.pop("action", None)
+        if survey and not survey.get("_preview"):
+            answer["text"] += "\n변경한 조건은 설문을 확인하고 다시 설계하면 반영됩니다."
+    return answer
+
+
+def _chat(question, survey, selected, history, shortlists, store_policy, hint, state):
     context = {}
     preview = bool(survey and survey.get("_preview"))
     if survey:
@@ -1243,6 +1281,14 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
         return advisor.advise(question, {**context, "store_policy": store_policy}, history)
     if advisor.seller_topic(question):
         return advisor.advise(question, context, history)
+    if state:
+        context["customer_conditions"] = state
+    if hint or intent.enabled():
+        context["_hint"] = hint
+    if hint and hint.intent == "what_if" and hint.plan:
+        context["scenario"] = hint.plan.model_dump(
+            include={"trial_budget_krw", "trial_gpu_krw"}, exclude_none=True
+        )
     note = (survey or {}).get("problemNote", "")
     if recall := quote_answers.recalled_budget(
         question, history, context.get("budget_krw"), note=note
@@ -1265,10 +1311,11 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
         re.IGNORECASE,
     )
     filters = {}
-    if switch and not preview:
+    allow_preference = not preview and not (hint and hint.intent in {"what_if", "recall", "change"})
+    if allow_preference and switch:
         filters["cpu"] = "Intel" if switch["target"].lower() in {"intel", "인텔"} else "AMD"
     elif (
-        not preview
+        allow_preference
         and not quote_answers.hypothetical(question)
         and (can_apply or not asks_progress)
         and designer.enabled()
@@ -1286,7 +1333,7 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
             "비교·정보 질문, 조건 변경, 부정·가정·인용, 저장·결제 요청이나 불분명한 의도는 false다.",
             {
                 "question": question,
-                **context,
+                **{k: v for k, v in context.items() if k != "_hint"},
                 "history": history,
                 "candidate_step": shortlist.get("category") if can_apply else None,
                 "preferences": (survey or {}).get("_preferences", {}),
@@ -1294,6 +1341,7 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
         )
         if (
             can_apply
+            and (not hint or hint.intent == "accept")
             and preference.apply_recommended_build
             and not preference.category
             and not preference.clarification.strip()

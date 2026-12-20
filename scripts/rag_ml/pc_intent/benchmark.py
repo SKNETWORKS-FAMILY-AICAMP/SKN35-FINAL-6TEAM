@@ -10,7 +10,15 @@ from app.domains.hardware.pc_consultation.flow import InputError
 from tests.hardware_workflow.conftest import catalog_snapshot
 
 # 가상 부품 7종은 같은 상태로 고정한다. GPU만 고객 요청에 맞춰 선택한다.
-FIXED = dict(cpu=101, motherboard=201, ram=302, storage=501, cooler=601, psu=701, case=801)
+FIXED = {
+    "cpu": 101,
+    "motherboard": 201,
+    "ram": 302,
+    "storage": 501,
+    "cooler": 601,
+    "psu": 701,
+    "case": 801,
+}
 # 사례, 총예산(만원), GPU 예산(만원), 목표 FPS, 유효 GPU 번호(빈 집합이면 추천 보류)
 CASES = [
     ("standard", 150, 50, 60, {402, 403, 405}),
@@ -58,33 +66,38 @@ def fixture_retriever(parts):
 def evaluate(case, prices):
     name, total, gpu, fps, allowed = case
     note = f"총예산 {total}만원, GPU 예산 {gpu}만원으로 확정. FHD {fps}fps 게임용 PC 맞춰줘"
-    survey = dict(
-        mode="new",
-        purposes=["gaming"],
-        budget=total * 10000,
-        resolution="fhd",
-        frameRate=str(fps),
-        workScale="basic",
-        problems=[],
-        problemNote=note,
-        owned={},
-        _history=[],
-        _assessments={},
-    )
-    result = dict(
-        case=name,
-        gpu_budget_ok=False,
-        recommended=None,
-        decision_ok=False,
-        quote_ok=False if allowed else None,
-    )
+    survey = {
+        "mode": "new",
+        "purposes": ["gaming"],
+        "budget": total * 10000,
+        "resolution": "fhd",
+        "frameRate": str(fps),
+        "workScale": "basic",
+        "problems": [],
+        "problemNote": note,
+        "owned": {},
+        "_history": [],
+        "_assessments": {},
+    }
+    result = {
+        "case": name,
+        "gpu_budget_ok": False,
+        "recommended": None,
+        "decision_ok": False,
+        "quote_ok": False if allowed else None,
+    }
     try:
         allocation = service.plan(survey)["allocations"]
         result["gpu_budget"] = allocation["gpu"]
         result["gpu_budget_ok"] = allocation["gpu"] == gpu * 10000
         # 동일한 고객 한도에서 후보 추천 능력을 예산 배정 오류와 분리해 본다.
         rows = service.candidates(
-            dict(survey=survey, category="gpu", budget=gpu * 10000, selected=FIXED)
+            {
+                "survey": survey,
+                "category": "gpu",
+                "budget": gpu * 10000,
+                "selected": FIXED,
+            }
         )
         result["passed"] = [r["part"]["part_id"] for r in rows["passed"]]
         pick = next((r for r in rows["passed"] if r["recommended"]), None)
@@ -106,14 +119,20 @@ def evaluate(case, prices):
                 (i["category"], i["part_id"], i["quantity"], i["unit_price"])
                 for i in quote["items"]
             ],
-            conditions=[c["code"] for c in check["checks"] if c["status"] == "CONDITIONAL"],
+            conditions=[
+                c["code"] for c in check["checks"] if c["status"] == "CONDITIONAL"
+            ],
         )
         result["quote_ok"] = (
             result["decision_ok"]
-            and result["amount"] == sum(prices[k] for k in selected.values()) <= survey["budget"]
+            and result["amount"]
+            == sum(prices[k] for k in selected.values())
+            <= survey["budget"]
             and sorted(result["items"])
             == sorted((role, pid, 1, prices[pid]) for role, pid in selected.items())
-            and result["status"] in {"PASS", "CONDITIONAL"}
+            and result["status"] == "PASS"
+            and bool(check["checks"])
+            and all(c["status"] == "PASS" for c in check["checks"])
             and result["workflow"] == "completed"
         )
     except (advisor.AdvisorError, InputError) as exc:
@@ -140,7 +159,9 @@ def main():
         return response
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setenv("BUILDWISE_PC_INTENT", "off")
+        if not args.live:
+            patch.setenv("BUILDWISE_PC_INTENT", "off")
+            patch.setenv("BUILDWISE_PC_PROVIDER", "off")
         generate = designer.generate
         reviews = {}
 
@@ -167,17 +188,24 @@ def main():
             complete._SelectedBuild,
             "retrieve",
             lambda *_: [
-                dict(
-                    chunk_key="test-chunk",
-                    source_key="test-source",
-                    source_title="가상 성능 자료",
-                    publisher="Test",
-                    source_url="https://example.test/evidence",
-                    verification_status="verified",
-                )
+                {
+                    "chunk_key": "test-chunk",
+                    "source_key": "test-source",
+                    "source_title": "가상 성능 자료",
+                    "publisher": "Test",
+                    "source_url": "https://example.test/evidence",
+                    "verification_status": "verified",
+                }
             ],
         )
-        print(json.dumps(dict(model=advisor.MODEL if args.live else "fixture", test_data=True)))
+        print(
+            json.dumps(
+                {
+                    "model": advisor.provider() if args.live else "fixture",
+                    "test_data": True,
+                }
+            )
+        )
         results = []
         for case in CASES:
             reviews.clear()
@@ -186,7 +214,9 @@ def main():
                 result["reviews"] = reviews.copy()
             results.append(result)
             print(json.dumps(result, ensure_ascii=False), flush=True)
-            if "HTTP " in result.get("error", "") or "응답을 받지" in result.get("error", ""):
+            if "HTTP " in result.get("error", "") or "응답을 받지" in result.get(
+                "error", ""
+            ):
                 raise SystemExit("상담 모델 호출 실패로 중단")
         eligible = [row for row in results if row["quote_ok"] is not None]
         withheld = [row for row in results if row["quote_ok"] is None]
@@ -196,7 +226,9 @@ def main():
             "withhold": [sum(r["decision_ok"] for r in withheld), len(withheld)],
             "quote": [sum(r["quote_ok"] for r in eligible), len(eligible)],
         }
-        print(json.dumps(dict(summary=summary, calls=calls, models=models)))
+        print(json.dumps({"summary": summary, "calls": calls, "models": models}))
+        if any(passed != total for passed, total in summary.values()):
+            raise SystemExit(1)
 
 
 if __name__ == "__main__":
