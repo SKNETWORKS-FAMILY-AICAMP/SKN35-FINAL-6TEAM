@@ -166,12 +166,18 @@ def main():
     args = parser.parse_args()
     data_dir, run = resolve_run(args.dataset, args.run)
     sys.path.insert(0, str(HERE.parent / "interior_sft"))
+    from runtime import REV
+
+    serve_model(args.dataset, run, verify(run, REV, data_dir))
+
+
+def serve_model(dataset, run, checksum):
+    """Start the loopback worker after local training or deployment verification."""
     from peft import PeftModel
     from runtime import REV, encode_prompt, generate, load_model, load_tokenizer
     from serve import serve_local
 
-    checksum = verify(run, REV, data_dir)
-    identity = f"{args.dataset}/{run.name}"
+    identity = f"{dataset}/{run.name}"
     tok = load_tokenizer()
     model = PeftModel.from_pretrained(
         load_model(), run / "adapter", is_trainable=False
@@ -224,7 +230,7 @@ def main():
             model,
             tok,
             prompt,
-            selecting=args.dataset == "v5" and data.get("selecting") is True,
+            selecting=dataset == "v5" and data.get("selecting") is True,
         )
         hint = project_plan(plan) or {
             "intent": plan["intent"],
