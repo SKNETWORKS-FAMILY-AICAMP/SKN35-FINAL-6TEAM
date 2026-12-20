@@ -23,12 +23,14 @@ class LauncherTests(unittest.TestCase):
         self.v2 = self.folder / "intent-v2"
         self.v3 = self.folder / "intent-v3"
         self.v4 = self.folder / "intent-v4"
-        for data in (self.v1, self.v2, self.v3, self.v4):
+        self.v5 = self.folder / "intent-v5"
+        for data in (self.v1, self.v2, self.v3, self.v4, self.v5):
             data.mkdir()
         (self.v1 / "manifest.json").write_text("{}", encoding="utf8")
         (self.v2 / "manifest.json").write_text('{"dataset":"intent-v2"}', encoding="utf8")
         (self.v3 / "manifest.json").write_text('{"dataset":"intent-v3"}', encoding="utf8")
         (self.v4 / "manifest.json").write_text('{"dataset":"intent-v4"}', encoding="utf8")
+        (self.v5 / "manifest.json").write_text('{"dataset":"intent-v5"}', encoding="utf8")
         self.enterContext(patch.object(run, "DATA", self.v1))
         self.enterContext(patch.object(run, "BUNDLED", True))
         self.stdout = self.enterContext(redirect_stdout(io.StringIO()))
@@ -52,13 +54,17 @@ class LauncherTests(unittest.TestCase):
                 (["v4", "check"], "v4", "check"),
                 (["v4", "resume"], "v4", "resume"),
                 (["v4", "validation"], "v4", "validation"),
+                (["V5"], "v5", "train"),
+                (["v5", "check"], "v5", "check"),
+                (["v5", "resume"], "v5", "resume"),
+                (["v5", "validation"], "v5", "validation"),
             ]:
                 self.assertEqual(train_pc.main(args), 7)
                 cmd = launch.call_args.args[0]
                 self.assertEqual(
                     cmd[5:], [str(train_pc.RUNNER), mode, "--dataset", version, "--progress"]
                 )
-            for unknown in ("v5", "v3/../v1", "v4/../v3"):
+            for unknown in ("v6", "v3/../v1", "v4/../v3", "v5/../v4"):
                 with self.assertRaises(SystemExit):
                     train_pc.main([unknown])
 
@@ -104,6 +110,10 @@ class LauncherTests(unittest.TestCase):
     def test_v4_separate_scores_raw_outputs_and_interrupted_validation(self):
         self.simulate_run(self.v4, "v4")
 
+    def test_v5_three_scores_and_interrupted_middle_split(self):
+        self.simulate_run(self.v5, "v5")
+        self.assertFalse((self.v4 / "runs").exists())
+
     def simulate_run(self, data, version):
         # Deliberately return wrong and malformed outputs. They must stay wrong.
         rows = {
@@ -128,13 +138,19 @@ class LauncherTests(unittest.TestCase):
             '{"intent":"recall"}',
             '{"intent":"recall","uses":["게임"]}',
         ]
-        if data == self.v4:
+        if data in (self.v4, self.v5):
             rows["validation_new"] = [
                 {**r, "group": "new-" + r["group"], "turns": ["새 질문 " + r["group"]]}
                 for r in rows["validation"]
             ]
             rows["test"] = [{"turns": ["금지된 시험 질문"]}]
             raw.extend(["{}", '{"intent":"price"}', "{}", '{"intent":"recall","keep":[]}'])
+        if data == self.v5:
+            rows["validation_v5"] = [
+                {**r, "group": "v5-" + r["group"], "turns": ["다른 질문 " + r["group"]]}
+                for r in rows["validation"]
+            ]
+            raw.extend(["{}", '{"intent":"stock"}', "{}", '{"intent":"recall"}'])
         generate = Mock(side_effect=raw)
         runtime = SimpleNamespace(
             BASE=self.folder,
@@ -185,21 +201,28 @@ class LauncherTests(unittest.TestCase):
         self.assertIn("42.86% | 3/7", self.stdout.getvalue())
         self.assertIn("validation plan adapter", self.stdout.getvalue())
         self.assertIn("검증 완료", self.stdout.getvalue())
-        if data == self.v4:
+        if data == self.v5:
+            newest = out / "validation_v5-metrics.json"
+            report = newest.read_bytes()
+            scores = json.loads(report)
+            self.assertEqual(scores["route"]["adapter"]["exact_match"], 0)
+            self.assertEqual(scores["plan"]["adapter"]["exact_match"], 1)
+            self.assertIn("validation_v5 plan adapter", self.stdout.getvalue())
+        if data in (self.v4, self.v5):
             runtime.load_model.assert_called_once()
             fresh = out / "validation_new-metrics.json"
             other = json.loads(fresh.read_text("utf8"))
             self.assertEqual(other["route"]["adapter"]["exact_match"], 1)
             self.assertEqual(other["plan"]["adapter"]["valid"], 0)
             pred = json.loads((out / "validation_new-plan-predictions.json").read_text("utf8"))
-            self.assertEqual(pred[0]["adapter"], raw[-1])
+            self.assertEqual(pred[0]["adapter"], raw[7])
             self.assertIn("validation_new plan adapter", self.stdout.getvalue())
             self.assertFalse((self.v3 / "runs").exists())
             # Simulate an interruption after the original validation report was saved.
             original = (out / "validation-metrics.json").read_bytes()
             fresh.unlink()
             generate.reset_mock()
-            generate.side_effect = raw[4:]
+            generate.side_effect = raw[4:8]
             with (
                 patch.dict(sys.modules, {"runtime": runtime, "train": trainer, "peft": peft}),
                 patch.object(run, "check", return_value=rows),
@@ -209,3 +232,5 @@ class LauncherTests(unittest.TestCase):
             self.assertEqual(generate.call_count, 4)
             self.assertEqual((out / "validation-metrics.json").read_bytes(), original)
             self.assertEqual(json.loads(fresh.read_text("utf8")), other)
+            if data == self.v5:
+                self.assertEqual(newest.read_bytes(), report)

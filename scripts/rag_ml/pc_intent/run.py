@@ -17,6 +17,11 @@ BUNDLED = (HERE / "runtime.py").is_file()
 DATA = HERE if BUNDLED else HERE.parents[2] / "var/buildwise-pc/intent-v1"
 SPLITS = ("train", "validation", "test")
 NEW_VALIDATION = "validation_new"
+V5_VALIDATION = "validation_v5"
+EXTRA_VALIDATIONS = {
+    "intent-v4": (NEW_VALIDATION,),
+    "intent-v5": (NEW_VALIDATION, V5_VALIDATION),
+}
 ROUTES = {"recommend", "compare", "price", "compatibility", "spec", "stock", "support"}
 INTENTS = ROUTES | {"build", "upgrade", "change", "what_if", "recall", "accept", "unclear"}
 NUMBERS = {"budget_krw", "gpu_krw", "trial_budget_krw", "trial_gpu_krw", "hz", "fps"}
@@ -93,9 +98,8 @@ def check(folder):
     if info["version"] != 1 or info["prompts"] != PROMPTS:
         raise ValueError("데이터와 학습 지침 버전이 다릅니다.")
     groups, seen, rows, utterances = {}, {}, {}, {}
-    v4 = info.get("dataset") == "intent-v4"
-    splits = (*SPLITS, NEW_VALIDATION) if v4 else SPLITS
-    for split in splits:
+    extra = EXTRA_VALIDATIONS.get(info.get("dataset"), ())
+    for split in (*SPLITS, *extra):
         file = folder / f"{split}.jsonl"
         if digest(file) != info["files"][file.name]:
             raise ValueError(f"{split} SHA-256 mismatch")
@@ -116,12 +120,12 @@ def check(folder):
                 and valid(row["target"], task)
             ):
                 raise ValueError(f"{split}:{i + 1} 데이터 형식 오류")
-            if v4 and task == "route" and row["source"] != "aihub102":
-                source = {"train": "synthetic_route", NEW_VALIDATION: "authored_route"}
-                if split not in source or row["source"] != source[split] or len(turns) != 1:
+            if extra and task == "route" and row["source"] != "aihub102":
+                source = "synthetic_route" if split == "train" else "authored_route"
+                if split not in ("train", *extra) or row["source"] != source or len(turns) != 1:
                     raise ValueError("가상 Route 분할 오류")
             elif row["source"] == "aihub102":
-                if split == NEW_VALIDATION:
+                if split in extra:
                     raise ValueError("신규 검증에는 별도 작성한 사례만 허용합니다.")
                 if task != "route" or row["locator"][0] != (
                     "Training" if split == "train" else "Validation"
@@ -146,7 +150,7 @@ def check(folder):
             stats[row["source"] + "/" + row["target"]["intent"]] += 1
         if not stats or stats != info["counts"][split]:
             raise ValueError("분할별 건수 불일치")
-        if split == NEW_VALIDATION and {r["task"] for r in rows[split]} != set(PROMPTS):
+        if split in extra and {r["task"] for r in rows[split]} != set(PROMPTS):
             raise ValueError("신규 검증에 Route와 Plan이 모두 필요합니다.")
         print(
             split, len(rows[split]), dict(sorted(Counter(e["source"] for e in rows[split]).items()))
@@ -335,7 +339,7 @@ def evaluate_split(out, rows, split, tok, model, *, progress):
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=["check", "train", "resume", "validation", "test"])
-    parser.add_argument("--dataset", choices=["v1", "v2", "v3", "v4"], default="v1")
+    parser.add_argument("--dataset", choices=["v1", "v2", "v3", "v4", "v5"], default="v1")
     parser.add_argument("--run")
     parser.add_argument("--progress", action="store_true")
     args = parser.parse_args(argv)
@@ -355,9 +359,9 @@ def main(argv=None):
     if args.mode == "check":
         print("데이터 검사 통과. 학습은 실행하지 않았습니다.")
         return
-    splits = ["test"] if args.mode == "test" else ["validation"]
-    if args.mode != "test" and NEW_VALIDATION in rows:
-        splits.append(NEW_VALIDATION)
+    splits = (
+        ["test"] if args.mode == "test" else ["validation", *EXTRA_VALIDATIONS.get(data.name, ())]
+    )
     print(f"결과 폴더 | {out}", flush=True)
     if args.mode == "train" and out.exists():
         parser.error("기존 실행을 보존합니다. 새 학습에는 --run으로 다른 이름을 지정하세요.")

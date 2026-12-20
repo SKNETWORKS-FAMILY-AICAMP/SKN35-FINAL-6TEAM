@@ -19,6 +19,10 @@
 | V4 새 학습 후 기존·신규 검증 자동 실행 | `uv run --project . train_pc.py v4` |
 | V4 체크포인트에서 재개 후 자동 검증 | `uv run --project . train_pc.py v4 resume` |
 | V4 학습 완료 후 결과가 없는 검증만 재개 | `uv run --project . train_pc.py v4 validation` |
+| V5 데이터만 확인 | `uv run --project . train_pc.py v5 check` |
+| V5 새 학습 후 세 검증 자동 실행 | `uv run --project . train_pc.py v5` |
+| V5 체크포인트에서 재개 후 자동 검증 | `uv run --project . train_pc.py v5 resume` |
+| V5 학습 완료 후 결과가 없는 검증만 재개 | `uv run --project . train_pc.py v5 validation` |
 
 버전을 생략하면 기존 V1을 사용한다. 각 버전은 `var/buildwise-pc/intent-<버전>/runs/pc-<버전>/`에 저장한다. 예를 들어 V3의 기본 결과 폴더는 `var/buildwise-pc/intent-v3/runs/pc-v3/`이다. 같은 이름의 실행 폴더가 있으면 새 학습을 시작하지 않는다. 추가 실험은 `--run`으로 새 이름을 지정하고 재개할 때도 같은 버전과 이름을 사용한다. `--run`은 결과 이름만 바꾼다.
 
@@ -66,6 +70,28 @@ V4의 두 검증은 각각 원문 예측과 지표를 별도 저장한다. V3의
 
 ```powershell
 & .\var\buildwise-interior\llama-sft\.venv\Scripts\python.exe -B -X utf8 scripts/rag_ml/pc_intent/prepare_v4.py --check
+```
+
+## V5 학습과 세 가지 검증
+
+`var/buildwise-pc/intent-v5/`에는 V4 학습 8,357건을 그대로 두고 가상 상담 2,210건을 추가했다. V5는 기본 모델에서 새 어댑터를 학습한다. 진행률과 남은 시간이 터미널에 표시되고 결과는 기본적으로 `runs/pc-v5/`에 저장된다.
+
+| 파일 | Route | Plan | 용도 |
+|---|---:|---:|---|
+| `train.jsonl` | 1,939 | 8,628 | 학습에 사용하는 10,567건 |
+| `validation.jsonl` | 125 | 100 | V2부터 사용한 문항으로 비교 |
+| `validation_new.jsonl` | 42 | 100 | V4에서 추가한 문항으로 비교 |
+| `validation_v5.jsonl` | 42 | 100 | V5에서 새로 작성한 개발용 문항 |
+| `test.jsonl` | 124 | 40 | 이전과 같은 최종 시험. 자동 검증에서 제외 |
+
+학습이 끝나면 검증 509건을 세 묶음으로 나눠 기본 모델과 학습 모델의 원문 예측 및 지표를 각각 저장한다. `validation-metrics.json`과 `validation_new-metrics.json`의 Plan Exact Match는 V4의 같은 문항 점수(각각 89%, 78%)와 비교할 수 있다. `validation_v5-metrics.json`은 새 문항의 첫 기준점이다. 새 검증은 가상 대화로 구성해 실제 사용자 분포와 다를 수 있다.
+
+`scenarios_v5.py`는 선택한 후보와 모호한 지칭(340), 견적 수락과 대상 확인(140), 금액 단위와 지출 항목(400), 확정·가정 예산과 변경 보류(320), 조건 철회와 교체(360), 선호와 재사용 조건(240), 추가 질문과 답변(200)으로 Plan 2,000건을 만든다. Route는 7개 의도마다 30건씩 추가한다. 가상 고객의 조건을 바탕으로 대화와 학습 정답을 함께 만든다. 모델에 전달하는 지침, 생성 방식, 채점 기준은 V4와 같다.
+
+`validation_v5.py`의 검증 문항은 학습 생성기와 별도로 작성했다. `prepare_v5.py`는 기존 데이터와 신규 검증을 대조해 분할 간 고객 발화 중복을 차단한다. 숫자를 정규화한 전체 고객 발화의 문자 3개 단위 Dice 유사도가 0.82 이상인 신규 학습 후보도 제외한다. V1~V4 원본이 있는 저장소 루트에서 아래 명령으로 V5 데이터의 재현성을 확인할 수 있다. V5 폴더가 없는 PC에서 처음 생성할 때만 마지막 `--check`를 뺀다. 기존 폴더가 있으면 덮어쓰지 않는다.
+
+```powershell
+& .\var\buildwise-interior\llama-sft\.venv\Scripts\python.exe -B -X utf8 scripts/rag_ml/pc_intent/prepare_v5.py --check
 ```
 
 ## Windows 데스크톱에서 V1 ZIP으로 처음 실행하기

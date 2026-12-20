@@ -21,7 +21,7 @@ def main(argv=None):
         description="선택한 PC 의도 데이터로 학습한 뒤 자동 검증합니다.",
     )
     parser.add_argument(
-        "version", nargs="?", type=str.lower, choices=("v1", "v2", "v3", "v4"), default="v1"
+        "version", nargs="?", type=str.lower, choices=("v1", "v2", "v3", "v4", "v5"), default="v1"
     )
     parser.add_argument("mode", nargs="?", default="train", choices=MODES)
     parser.add_argument("--run", help="버전별 runs 아래의 실행 이름")
