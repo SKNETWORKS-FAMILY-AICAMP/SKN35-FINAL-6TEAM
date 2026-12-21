@@ -145,6 +145,7 @@ def run(folder, stage, max_new):
     cases = dataset()
     if (
         not llm.enabled()
+        or (stage in SIDES and pc.provider() != "openai")
         or pc.MODEL != MODEL
         or os.environ.get("BUILDWISE_RECORDER") != "off"
     ):

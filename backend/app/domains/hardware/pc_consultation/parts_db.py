@@ -14,7 +14,7 @@ from app.domains.hardware.ingestion.common import read_specs
 from app.domains.hardware.ingestion.fit_specs import fit_updates, load_fit_reviews
 from app.domains.hardware.power_planning import ESTIMATE_FIELD
 
-from . import cooling
+from . import cooling, reviewed_documents
 from .catalog import CATEGORY_ORDER, SCREEN_FIELDS
 
 
@@ -27,7 +27,7 @@ class CatalogSnapshot:
     parts: list[dict]
     compatibility: list[dict]
     missing_color_count: int = 0
-    platform_prices: dict | None = None
+    platforms: list[dict] | None = None
 
 
 # This shared import is assigned to a single shop. Other shops have no access.
@@ -40,7 +40,7 @@ _SCOPED = """
            p.current_price, p.power_draw_w, p.image_url
     FROM parts p JOIN (SELECT %s AS company_id, %s AS source) shop
       ON p.specs->>'$._provenance.source'=shop.source
-    WHERE shop.company_id=%s AND p.current_price>0
+    WHERE shop.company_id=%s AND p.current_price>0 AND p.stock_quantity>0
       AND p.current_price=FLOOR(p.current_price)
 """
 
@@ -78,7 +78,9 @@ def _fit_reviews():
 def _part(row, company_id):
     specs = read_specs(row["specs"])
     source = specs["_provenance"]
-    if review := _fit_reviews().get(source["source_key"]):
+    for reviews in (_fit_reviews(), reviewed_documents.catalog_fit()):
+        if not (review := reviews.get(source["source_key"])):
+            continue
         try:
             updates = fit_updates(
                 specs, row["category"], row["model_number"], review, include_file_sources=True
@@ -175,7 +177,7 @@ def _platform_query(columns, company_id, rows, category, minima, *, budget=None)
     for role, alias in _PLATFORM_ALIASES.items():
         query += (
             f" AND {alias}.specs->>'$._provenance.source'=shop.source AND {alias}.current_price>0"
-            f" AND {alias}.current_price=FLOOR({alias}.current_price)"
+            f" AND {alias}.current_price=FLOOR({alias}.current_price) AND {alias}.stock_quantity>0"
         )
         if role != category and role in selected:
             query += f" AND {alias}.part_id=%s"
@@ -189,6 +191,63 @@ def _platform_query(columns, company_id, rows, category, minima, *, budget=None)
         query += " AND cpu.current_price + board.current_price + kit.current_price<=%s"
         params.append(budget)
     return query, params
+
+
+def _reviewed_platforms(parts, evidence, additional, minima):
+    indexed = {p["id"]: p for p in parts}
+    for qvl in additional:
+        board, kit = qvl["part_a_id"], indexed[qvl["part_b_id"]]
+        if kit["specs"]["capacity_gb"] < minima.get("ram", 0):
+            continue
+        for record in evidence:
+            if record["check_type"] != "CPU_SUPPORT" or record["part_a_id"] != board:
+                continue
+            if (
+                record["support_status"] != "SUPPORTED"
+                or record["bios_scope"] == "MIN_VERSION"
+                or record["conditions"].get("known_supported_bios")
+                or record["conditions"].get("support_evidence") == "official_bundle"
+            ):
+                continue
+            cpu = indexed[record["part_b_id"]]
+            specs = cpu["specs"]
+            if qvl["conditions"]["cpu_family"] not in (
+                specs.get("cpu_family"),
+                specs.get("cpu_series"),
+            ):
+                continue
+            if (specs.get("cores") or 0) >= minima.get("cpu", 0):
+                yield {"cpu": cpu["id"], "motherboard": board, "ram": kit["id"]}
+
+
+def _sourced_products(roles):
+    # Apply only necessary source conditions in SQL. The exact identity and
+    # value checks (including conflicts) still run when materializing each row.
+    fields = {
+        "case": "board_sizes",
+        "psu": "wattage_w",
+        "gpu": "vram_gb",
+        "storage": "drive_protocol",
+    }
+    clauses = []
+    params = []
+    for role in roles:
+        field = fields[role]
+        keys = sorted(
+            {
+                key
+                for reviews in (_fit_reviews(), reviewed_documents.catalog_fit())
+                for key, review in reviews.items()
+                if review["category"] == role and field in review["specs"]
+            }
+        )
+        placeholders = ", ".join("%s" for _ in keys) or "NULL"
+        clauses.append(
+            f"(p.category=%s AND (p.specs->>'$.{field}_source_url' IS NOT NULL "
+            f"OR p.specs->>'$._provenance.source_key' IN ({placeholders})))"
+        )
+        params.extend([role, *keys])
+    return "(" + " OR ".join(clauses) + ")", params
 
 
 def _market_design_filters(design):
@@ -227,7 +286,7 @@ def load_catalog(
         raise ValueError("잘못된 조회 개수입니다.")
     scoped = (SHOP_COMPANY_ID, SHOP_SOURCE, company_id)
     rows = {}
-    platform_prices = None
+    platforms = None
     design = (survey or {}).get("_design", {})
     minima = design.get("minimum_specs", {})
     missing_color_count = 0
@@ -245,7 +304,17 @@ def load_catalog(
                     if category:
                         where.append("p.category=%s")
                         params.append(category)
-                    if (
+                        if design.get("standard") and category in {"case", "psu", "gpu", "storage"}:
+                            clause, args = _sourced_products([category])
+                            where.append(clause)
+                            params.extend(args)
+                    if all_candidates and category in _PLATFORM_ALIASES and design.get("platforms"):
+                        # The plan also includes reviewed QVL records outside the SQL table.
+                        # Re-read current prices and support records for every selected product.
+                        candidates = sorted({path[category] for path, _ in design["platforms"]})
+                        where.append("p.part_id IN (" + ", ".join("%s" for _ in candidates) + ")")
+                        params.extend(candidates)
+                    elif (
                         all_candidates
                         and survey
                         and survey["mode"] == "new"
@@ -315,7 +384,7 @@ def load_catalog(
                     elif all_candidates:
                         # Filters that require the assembled parts run in Python. Applying a
                         # price/evidence LIMIT first could discard every compatible option.
-                        if survey and survey["mode"] == "new":
+                        if survey and survey["mode"] == "new" and not design.get("standard"):
                             statement = (
                                 "SELECT eligible.*, COALESCE((SELECT SUM(i.quantity) FROM quote_items i "
                                 "JOIN quotes q ON q.quote_id=i.quote_id AND q.paid_at IS NOT NULL "
@@ -332,23 +401,48 @@ def load_catalog(
                     rows.update((r["part_id"], r) for r in cursor.fetchall())
                 if include_market and survey and survey["mode"] == "new":
                     sql, args = _platform_query(
-                        "cpu.current_price cpu, board.current_price motherboard, kit.current_price ram",
+                        "DISTINCT cpu.part_id cpu, board.part_id motherboard, kit.part_id ram",
                         company_id,
                         {},
                         None,
                         minima,
                     )
-                    cursor.execute(
-                        sql
-                        + " ORDER BY cpu.current_price + board.current_price + kit.current_price,"
-                        " cpu.part_id, board.part_id, kit.part_id LIMIT 1",
-                        tuple(args),
+                    cursor.execute(sql, tuple(args))
+                    platforms = cursor.fetchall()
+                    # Read the supported triples and their mounting options at the same prices.
+                    keys = sorted({part_id for path in platforms for part_id in path.values()})
+                    models = sorted(
+                        {
+                            model
+                            for table in reviewed_documents.memory_tables()
+                            for model in (
+                                table["model"],
+                                *(k["model_number"] for k in table["kits"]),
+                            )
+                        }
                     )
-                    platform_prices = {k: int(v) for k, v in (cursor.fetchone() or {}).items()}
+                    placeholders = ", ".join("%s" for _ in keys) or "NULL"
+                    names = ", ".join("%s" for _ in models) or "NULL"
+                    sources, source_args = ("p.category IN ('psu','case')", [])
+                    if design.get("standard"):
+                        sources, source_args = _sourced_products(["case", "psu", "gpu", "storage"])
+                    cursor.execute(
+                        _SCOPED
+                        + f" AND (p.part_id IN ({placeholders}) OR p.category='cpu' OR {sources}"
+                        f" OR p.model_number IN ({names})"
+                        " OR (p.category='cooler' AND "
+                        "COALESCE(p.specs->>'$.cooling_type','') <> 'case_fan'))",
+                        (*scoped, *keys, *source_args, *models),
+                    )
+                    rows.update((r["part_id"], r) for r in cursor.fetchall())
             parts = [_part(row, company_id) for row in rows.values()]
             evidence = list_compatibility(connection, part_ids=list(rows)) if rows else []
+            additional = list(reviewed_documents.memory_records(parts, evidence))
+            if platforms is not None:
+                platforms.extend(_reviewed_platforms(parts, evidence, additional, minima))
+            evidence.extend(additional)
     except (mysql.connector.Error, ValueError, KeyError, TypeError, OSError) as error:
         raise PartsCatalogError(
             "부품 DB를 읽을 수 없습니다. 연결과 카탈로그 설정을 확인해 주세요."
         ) from error
-    return CatalogSnapshot(parts, evidence, missing_color_count, platform_prices)
+    return CatalogSnapshot(parts, evidence, missing_color_count, platforms)
