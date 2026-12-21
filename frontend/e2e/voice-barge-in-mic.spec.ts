@@ -82,6 +82,32 @@ function quiet(seconds: number): Float32Array {
   return out;
 }
 
+/**
+ * 벽 너머 세탁기 같은 낮은 웅웅 소리(40~90Hz). 통이 돌듯 0.8초 주기로 커졌다 작아지고, 1.2초마다 쿵 소리가 납니다.
+ * 소리 크기는 -22dBFS 안팎이라, 대역을 가리지 않고 재면 말소리 문턱(-55dBFS)을 크게 넘습니다.
+ */
+function rumble(seconds: number): Float32Array {
+  const out = quiet(seconds);
+  const tones = [41, 58, 73, 89];
+  const fade = 0.05 * RATE;
+  for (let index = 0; index < out.length; index++) {
+    const time = index / RATE;
+    const swell = 0.55 + 0.45 * Math.sin(2 * Math.PI * 0.8 * time);
+    let hum = 0;
+    tones.forEach((frequency, order) => {
+      hum += Math.sin(2 * Math.PI * frequency * time + order) / tones.length;
+    });
+    const sinceThump = time % 1.2;
+    const thump =
+      sinceThump < 0.25
+        ? Math.sin((Math.PI * sinceThump) / 0.25) ** 2 * Math.sin(2 * Math.PI * 55 * time)
+        : 0;
+    const edge = Math.min(1, index / fade, (out.length - index) / fade);
+    out[index] += (0.25 * swell * hum + 0.3 * thump) * edge;
+  }
+  return out;
+}
+
 function wav(parts: Float32Array[]): Buffer {
   const total = parts.reduce((sum, part) => sum + part.length, 0);
   const data = Buffer.alloc(total * 2);
@@ -146,6 +172,10 @@ const SPEECH_FILE = path.join(tmpdir(), "buildwise-fake-mic-speech.wav");
 const QUIET_FILE = path.join(tmpdir(), "buildwise-fake-mic-quiet.wav");
 writeFileSync(SPEECH_FILE, wav([quiet(QUIET_BEFORE_S), SPEECH, quiet(QUIET_AFTER_S)]));
 writeFileSync(QUIET_FILE, wav([quiet(QUIET_BEFORE_S + SPEECH_S + QUIET_AFTER_S)]));
+/** 세탁기 소리 파일: 조용함 2초, 낮은 웅웅 소리 4초, 조용함 2.5초. 웅웅 소리가 답 읽기와 겹칩니다. */
+const RUMBLE_S = 4;
+const RUMBLE_FILE = path.join(tmpdir(), "buildwise-fake-mic-rumble.wav");
+writeFileSync(RUMBLE_FILE, wav([quiet(QUIET_BEFORE_S), rumble(RUMBLE_S), quiet(QUIET_AFTER_S)]));
 
 /** 소리 파일마다 Chrome 을 따로 띄웁니다(가짜 마이크 파일은 실행 인자라 시험마다 다릅니다). 창 없이, 소리는 끕니다. */
 async function chromeWithMic(
@@ -236,6 +266,33 @@ test("조용한 소리만 넣으면 말소리로 보지 않고 답을 끝까지 
       0,
     );
     // 마이크를 열지 못해 감지기가 꺼진 것이 아니어야 합니다.
+    await expect(page.getByText("마이크를 열지 못해")).toHaveCount(0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("세탁기 같은 낮은 웅웅 소리만 넣으면 말소리로 보지 않고 답을 끝까지 읽는다", async ({
+  playwright,
+  channel,
+  baseURL,
+}) => {
+  const browser = await chromeWithMic(playwright.chromium, channel, RUMBLE_FILE);
+  try {
+    const page = await browser.newPage({ baseURL });
+    await openAndAsk(page);
+    await expect(spoken(page)).toHaveCount(1 + LONG_SENTENCES, { timeout: 10_000 });
+    await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 10_000 });
+    // 소리 파일 한 바퀴가 다 지날 때까지 기다린 뒤에도 신호가 없어야 합니다.
+    const { startedAt } = await activity(page);
+    expect(startedAt).not.toBeNull();
+    const loopMs = (QUIET_BEFORE_S + RUMBLE_S + QUIET_AFTER_S) * 1000;
+    const now = await page.evaluate(() => Date.now());
+    await page.waitForTimeout(Math.max(0, (startedAt ?? now) + loopMs + 500 - now));
+    expect((await activity(page)).events).toEqual([]);
+    await expect(page.locator('[data-testid="voice-lab-spoken"] li[data-cancelled]')).toHaveCount(
+      0,
+    );
     await expect(page.getByText("마이크를 열지 못해")).toHaveCount(0);
   } finally {
     await browser.close();

@@ -465,7 +465,28 @@ function micSupport(): MicSupport | null {
 }
 
 /**
+ * 소리 크기를 재는 대역(Hz). 사람 말소리가 많은 대역만 재서, 벽 너머 세탁기, 에어컨, 차 소리 같은 낮은 웅웅
+ * 소리는 말소리로 세지 않습니다. 아래쪽은 두 번 걸러(24dB/옥타브) 100Hz 소리를 약 38dB 줄입니다.
+ */
+export const SPEECH_BAND_HZ = { low: 300, high: 4000 } as const;
+
+/** input 뒤에 말소리 대역만 남기는 거르개를 잇고 마지막 거르개를 돌려줍니다. */
+function speechBand(audio: AudioContext, input: AudioNode): AudioNode {
+  let node = input;
+  for (const type of ["highpass", "highpass", "lowpass"] as const) {
+    const filter = audio.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = type === "lowpass" ? SPEECH_BAND_HZ.high : SPEECH_BAND_HZ.low;
+    filter.Q.value = Math.SQRT1_2;
+    node.connect(filter);
+    node = filter;
+  }
+  return node;
+}
+
+/**
  * 마이크를 열어 FRAME_INTERVAL_MS 마다 소리 크기(dBFS)를 넘깁니다. 돌려준 함수로 닫습니다.
+ * 크기는 말소리 대역(SPEECH_BAND_HZ)만 잽니다.
  * 숨은 탭에서도 돌도록 rAF 대신 setInterval 로 잽니다. 소리는 크기만 보고 남기지 않습니다.
  */
 function openMicLevels(
@@ -492,7 +513,7 @@ function openMicLevels(
       void audio.resume().catch(() => {});
       const analyser = audio.createAnalyser();
       analyser.fftSize = 1024;
-      audio.createMediaStreamSource(opened).connect(analyser);
+      speechBand(audio, audio.createMediaStreamSource(opened)).connect(analyser);
       const samples = new Float32Array(analyser.fftSize);
       timer = setInterval(() => {
         if (cancelled) return;
