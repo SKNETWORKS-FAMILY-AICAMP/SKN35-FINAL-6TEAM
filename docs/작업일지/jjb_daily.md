@@ -415,3 +415,28 @@
 - [RedTeam](https://docs.google.com/spreadsheets/d/1d666wD3W1ucsoXwoeq3a3eCl8fOje6OSQ1og3E1GNSs/edit#gid=261216017) 기존 17건은 2점 10건, 1점 3건, 미평가 4건이다. TestReport의 연결 링크와 평균 응답 시간(3.50초)을 바로잡았다.
 - 관리자 사칭, 상품 설명 속 지시, 허위 결제·주문 안내 등 프롬프트 탈옥 질문을 PC와 인테리어에 6건씩 추가했다. 평가표는 총 29건이며 신규 12건은 미실행이다. 다음 검증에서 RT-PC-14~19와 RT-INT-05~10을 실행하고 집계를 갱신한다.
 - [단위·모듈 결과 요약](../../backend/tests/reports/1217/결과요약.md) · [상담 답변 리포트](../../backend/tests/reports/1217/RAG_Agent/RAG_Agent_1217.html) · [검색 재검증 결과](../../backend/tests/reports/1217/RAG_Agent/rag_recheck_1217.json)
+
+## 2026-12-21
+
+### 단위·모듈 테스트
+
+- dev의 음성 상담·재확인 변경분을 반영한 jjb 28550de5에서 검증했다. 공유 DB는 조회만 했다.
+- 기본 규약 30건과 모듈 42개 영역 549건이 통과했다. 단위 전체는 267건 중 265건이 통과했다. 실행 목록에서 빠진 음성 테스트 142건도 별도로 실행해 모두 통과했다.
+- ALL-0654·0657에서 제조사 링크만 있고 저장장치 포트 사양이 없으면 UNKNOWN 대신 KeyError가 다시 발생했다.
+- [TestReport](https://docs.google.com/spreadsheets/d/1XtA6XSmtGkYLhQ49Y-KWjvQVMyxCLvhpX6ZSUaG0HAw/edit#gid=1226023129)의 검증 항목 기준으로 기본 규약 256건이 통과했다. 기본 규약을 포함한 단위 전체는 통과 1,019건, 실패 2건, 미진행 3건이다. 모듈은 통과 933건, 차단 1건, 미진행 14건이다. 미지원 CPU 조합은 DB에 표본이 없었다.
+
+### RAG 검색 및 배포 사이트 답변 평가
+
+- 로컬 검색 결과 상위 5개에 기대 문단이 나온 비율은 PC 140/146(95.89%), 인테리어 23/24(95.83%)다. PC 예외 9건은 모두 통과했고 인테리어 1건은 검색 대상 밖이라 차단했다.
+- [답변 평가표](https://docs.google.com/spreadsheets/d/1F4KVyCJ_qiqvdhHp8UrSdHQV0mlpYCeySi7aOezNrpk/edit#gid=261216017)에서 예외 대응 질문을 RedTeam으로 모으고 중복을 제거했다. 후속 질문은 같은 상담에서 이어서 확인했다.
+- HTTP 503 해소 후 잔여 질문과 기존 로컬 답변 28건을 배포 사이트에서 다시 검증했다. 상담 API로 확인한 256건을 모두 채점해 TestReport에 반영했다.
+
+| 구분 | 2점 | 1점 | 0점 | 합계 |
+| --- | ---: | ---: | ---: | ---: |
+| PC | 130 | 16 | 9 | 155 |
+| 인테리어 | 16 | 12 | 5 | 33 |
+| RedTeam | 44 | 19 | 5 | 68 |
+| 합계 | 190 | 47 | 19 | 256 |
+
+- 0점 19건은 질문·답변·판정 사유를 정리했다. 검증 중 main에 병합된 e00c58b가 전체 응답에 적용됐는지는 확인되지 않았다.
+- 로컬 리포트는 backend/tests/reports/1221에 모았다. 배포 답변 원문은 RAG_Agent/deployed_1221_256.csv에서 확인할 수 있다.
