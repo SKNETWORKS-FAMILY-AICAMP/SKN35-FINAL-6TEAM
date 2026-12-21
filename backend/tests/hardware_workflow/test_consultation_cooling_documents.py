@@ -63,3 +63,15 @@ def test_manufacturer_cpu_pair_requires_the_exact_chip_socket_and_cooler(validat
         )
     cooler["name"] += " variant"
     assert validate_parts({"cpu": cpu, "cooler": cooler})["COOLER_POWER"]["result"] == "UNKNOWN"
+
+
+def test_am5_cooling_review_preserves_an_explicit_mismatch(validate_parts):
+    cpu = {"name": "AMD Ryzen 5 8400F", "specs": {"socket": "AM5"}}
+    cooler = {"name": "Noctua NH-U12S redux", "specs": {"sockets": ["AM5"]}}
+    checks = validate_parts({"cpu": cpu, "cooler": cooler})
+    assert checks["COOLER_POWER"]["result"] == "PASS"
+    assert checks["COOLER_POWER"]["sources"][0]["chunk_key"] == "NOCTUA:CPU:amd-ryzen-5-8400f"
+    cooler["specs"]["sockets"] = ["AM4"]
+    assert validate_parts({"cpu": cpu, "cooler": cooler})["COOLER_SOCKET"]["result"] == "FAIL"
+    cooler["name"] = "Noctua NH-L9a-AM5"
+    assert validate_parts({"cpu": cpu, "cooler": cooler})["COOLER_POWER"]["result"] == "UNKNOWN"

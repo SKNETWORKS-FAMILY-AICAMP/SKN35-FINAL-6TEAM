@@ -11,7 +11,12 @@ test("설계 중 예산과 CPU를 바꾸면 새 CPU로 보드를 조회하고 �
   const amdBoard = { ...boards[0], name: "테스트 AMD용 보드" };
   const intelBoard = { ...boards[1], name: "테스트 Intel용 보드" };
   const storage = fixtureParts.find((p) => p.category === "storage")!;
-  const validation = { status: "PASS", checks: [], basis: "api" };
+  const sources = [{ title: "테스트 원문", url: "https://example.test/spec" }];
+  const validation = {
+    status: "PASS",
+    checks: [{ code: "DESIGN_RANK", status: "PASS", message: "테스트 추천", sources }],
+    basis: "api",
+  };
   const budgets: number[] = [];
   const boardInputs: number[] = [];
   const quotes: Array<{ cpu: number; motherboard: number }> = [];
@@ -95,7 +100,11 @@ test("설계 중 예산과 CPU를 바꾸면 새 CPU로 보드를 조회하고 �
             created_at: new Date().toISOString(),
             currency: "KRW",
             status: "DRAFT",
-            validation,
+            validation: {
+              ...validation,
+              workflow_status: "completed",
+              checks: [{ code: "RAM_QVL", status: "PASS", message: "테스트 메모리 자료", sources }],
+            },
             total_amount: parts.reduce((total, p) => total + p.current_price!, 0),
             items: parts.map((p) => ({
               part_id: p.part_id,

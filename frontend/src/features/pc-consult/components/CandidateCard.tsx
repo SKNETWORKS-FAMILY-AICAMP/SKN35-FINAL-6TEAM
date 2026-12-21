@@ -1,3 +1,4 @@
+import { recommended as isRecommended, evidence } from "../recommendation";
 import type { ReactNode } from "react";
 import { won, priceLabel, type Candidate } from "../types";
 import { PartSpecs, StatusBadge } from "./ui";
@@ -19,10 +20,7 @@ export function CandidateCard({
   reviewOnly?: boolean;
 }) {
   const { part, validation } = candidate;
-  const recommended =
-    !reviewOnly &&
-    candidate.recommended &&
-    (validation?.status === "PASS" || validation?.status === "CONDITIONAL");
+  const recommended = !reviewOnly && isRecommended(candidate);
   return (
     <article
       className={`pc-candidate${recommended ? " pc-recommended" : ""}`}
@@ -46,13 +44,12 @@ export function CandidateCard({
           {description && <p>{description}</p>}
           {recommended && candidate.reason && <p>{candidate.reason}</p>}
           {recommended &&
-            validation?.checks
-              .find((check) => check.code === "DESIGN_RANK")
-              ?.sources?.map((ref) => (
-                <a key={ref.url + ref.title} href={ref.url} target="_blank" rel="noreferrer">
-                  {ref.title}
-                </a>
-              ))}
+            validation &&
+            evidence(validation, "DESIGN_RANK")?.sources.map((ref) => (
+              <a key={ref.url + ref.title} href={ref.url} target="_blank" rel="noreferrer">
+                {ref.title}
+              </a>
+            ))}
           <PartSpecs part={part} />
           <div className="pc-product-meta">
             <span>{part.specs.color ? `색상: ${String(part.specs.color)}` : "색상 정보 없음"}</span>

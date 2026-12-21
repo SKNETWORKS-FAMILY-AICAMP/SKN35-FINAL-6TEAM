@@ -1,6 +1,7 @@
+import { evidence } from "./recommendation";
 import { CATEGORIES, selectionLines, type FanSelection, type Part } from "./types";
 import type { DesignRevision } from "./designRevision";
-import type { QuoteIntake } from "./quoteIntake";
+import { confirmedGpuLimit, type QuoteIntake } from "./quoteIntake";
 import type {
   AccountKind,
   BudgetProposal,
@@ -114,17 +115,18 @@ export type ConsultEvent =
       fans?: FanSelection[];
       automatic?: boolean;
     }
-  | { type: "VISIT_STEP"; index: number }
+  // spoken: 말로 부탁한 화면 동작. 대화 칸에는 고객이 실제로 한 말과 답이 따로 남습니다.
+  | { type: "VISIT_STEP"; index: number; spoken?: true }
   | { type: "GPU_BUDGET"; allocations: ConsultPlan["allocations"]; amount: number }
   | { type: "OPEN_BUDGET" }
   | { type: "BUDGET_PROPOSAL"; proposal: BudgetProposal; amount?: number }
   | { type: "ACCEPT_BUDGET" }
-  | { type: "REJECT_BUDGET" }
+  | { type: "REJECT_BUDGET"; spoken?: true }
   | { type: "QUOTE_REQUEST"; requestId: number }
   | { type: "QUOTE_READY"; requestId: number; quote: Quote }
-  | { type: "EDIT_QUOTE"; category: Category; color?: string; note?: string }
+  | { type: "EDIT_QUOTE"; category: Category; color?: string; note?: string; spoken?: true }
   | { type: "SET_CONDITIONS"; color: string; note: string }
-  | { type: "CANCEL_EDIT" }
+  | { type: "CANCEL_EDIT"; spoken?: true }
   | { type: "CONFIRM_REQUEST"; requestId: number }
   | { type: "CONFIRMED"; requestId: number; receipt: SaveReceipt }
   | { type: "PAYMENT" }
@@ -231,10 +233,15 @@ function copyQuote(quote: Quote): Quote {
 
 /** Keep acknowledged unknowns on this exact quote version, including after saving. */
 function quoteWithSelectionReviews(state: ConsultState, quote: Quote): Quote {
+  const recommendationEvidence: NonNullable<Quote["recommendationEvidence"]> = {};
   const reviewItems = quote.items.flatMap((item) => {
     const supplied = quote.reviewItems?.find((review) => review.source_key === item.source_key);
     const selected = state.selected[item.category];
     const validation = state.validations[item.category];
+    if (selected?.source_key === item.source_key && validation?.status === "PASS") {
+      const rank = evidence(validation, "DESIGN_RANK");
+      if (rank) recommendationEvidence[item.source_key] = rank;
+    }
     const selectedReasons =
       selected?.source_key === item.source_key && validation?.status === "UNKNOWN"
         ? validation.checks
@@ -246,7 +253,11 @@ function quoteWithSelectionReviews(state: ConsultState, quote: Quote): Quote {
       ? [{ source_key: item.source_key, category: item.category, reasons }]
       : [];
   });
-  return copyQuote({ ...quote, ...(reviewItems.length ? { reviewItems } : {}) });
+  return copyQuote({
+    ...quote,
+    ...(Object.keys(recommendationEvidence).length ? { recommendationEvidence } : {}),
+    ...(reviewItems.length ? { reviewItems } : {}),
+  });
 }
 
 function quoteMatchesSelection(state: ConsultState, quote: Quote): boolean {
@@ -258,6 +269,7 @@ function quoteMatchesSelection(state: ConsultState, quote: Quote): boolean {
     parts.every(({ part, quantity }) =>
       quote.items.some(
         (item) =>
+          item.part_id === part.part_id &&
           item.source_key === part.source_key &&
           item.category === part.category &&
           item.unit_price === part.current_price &&
@@ -297,6 +309,9 @@ export function consultReducer(state: ConsultState, event: ConsultEvent): Consul
         survey: event.survey,
         plan: {
           ...event.plan,
+          gpuBudgetLimit:
+            event.plan.gpuBudgetLimit ??
+            confirmedGpuLimit(event.survey, event.plan.allocations.gpu),
           steps: [...event.plan.steps],
           allocations: { ...event.plan.allocations },
         },
@@ -593,6 +608,9 @@ export function consultReducer(state: ConsultState, event: ConsultEvent): Consul
         return state;
       const savedQuote = copyQuote({
         ...event.receipt.quote,
+        ...(quote.recommendationEvidence && {
+          recommendationEvidence: quote.recommendationEvidence,
+        }),
         ...(quote.reviewItems ? { reviewItems: quote.reviewItems } : {}),
       });
       return {

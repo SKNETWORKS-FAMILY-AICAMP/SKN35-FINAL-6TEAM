@@ -479,6 +479,125 @@ def test_disabled_model_does_not_show_cards_as_chat(client, signed_in, monkeypat
     assert "모델" in response.json()["detail"]
 
 
+@pytest.fixture
+def base_server(monkeypatch):
+    monkeypatch.setenv("BUILDWISE_INTERIOR_GENERATOR", "local-base")
+    monkeypatch.setenv("BUILDWISE_INTERIOR_MODEL", "fixture-base")
+    connection = MagicMock()
+    monkeypatch.setattr(api.generation, "HTTPConnection", connection)
+    response = connection.return_value.getresponse.return_value
+    response.status = 200
+
+    def emit(content, model="fixture-base", finish="stop"):
+        message = {"role": "assistant", "content": json.dumps(content)}
+        choice = {"message": message, "finish_reason": finish}
+        response.read.return_value = json.dumps({"model": model, "choices": [choice]}).encode()
+
+    return connection, emit
+
+
+def test_base_model_uses_masked_seller_facts_and_cited_cards_only(base_server, model_requests):
+    connection, emit = base_server
+    emit({"text": "가상 침대와 의자 사이의 폭을 확인하세요.", "citations": [0]})
+    card = Evidence(
+        "k", "통로", "가상 배치 근거", ({"title": "통로", "url": "https://example.test"},), ()
+    )
+    facts = {"catalog": {"subtotal_krw": 150000}}
+    text, sources = api.generation.compose(
+        "통로를 어떻게 재요?",
+        [{"role": "user", "content": "fixture@example.test"}],
+        {"room_mm": [3000, 4000]},
+        [card],
+        facts=facts,
+        seller_sources=[{"title": "가상 판매점"}],
+    )
+    assert text.startswith("가상 침대") and [s["title"] for s in sources] == ["통로"]
+    connection.assert_called_once_with("127.0.0.1", 18761, timeout=300)
+    method, path, body, headers = connection.return_value.request.call_args.args
+    assert (method, path) == ("POST", "/v1/chat/completions")
+    assert headers == {"Content-Type": "application/json"}
+    payload = json.loads(body)
+    assert payload["model"] == "fixture-base"
+    assert payload["response_format"]["json_schema"]["name"] == "FurnitureReply"
+    inputs = json.loads(payload["messages"][1]["content"])
+    assert inputs["history"][0]["content"] == "[이메일]"
+    assert inputs["server"] == facts and inputs["documents"][0]["fact"] == card.text
+    assert inputs["conditions"]["room_mm"] == [3000, 4000]
+    assert model_requests == []
+
+
+def test_base_quote_missing_unit_prices_uses_verified_items(
+    client, signed_in, monkeypatch, base_server, model_requests
+):
+    def find(company_id, categories, *, room_mm=None):
+        return {
+            "bed": QuoteItem("가상 침대", "b1", 300_000, 1000, 2000, "흰색"),
+            "desk": QuoteItem("가상 책상", "d1", 80_000, 1000, 500, "흰색"),
+        }
+
+    monkeypatch.setattr("app.domains.interior.consultation.quote_dialogue.find_quote_items", find)
+    connection, emit = base_server
+    emit({"text": "합계는 380,000원입니다.", "citations": []})
+    result = client.post(
+        MESSAGES,
+        json={"question": "방은 320×400cm이고 예산 50만원으로 침대랑 책상을 맞춰줘."},
+        headers=WRITE,
+    )
+    assert result.status_code == 200 and result.json()["kind"] == "quote"
+    assert connection.call_count == 2
+    assert "가상 침대 300,000원" in result.json()["text"]
+    assert "가상 책상 80,000원" in result.json()["text"]
+    assert model_requests == []
+
+
+def test_base_intent_cannot_select_for_a_price_or_deferral(base_server, model_requests):
+    _, emit = base_server
+    emit({"intent": "select_all_recommended"})
+    for question in ("그 구성이면 얼마예요?", "아직 담지 말아줘"):
+        assert api.generation.recommendation_intent(question, [], ["bed"]) == "chat"
+    emit({"intent": "show_candidates"})
+    assert api.generation.recommendation_intent("침대 추천해 줘", [], ["bed"]) == "preview"
+    assert model_requests == []
+
+
+def test_furniture_adapter_keeps_its_original_protocol(base_server, monkeypatch, model_requests):
+    connection, _ = base_server
+    monkeypatch.setenv("BUILDWISE_INTERIOR_GENERATOR", "local-qlora")
+    response = connection.return_value.getresponse.return_value
+    response.read.return_value = b'{"text":"show_candidates","citations":[]}'
+    assert api.generation.recommendation_intent("책상을 추천해 줘", [], ["desk"]) == "preview"
+    _, path, body, _ = connection.return_value.request.call_args.args
+    assert path == "/generate" and json.loads(body)["task"] == "recommendation_intent"
+    assert model_requests == []
+
+
+@pytest.mark.parametrize(
+    "failure", ["offline", "redirect", "size", "model", "cut", "format", "source"]
+)
+def test_base_failure_never_calls_openai(client, signed_in, base_server, model_requests, failure):
+    connection, emit = base_server
+    response = connection.return_value.getresponse.return_value
+    reply = {"text": "가상 응답", "citations": []}
+    if failure == "offline":
+        connection.return_value.request.side_effect = TimeoutError
+    elif failure == "redirect":
+        response.status = 302
+    elif failure == "size":
+        response.read.return_value = b" " * 65537
+    elif failure == "model":
+        emit(reply, model="another")
+    elif failure == "cut":
+        emit(reply, finish="length")
+    elif failure == "format":
+        emit({"text": "누락"})
+    else:
+        emit({**reply, "citations": [42]})
+    result = client.post(MESSAGES, json={"question": "문을 열 공간은 어떻게 재요?"}, headers=WRITE)
+    assert result.status_code == 503
+    assert model_requests == []
+    connection.return_value.close.assert_called()
+
+
 def test_missing_cards_are_reported_without_the_server_path(client, signed_in, monkeypatch):
     monkeypatch.setattr(api, "open_retriever", unavailable)
     response = client.post(

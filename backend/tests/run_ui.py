@@ -68,7 +68,12 @@ def local_servers(project: Path, python: Path, node: str, output: Path, enabled:
                 ),
             ]
             environment = os.environ.copy()
-            environment.update(PYTHONIOENCODING="utf-8", BUILDWISE_CONSULTATION_PROVIDER="local")
+            environment.update(
+                PYTHONIOENCODING="utf-8",
+                BUILDWISE_CONSULTATION_PROVIDER="local",
+                BUILDWISE_PC_PROVIDER="",
+                BUILDWISE_PC_INTENT="off",
+            )
             for name, url, cwd, command in commands:
                 if reachable(url):
                     continue

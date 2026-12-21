@@ -3,44 +3,153 @@
 import re
 from decimal import Decimal
 
+from app.voice.normalize import parse_sino
+
 from .catalog import LABELS
 
 _GPU = re.compile(r"gpu|그래픽\s*카드|글카", re.I)
-_TOTAL = re.compile(r"(?:총|전체|본체)\s*예산|예산\s*전체")
+_TOTAL = re.compile(r"(?:총|전체|본체)\s*예산|예산\s*전체|총액|합계")
 _TARGET = re.compile(
     rf"(?P<gpu>{_GPU.pattern})|(?P<total>{_TOTAL.pattern})|"
     r"cpu|프로세서|메인보드|램|메모리|ssd|파워|케이스|쿨러|모니터|저장장치",
     re.I,
 )
-_MONEY = re.compile(r"(?<![\d.,\-−])(\d+(?:,\d{3})*(?:\.\d+)?)\s*(만\s*원?|천\s*원|원)")
-_NEGATIVE = re.compile(r"확정\s*(?:전|아니|하지|안)|지\s*(?:마|말|않)|말고")
+_MONEY = re.compile(
+    r"(?<![\d.,\-−])(?P<negative>[\-−]\s*)?(?:"
+    r"(?<![가-힣])(?P<spoken>[일이삼사오육칠팔구십백천]{1,12}만(?:\s*[일이삼사오육칠팔구]?천)?)\s*원"
+    r"|(?P<number>\d+(?:,\d{3})*(?:\.\d+)?)\s*"
+    r"(?P<unit>만(?:\s*(?P<tail>\d+)\s*(?P<thousand>천)?\s*원|\s*원?)|천\s*원|원))"
+)
+_WITHDRAW = re.compile(r"취소|철회|미정|해제|없애|풀어|정하지")
+_HOLD = re.compile(r"확정\s*(?:전|아니|하지|안)|지\s*(?:마|말|않)")
+_NEGATIVE = re.compile(rf"{_HOLD.pattern}|말고")
 _ASSUMPTION = re.compile(
     r"가정(?!용)|만약|비교|(?:한|된|쓴|간|올린|잡는|바꾼|늘린|줄인)다면|"
     r"(?:쓰|잡|하|되|올리|내리|바꾸|늘리|줄이|맞추|가)으?면(?!서)|"
     r"한다고\s*치면|(?:만|원)이면|어떨|어때|한다고\s*하면"
 )
 _RECALL = re.compile(r"원래|처음|기존|확정한|정했던|얼마였|기억")
+_GPU_ALLOWANCE = re.compile(
+    rf"(?:{_GPU.pattern})(?:에|는|은|만|에는|으로)?\s*(?:예산|한도|배정액)?[은는이가을를]?\s*(?:최대|약|한)?\s*{_MONEY.pattern}",
+    re.I,
+)
 
 
-def hypothetical(text: str) -> bool:
-    return bool(_ASSUMPTION.search(text) or _NEGATIVE.search(text))
+def hypothetical(text: str, *, include_negative=True) -> bool:
+    # "A 말고 B"는 교체할 수 있지만, 변경 보류는 의도 모델의 분류와 무관하게 유지한다.
+    negative = _NEGATIVE if include_negative else _HOLD
+    return bool(_ASSUMPTION.search(text) or negative.search(text))
 
 
-def _amounts(text, implicit_gpu=False):
+def _amounts(text, implicit_gpu=False, *, implicit_total=False):
     # Bind each amount to its own part, even in "총예산 150만, GPU 50만, CPU 30만".
     start = 0
     for match in _MONEY.finditer(text):
         targets = list(_TARGET.finditer(text, start, match.start()))
         target = (
-            targets[-1].lastgroup if targets else ("gpu" if implicit_gpu and not start else None)
+            targets[-1].lastgroup
+            if targets
+            else (
+                "gpu"
+                if implicit_gpu and not start
+                else "total"
+                if implicit_total and not start
+                else None
+            )
         )
         start = match.end()
-        number, unit = match.groups()
-        amount = Decimal(number.replace(",", "")) * (
-            10_000 if "만" in unit else 1000 if "천" in unit else 1
-        )
+        if match["negative"]:
+            continue
+        if spoken := match["spoken"]:
+            digits = "".join(spoken.split())
+            parsed = parse_sino(digits, 0)
+            if not parsed or parsed[1] != len(digits):
+                continue
+            amount = parsed[0]
+        else:
+            number, unit, tail = match["number"], match["unit"], match["tail"]
+            if tail and (len(tail) > (1 if match["thousand"] else 4) or "." in number):
+                continue
+            amount = Decimal(number.replace(",", "")) * (
+                10_000 if "만" in unit else 1000 if "천" in unit else 1
+            ) + int(tail or 0) * (1000 if match["thousand"] else 1)
         if target and 0 < amount <= 1_000_000_000 and amount == int(amount):
             yield target, int(amount)
+
+
+def redesign_budget(text):
+    """Only a single, explicit tower amount can start an unambiguous budget revision."""
+    if "예산" not in text or not re.search(
+        r"재설계|재견적|다시\s*(?:설계|견적|짜|구성)|(?:설계|견적|구성)[을를]?\s*다시", text
+    ):
+        return None
+    if re.search(r"추가|할인|더\s*(?:올|늘|줄)|모니터|말아|하지\s*마", text) or any(
+        m.lastgroup != "total" for m in _TARGET.finditer(text)
+    ):
+        return None
+    amounts = list(_amounts(text, implicit_total=True))
+    if len(amounts) == 1 and confirmed_amount(text, "total", amounts[0][1]):
+        return amounts[0][1]
+    return None
+
+
+def conflicting_budget(text, state):
+    """Check explicit budget statements, excluding component prices and hypothetical scenarios."""
+    for clause in re.split(r"[!?。\n]|(?<!\d)\.|,\s+|(?:하지만|반면)", text):
+        if not re.search(r"예산|한도|배정액", clause):
+            continue
+        if _ASSUMPTION.search(clause) and not re.search(r"변경했|확정했|반영했", clause):
+            continue
+        if re.search(r"판매가|잔액|남은\s*예산|초과|절약|추가\s*비용|가격", clause):
+            continue
+        for role, value in _amounts(clause, implicit_total=True):
+            field = "gpu_krw" if role == "gpu" else "budget_krw"
+            if value != state.get(field) and (
+                field in state or re.search(r"확정|변경했|반영했|설정했", clause)
+            ):
+                return True
+    return False
+
+
+def asks_total_budget(question):
+    return (
+        "예산" in question
+        and not _GPU.search(question)
+        and not _MONEY.search(question)
+        and not hypothetical(question)
+        and not asks_for_progress(question)
+    )
+
+
+def withdraws_condition(text):
+    return bool(_WITHDRAW.search(text) and not _NEGATIVE.search(text))
+
+
+def withdrawn_amount(text, field):
+    # Omission alone is not evidence of a withdrawal in a bounded conversation history.
+    for clause in re.split(r"[,，.\n]|(?:그리고|대신)", text):
+        if not withdraws_condition(clause):
+            continue
+        if (
+            field == "gpu"
+            and _GPU.search(clause)
+            and re.search(r"예산|배정|한도|상한|금액", clause)
+        ):
+            return True
+        if field == "total" and _TOTAL.search(clause):
+            return True
+    return False
+
+
+def confirmed_amount(text, field, amount):
+    """A predicted amount needs a matching, unambiguous customer utterance."""
+    if (
+        hypothetical(text)
+        or _RECALL.search(text)
+        or re.search(r"[?？]|시세|판매가|가격|구매했|얼마짜리", text)
+    ):
+        return False
+    return {n for role, n in _amounts(text, implicit_total=True) if role == field} == {amount}
 
 
 def gpu_amounts(question, awaiting):
@@ -53,13 +162,15 @@ def gpu_amounts(question, awaiting):
     return values
 
 
-def budget_plan(question, history, total):
+def budget_plan(question, history, total, *, note=""):
     """Reconstruct spoken allowances from user turns, never from generated prices."""
     confirmed = scenario = first = None
     follow_up = False
     survey_total = total
     turns = [m.get("content", m.get("text", "")) for m in history if m.get("role") == "user"]
-    for text in [*turns, question]:
+    # The first survey can go straight to /plan without a chat turn. Newer chat changes win.
+    initial = [line for line in note.splitlines() if _GPU_ALLOWANCE.search(line)]
+    for text in [*initial, *turns, question]:
         scenario_turn = bool(_ASSUMPTION.search(text))
         implicit = follow_up and (scenario_turn or bool(re.search(r"확정|변경|바꿔", text)))
         amounts = list(_amounts(text, implicit))
@@ -69,6 +180,9 @@ def budget_plan(question, history, total):
             continue
         if scenario_turn:
             scenario = gpu[0] if len(gpu) == 1 else None
+            continue
+        if withdrawn_amount(text, "gpu") and not gpu:
+            confirmed = scenario = None
             continue
         if _RECALL.search(text) or re.search(
             r"시세|판매가|가격|샀|구매했|얼마짜리|맞[아나]|가능할까|괜찮", text
@@ -98,7 +212,7 @@ def budget_plan(question, history, total):
     return plan
 
 
-def recalled_budget(question, history, total):
+def recalled_budget(question, history, total, *, note=""):
     if not (_RECALL.search(question) and _GPU.search(question) and "예산" in question):
         return None
     if (
@@ -107,7 +221,7 @@ def recalled_budget(question, history, total):
         or not re.search(r"얼마|알려|기억|뭐였", question)
     ):
         return None
-    plan = budget_plan(question, history, total)
+    plan = budget_plan(question, history, total, note=note)
     amount = plan.get("confirmed_gpu_krw")
     if "처음" in question:
         amount = plan.get("initial_gpu_krw", amount)
@@ -137,13 +251,13 @@ def asks_for_progress(question: str) -> bool:
     return bool(_PROGRESS.search("".join(question.split())))
 
 
-def survey_answer(question, total, history):
+def survey_answer(question, total, history, *, note=""):
     """The preview has no selected items or payment record to total."""
     text = "".join(question.split())
     if re.search(
         r"(?:실제|이미).{0,6}(?:(?:주문|결제)(?:까지|가|이|된|했|됐|완료|금액)|구매한금액)", text
     ):
-        amount = budget_plan(question, history, total).get("confirmed_gpu_krw")
+        amount = budget_plan(question, history, total, note=note).get("confirmed_gpu_krw")
         detail = f"그래픽카드에 배정한 {amount:,}원은 예산입니다. " if amount else ""
         return detail + "현재 설문에서는 주문이나 결제가 진행되지 않았습니다."
     if re.search(r"견적(?:의)?(?:총액|합계|금액)|실제(?:총액|합계)", text):

@@ -3,19 +3,24 @@
 import re
 from collections import Counter
 from contextlib import nullcontext
+from dataclasses import replace
 from itertools import batched, zip_longest
 from time import monotonic
+from urllib.parse import urlsplit
 
 from app.domains.hardware.reviewed_fit import m2_drive
 
 from . import (
     advisor,
     candidate_answers,
+    conditions,
     cooling,
     designer,
     flow,
+    intent,
     parts_db,
     quote_answers,
+    reviewed_documents,
 )
 from .catalog import CATEGORY_ORDER, LABELS, cooler_checks, validate_selection
 from .complete import inspect_build
@@ -73,37 +78,228 @@ def _public(row):
     } | {"part_id": row["id"], "current_price": row["price"]}
 
 
+def _memory_request(survey):
+    """Do not use a stock profile to answer a request for a particular speed or tuning."""
+    requests = [
+        survey.get("problemNote", ""),
+        "RAM " + survey.get("_preferences", {}).get("ram", ""),
+        *(
+            turn.get("content", "")
+            for turn in survey.get("_history", [])
+            if turn.get("role") == "user"
+        ),
+    ]
+    return any(
+        re.search(
+            r"(?<![a-z])(?:xmp|expo|aemp|oc)(?![a-z])|오버\s*클럭|램\s*오버|overclock|"
+            r"(?:ddr[45]|램|메모리|ram)\s*(?:은|는|을|를)?\s*(?:속도|클럭|타이밍|오버|[ -]*[3-9]\d{3})|"
+            r"[3-9]\d{3}\s*(?:mt|mhz|메가|램|메모리|ram|클럭)|(?<![a-z])cl\s*\d{2}(?!\d)",
+            text.replace(",", ""),
+            re.I,
+        )
+        for text in requests
+    )
+
+
+def _default_memory(survey):
+    return (
+        survey.get("_design", {}).get("default_memory", False)
+        and survey["mode"] == "new"
+        and not _memory_request(survey)
+    )
+
+
+def _platform_budgets(market, survey=None):
+    """Price a supported platform with documented cooling and room to mount it."""
+    parts = {p["id"]: p for p in market.parts}
+    config = survey or {"mode": "new", "budget": 0}
+    default_memory = _default_memory(config)
+    ordered = sorted(market.parts, key=lambda p: (p["price"], p["id"]))
+    coolers = [p for p in ordered if p["category"] == "cooler" and not cooling.is_fan(p)]
+    supplies = [p for p in ordered if p["category"] == "psu" and p["specs"].get("length_mm")]
+    cases = [p for p in ordered if p["category"] == "case" and p["specs"].get("max_psu_length_mm")]
+    by_cpu = {}
+    mounting = {}
+    # CPU support and QVL are board-specific. Keep all other evidence, including
+    # conflicts between two parts neither of which is the motherboard.
+    by_board = {}
+    shared = []
+    for record in market.compatibility:
+        if record["check_type"] in {"CPU_SUPPORT", "MEMORY_QVL"}:
+            by_board.setdefault(record["part_a_id"], []).append(record)
+        else:
+            shared.append(record)
+    snapshots = {}
+    for path in market.platforms:
+        rows = {role: parts[pid] for role, pid in path.items()}
+        cpu = rows["cpu"]
+        if cpu["id"] not in by_cpu:
+            by_cpu[cpu["id"]] = [
+                unit
+                for unit in coolers
+                if all(check["result"] == "PASS" for check in cooler_checks(cpu, unit))
+            ]
+        if not by_cpu[cpu["id"]]:
+            continue
+        board = path["motherboard"]
+        if board not in snapshots:
+            snapshots[board] = parts_db.CatalogSnapshot(
+                market.parts, [*shared, *by_board.get(board, ())]
+            )
+        snapshot = snapshots[board]
+        checks = _evaluate(config, rows, set(), snapshot, run_graph=False)["checks"]
+        if (
+            any(_blocking(c) for c in checks)
+            or not _memory_support(checks)
+            or (
+                default_memory
+                and any(c["code"] == "RAM_QVL" and c["status"] != "PASS" for c in checks)
+            )
+            or not any(
+                c["code"] == "CPU_SUPPORT" and c["status"] == "PASS" and c["sources"]
+                for c in checks
+            )
+        ):
+            continue
+        prices = {role: row["price"] for role, row in rows.items()}
+        best = None
+        for unit in by_cpu[cpu["id"]]:
+            cost = 0 if cooling.free_mode(cpu, unit, None) else unit["price"]
+            key = path["motherboard"], unit["id"]
+            if key not in mounting:
+                mounting[key] = _mounting_prices(
+                    snapshot, rows["motherboard"], unit, supplies, cases
+                )
+            if fit := mounting[key]:
+                proposal = {**prices, "cooler": cost, **fit}
+                if best is None or sum(proposal.values()) < sum(best.values()):
+                    best = proposal
+        if best:
+            yield path, best
+
+
+def _mounting_prices(market, board, unit, supplies, cases):
+    best = None
+    base = {"motherboard": board, "cooler": unit}
+    # A front radiator shares clearance with the GPU.
+    if unit["specs"].get("radiator_size_mm") and (
+        card := next((p for p in market.parts if p["category"] == "gpu"), None)
+    ):
+        base["gpu"] = card
+
+    def fits(rows):
+        fit = _evaluate(
+            {"mode": "new", "budget": 0}, rows, set(), market, run_graph=False, scope="case"
+        )
+        return not any(_blocking(c) for c in fit["checks"])
+
+    for case in cases:
+        if not supplies or (best and supplies[0]["price"] + case["price"] >= sum(best.values())):
+            break
+        rows = {**base, "case": case}
+        if not fits(rows):
+            continue
+        for supply in supplies:
+            if best and supply["price"] + case["price"] >= sum(best.values()):
+                break
+            if fits({**rows, "psu": supply}):
+                best = {"psu": supply["price"], "case": case["price"]}
+                break
+    return best
+
+
+def _affordable_platform(design, ids, available):
+    # The UI carries savings forward. Future shares cannot pay for an earlier step.
+    for path, prices in design["platforms"]:
+        if any(ids.get(role, pid) != pid for role, pid in path.items()):
+            continue
+        spare = available
+        for role in CATEGORY_ORDER:
+            if role in prices and role not in ids:
+                spare += design["allocations"][role] - prices[role]
+                if spare < 0:
+                    break
+        else:
+            return True
+    return False
+
+
 def plan(survey):
     flow.money(survey.get("budget"))
     owned = flow.owned(survey)
     rows = _resolve(_read(part_ids=owned.values()), owned) if owned else {}
     design = designer.design(survey, rows)
-    market = _read(include_market=True, survey={**survey, "_design": design})
+    planned = design
+    if (
+        not design.get("required_gpu_chipset")
+        and not _memory_request(survey)
+        and (minima := designer.catalog_minima({**survey, "_design": design}))
+    ):
+        planned = {**design, "standard": True, "minimum_specs": minima, "requires_ssd": True}
+    market = _read(include_market=True, survey={**survey, "_design": planned})
+    if market.platforms is not None:
+        design = planned
+        # Later candidate and quote requests do not carry the initial chat history.
+        design["default_memory"] = not _memory_request(survey)
+    if excluded := survey.get("_conditions", {}).get("exclude"):
+        market = replace(
+            market, parts=[row for row in market.parts if not conditions.matches(row, excluded)]
+        )
+        if market.platforms is not None:
+            allowed = {row["id"] for row in market.parts}
+            market.platforms = [p for p in market.platforms if allowed.issuperset(p.values())]
+    config = {**survey, "_design": design}
+    standard = designer.uses_catalog_rules(config)
     prices = {}
+    game_cards = []
     for row in market.parts:
         role, price = row["category"], row["price"]
+        if standard and role in {"gpu", "storage"} and not designer.catalog_goal(config, row)[0]:
+            continue
+        if standard and role == "gpu" and (example := designer._game_match(config, row)):
+            game_cards.append((price, row["id"], example["chunk_key"]))
         prices[role] = min(prices.get(role, price), price)
-    if market.platform_prices is not None:
-        if not market.platform_prices:
+    if game_cards:
+        # Match the CPU to the same example as the card reserved in the budget.
+        design["game_reference"] = min(game_cards)[2]
+    if market.platforms is not None:
+        if standard:
+            supported = {
+                p["id"]
+                for p in market.parts
+                if p["category"] == "cpu" and designer.catalog_goal(config, p)[0]
+            }
+            market.platforms = [p for p in market.platforms if p["cpu"] in supported]
+        paths = list(_platform_budgets(market, config))
+        if not paths:
             raise InputError(
-                "현재 카탈로그에서 설계 조건과 제조사 지원 자료를 함께 충족하는 CPU·보드·RAM 조합이 없습니다."
+                "설계 조건과 CPU 지원·RAM QVL·냉각 및 장착 근거를 함께 충족하는 조합이 없습니다. "
+                "CPU와 RAM 조건을 조정하거나 판매점에 호환 자료를 요청해 주세요."
             )
-        prices.update(market.platform_prices)
+        design["platforms"] = paths
+        prices.update(min((cost for _, cost in paths), key=lambda cost: sum(cost.values())))
     roles = list(design["reasons"])
     absent = [LABELS[r] for r in roles if r not in prices]
     if absent:
-        raise InputError("판매처에서 가격을 확인할 수 없는 분류입니다. " + ", ".join(absent))
+        raise InputError(
+            "판매처에서 설계 근거와 가격을 함께 확인할 수 없는 분류입니다. " + ", ".join(absent)
+        )
     design["minimum_prices"] = {r: prices[r] for r in roles}
     minimum_total = sum(design["minimum_prices"].values())
-    if market.platform_prices and minimum_total > survey["budget"]:
+    if market.platforms and minimum_total > survey["budget"]:
         raise InputError(
             f"현재 설계의 호환 조합과 나머지 부품의 최저가 합계는 {minimum_total:,}원입니다. "
             "총예산이나 목표 성능을 조정해 주세요."
         )
     locked = {}
     if survey["mode"] == "new" and "gpu" in roles:
-        plan = quote_answers.budget_plan("", survey.get("_history", []), survey["budget"])
-        if amount := plan.get("confirmed_gpu_krw"):
+        if "_conditions" in survey:
+            amount = survey["_conditions"].get("gpu_krw")
+        else:
+            amount = quote_answers.budget_plan(
+                "", survey.get("_history", []), survey["budget"], note=survey.get("problemNote", "")
+            ).get("confirmed_gpu_krw")
+        if amount:
             other_minimum = minimum_total - prices["gpu"]
             if amount < prices["gpu"] or amount + other_minimum > survey["budget"]:
                 raise InputError(
@@ -112,14 +308,15 @@ def plan(survey):
                     f"{other_minimum:,}원을 고려해 그래픽카드 예산이나 총예산을 조정해 주세요."
                 )
             locked["gpu"] = amount
+    design["allocations"] = flow.allocations(
+        survey["budget"], roles, design["weights"], locked, minimums=design["minimum_prices"]
+    )
     survey["_design"] = design
     return {
         "steps": roles,
         "reasons": design["reasons"],
         "criteria": [],
-        "allocations": flow.allocations(
-            survey["budget"], roles, design["weights"], locked, minimums=design["minimum_prices"]
-        ),
+        "allocations": design["allocations"],
     }
 
 
@@ -152,9 +349,11 @@ def _resolve(snapshot, ids):
     return {role: indexed[key] for role, key in ids.items()}
 
 
-def _raw_checks(rows, snapshot):
+def _raw_checks(survey, rows, snapshot):
     ids = {role: row["id"] for role, row in rows.items()}
-    return validate_selection(ids, rows.values(), snapshot.compatibility)
+    return validate_selection(
+        ids, rows.values(), snapshot.compatibility, default_memory=_default_memory(survey)
+    )
 
 
 def _blocking(check):
@@ -162,12 +361,21 @@ def _blocking(check):
         return False
     if check["code"] == "GPU_POWER_CONNECTORS" and check["status"] == "CONDITIONAL":
         return False
-    # The official graph accepts this documented memory operating condition.
-    # Keep the condition visible and require consent at quote approval.
+    # Retain documented conditions for manual review. New build quotes require PASS.
     documented_qvl = (
         check["code"] == "RAM_QVL"
         and check["status"] == "CONDITIONAL"
-        and any(s.get("chunk_key", "").startswith("DB-COMPAT-") for s in check.get("sources", []))
+        and any(
+            s.get("url", "").startswith("https://")
+            and (
+                s.get("chunk_key", "").startswith("DB-COMPAT-")
+                or any(
+                    row["chunk_key"] == s.get("chunk_key") and row["source_url"] == s["url"]
+                    for row in reviewed_documents.memory_tables()
+                )
+            )
+            for s in check.get("sources", [])
+        )
     )
     return not documented_qvl
 
@@ -177,10 +385,20 @@ def _memory_support(checks):
         (
             c["sources"]
             for c in checks
-            if c["code"] == "RAM_QVL" and c["status"] == "CONDITIONAL" and not _blocking(c)
+            if c["code"] == "RAM_QVL"
+            and c["status"] in {"PASS", "CONDITIONAL"}
+            and not _blocking(c)
         ),
         [],
     )
+
+
+def _fit_checks(role, checks):
+    return [
+        {key: check[key] for key in ("code", "status", "message")}
+        for check in checks
+        if role in _CHECK_PARTS.get(check["code"], ())
+    ]
 
 
 def _result(raw):
@@ -205,7 +423,7 @@ def _result(raw):
 
 
 def _evaluate(survey, rows, buy, snapshot, *, run_graph, scope=None):
-    raw = _raw_checks(cooling.check_rows(rows, survey), snapshot)
+    raw = _raw_checks(survey, cooling.check_rows(rows, survey), snapshot)
     if fans := survey.get("_fans"):
         check = cooling.case_fit(rows, fans)
         if run_graph and "case" not in rows and survey["mode"] == "replacement":
@@ -230,6 +448,7 @@ def _evaluate(survey, rows, buy, snapshot, *, run_graph, scope=None):
     if run_graph:
         originals = {r["id"]: r for r in snapshot.parts}
         owned = flow.owned(survey)
+        assembly = _result(raw)["checks"]
         for role in buy:
             if floor_reason := designer.below_minimum(survey, rows[role]):
                 raw.append(
@@ -247,8 +466,9 @@ def _evaluate(survey, rows, buy, snapshot, *, run_graph, scope=None):
                 role,
                 [rows[role]],
                 originals.get(owned.get(role)),
-                selected_cpu=rows.get("cpu"),
-                memory_support={rows[role]["id"]: _memory_support(_result(raw)["checks"])}
+                selected=rows,
+                fit_checks={rows[role]["id"]: _fit_checks(role, assembly)},
+                memory_support={rows[role]["id"]: _memory_support(assembly)}
                 if role == "ram"
                 else None,
             )[0]
@@ -340,12 +560,20 @@ def candidates(
         color, color
     )
     previous = flow.owned(survey).get(role)
+    if (
+        role == "ram"
+        and survey["_design"].get("platforms")
+        and (note := payload.get("note"))
+        and _memory_request({"problemNote": note})
+    ):
+        raise InputError("요청한 메모리 속도는 기본 설정과 별도로 판매점의 확인이 필요합니다.")
+    standard = designer.uses_catalog_rules(survey)
     snapshot = _read(
         category=role,
         part_ids=set(ids.values()) | ({previous} if previous else set()),
         budget=None if role == "cooler" else budget,
         color=color,
-        survey=survey,
+        survey={**survey, "_design": {**survey["_design"], "standard": standard}},
         all_candidates=True,
     )
     known = _resolve(snapshot, ids)
@@ -364,19 +592,36 @@ def candidates(
     passed = []
     reasons = {}
     is_new = survey["mode"] == "new"
-    sort_sales = is_new and not lowest_price
+    sort_sales = is_new and not lowest_price and not standard
     first_model_page = sort_sales and role in {"cpu", "storage"}
     prefer_m2 = role == "storage" and not lowest_price
+    platform_cost = {}
+    if standard and not lowest_price and role in {"cpu", "motherboard", "ram"}:
+        # A cheaper CPU alone can require a more expensive board or memory kit.
+        for path, cost in survey["_design"]["platforms"]:
+            if all(ids.get(k, v) == v for k, v in path.items() if k != role):
+                price = sum(cost.values())
+                platform_cost[path[role]] = min(price, platform_cost.get(path[role], price))
     ordered = sorted(
         snapshot.parts,
         key=lambda r: (
+            not conditions.matches(r, survey.get("_conditions", {}).get("prefer"))
+            if not lowest_price
+            else False,
+            not designer._game_match(survey, r)
+            if standard and not lowest_price and role == "cpu" and r["category"] == "cpu"
+            else False,
+            platform_cost.get(r["id"], 0),
+            not r["specs"].get("directx_12_ultimate_source_url")
+            if standard and not lowest_price and role == "gpu" and "image" in survey["purposes"]
+            else False,
             _storage_group(r) if prefer_m2 else 0,
             -r.get("sold_units", 0) if sort_sales else 0,
             r["price"],
             r["id"],
         ),
     )
-    if not lowest_price and len(ordered) > _FIRST_PAGE_SIZE:
+    if not lowest_price and not standard and len(ordered) > _FIRST_PAGE_SIZE:
         # Give distinct price bands representation before the timed/paged model review.
         eligible_prices = sorted(
             {
@@ -395,7 +640,7 @@ def candidates(
                 bands[band.get(row["price"], 0)].append(row)
             ordered = [row for group in zip_longest(*bands) for row in group if row is not None]
     families = None
-    if role == "gpu" and (is_new or original):
+    if role == "gpu" and not standard and (is_new or original):
         families = designer.screen_gpu_families(
             survey,
             [
@@ -418,7 +663,7 @@ def candidates(
     if explanation is not None:
         explanation.update(category=role, budget=available, color=color, excluded=[])
     coolers = None
-    if is_new and role == "cpu" and "cooler" not in known:
+    if is_new and role == "cpu" and "cooler" not in known and not standard:
         coolers = [
             unit
             for unit in _read(category="cooler", all_candidates=True).parts
@@ -450,7 +695,10 @@ def candidates(
     ):
         # Include both endpoints of any catalog conflict in the lookahead.
         case_catalog = _read(
-            category="case", all_candidates=True, part_ids=[r["id"] for r in snapshot.parts]
+            category="case",
+            all_candidates=True,
+            part_ids=[r["id"] for r in snapshot.parts],
+            survey=survey if standard else None,
         )
         cases = [r for r in case_catalog.parts if r["category"] == "case"]
         fitting_cases = cases
@@ -503,6 +751,28 @@ def candidates(
                 reject(row, floor_reason)
                 rejected += 1
                 continue
+            if (
+                standard
+                and role == "cooler"
+                and not (known.get("cpu") and designer.cooling_evidence(known["cpu"], row))
+            ):
+                reject(row, "해당 CPU와 쿨러의 냉각 근거가 없습니다.")
+                rejected += 1
+                continue
+            if (
+                role in {"cpu", "motherboard", "ram"}
+                and not lowest_price
+                and survey["_design"].get("platforms")
+                and not _affordable_platform(
+                    survey["_design"], {**ids, role: row["id"]}, available - row["price"]
+                )
+            ):
+                reject(
+                    row,
+                    "배정 예산 안에서 제조사 지원 보드·RAM과 냉각·장착 조건을 함께 맞출 수 없습니다.",
+                )
+                rejected += 1
+                continue
             if coolers is not None and not any(
                 (
                     unit["price"] <= survey["budget"] - other_cost - row["price"]
@@ -527,6 +797,21 @@ def candidates(
                 survey, rows, {*buy, role}, snapshot, run_graph=False, scope=role
             )
             unresolved = [c for c in validation["checks"] if _blocking(c)]
+            if (
+                survey["_design"].get("platforms")
+                and role == "ram"
+                and not unresolved
+                and any(
+                    c["code"] == "RAM_QVL" and c["status"] == "CONDITIONAL"
+                    for c in validation["checks"]
+                )
+            ):
+                reject(
+                    row,
+                    "요청한 메모리 설정의 호환 근거가 부족합니다. 기본 속도 구성을 선택하거나 판매점에 설정 확인을 요청해 주세요.",
+                )
+                rejected += 1
+                continue
             if unresolved:
                 if role == "case" and len(unresolved) == 1:
                     check = unresolved[0]
@@ -563,7 +848,7 @@ def candidates(
         cached_before = len(assessments)
         started = monotonic()
         candidates_to_assess = compatible(ordered)
-        if role == "cooler" and not lowest_price:
+        if role == "cooler" and not lowest_price and not standard:
             # Give both cooling methods a place before the result/time limits.
             air = compatible(r for r in ordered if not r["specs"].get("radiator_size_mm"))
             liquid = compatible(r for r in ordered if r["specs"].get("radiator_size_mm"))
@@ -576,7 +861,8 @@ def candidates(
                 role,
                 [r for r, _ in batch],
                 original,
-                selected_cpu=known.get("cpu"),
+                selected=known,
+                fit_checks={r["id"]: _fit_checks(role, v["checks"]) for r, v in batch},
                 memory_support={r["id"]: _memory_support(v["checks"]) for r, v in batch}
                 if role == "ram"
                 else None,
@@ -620,7 +906,10 @@ def candidates(
     sort_label = "예산 내 목표 적합성 · 검색 근거와 호환성 검증"
     if passed and lowest_price:
         sort_label = "예산 조정용 호환 후보 중 낮은 가격순"
-        passed[0].update(recommended=True, reason=sort_label)
+        if survey["_design"].get("platforms"):
+            designer.recommend(survey, role, passed, available)
+        else:
+            passed[0].update(recommended=True, reason=sort_label)
     elif ranked_count < len(passed) and role != "cooler":
         rank_new_candidates()
     fan_options = []
@@ -660,7 +949,12 @@ def candidates(
             if case_obstacle(free_survey, rows):
                 continue
             accepted, why, _ = designer.assess(
-                {**survey, "mode": "new"}, role, [row], None, selected_cpu=cpu
+                {**survey, "mode": "new"},
+                role,
+                [row],
+                None,
+                selected=known,
+                fit_checks={row["id"]: _fit_checks(role, validation["checks"])},
             )[0]
             if accepted:
                 passed = [option for option in passed if option["part"]["part_id"] != row["id"]]
@@ -677,7 +971,7 @@ def candidates(
         if passed:
             indexed = {r["id"]: r for r in snapshot.parts}
             eligible_fans = []
-            for option in passed:
+            for option in [] if standard else passed:
                 unit = option["part"]
                 free_id = (
                     unit["part_id"] if option.get("cooling_mode") in ("bundled", "reuse") else None
@@ -701,7 +995,13 @@ def candidates(
                     ):
                         eligible.append(i)
                 eligible_fans.append(eligible)
-            choice = designer.choose_cooling(survey, known, passed, fan_options, eligible_fans)
+            if standard:
+                source = designer.cooling_evidence(cpu, passed[0]["part"])
+                choice = designer.CoolingChoice(
+                    index=0, reason=source["text"], liquid_alternative=None, additional_fan=None
+                )
+            else:
+                choice = designer.choose_cooling(survey, known, passed, fan_options, eligible_fans)
             for option in passed:
                 option["recommended"] = False
             for pick in (choice, choice.liquid_alternative):
@@ -736,6 +1036,16 @@ def candidates(
             sort_label = "현재 구성에 맞는 CPU 냉각 방식 우선"
     ranked_reasons = sorted(reasons, key=reasons.get, reverse=True)
     criteria = []
+    if passed and not any(o["recommended"] for o in passed):
+        criteria.append(
+            f"{LABELS[role]} 조립 검사를 통과한 후보는 {len(passed)}개지만 용도에 맞는 추천 근거가 부족해 자동 선택을 보류했습니다."
+        )
+        if "gaming" in survey["purposes"] and role in {"cpu", "gpu"}:
+            criteria.append("주로 하는 게임과 그래픽 설정을 알려 주세요.")
+        elif role in {"cpu", "gpu", "storage", "ram"}:
+            criteria.append("주로 쓰는 프로그램과 작업 규모를 알려 주세요.")
+        else:
+            criteria.append("판매점에 선택 부품의 제조사 지원 자료를 요청해 주세요.")
     if not passed:
         if missing_psu_dimensions:
             ranked_reasons = [
@@ -745,6 +1055,10 @@ def candidates(
             criteria.extend(ranked_reasons)
         else:
             criteria.extend(closest_case or ranked_reasons[:3])
+        if not criteria:
+            criteria.append(
+                f"{LABELS[role]}에 배정된 {available:,}원 안에서 조건에 맞는 상품이 없습니다. 예산이나 선택 조건을 조정해 주세요."
+            )
     if note := payload.get("note"):
         criteria.append(f"추가 요청 {note} · 자유 입력 조건은 별도 확인이 필요합니다.")
     if explanation is not None:
@@ -822,6 +1136,8 @@ def rebalance(payload, amount):
             },
             lowest_price=True,
         )["passed"]
+        if survey["_design"].get("platforms"):
+            options = [option for option in options if option["recommended"]]
         if not options:
             continue
         option = min(options, key=lambda option: option["part"]["current_price"])
@@ -862,12 +1178,38 @@ def quote(survey, selected, *, validation_stage=nullcontext):
             if check["code"].startswith(("PREFERENCE_", "PERFORMANCE_")):
                 raise InputError(check["message"])
         raise InputError("예산 또는 호환성 검사를 통과하지 못했습니다.")
+    if survey["_design"].get("platforms"):
+        _require_verified_build(validation)
     items = _purchase_items(survey, rows, buy)
     return {
         "items": items,
         "validation": validation,
         "total_amount": sum(i["unit_price"] * i["quantity"] for i in items),
     }
+
+
+def _require_verified_build(validation):
+    checks = validation["checks"]
+    if (
+        validation["status"] != "PASS"
+        or validation.get("workflow_status") != "completed"
+        or any(c["status"] != "PASS" for c in checks)
+    ):
+        reason = next(
+            (c["message"] for c in checks if c["status"] != "PASS"),
+            "",
+        )
+        raise InputError("조립 조건을 확인한 뒤 견적을 발급할 수 있습니다. " + reason)
+    memory = [c for c in checks if c["code"] == "RAM_QVL"]
+    if len(memory) != 1 or not any(
+        source.get("title", "").strip()
+        and (url := urlsplit(source.get("url", ""))).scheme == "https"
+        and url.hostname
+        and not url.username
+        and not url.password
+        for source in memory[0].get("sources", [])
+    ):
+        raise InputError("메모리 호환 목록 원문을 확인한 뒤 견적을 발급할 수 있습니다.")
 
 
 def _purchase_items(survey, rows, buy):
@@ -923,9 +1265,77 @@ def _compatibility_answer(question, checks, rows):
     return None
 
 
-def chat(question, survey, selected, history, shortlists=None, *, store_policy=None):
+def _candidate_step(survey, shortlists):
+    """Only server-side results shown for the active survey permit a selection."""
+    if not survey or survey.get("_preview") or not shortlists:
+        return None
+    latest = next(reversed(shortlists.values()))
+    return latest.get("category") if latest.get("shown") else None
+
+
+def chat(question, survey, selected, history, shortlists=None, *, store_policy=None, previous=None):
     if not isinstance(question, str) or not question.strip():
         raise InputError("상담 질문을 입력해 주세요.")
+    hint = None
+    if store_policy is None and not advisor.seller_topic(question):
+        selecting = _candidate_step(survey, shortlists) is not None
+        hint = intent.predict(question, history, selecting=selecting)
+    prior = previous if previous is not None else (survey or {}).get("_conditions", {})
+    state = conditions.update(prior, hint, question)
+    if (
+        hint
+        and hint.intent == "recall"
+        and quote_answers.asks_total_budget(question)
+        and (amount := state.get("budget_krw") or (survey or {}).get("budget"))
+    ):
+        return {"text": f"현재 본체 예산은 {amount:,}원입니다.", "sources": []}
+    revision = (
+        quote_answers.redesign_budget(question)
+        if survey
+        and not survey.get("_preview")
+        and store_policy is None
+        and not advisor.seller_topic(question)
+        else None
+    )
+    answer = _chat(
+        question, survey, selected, history, shortlists, store_policy, hint, state, prior
+    )
+    # 재설계 요청은 아직 새 견적이 아니다. 선택한 제품의 유지 여부는 이후 검증에서 결정된다.
+    if (
+        revision
+        and (not hint or hint.intent in {"change", "build"})
+        and state.get("budget_krw", revision) == revision
+        and (
+            re.search(r"[?？]|까요|나요|해도\s*될|알려\s*주", answer["text"])
+            or quote_answers.conflicting_budget(answer["text"], {**state, "budget_krw": revision})
+        )
+    ):
+        answer = {
+            "text": f"본체 예산 {revision:,}원으로 재설계를 요청하셨어요. 새 구성의 가격과 호환성을 다시 확인할게요.",
+            "sources": [],
+        }
+    if (
+        hint
+        and hint.plan
+        and hint.intent in {"build", "upgrade", "change", "what_if", "recall", "recommend"}
+    ):
+        confirmed = {**({"budget_krw": survey["budget"]} if survey else {}), **state}
+        if quote_answers.conflicting_budget(answer.get("text", ""), confirmed):
+            facts = [
+                f"{label} 예산은 {confirmed[key]:,}원입니다."
+                for key, label in (("budget_krw", "본체"), ("gpu_krw", "그래픽카드"))
+                if key in confirmed
+            ]
+            answer = {"text": " ".join(facts) or intent.QUESTIONS["budget"], "sources": []}
+    if state != prior:
+        answer["_conditions"] = state
+        answer.pop("action", None)
+        if survey and not survey.get("_preview") and not revision:
+            answer["text"] += "\n변경한 조건은 설문을 확인하고 다시 설계하면 반영됩니다."
+    return answer
+
+
+def _chat(question, survey, selected, history, shortlists, store_policy, hint, state, prior):
     context = {}
     preview = bool(survey and survey.get("_preview"))
     if survey:
@@ -938,13 +1348,26 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
         return advisor.advise(question, {**context, "store_policy": store_policy}, history)
     if advisor.seller_topic(question):
         return advisor.advise(question, context, history)
-    if recall := quote_answers.recalled_budget(question, history, context.get("budget_krw")):
+    if state:
+        context["customer_conditions"] = state
+    if hint or intent.enabled():
+        context["_hint"] = hint
+    if hint and hint.intent == "what_if" and hint.plan:
+        context["scenario"] = hint.plan.model_dump(
+            include={"trial_budget_krw", "trial_gpu_krw"}, exclude_none=True
+        )
+    note = (survey or {}).get("problemNote", "")
+    if recall := quote_answers.recalled_budget(
+        question, history, context.get("budget_krw"), note=note
+    ):
         return {"text": recall, "sources": []}
-    if preview and (answer := quote_answers.survey_answer(question, survey["budget"], history)):
+    if preview and (
+        answer := quote_answers.survey_answer(question, survey["budget"], history, note=note)
+    ):
         return {"text": answer, "sources": []}
     asks_progress = survey and quote_answers.asks_for_progress(question)
-    shortlist = next(reversed(shortlists.values())) if shortlists else {}
-    can_apply = bool(survey and not preview and shortlist.get("shown"))
+    candidate_step = _candidate_step(survey, shortlists)
+    can_apply = candidate_step is not None
     # In an explicit switch the destination, not the previously selected brand, is the filter.
     brand = r"인텔|intel|AMD|에이엠디"
     switch = re.fullmatch(
@@ -955,10 +1378,11 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
         re.IGNORECASE,
     )
     filters = {}
-    if switch and not preview:
+    allow_preference = not preview and not (hint and hint.intent in {"what_if", "recall", "change"})
+    if allow_preference and switch:
         filters["cpu"] = "Intel" if switch["target"].lower() in {"intel", "인텔"} else "AMD"
     elif (
-        not preview
+        allow_preference
         and not quote_answers.hypothetical(question)
         and (can_apply or not asks_progress)
         and designer.enabled()
@@ -976,14 +1400,15 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
             "비교·정보 질문, 조건 변경, 부정·가정·인용, 저장·결제 요청이나 불분명한 의도는 false다.",
             {
                 "question": question,
-                **context,
+                **{k: v for k, v in context.items() if k != "_hint"},
                 "history": history,
-                "candidate_step": shortlist.get("category") if can_apply else None,
+                "candidate_step": candidate_step,
                 "preferences": (survey or {}).get("_preferences", {}),
             },
         )
         if (
             can_apply
+            and (not hint or hint.intent == "accept")
             and preference.apply_recommended_build
             and not preference.category
             and not preference.clarification.strip()
@@ -1004,6 +1429,13 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
             and preference.requirement.strip()
         ):
             filters[preference.category] = preference.requirement
+    # Give the local writer the server's actual changes, separate from the
+    # transcript and the customer's hypothetical alternatives. Never persist this diff.
+    if state != prior and advisor.provider() == intent.LOCAL:
+        context["condition_update"] = {
+            "before": {k: v for k, v in prior.items() if state.get(k) != v},
+            "after": {k: v for k, v in state.items() if prior.get(k) != v},
+        }
     if asks_progress:
         if preview:
             context["quote_progress"] = {"survey_only": True}
@@ -1026,7 +1458,7 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
         ids, buy = _ids(survey, selected)
         snapshot = _read(part_ids=ids.values())
         rows = _resolve(snapshot, ids)
-        checks = _raw_checks(cooling.check_rows(rows, survey), snapshot)
+        checks = _raw_checks(survey, cooling.check_rows(rows, survey), snapshot)
         if survey.get("_fans"):
             checks.append(cooling.case_fit(rows, survey["_fans"]))
         if answer := _compatibility_answer(question, checks, rows):
