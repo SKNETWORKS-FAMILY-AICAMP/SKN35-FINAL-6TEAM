@@ -104,6 +104,14 @@
 - 막는 곳은 `ChatPanel` 한 곳입니다(`spokenConfirm.ts`). 화면 명령과 정규식(`screenCommands.ts`)은 그대로 씁니다.
 - 버린 안: 화면마다 확인을 넣기. 말로 승인과 결제를 받는 화면이 PC와 가구에 넷이라 같은 규칙을 네 번 써야 하고, 새 화면이 생기면 빠뜨리기 쉽습니다.
 
+### 14. 말 끝 판정은 Chrome 의 말 끝 신호(speechend)를 기다리지 않는다
+
+- 연속 받아쓰기(continuous)에서 Chrome 은 speechstart 를 세션에 한 번 주고, speechend 는 소리 받기를 마칠 때만 줍니다. 엔진이 말이 끝났다고 알리거나, 그 설정을 쓰는 엔진이면 조용히 15초가 지났을 때입니다(Chromium `content/browser/speech/speech_recognizer_impl.cc`의 `DetectEndOfSpeech`, `StopCaptureAndWaitForResult`).
+- 그전에는 speechstart 뒤 speechend 가 올 때까지 확정 글이 와도 규칙 대기를 시작하지 않았습니다. 실제 마이크로 써 보면 조용한 곳에서도 말을 마치고 한참 뒤에야 보내거나 보내지 않았습니다.
+- 이제 말하는 중인지는 잠정 글로 봅니다. 잠정 글이 있으면 말하는 중이고, 들은 글이 다 확정되면 멈춘 것으로 보고 규칙 대기(8절)를 셉니다. 확정 뒤 이어 말하면 잠정 글이 다시 와서 기다림이 지워집니다.
+- B4(`?eot=b`)가 일찍 멈추지 않는 말(이어질 조짐)도 이 경로를 탑니다.
+- 시험의 가짜 받아쓰기는 speechstart, speechend 를 보내지 않아서 e2e 가 이 문제를 잡지 못했습니다. 단위 시험은 연속 모드 순서(speechend 없음)로 씁니다.
+
 ## 방식별 비교
 
 | 방식 | 모델명 일치(직접 쓴 변형) | 모델명 일치(보류 합성음, 힌트 있음) | 처리 시간 | 턴당 LLM 호출 | 유지보수 |

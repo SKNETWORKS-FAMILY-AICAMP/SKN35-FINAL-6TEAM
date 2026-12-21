@@ -106,8 +106,8 @@ describe("voiceReducer", () => {
     expect(state.turnId).toBe(1);
   });
 
-  // 연속 받아쓰기의 Chrome 은 speechstart 를 세션에서 한 번 주고, speechend 는 조용히 15초가 지나
-  // 세션이 끝날 때만 줍니다. 그래서 아래 시험들은 speechend 없이 말 끝이 정해지는지 봅니다.
+  // 연속 받아쓰기의 Chrome 은 speechstart 를 세션에 한 번 주고, speechend 는 소리 받기를 마칠 때만
+  // 줍니다(DECISIONS 14절). 그래서 아래 시험들은 speechend 없이 말 끝이 정해지는지 봅니다.
   it("ends the turn from the finalized text without waiting for Chrome's speech end", () => {
     let state = listening();
     state = voiceReducer(state, {
