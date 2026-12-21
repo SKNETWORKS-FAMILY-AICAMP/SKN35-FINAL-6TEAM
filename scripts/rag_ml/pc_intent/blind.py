@@ -9,6 +9,7 @@ from http.client import HTTPException
 from pathlib import Path
 from unittest.mock import patch
 
+from app.core.config import REPO_ROOT
 from app.domains.hardware.pc_consultation import advisor, intent
 from prepare_v2 import InputIndex
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
@@ -17,7 +18,17 @@ from serve_intent import DATASETS
 
 BANK = Path(__file__).with_name("blind.jsonl")
 OUTPUT = DATA.parent / "demo"
+REPORTS = REPO_ROOT / "docs/김경민/파인튜닝데이터/상담평가/PC"
 RUN = TypeAdapter(intent.Identity)
+
+
+def write_report(run, filename, text):
+    """공유할 Markdown만 저장하고 예측과 호출 기록은 로컬에 둔다."""
+    path = REPORTS / RUN.validate_python(run) / filename
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("x", encoding="utf8", newline="\n") as file:
+        file.write(text)
+    return path
 
 
 class Worker(BaseModel):
@@ -252,10 +263,7 @@ def main():
         for run in (first, last)
     ]
     report = comparison(rows, *records, first, last)
-    path = OUTPUT / last / "v1-final.md"
-    with path.open("x", encoding="utf8") as file:
-        file.write(report)
-    print(path)
+    print(write_report(last, "v1-final.md", report))
 
 
 if __name__ == "__main__":

@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 with patch.object(sys, "path", [str(Path(__file__).resolve().parents[3]), *sys.path]):
+    import blind
     from blind import Worker
 
     import compare_pc as compare
@@ -120,13 +121,18 @@ class CompareTests(unittest.TestCase):
         for output, success in zip(outputs, (True, False), strict=True):
             events = (output / "events.jsonl").read_text("utf8").splitlines()
             self.assertEqual(json.loads(events[-1])["checks_passed"], success)
-            self.assertIn("견적 통과 6/6", (output / "report.md").read_text("utf8"))
+            report = self.reports / worker.model / f"review-{output.name}.md"
+            self.assertIn("견적 통과 6/6", report.read_text("utf8"))
+            self.assertFalse((output / "report.md").exists())
+        self.assertFalse(list(self.reports.rglob("*.jsonl")))
 
     def setUp(self):
         enter = self.enterContext
         enter(redirect_stdout(io.StringIO()))
         enter(redirect_stderr(io.StringIO()))
         root = Path(enter(tempfile.TemporaryDirectory()))
+        self.reports = root / "docs"
+        enter(patch.object(blind, "REPORTS", self.reports))
         self.folder = root / "intent-v4/runs/pc-v4"
         self.folder.mkdir(parents=True)
         for name in (
@@ -197,9 +203,10 @@ class CompareTests(unittest.TestCase):
     def results(self):
         (output,) = (self.folder / "comparisons").iterdir()
         rows = (output / "events.jsonl").read_text("utf8").splitlines()
-        return (output / "report.md").read_text("utf8"), [
-            json.loads(row) for row in rows
-        ]
+        report = self.reports / RUN / f"comparison-{output.name}.md"
+        self.assertFalse((output / "report.md").exists())
+        self.assertFalse(list(self.reports.rglob("*.jsonl")))
+        return report.read_text("utf8"), [json.loads(row) for row in rows]
 
     def test_same_six_cases_and_worker_cleanup(self):
         self.listen.side_effect = [False, True]

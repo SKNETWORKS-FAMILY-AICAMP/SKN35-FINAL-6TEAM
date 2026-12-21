@@ -117,18 +117,22 @@ class BlindTests(unittest.TestCase):
     def test_cli_creates_only_requested_comparison_and_preserves_files(self):
         with (
             TemporaryDirectory() as temp,
-            patch.object(blind, "OUTPUT", Path(temp)),
+            patch.object(blind, "OUTPUT", Path(temp) / "var"),
+            patch.object(blind, "REPORTS", Path(temp) / "docs"),
             patch.object(sys, "argv", ["blind", "--compare", self.first, self.last]),
         ):
             for name in (self.first, self.last):
-                folder = Path(temp) / name
+                folder = blind.OUTPUT / name
                 folder.mkdir(parents=True)
                 (folder / "blind.json").write_text(
                     json.dumps(record(self.rows, name, {0})), encoding="utf8"
                 )
             blind.main()
-            report = Path(temp) / self.last / "v1-final.md"
+            report = blind.REPORTS / self.last / "v1-final.md"
             self.assertIn(self.first, report.read_text("utf8"))
+            self.assertNotIn(b"\r", report.read_bytes())
+            self.assertEqual(list(blind.REPORTS.rglob("*.*")), [report])
+            self.assertFalse(list(blind.OUTPUT.rglob("*.md")))
             with self.assertRaises(FileExistsError):
                 blind.main()
 

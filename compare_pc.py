@@ -21,7 +21,7 @@ import catalog_benchmark as bench
 import demo
 import evaluate_local
 import serve_intent
-from blind import RUN, identify, local_env
+from blind import RUN, identify, local_env, write_report
 from run import EXTRA_VALIDATIONS, dumps, unique_fields
 
 MODES = {"local": "로컬", "openai": "OpenAI", "hybrid": "혼합"}
@@ -161,7 +161,7 @@ def compare(worker, cases, limit, output):
     summaries = {}
     remaining = limit
     status = "비교 중단"
-    print(f"저장 위치 {output}", flush=True)
+    print(f"로컬 실행 기록 {output}", flush=True)
     with (output / "events.jsonl").open("x", encoding="utf8") as log:
 
         def record(**event):
@@ -213,8 +213,7 @@ def compare(worker, cases, limit, output):
                 status = "비교 완료"
         finally:
             table = report(worker, cases, records, summaries, limit, status)
-            path = output / "report.md"
-            path.write_text(table, encoding="utf8")
+            path = write_report(worker.model, f"comparison-{output.name}.md", table)
             print(f"\n{table}\n결과표 {path}", flush=True)
     return status == "비교 완료" and all(
         s["completed"] == len(cases) for s in summaries.values()
@@ -338,11 +337,15 @@ def review(worker, surveys, chats, output):
         if identify(worker.model) != worker:
             raise ValueError("검수 중 워커가 변경됐습니다.")
         note(
-            "세부 오답과 실패 단계는 events.jsonl에 기록했습니다. 의도 정확도는 별도 측정값입니다."
+            f"세부 오답과 실패 단계는 실행 PC의 {output.name}/events.jsonl에 기록했습니다."
         )
+        note("의도 정확도는 별도 측정값입니다.")
         note(f"호출·검색·시연 검사 결과 {'PASS' if ok else 'FAIL'}")
         record({"completed": True, "checks_passed": ok})
-    (output / "report.md").write_text("\n".join(lines) + "\n", encoding="utf8")
+    path = write_report(
+        worker.model, f"review-{output.name}.md", "\n".join(lines) + "\n"
+    )
+    print(f"결과표 {path}", flush=True)
     return ok
 
 

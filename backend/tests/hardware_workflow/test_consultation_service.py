@@ -1,6 +1,6 @@
 """Exercise the client-facing consultation using isolated, explicitly marked test records."""
 
-from unittest.mock import Mock
+from unittest.mock import Mock, create_autospec
 
 import pytest
 
@@ -170,7 +170,7 @@ def test_initial_survey_uses_explicit_gpu_limit_and_augmented_search(shop, monke
     questions = []
     monkeypatch.setattr(designer, "documents", lambda text: questions.append(text) or [])
     hint = intent.Hint(intent="build", ask=None, query="배틀그라운드 QHD 60fps")
-    monkeypatch.setattr(intent, "predict", lambda *_: hint)
+    monkeypatch.setattr(intent, "predict", create_autospec(intent.predict, return_value=hint))
     note = "총예산 150만원, GPU 예산 50만으로 확정. 배그용 PC 맞춰줘"
     survey = {**SURVEY, "problemNote": note, "budget": 1500000, "_history": []}
     allocations = service.plan(survey)["allocations"]

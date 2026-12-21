@@ -8,9 +8,11 @@
 Windows에서는 PowerShell을, 맥북에서는 터미널(zsh)을 사용합니다. 따로 안내한 경우를 제외하고 모든 명령은 **저장소 루트**에서 실행하세요.
 VS Code에서 `MACBOOK_RUNPOD.md`를 열고 `⌘ + Shift + V`를 누르면 미리보기로 읽을 수 있습니다.
 
+**평가 결과만 확인할 때**는 [V5 최종 시험 보고서](docs/김경민/파인튜닝데이터/상담평가/PC/v5/pc-v5/test-report.md)와 [V1·V5 블라인드 비교표](docs/김경민/파인튜닝데이터/상담평가/PC/v5/pc-v5/v1-final.md)를 열면 됩니다. ZIP이나 GPU가 필요 없습니다. 두 시험은 이미 완료했습니다.
+
 | 순서 | 기기 | 할 일 | GPU 과금 |
 |---|---|---|---|
-| [1](#1-windows에서-코드와-안내서-푸시) | Windows | 코드와 안내서 6개 푸시 | 없음 |
+| [1](#1-windows에서-코드와-안내서-푸시) | Windows | 코드와 안내서, 평가 보고서 공유 | 없음 |
 | [2](#2-windows에서-배포-zip-챙기기) | Windows → 맥북 | V5 ZIP 하나 별도 전송 | 없음 |
 | [3](#3-맥북에서-코드-받기) | 맥북 | 브랜치 받기 | 없음 |
 | [4](#4-맥북-개발-환경) | 맥북 | Python 및 프런트엔드 준비 | 없음 |
@@ -36,6 +38,8 @@ Git 작업은 사용자가 직접 실행합니다. 현재 브랜치는 [interior
 | [serve_intent.py](scripts/rag_ml/pc_intent/serve_intent.py) | 데스크톱과 Pod에서 공통으로 쓰는 추론 코드 |
 | [test_runpod_pc.py](scripts/rag_ml/pc_intent/test_runpod_pc.py) | 오프라인 연동 테스트 |
 | [RUNPOD.md](scripts/rag_ml/pc_intent/RUNPOD.md) | 배포 도구 사용법과 실행 조건 |
+| [PC 평가 안내](scripts/rag_ml/pc_intent/README.md)와 관련 코드·테스트 | 검수 및 비교 보고서의 저장 경로와 확인 방법 |
+| [V5 보고서 폴더](docs/김경민/파인튜닝데이터/상담평가/PC/v5/pc-v5/) | 최종 시험과 블라인드 비교 결과 |
 
 ### 브랜치와 기존 작업 확인
 
@@ -57,13 +61,21 @@ $files = @(
     'scripts/rag_ml/pc_intent/serve_intent.py'
     'scripts/rag_ml/pc_intent/test_runpod_pc.py'
     'scripts/rag_ml/pc_intent/RUNPOD.md'
+    'compare_pc.py'
+    'scripts/rag_ml/pc_intent/README.md'
+    'scripts/rag_ml/pc_intent/blind.py'
+    'scripts/rag_ml/pc_intent/test_compare_pc.py'
+    'scripts/rag_ml/pc_intent/test_demo.py'
+    'backend/tests/hardware_workflow/test_consultation_service.py'
+    'docs/김경민/파인튜닝데이터/상담평가/PC/v5/pc-v5/test-report.md'
+    'docs/김경민/파인튜닝데이터/상담평가/PC/v5/pc-v5/v1-final.md'
 )
 git add -- $files
 git diff --cached --name-only
 git diff --cached --check
 ```
 
-처음 올린다면 위 6개가 보여야 합니다. 먼저 커밋한 파일은 변경 목록에 다시 나오지 않습니다.
+위 목록에서 이번에 변경한 파일과 새 보고서가 포함됐는지 확인하세요. 먼저 커밋한 파일은 변경 목록에 다시 나오지 않습니다.
 `.env`, `var/`, 키 파일이나 다른 작업이 섞여 있지 않고 마지막 검사에 오류가 없으면 진행하세요.
 
 ```powershell
@@ -533,6 +545,7 @@ BUILDWISE 프로젝트의 PC 상담 모델 개발을 이어서 진행해 줘.
 
 Windows 데스크톱에서 Llama 3.1 8B Instruct NF4 기반 PC 상담 V5 QLoRA 학습을 완료했어.
 학습 데이터는 10,567건이고 실행 이름은 v5/pc-v5야.
+최종 시험 164건과 V1·V5 블라인드 비교 42건은 완료했어. 공유 보고서는 docs/김경민/파인튜닝데이터/상담평가/PC/<버전>/<실행명>/에 저장하고 원본 예측과 로그는 var/에 보관해 줘.
 기존 RunPod RTX 4090과 SSH 터널을 사용해 맥북에서 모델을 호출하는 코드를 준비했어.
 
 먼저 다음 파일을 읽어 줘.
@@ -540,6 +553,7 @@ Windows 데스크톱에서 Llama 3.1 8B Instruct NF4 기반 PC 상담 V5 QLoRA �
 - MACBOOK_RUNPOD.md
 - scripts/rag_ml/pc_intent/RUNPOD.md
 - scripts/rag_ml/pc_intent/README.md
+- docs/김경민/파인튜닝데이터/상담평가/PC/v5/pc-v5/test-report.md
 - scripts/rag_ml/pc_intent/runpod_pc.py
 - scripts/rag_ml/pc_intent/runpod_worker.py
 - scripts/rag_ml/pc_intent/serve_intent.py
