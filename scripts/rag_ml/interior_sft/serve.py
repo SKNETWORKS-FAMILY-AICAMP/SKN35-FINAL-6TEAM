@@ -1,15 +1,14 @@
-"""Loopback-only worker for the furniture API. Logs contain counters and weight hashes."""
+"""Loopback-only consultation worker. Logs contain counters and weight hashes."""
 
 import argparse
 import hashlib
 import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from peft import PeftModel
-from runtime import REV, ROOT, generate, load_model, load_tokenizer, messages
-
 
 def consultation_messages(data):
+    from runtime import messages
+
     if data.get("task") == "recommendation_intent":
         context = {key: data[key] for key in ("question", "history", "wanted")}
         return [
@@ -47,10 +46,15 @@ def consultation_messages(data):
 
 
 def answer(model, tokenizer, data):
+    from runtime import generate
+
     return generate(model, tokenizer, consultation_messages(data))
 
 
 def main():
+    from peft import PeftModel
+    from runtime import REV, ROOT, load_model, load_tokenizer
+
     p = argparse.ArgumentParser()
     p.add_argument("--run", default="epoch1")
     args = p.parse_args()
@@ -74,7 +78,7 @@ def main():
     serve_local(generate_reply, run / "inference.jsonl")
 
 
-def serve_local(generate_reply, trace):
+def serve_local(generate_reply, trace, *, port=18761):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -104,7 +108,7 @@ def serve_local(generate_reply, trace):
                         ),
                         file=stream,
                     )
-            except ValueError, KeyError, TypeError, RuntimeError:
+            except (ValueError, KeyError, TypeError, RuntimeError):
                 self.send_error(422)
                 return
             self.send_response(200)
@@ -113,8 +117,8 @@ def serve_local(generate_reply, trace):
             self.end_headers()
             self.wfile.write(body)
 
-    with HTTPServer(("127.0.0.1", 18761), Handler) as server:
-        print("Ready on 127.0.0.1:18761", flush=True)
+    with HTTPServer(("127.0.0.1", port), Handler) as server:
+        print(f"Ready on 127.0.0.1:{port}", flush=True)
         server.serve_forever()
 
 

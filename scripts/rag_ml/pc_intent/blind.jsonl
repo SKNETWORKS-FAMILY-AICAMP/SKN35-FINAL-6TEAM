@@ -1,0 +1,42 @@
+{"group":"blind-001","turns":["원격 수업용으로 새 데스크톱 주문하려고요. 책상에 화면은 있어서 본체만 113만 원 잡았습니다."],"target":{"intent":"build","uses":["온라인 수업"],"scope":"tower","budget_krw":1130000}}
+{"group":"blind-002","turns":["배그 방송할 새 조립컴 보고 왔어요.","어느 정도 생각하세요?","방송은 다른 기계로 할 거고요. 게임용 본체만 246만 원, QHD에서 144프레임이에요."],"target":{"intent":"build","uses":["배틀그라운드"],"scope":"tower","budget_krw":2460000,"resolution":"QHD","fps":144}}
+{"group":"blind-003","turns":["건축 사무실에 캐드 돌릴 컴퓨터를 처음 들이려는데요.","예산 범위가 어떻게 되세요?","모니터까지 합해서 이백삼십만 원이요."],"target":{"intent":"build","uses":["CAD"],"scope":"with_monitor","budget_krw":2300000}}
+{"group":"blind-004","turns":["지금 쓰는 컴퓨터에 저장 공간만 늘려 주세요. 사진 보정용이고 SSD에 십칠만 원까지 가능해요."],"target":{"intent":"upgrade","uses":["사진 보정"],"budget_krw":170000,"items":["SSD"]}}
+{"group":"blind-005","turns":["롤 하다가 버벅여서 부품 하나만 교체할래요.","바꾸려는 부품이 정해졌나요?","글카요. 34만 원까지만 쓸게요."],"target":{"intent":"upgrade","uses":["리그 오브 레전드"],"items":["그래픽카드"],"gpu_krw":340000}}
+{"group":"blind-006","turns":["장착된 메모리는 다 빼고 새 램으로 교체하고 싶어요. 주로 영상 편집합니다."],"target":{"intent":"upgrade","uses":["영상 편집"],"items":["메모리"],"ask":"budget"}}
+{"group":"blind-007","turns":["본체 예산은 221만 원으로 하고 SSD와 파워는 옮겨 써요.","두 부품을 가져오시나요?","파워는 동생이 가져가서 빼야겠어요. SSD 하나만 이사시켜 주세요."],"target":{"intent":"change","scope":"tower","budget_krw":2210000,"keep":["SSD"]}}
+{"group":"blind-008","turns":["그래픽카드에 73만 원 잡고 전체 한도는 268만 원이에요.","예산을 조정할까요?","총액은 놔두고 그래픽카드에 67만 원만 배정해 주세요."],"target":{"intent":"change","budget_krw":2680000,"gpu_krw":670000}}
+{"group":"blind-009","turns":["인텔은 싫고 흰색이 좋아요.","다른 제약도 있나요?","소음이 적으면 좋겠어요.","색과 제조사도 그대로인가요?","인텔도 괜찮아요. 흰색에 저소음만 지켜 주세요."],"target":{"intent":"change","prefer":["화이트","저소음"]}}
+{"group":"blind-010","turns":["영상 편집용 본체는 294만 원이 상한입니다.","이대로 구성할까요?","아직 수정하지 마시고, 253만원이면 뭐가 빠지는지만 볼래요."],"target":{"intent":"what_if","uses":["영상 편집"],"scope":"tower","budget_krw":2940000,"trial_budget_krw":2530000}}
+{"group":"blind-011","turns":["전체 219만 원 중 그래픽카드에 58만 원을 쓰겠습니다.","그 배분으로 정할까요?","네, 그대로 기억해 주세요.","기억했어요.","만약 글카만 69만 원으로 잡는다면 다른 데서 얼마나 덜 써야 해요?"],"target":{"intent":"what_if","budget_krw":2190000,"gpu_krw":580000,"trial_gpu_krw":690000}}
+{"group":"blind-012","turns":["본체에 백육십만 원을 쓴다고 가정하면 포토샵 작업용으로 충분할지 궁금하네요."],"target":{"intent":"what_if","scope":"tower","uses":["포토샵"],"trial_budget_krw":1600000}}
+{"group":"blind-013","turns":["파워하고 케이스는 집에 있는 걸 가져올게요.","재사용 부품 두 가지로 기록했어요.","제가 따로 챙겨 오기로 한 게 뭐뭐였죠?"],"target":{"intent":"recall","keep":["파워","케이스"]}}
+{"group":"blind-014","turns":["총예산은 192만 원으로 확정할게요.","어떤 점이 더 궁금하세요?","213만 원인 경우도 한번 가정해 봐요.","두 안을 비교했어요.","실제로 정해 둔 금액은 얼마였나요?"],"target":{"intent":"recall","budget_krw":1920000}}
+{"group":"blind-015","turns":["QHD 180Hz 모니터에 게임은 90fps만 나오면 돼요.","목표를 적어뒀습니다.","아까 제가 말씀드린 화면이랑 게임 목표 다시 읽어 주세요."],"target":{"intent":"recall","resolution":"QHD","hz":180,"fps":90}}
+{"group":"blind-016","turns":["본체만 183만 원에 코딩용으로 부탁해요.","한 가지 조합을 추천드렸습니다.","나머지도 방금 제안하신 구성 그대로 선택하죠."],"target":{"intent":"accept","budget_krw":1830000,"scope":"tower","uses":["코딩"]}}
+{"group":"blind-017","turns":["검은색으로 조립하고 싶어요.","검은색 추천안이 하나 완성됐어요.","지금 보여주신 그 세트로 정했습니다."],"target":{"intent":"accept","prefer":["블랙"]}}
+{"group":"blind-018","turns":["그래픽카드는 RX 7600으로 소개해 주셨죠?","네, 그 제품으로 선택할까요?","그걸로 결정했어요. 견적에 넣어 주세요."],"target":{"intent":"accept","items":["RX 7600"]}}
+{"group":"blind-019","turns":["앞에서 봤던 걸로 주세요. 모델명은 기억 안 나요."],"target":{"intent":"unclear","ask":"reference"}}
+{"group":"blind-020","turns":["사무용 본체 127만 원 생각해요.","어떤 부품이 더 궁금하세요?","아까 말한 둘 중 덜 시끄러운 걸 넣을래요."],"target":{"intent":"unclear","budget_krw":1270000,"scope":"tower","uses":["사무"],"ask":"reference"}}
+{"group":"blind-021","turns":["다른 매장에서 보여준 두 번째 걸로 바꿔 줘요."],"target":{"intent":"unclear","ask":"reference"}}
+{"group":"blind-022","turns":["영상 자막 편집에 쓸 SSD를 골라 주세요. 23만 원까지만요."],"target":{"intent":"recommend","uses":["영상 편집"],"items":["SSD"],"budget_krw":230000}}
+{"group":"blind-023","turns":["어머니가 주식 보실 모니터 하나 골라 드리려고요.","얼마 선에서 찾아볼까요?","이십팔만 원을 넘지 않는 걸로 추천 부탁해요."],"target":{"intent":"recommend","uses":["주식"],"items":["모니터"],"budget_krw":280000}}
+{"group":"blind-024","turns":["블렌더 작업에 쓸 그래픽카드 중 어떤 게 나을까요? 예산은 아직 못 정했어요."],"target":{"intent":"recommend","uses":["블렌더"],"items":["그래픽카드"],"ask":"budget"}}
+{"group":"blind-025","turns":["RTX 4070 SUPER하고 RX 7800 XT를 다빈치 리졸브 기준으로 비교해 줘요."],"target":{"intent":"compare","items":["RTX 4070 SUPER","RX 7800 XT"],"uses":["다빈치 리졸브"]}}
+{"group":"blind-026","turns":["SSD는 두 종류가 있던데요.","어떤 두 제품인가요?","SN850X랑 990 PRO요. 발열 차이가 큰가요?"],"target":{"intent":"compare","items":["SN850X","990 PRO"]}}
+{"group":"blind-027","turns":["코딩하면서 가상 머신을 돌립니다.","CPU 후보는 어떤 게 있나요?","Ryzen 7 7700, Ryzen 9 7900 중 이 작업에 뭐가 더 나을지 비교해 주세요."],"target":{"intent":"compare","uses":["코딩","가상 머신"],"items":["Ryzen 7 7700","Ryzen 9 7900"]}}
+{"group":"blind-028","turns":["제가 갖고 있는 B550 보드에 Ryzen 7 5700X3D를 꽂아도 되는지 봐주세요."],"target":{"intent":"compatibility","items":["B550","Ryzen 7 5700X3D"],"keep":["B550"]}}
+{"group":"blind-029","turns":["보드는 B760M이고 메모리는 DDR4예요.","무엇을 확인해 드릴까요?","이 둘을 같이 장착 가능한지만 알려주세요."],"target":{"intent":"compatibility","items":["B760M","DDR4"]}}
+{"group":"blind-030","turns":["NH-D15를 H510 케이스에 달면 옆판 닫히는 데 지장 없나요?"],"target":{"intent":"compatibility","items":["NH-D15","H510"]}}
+{"group":"blind-031","turns":["RX 7700 XT에 들어간 비디오 메모리가 몇 기가인지 알려줘요."],"target":{"intent":"spec","items":["RX 7700 XT"]}}
+{"group":"blind-032","turns":["요즘 보고 있는 게 980 PRO입니다.","어떤 정보를 찾으시나요?","그 저장장치가 쓰는 인터페이스 규격이 뭔가요?"],"target":{"intent":"spec","items":["980 PRO"]}}
+{"group":"blind-033","turns":["CPU는 Ryzen 5 7600이랑 Ryzen 7 7700 중 고민이에요.","어느 쪽을 먼저 볼까요?","뒤에 말한 모델의 코어 수만 설명 부탁합니다."],"target":{"intent":"spec","items":["Ryzen 7 7700"]}}
+{"group":"blind-034","turns":["세일 때 42만원에 팔던 RTX 4060이 지금은 얼마예요?"],"target":{"intent":"price","items":["RTX 4060"]}}
+{"group":"blind-035","turns":["파워는 RM850x를 보고 있어요.","재고를 확인할까요?","아니요, 오늘 판매가만 궁금해요."],"target":{"intent":"price","items":["RM850x"]}}
+{"group":"blind-036","turns":["KC3000 2TB 하나 주문할 경우 제품값이 얼마 붙는지 알려주세요."],"target":{"intent":"price","items":["KC3000 2TB"]}}
+{"group":"blind-037","turns":["이번 주말에 방문해서 i5-14600K를 바로 받아갈 수 있을까요? 남은 수량이 궁금해요."],"target":{"intent":"stock","items":["i5-14600K"]}}
+{"group":"blind-038","turns":["케이스는 H7 Flow를 찾고 있습니다.","어떤 색을 원하세요?","흰색으로 바로 출고 가능한 물량 있나요?"],"target":{"intent":"stock","items":["H7 Flow"],"prefer":["화이트"]}}
+{"group":"blind-039","turns":["매장에 남아 있는 990 EVO가 두 개 이상인가요?"],"target":{"intent":"stock","items":["990 EVO"]}}
+{"group":"blind-040","turns":["어제 받은 SSD가 장치 목록에 안 떠요. 점검은 어디로 접수하죠?"],"target":{"intent":"support","items":["SSD"]}}
+{"group":"blind-041","turns":["구입한 RTX 4070이 부팅 때마다 화면이 깨집니다.","어떤 도움이 필요하신가요?","보증 수리 신청 절차를 알려 주세요."],"target":{"intent":"support","items":["RTX 4070"]}}
+{"group":"blind-042","turns":["케이스 팬이 돌다 멈추는데 무상으로 수리 요청할 수 있나요?"],"target":{"intent":"support","items":["케이스 팬"]}}

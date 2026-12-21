@@ -67,6 +67,20 @@
     "checked_on": "2026-12-02"
   },
   {
+    "chunk_key": "PCREF:ADOBE:PHOTOSHOP:REQUIREMENTS",
+    "title": "Adobe Photoshop 데스크톱 · Windows 이미지 편집 사양",
+    "source_url": "https://helpx.adobe.com/photoshop/desktop/get-started/technical-requirements-installation/adobe-photoshop-on-desktop-technical-requirements.html",
+    "url": "https://helpx.adobe.com/photoshop/desktop/get-started/technical-requirements-installation/adobe-photoshop-on-desktop-technical-requirements.html",
+    "document_hash": "c7e2562bbea4a1e7e71592f24b218429ea9fcb1bc7a3796ccbf2e95015ede4fd",
+    "text": "Adobe Photoshop의 Windows 데스크톱 사양에는 멀티코어 CPU, RAM 최소 8GB와 권장 16GB 이상, DirectX 12 기능 수준 12_0 이상의 GPU가 제시된다. 4K 이상 디스플레이에는 GPU 메모리 4GB를 권장한다. 앱 설치용으로 빠른 내장 SSD를 권장한다.",
+    "publisher": "Adobe",
+    "model": "Adobe Photoshop Desktop",
+    "topic": "editing",
+    "platform": "windows",
+    "aliases": ["Adobe Photoshop", "Photoshop", "어도비 포토샵", "포토샵"],
+    "checked_on": "2026-12-18"
+  },
+  {
     "chunk_key": "PCREF:ADOBE:PREMIERE-27:REQUIREMENTS",
     "title": "Adobe Premiere 27.0 · Windows 편집 권장 사양",
     "url": "https://helpx.adobe.com/kr/premiere/desktop/get-started/technical-requirements/adobe-premiere-pro-technical-requirements.html",

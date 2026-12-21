@@ -133,7 +133,11 @@ def main(folder, max_new, workers, domain):
     keys = {(r["id"], r["mode"]) for r in plans}
     if keys != {(k, m) for k in cases for m in MODES} or len(keys) != len(plans):
         raise ValueError("조건별 입력 누락 또는 중복")
-    if not llm.enabled() or generation.local_enabled():
+    if (
+        not llm.enabled()
+        or generation.local_enabled()
+        or (domain == "pc" and pc.provider() != "openai")
+    ):
         raise ValueError("OpenAI 상담 설정을 확인해 주세요.")
     budget = Budget(folder, max_new)
     history = folder / "answers.jsonl"
