@@ -542,11 +542,18 @@ export function createVoiceReducer(policy: EndpointPolicy) {
         const interimText = action.interimText.trim();
         // Recognition result lists are cumulative: replace the current session's text.
         if (state.finalText === finalText && state.interimText === interimText) return state;
-        const waiting = finalText && !interimText && !state.speechActive;
+        // 연속 받아쓰기(continuous)에서 Chrome 은 말이 끝났다는 신호(speechend)를 세션이 끝날 때,
+        // 곧 조용히 15초가 지나야 보냅니다. 그 신호를 기다리면 말을 마치고도 한참 보내지 않고,
+        // 주변 소리가 있으면 아예 보내지 않습니다. 그래서 말하는 중인지는 잠정 글로 봅니다.
+        // 잠정 글이 있으면 말하는 중이고, 들은 글이 다 확정됐으면 말을 멈춘 것으로 보고 규칙 대기를 셉니다.
+        // 확정 뒤 이어 말하면 잠정 글이 다시 와서 기다림이 지워집니다.
+        const speechActive = interimText ? true : finalText ? false : state.speechActive;
+        const waiting = finalText && !interimText;
         return {
           ...state,
           finalText,
           interimText,
+          speechActive,
           notice: finalText || interimText ? null : state.notice,
           interruption:
             (finalText || interimText) && state.interruption === "stopped"
