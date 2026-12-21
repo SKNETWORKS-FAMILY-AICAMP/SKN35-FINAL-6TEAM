@@ -11,6 +11,55 @@ import pytest
 from app.domains.hardware.pc_consultation import parts_db
 
 
+def test_local_qvl_requires_exact_kit_and_preserves_shop_verdict():
+    board = dict(
+        category="motherboard",
+        id=1,
+        model_number="PRIME B650M-R",
+        source_key="verified-motherboard-35d749467cf4dcb9",
+    )
+    specs = dict(
+        ram_type="DDR5",
+        ram_form_factor="DIMM",
+        speed_mtps=5600,
+        modules_per_item=1,
+        module_capacity_gb=16,
+        capacity_gb=16,
+        manufacturer_part_number="KF556C36BBE-16",
+    )
+    kit = dict(category="ram", id=2, brand="Kingston", model_number="KF556C36BBE-16", specs=specs)
+
+    def records(existing=()):
+        return list(parts_db.reviewed_documents.memory_records([board, kit], existing))
+
+    # The 5600 kit has no Ryzen 9000 entry on this board, even though the 5200 kit does.
+    assert [r["conditions"]["cpu_family"] for r in records()] == ["Ryzen 8000"]
+    kit["model_number"] = "KF552C40BB-16"
+    specs.update(manufacturer_part_number=kit["model_number"], speed_mtps=5200)
+    rows = records()
+    assert {r["conditions"]["cpu_family"] for r in rows} == {"Ryzen 8000", "Ryzen 9000"}
+    assert all(
+        r["compatibility_id"] < 0
+        and r["support_status"] == "CONDITIONAL"
+        and r["conditions"]["kits"] == 1
+        and r["source_url"].startswith("https://www.asus.com/")
+        for r in rows
+    )
+    assert len(records([{**rows[0], "support_status": "UNSUPPORTED"}])) == 1
+    assert not records([{**rows[0], "support_status": "UNSUPPORTED", "conditions": {}}])
+    for field, changed in (
+        ("speed_mtps", 5600),
+        ("modules_per_item", 2),
+        ("capacity_gb", 32),
+        ("manufacturer_part_number", "KF556C36BBE-16-V2"),
+    ):
+        kit["specs"] = {**specs, field: changed}
+        assert not records()
+    kit["specs"] = specs
+    board["model_number"] += " WIFI"
+    assert not records()
+
+
 def case_record(part_id, color):
     specs = {
         "color": color,
@@ -50,6 +99,7 @@ def test_reads_shop_rows_and_only_their_pairwise_evidence(monkeypatch):
 
     statement, parameters = catalog_cursor.execute.call_args.args
     assert "shop.company_id=%s" in statement and "source'=shop.source" in statement
+    assert "p.stock_quantity>0" in statement
     assert "currency" not in statement
     assert "price_checked_at" not in statement
     assert parameters[:3] == (1, "docyx", 1)
