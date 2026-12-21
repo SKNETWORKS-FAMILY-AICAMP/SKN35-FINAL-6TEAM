@@ -1,0 +1,12 @@
+{
+  "name": "buildwise-pc-v5-qwen35-9b",
+  "type": "QUEUE",
+  "image": "<private-image-with-immutable-tag>",
+  "registry": "<pull-only-registry-credential-id>",
+  "gpu": {"pools": ["ADA_24"], "count": 1, "minCudaVersion": "12.8"},
+  "workers": {"min": 0, "max": 1, "idleTimeout": 5},
+  "scaling": {"type": "QUEUE_DELAY", "queueDelay": 0.5},
+  "flashboot": "OFF",
+  "timeout": 180000,
+  "disk": 40
+}

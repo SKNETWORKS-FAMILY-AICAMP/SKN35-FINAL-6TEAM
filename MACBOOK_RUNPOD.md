@@ -1,8 +1,11 @@
-# BUILDWISE PC 상담 V5를 맥북에서 이어서 작업하기
+# BUILDWISE PC V5와 가구 Qwen3.5를 맥북에서 준비하기
+
+> **배포 링크용 절차는 [요청이 있을 때만 GPU 사용](#요청이-있을-때만-gpu-사용)을 따릅니다.** 검증한 V5 ZIP과 루트 `.env`의 `BUILDWISE_PC_RELEASE`가 있으면 기존 Pod 시작, SSH 연결, 10~12단계는 필요 없습니다.
 
 > **맥북에서 이미 `git pull`을 마쳤다면 [4단계 개발 환경](#4-맥북-개발-환경)부터 시작하세요.**
 > Windows에서 가져온 배포 ZIP이 다운로드 폴더에 있는지 먼저 확인하세요.
 > **지금은 [9단계 준비 검사](#9-과금-없이-준비-검사)까지만 진행하세요.** Pod를 켜지 않아도 됩니다.
+> 가구 상담은 별도로 [맥북에서 기본 모델 실행](#맥북에서-가구-기본-모델-실행)을 따라 GPU 없이 시험할 수 있습니다.
 
 이 문서는 `interior_rag_part` 브랜치에서 학습한 PC 상담 V5를 맥북에서 개발하고 이후 RunPod로 실행하는 절차입니다.
 Windows에서는 PowerShell을, 맥북에서는 터미널(zsh)을 사용합니다. 따로 안내한 경우를 제외하고 모든 명령은 **저장소 루트**에서 실행하세요.
@@ -404,6 +407,118 @@ PYTHONPATH=backend .venv/bin/python -B scripts/rag_ml/pc_intent/demo.py --check
 
 > **지금은 여기서 멈추세요.** 무과금 준비가 끝났습니다. 맥북에서 계속 개발한다면 [Codex 인계 문구](#맥북-codex에-전달할-내용)를 사용하세요.
 > 다음 단계는 GPU 비용을 지불하고 실제 모델을 실행할 때만 진행합니다.
+
+## 맥북에서 가구 기본 모델 실행
+
+가구 상담은 기존 판매점 DB와 BGE-M3 검색 색인을 유지하고, 답변과 추천 의도 분류에 추가 학습 없이 Qwen3.5-4B를 사용합니다.
+이 작업은 PC V5와 독립적입니다. RunPod를 켜거나 PC 배포 ZIP을 열 필요가 없습니다.
+
+Intel 맥북에서 확인한 실행기는 [llama.cpp b13065 macOS x64](https://github.com/ggml-org/llama.cpp/releases/tag/b13065)이며,
+가중치는 [ggml-org의 Qwen3.5-4B Q4_K_M](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/blob/8d43d974efc48399cb58957ad49c8b26bf5a109c/Qwen3.5-4B-Q4_K_M.gguf)입니다.
+두 파일은 Git에서 제외되는 `var/buildwise-interior/local-base/`에 둡니다. 실행기 압축을 풀면 아래 경로가 생깁니다.
+
+루트 `.env`에서 다음 두 항목만 설정합니다. 모델 이름은 실행기의 `--alias`와 일치해야 합니다.
+
+```dotenv
+BUILDWISE_INTERIOR_GENERATOR=local-base
+BUILDWISE_INTERIOR_MODEL=Qwen3.5-4B
+```
+
+첫 번째 터미널에서 저장소 루트를 기준으로 실행하고, 모델이 로드될 때까지 기다립니다.
+
+```sh
+cd var/buildwise-interior/local-base
+./llama-b13065/llama-server -m Qwen3.5-4B-Q4_K_M.gguf --alias Qwen3.5-4B \
+  --host 127.0.0.1 --port 18761 --ctx-size 8192 --parallel 1 --threads 4 \
+  --cache-ram 0 --reasoning off --no-ui --cors-origins localhost --no-slots --no-context-shift
+```
+
+두 번째 터미널에서 아래처럼 확인합니다. 가상 질문으로 판매점 자료를 조회하며 로그인이나 상담 기록 저장은 하지 않습니다.
+
+```sh
+curl -fsS http://127.0.0.1:18761/health
+PYTHONPATH=backend .venv/bin/python -B -m app.domains.interior.consultation consult \
+  -q "방은 320×400cm이고 예산 50만원으로 침대랑 책상을 맞춰줘."
+```
+
+웹에서는 [기존 백엔드와 프런트엔드](README.md#pc-상담-실행)를 실행한 뒤 인테리어 판매점에 로그인합니다.
+로그인한 웹 상담은 DB에 기록됩니다. CPU에서는 요청 한 건에 수 분이 걸릴 수 있습니다.
+종료할 때 첫 창에서 `Ctrl+C`를 누릅니다. 모델이 중단되면 가구 모델 요청은 오류를 반환하고 외부 생성 API로 전환하지 않습니다.
+기존 공통 상담 설정을 사용하려면 가구 전용 두 항목을 제거하고 백엔드를 다시 실행합니다.
+기존 가구 어댑터 실험은 [local-qlora 실행법](scripts/rag_ml/interior_sft/README.md#가구-api에서-사용)을 사용합니다. 두 실행기가 같은 포트를 사용하므로 하나만 실행합니다.
+
+## 요청이 있을 때만 GPU 사용
+
+배포 링크 → EC2 백엔드와 기존 판매점 DB·RAG → RunPod Serverless 대기열 → GPU 한 대.
+PC는 V5 어댑터로 의도를 분류하고 Llama 3.1 8B 기본 모델로 구조화 답변을 생성합니다.
+가구는 별도 학습 없이 [Qwen3.5-9B Q4_K_M](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF)으로 의도를 분류하고 답변합니다.
+두 모델은 한 이미지에 담고 워커가 요청받은 모델만 처음에 로드합니다. 다음에 다른 모델을 쓰면 같은 워커에 추가로 로드합니다.
+맥북, SSH 터널, 기존 일반 Pod를 운영 중에 켜 둘 필요가 없습니다.
+
+### 맥북에서 오프라인 검사까지
+
+이 블록은 이미지 업로드, 엔드포인트 생성, GPU 과금을 시작하지 않습니다. Docker Desktop에서 로컬 Linux 빌더를 사용합니다.
+일반 저장소 루트나 홈 디렉터리를 Docker 빌드 컨텍스트로 지정하지 마세요. 이미지에는 회사 어댑터가 들어가므로 비공개로 관리합니다.
+
+```sh
+# 첫 준비 때만 공개 배포처에서 약 11.6GB 다운로드. 기존 파일이 다르면 덮어쓰지 않고 중단합니다.
+.venv/bin/python -B scripts/runpod/prepare.py --download
+# 이후에는 아래 명령으로 파일 무결성을 다시 검사합니다.
+.venv/bin/python -B scripts/runpod/prepare.py
+.venv/bin/python -B -m unittest discover -s scripts/runpod -p 'test_*.py'
+docker build --platform linux/amd64 --build-context assets=var/buildwise-serverless \
+  -t buildwise-inference:pc-v5-qwen35-9b scripts/runpod
+docker run --rm -i --network none --entrypoint python buildwise-inference:pc-v5-qwen35-9b \
+  -u - < scripts/runpod/check_image.py
+```
+
+마지막 검사는 CPU로 PC 파일과 양쪽 한국어 토크나이저, 가구 모델 서버 로딩까지 확인합니다. CUDA 추론과 두 모델을 함께 올렸을 때의 VRAM은 실제 GPU에서 확인합니다.
+기존 맥북용 가구 4B 설정은 그대로 둡니다. 아래 운영용 변수는 맥북에 넣지 않습니다.
+
+### 유료 전환 전 준비와 설정
+
+1. 회사 가중치와 상담 입력의 허용 보관 장소, 처리 지역, [AI Hub 이용 범위](https://aihub.or.kr/intrcn/guid/usagepolicy.do), 모델 라이선스와 고지 의무를 확인합니다.
+   조회한 회사 자료와 질문 일부가 GPU 사업자에게 전달됩니다. 연락처 마스킹으로 모든 개인정보가 제거되지는 않습니다. 지역 제한이 있다면 엔드포인트의 `dataCenterIds`에 승인된 리전만 지정합니다.
+2. 공개 웹 요청이 과금을 일으킬 수 있습니다. 먼저 테스트 접근을 제한하고, 운영 프록시에서 사용자별 요청 빈도와 동시 요청을 제한합니다. 비용 알림과 잔액을 확인합니다.
+3. 승인 후에만 이미지를 비공개 레지스트리에 올리고 변경 불가 태그와 다이제스트를 기록합니다. [RunPod 자격 증명](https://docs.runpod.io/get-started/credentials)에서 해당 저장소 읽기 전용 인증을 연결합니다. SSH 개인 키, 계정 관리 키, DB 비밀번호는 GPU에 넣지 않습니다.
+4. [엔드포인트 예시](scripts/runpod/endpoint.example.json)는 [REST v2 형식](https://docs.runpod.io/api-reference-v2/serverless/create-a-serverless-endpoint)입니다. `image`와 `registry`는 실제 비공개 이미지 경로 및 등록된 자격 증명 ID로 교체합니다. 이 파일 자체는 실행되지 않습니다.
+
+| 콘솔 설정 | 처음 사용할 값 |
+|---|---|
+| 유형 | Serverless, Queue, Flex |
+| GPU | ADA_24 한 장, CUDA 12.8 이상, 초기 디스크 40GB |
+| Active workers / Max workers | 0 / 1 |
+| Idle timeout | 5초 |
+| Scaling | Queue delay 0.5초 |
+| Execution timeout | 180초 |
+| FlashBoot | 초기에는 끔 |
+
+한 번에 한 작업만 처리하므로 다른 요청은 대기합니다. 상담 한 턴에 의도 분류, 답변 생성, 검증 후 재생성 등 여러 작업이 필요할 수 있습니다.
+[GPU 요금](https://docs.runpod.io/serverless/pricing)은 시작, 실행, 유휴 대기 동안 발생합니다. 5초는 마지막 작업 뒤 대기 설정이며 실제 종료 시각을 보장하지 않습니다.
+기존 [중지된 Pod의 저장 비용](https://docs.runpod.io/pods/manage-pods)과 레지스트리 보관료는 별도입니다.
+[장기 미사용 정책](https://docs.runpod.io/serverless/endpoints/endpoint-configurations)에 따라 14일이 지나 최대 워커가 0이 되면 사용 전에 콘솔에서 다시 1로 올립니다. 주기적인 추론 요청은 보내지 않습니다.
+
+### EC2에 연결하고 검증하기
+
+[배포 절차](scripts/deploy-ec2-ci.sh)는 `main`의 CI 통과를 확인합니다. [백엔드와 검색 색인](scripts/deploy-ec2.sh)이 반영된 뒤 EC2 전용 비밀 설정에 아래 여섯 항목을 함께 적용합니다. 빈 두 값은 해당 엔드포인트 ID와 그 엔드포인트만 호출 가능한 Restricted 키로 채웁니다. 소스나 프런트엔드에는 넣지 않습니다.
+
+```dotenv
+BUILDWISE_PC_PROVIDER=local-qlora
+BUILDWISE_PC_EXPECTED_RUN=v5/pc-v5
+BUILDWISE_INTERIOR_GENERATOR=local-base
+BUILDWISE_INTERIOR_MODEL=Qwen3.5-9B
+BUILDWISE_RUNPOD_ENDPOINT_ID=
+BUILDWISE_RUNPOD_INFERENCE_KEY=
+```
+
+- 두 RunPod 변수가 모두 비어 있으면 기존 맥북의 루프백 서버를 사용합니다. 하나만 설정했거나 버전이 다르면 원격 추론을 차단합니다. 연결 장애 시 동일 작업을 자동 재전송하거나 외부 생성 API로 우회하지 않습니다.
+- [작업별 제한](https://docs.runpod.io/serverless/endpoints/send-requests)은 실행 180초, 대기 포함 수명 240초입니다. 동기 응답은 최대 235초 기다립니다. EC2 프록시와 상위 게이트웨이의 대기 시간은 한 턴의 전체 시간을 고려해 설정하고 실측합니다. 대기 시간이 짧아도 제출된 작업은 과금될 수 있습니다.
+- 기존 설정을 보관하고 백엔드 서비스를 재시작합니다. API 상태, DB, [EC2 검색 색인](docs/database/qdrant-ec2.md)을 먼저 확인합니다. 일반 상태 조회가 GPU를 켜지 않는지 확인합니다.
+- **유료 시험**은 가상 계정과 가상 질문으로 시작합니다. PC에서 “게임용 본체를 150만 원에 맞춰줘”, 인테리어에서 “방은 320×400cm이고 예산 50만원으로 침대랑 책상을 맞춰줘”를 보냅니다. PC 의도와 추천, 가구 단가·합계·출처를 확인하고 두 모델 동시 적재 시 VRAM, 첫 요청과 후속 요청 시간, 대기열 오류를 기록합니다.
+- 콘솔에서 처리 중·대기 중 작업이 사라진 뒤 워커가 0대로 돌아오는지 확인합니다. 한 번 더 요청해 다시 시작되는지 확인합니다. 종료 확인을 위해 모델을 호출하지 마세요.
+- 중단할 때는 먼저 신규 요청을 막고 EC2의 여섯 값을 이전 상태로 복원한 뒤 서비스를 재시작합니다. 대기열과 실행 중 작업을 확인하고 엔드포인트 최대 워커를 0으로 조정합니다. 키 노출이 의심되면 해당 키를 폐기합니다.
+
+아래 10~12단계는 기존 일반 Pod로 PC만 수동 시험할 때 사용합니다. Serverless 운영에서는 건너뜁니다.
 
 ---
 

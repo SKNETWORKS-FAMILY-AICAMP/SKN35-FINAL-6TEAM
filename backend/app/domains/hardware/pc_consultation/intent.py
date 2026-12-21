@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.consultation import llm
+from app.consultation import llm, runpod
 
 QUESTIONS = {
     "budget": "본체에 사용할 예산은 얼마인가요?",
@@ -107,6 +107,8 @@ def _parse_object(text):
 
 
 def _worker(data, *, timeout, limit):
+    if (remote := runpod.infer("pc", data, limit=limit)) is not None:
+        return _worker_text(remote)
     conn = HTTPConnection("127.0.0.1", 18762, timeout=timeout)
     try:
         conn.request(
@@ -121,12 +123,16 @@ def _worker(data, *, timeout, limit):
         body = response.read(limit + 1)
         if len(body) > limit:
             raise ValueError("로컬 모델 응답 크기 초과")
-        result = _parse_object(body)["text"]
-        if not isinstance(result, str):
-            raise ValueError("로컬 모델 응답 형식 오류")
-        return result
+        return _worker_text(body)
     finally:
         conn.close()
+
+
+def _worker_text(body):
+    result = _parse_object(body)["text"]
+    if not isinstance(result, str):
+        raise ValueError("로컬 모델 응답 형식 오류")
+    return result
 
 
 def _check_model(name, settings):
@@ -136,7 +142,7 @@ def _check_model(name, settings):
 
 
 def generate(request):
-    # Only send the schema and inference inputs over loopback. No provider credentials.
+    # Only send the schema and inference inputs. No provider credentials.
     data = {
         "task": "structured",
         "instructions": request["instructions"],

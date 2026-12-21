@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api.pc_sessions import COOKIE
+from app.consultation import llm, runpod
 from app.domains.hardware.pc_consultation import (
     advisor,
     conditions,
@@ -28,6 +29,106 @@ def prediction(label, **fields):
     return dict(
         model=RUN, intent=label, ask=fields.get("ask"), query="", plan=dict(intent=label, **fields)
     )
+
+
+@pytest.fixture
+def serverless(monkeypatch):
+    for name, value in {
+        "BUILDWISE_RUNPOD_ENDPOINT_ID": "fixture-endpoint",
+        "BUILDWISE_RUNPOD_INFERENCE_KEY": "fixture-inference",
+        "BUILDWISE_PC_PROVIDER": intent.LOCAL,
+        "BUILDWISE_PC_EXPECTED_RUN": "v5/pc-v5",
+        "BUILDWISE_INTERIOR_GENERATOR": "local-base",
+        "BUILDWISE_INTERIOR_MODEL": "Qwen3.5-9B",
+    }.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(intent, "HTTPConnection", Mock(side_effect=AssertionError))
+    monkeypatch.setattr(generation, "HTTPConnection", Mock(side_effect=AssertionError))
+    monkeypatch.setattr(llm, "request_openai", Mock(side_effect=AssertionError))
+    connection = Mock()
+    monkeypatch.setattr(runpod, "HTTPSConnection", connection)
+    response = connection.return_value.getresponse.return_value
+    response.status = 200
+    return connection, response
+
+
+def test_serverless_routes_pc_and_furniture_and_masks_contacts(serverless):
+    connection, response = serverless
+
+    def complete(target, body):
+        output = {"target": target, "body": json.dumps(body)}
+        response.read.return_value = json.dumps({"status": "COMPLETED", "output": output}).encode()
+
+    plan = prediction("build") | {"model": "v5/pc-v5"}
+    complete("pc", {"text": json.dumps(plan)})
+    assert intent.predict("가상 상담 fixture@example.test", []).intent == "build"
+    connection.assert_called_once_with("api.runpod.ai", timeout=245)
+    method, path, raw, headers = connection.return_value.request.call_args.args
+    assert method == "POST" and path == "/v2/fixture-endpoint/runsync?wait=235000"
+    assert headers["Authorization"] == "Bearer fixture-inference"
+    assert b"fixture-inference" not in raw
+    request = json.loads(raw)
+    assert request["input"] == {"target": "pc", "payload": {"turns": ["가상 상담 [이메일]"]}}
+    assert request["policy"] == {"executionTimeout": 180000, "ttl": 240000}
+
+    complete("pc", {"text": json.dumps({"model": "v5/pc-v5", "text": "{}"})})
+    assert intent.generate({"input": "{}", "instructions": "", "text": {"format": {"schema": {}}}})
+    assert (
+        json.loads(connection.return_value.request.call_args.args[2])["input"]["payload"]["task"]
+        == "structured"
+    )
+
+    message = {"role": "assistant", "content": json.dumps({"text": "가상 상담", "citations": []})}
+    choice = {"finish_reason": "stop", "message": message}
+    complete("interior", {"model": "Qwen3.5-9B", "choices": [choice]})
+    assert generation.compose("배치 상담", [], {}, [], facts={}, seller_sources=[]) == (
+        "가상 상담",
+        [],
+    )
+    job = json.loads(connection.return_value.request.call_args.args[2])["input"]
+    assert job["target"] == "interior" and job["payload"]["model"] == "Qwen3.5-9B"
+
+
+@pytest.mark.parametrize(
+    "failure", ["timeout", "redirect", "oversize", "wrong", "queued", "failed"]
+)
+def test_serverless_never_resubmits_an_uncertain_job(serverless, failure):
+    connection, response = serverless
+    if failure == "timeout":
+        connection.return_value.request.side_effect = TimeoutError
+    elif failure == "redirect":
+        response.status = 307
+    elif failure == "oversize":
+        response.read.return_value = b" " * 512001
+    else:
+        status = {"wrong": "COMPLETED", "queued": "IN_QUEUE", "failed": "FAILED"}[failure]
+        response.read.return_value = json.dumps(
+            {"status": status, "output": {"target": "interior", "body": "private"}}
+        ).encode()
+    with pytest.raises(llm.ModelError) as error:
+        intent.predict("가상 상담", [])
+    assert "private" not in str(error.value)
+    connection.return_value.request.assert_called_once()
+    connection.return_value.close.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("BUILDWISE_RUNPOD_ENDPOINT_ID", "../other"),
+        ("BUILDWISE_RUNPOD_INFERENCE_KEY", ""),
+        ("BUILDWISE_INTERIOR_MODEL", "Qwen3.5-4B"),
+        ("BUILDWISE_PC_EXPECTED_RUN", "v4/test"),
+    ],
+)
+def test_serverless_rejects_invalid_configuration_before_sending(
+    serverless, monkeypatch, name, value
+):
+    connection, _ = serverless
+    monkeypatch.setenv(name, value)
+    with pytest.raises(llm.ModelError):
+        intent.predict("가상 상담", [])
+    connection.assert_not_called()
 
 
 @pytest.fixture
