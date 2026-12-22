@@ -1,0 +1,456 @@
+/*
+ * 가구 상담의 단계 색. PC 상담(phaseStage.css)과 같은 문법이다.
+ *   방      상담팀         노랑
+ *   가구    설계·분석팀    연보라
+ *   배치    검증팀         하늘
+ *   견적    견적·주문팀    민트
+ * interiorConsult.css 뒤에 불러오며, 같은 선택자에서 이기도록 .ic-work 를 한 겹 더 붙인다.
+ */
+.ic-layout {
+  --ink: #141c45;
+  --field: #ffd24a;
+  --field-deep: #b97a08;
+  --field-soft: #ffe9a3;
+  --field-wash: #fff7dc;
+  --phase-word: "방";
+  --card-pad: 24px;
+}
+.ic-layout[data-step="pick"] {
+  --field: #c9b6ff;
+  --field-deep: #6a4cd1;
+  --field-soft: #e6dcff;
+  --field-wash: #f4efff;
+  --phase-word: "가구";
+}
+.ic-layout[data-step="place"] {
+  --field: #8fd3ff;
+  --field-deep: #1b73b4;
+  --field-soft: #cdeaff;
+  --field-wash: #eaf6ff;
+  --phase-word: "배치";
+}
+.ic-layout[data-step="quote"] {
+  --field: #8fe3b5;
+  --field-deep: #1f8755;
+  --field-soft: #cdf3dd;
+  --field-wash: #ebfaf2;
+  --phase-word: "견적";
+}
+@media (max-width: 759px) {
+  .ic-layout {
+    --card-pad: 14px;
+  }
+}
+
+/* ── 윗면: 단계 색 띠 ─────────────────────────────────────────── */
+.ic-work > .ic-journey {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin: -22px calc(-1 * var(--card-pad)) 20px;
+  padding: 20px var(--card-pad) 14px;
+  border-radius: var(--r-4) var(--r-4) 0 0;
+  background: var(--field);
+  color: var(--ink);
+  transition: background var(--dur-4) var(--ease-inout);
+}
+/* 띠 제목. 눈으로만 보는 장식이라 읽어 주는 쪽에는 빈 글자를 준다 */
+.ic-work > .ic-journey::before {
+  content: "내 방 구성" / "";
+  display: block;
+  margin-bottom: 12px;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 850;
+  letter-spacing: -0.04em;
+  line-height: 1.2;
+}
+.ic-work > .ic-journey::after {
+  content: var(--phase-word) / "";
+  position: absolute;
+  z-index: -1;
+  right: 12px;
+  bottom: -40px;
+  color: #ffffff80;
+  font-size: 128px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.ic-work > .ic-journey ol {
+  gap: 10px;
+  margin: 0;
+}
+.ic-work > .ic-journey button {
+  position: relative;
+  justify-content: flex-start;
+  gap: 6px;
+  min-height: 0;
+  padding: 14px 0 0;
+  border: 0;
+  color: color-mix(in srgb, var(--ink) 74%, transparent);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+/* 단계 막대: 닿을 수 있는 단계는 잉크색, 아직 못 가는 단계는 흰빛 */
+.ic-work > .ic-journey button::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  border-radius: 3px;
+  background: #ffffff8f;
+  transition: background var(--dur-3) var(--ease-out);
+}
+.ic-work > .ic-journey button:not(:disabled)::before {
+  background: var(--ink);
+}
+.ic-work > .ic-journey button:not(:disabled) {
+  color: var(--ink);
+}
+.ic-work > .ic-journey button:hover:not(:disabled) {
+  color: var(--ink);
+}
+.ic-work > .ic-journey button:disabled {
+  opacity: 1;
+}
+.ic-work > .ic-journey button > span {
+  font-size: 12px;
+  font-weight: 800;
+}
+.ic-work > .ic-journey button[aria-current] {
+  font-weight: 850;
+}
+.ic-work > .ic-journey button[aria-current] > span {
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+  color: #fff;
+}
+@media (max-width: 759px) {
+  .ic-work > .ic-journey {
+    margin-top: -16px;
+    border-radius: var(--r-3) var(--r-3) 0 0;
+  }
+  .ic-work > .ic-journey::after {
+    font-size: 92px;
+    bottom: -28px;
+  }
+}
+
+/* ── 단계 머리글 ───────────────────────────────────────────────── */
+.integrated-workspace .ic-work .ic-heading h1 {
+  color: var(--ink);
+  font-size: 28px;
+  font-weight: 850;
+  letter-spacing: -0.05em;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.ic-work .ic-hint[role="status"] {
+  display: inline-block;
+  margin: 0 0 14px;
+  padding: 6px 12px;
+  border-radius: var(--r-pill);
+  background: var(--field-wash);
+  color: color-mix(in srgb, var(--ink) 78%, transparent);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+/* ── 방: 입력 칸, 바닥 고르기, 살 가구 ─────────────────────────── */
+.ic-work .ic-segments input:checked + span {
+  border-color: var(--ink);
+  background: var(--field-wash);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.ic-work .ic-segments span {
+  border-radius: var(--r-3);
+}
+.ic-work .ic-details {
+  border-radius: var(--r-3);
+}
+.ic-work .ic-roles > li {
+  border-radius: var(--r-3);
+}
+.ic-work .ic-roles > li[data-on] {
+  border-color: var(--ink);
+  background: var(--field-wash);
+  box-shadow: inset 0 0 0 1px var(--ink);
+  color: var(--ink);
+}
+.ic-work .ic-role-buttons button {
+  border-radius: var(--r-pill);
+  font-weight: 750;
+}
+.ic-work .ic-role-buttons button:hover {
+  border-color: var(--ink);
+}
+.ic-work .ic-role-buttons button[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+.ic-work .ic-count button:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+.ic-work .ic-actions .pc-button,
+.ic-work .ic-sum .pc-button {
+  border-radius: var(--r-pill);
+  font-weight: 800;
+}
+.ic-work .ic-sum p strong {
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+}
+
+/* ── 가구 고르기: 종류 칩, 상품 카드 ───────────────────────────── */
+.ic-work .ic-tabs button {
+  border-radius: var(--r-pill);
+  border-color: transparent;
+  background: var(--surface-2);
+  color: color-mix(in srgb, var(--ink) 72%, transparent);
+}
+.ic-work .ic-tabs button:hover {
+  background: var(--field-soft);
+}
+.ic-work .ic-tabs button[aria-selected="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+.ic-work .ic-card {
+  position: relative;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  gap: 8px 16px;
+  padding: 12px 16px 12px 12px;
+  border: 0;
+  border-radius: var(--r-4);
+  background: var(--panel);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent),
+    var(--elev-1);
+  transition:
+    box-shadow var(--dur-2) var(--ease-out),
+    transform var(--dur-2) var(--ease-out);
+}
+.ic-work .ic-card:hover,
+.ic-work .ic-card:focus-within {
+  border: 0;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--field-deep) 38%, transparent),
+    var(--elev-2);
+  transform: translateY(-2px);
+}
+.ic-work .ic-card[data-picked] {
+  border: 0;
+  background: var(--field-wash);
+  box-shadow:
+    0 0 0 2px var(--ink),
+    var(--elev-2);
+}
+/* 상품 사진: 색 바탕 위에 올린다. 흰 바탕 사진은 곱하기로 녹인다 */
+.ic-work .ic-photo {
+  position: relative;
+  border-radius: var(--r-3);
+  background: var(--field-soft);
+  color: color-mix(in srgb, var(--ink) 70%, transparent);
+}
+.ic-work .ic-photo[data-empty] {
+  background: var(--field-soft);
+}
+.ic-work .ic-photo img {
+  mix-blend-mode: multiply;
+}
+.ic-work .ic-card[data-picked] .ic-photo,
+.ic-work .ic-card[data-picked] .ic-photo[data-empty] {
+  background: var(--field);
+}
+.ic-work .ic-photo .ic-role-icon {
+  width: 44px;
+  height: 44px;
+  color: var(--ink);
+}
+.ic-work .ic-card h3 {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 850;
+  letter-spacing: -0.03em;
+}
+.ic-work .ic-size {
+  display: inline-block;
+  margin: 8px 0 4px;
+  padding: 2px 10px;
+  border-radius: var(--r-pill);
+  background: var(--field-wash);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 750;
+}
+.ic-work .ic-card-side strong {
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: -0.045em;
+}
+.ic-work .ic-card-side .pc-button {
+  min-height: 42px;
+  border-radius: var(--r-pill);
+  font-weight: 800;
+}
+.ic-work .ic-fit {
+  font-weight: 750;
+}
+@container ic-work (max-width: 470px) {
+  .ic-work .ic-card {
+    grid-template-columns: 92px minmax(0, 1fr);
+  }
+  .ic-work .ic-card-side {
+    border-top: 0;
+    padding-top: 6px;
+    gap: 6px 10px;
+  }
+  .ic-work .ic-card-side strong {
+    font-size: 22px;
+  }
+  .ic-work .ic-card-side .pc-button {
+    min-width: 96px;
+  }
+  .ic-work .ic-card-side :is(.ic-over, .ic-times) {
+    order: 3;
+    flex: 1 0 100%;
+    text-align: left;
+  }
+}
+
+/* ── 배치: 가구 자리 목록, 판정 칸 ─────────────────────────────── */
+.ic-work .ic-items > li > button,
+.ic-work .ic-routes button {
+  border: 0;
+  border-radius: var(--r-3);
+  background: var(--surface-2);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.ic-work .ic-items > li > button:hover:not(:disabled),
+.ic-work .ic-routes button:hover:not(:disabled) {
+  background: var(--field-soft);
+}
+.ic-work .ic-items > li > button[aria-pressed="true"] {
+  background: var(--field-wash);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.ic-work .ic-items .ic-role-icon {
+  color: var(--ink);
+}
+.ic-work .ic-position dl > div {
+  background: var(--field-wash);
+}
+.ic-work .ic-position dd {
+  color: var(--ink);
+}
+.ic-work .ic-verdict {
+  border-radius: var(--r-4);
+}
+
+/* ── 방 모형 뒷면: 단계 색을 옅게 ──────────────────────────────── */
+.ic-layout .ic-stage > .rm-stage {
+  background:
+    radial-gradient(90% 70% at 30% 8%, #fffdf6 0%, transparent 62%),
+    linear-gradient(180deg, var(--field-wash) 0%, var(--field-soft) 100%);
+}
+
+/* ── 견적: 합계를 가장 큰 숫자로, 민트 바탕 ────────────────────── */
+.ic-work .ic-total {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 22px 22px 20px;
+  border-radius: var(--r-4);
+  background: var(--field);
+  color: var(--ink);
+}
+.ic-work .ic-total::after {
+  content: var(--phase-word) / "";
+  position: absolute;
+  z-index: -1;
+  right: -4px;
+  bottom: -30px;
+  color: #ffffff80;
+  font-size: 138px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  pointer-events: none;
+}
+.ic-work .ic-total > span {
+  color: color-mix(in srgb, var(--ink) 74%, transparent);
+  font-size: 13px;
+  font-weight: 750;
+}
+.ic-work .ic-total > strong {
+  color: var(--ink);
+  font-size: clamp(44px, 4.4vw, 56px);
+  font-weight: 900;
+  letter-spacing: -0.065em;
+  line-height: 1.1;
+}
+.ic-work .ic-total > p {
+  color: color-mix(in srgb, var(--ink) 78%, transparent);
+  font-weight: 650;
+}
+.ic-work .ic-total [data-over] {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 2px 10px;
+  border-radius: var(--r-pill);
+  background: #fff;
+  color: var(--bad);
+  font-weight: 750;
+}
+.ic-work .ic-lines > li {
+  align-items: center;
+}
+.ic-work .ic-lines > li strong {
+  color: var(--ink);
+  font-weight: 850;
+}
+.ic-work .ic-lines .ic-photo,
+.ic-work .ic-lines .ic-photo[data-empty] {
+  background: var(--field-wash);
+}
+.ic-work .ic-confirmed strong {
+  color: var(--ink);
+}
+.ic-work .ic-quote .ic-actions > p {
+  flex-basis: 100%;
+}
+.ic-work .ic-confirmed {
+  position: relative;
+  min-height: 44px;
+  padding: 12px 14px 12px 54px;
+  border-radius: var(--r-3);
+  background: var(--field-wash);
+  color: color-mix(in srgb, var(--ink) 80%, transparent);
+  font-weight: 550;
+}
+.ic-work .ic-confirmed::before {
+  content: "";
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 12.5l4 4 8-9'/></svg>")
+      center / 20px no-repeat,
+    var(--ink);
+}
