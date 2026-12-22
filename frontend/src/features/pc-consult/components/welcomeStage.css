@@ -64,7 +64,7 @@
   inset: 0;
   background:
     radial-gradient(44% 34% at 50% 60%, #ffffff6b, #ffffff00 76%),
-    linear-gradient(0deg, #141c4517 0, #141c4517 178px, #141c4500 232px);
+    linear-gradient(0deg, #141c450c 0, #141c450c 178px, #141c4500 232px);
 }
 
 .bw-welcome-stage {
