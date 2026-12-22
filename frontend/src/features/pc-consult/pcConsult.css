@@ -2049,6 +2049,30 @@
   background: color-mix(in srgb, var(--text) 45%, transparent);
   backdrop-filter: blur(3px);
 }
+/* 열릴 때 살짝 떠오른다. 판매 관리 화면의 창은 그대로 둔다 */
+.pc-modal[open]:not(.seller-app .pc-modal) {
+  animation: pc-modal-in var(--dur-2) var(--ease-out);
+}
+.pc-modal[open]:not(.seller-app .pc-modal)::backdrop {
+  animation: pc-backdrop-in var(--dur-2) var(--ease-out);
+}
+@keyframes pc-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+}
+@keyframes pc-backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pc-modal[open]:not(.seller-app .pc-modal),
+  .pc-modal[open]:not(.seller-app .pc-modal)::backdrop {
+    animation: none;
+  }
+}
 .pc-modal-head {
   display: flex;
   justify-content: space-between;
