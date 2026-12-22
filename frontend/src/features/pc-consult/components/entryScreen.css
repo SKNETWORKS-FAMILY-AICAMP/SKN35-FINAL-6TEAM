@@ -11,8 +11,8 @@
   color: #282c3e;
   background: #fffefa;
   border: 1px solid #dbdde7;
-  border-radius: 28px;
-  box-shadow: 0 24px 80px #34394d10;
+  border-radius: var(--r-4);
+  box-shadow: var(--elev-3);
 }
 .pc-start.bw-entry .pc-hero {
   display: flex;
@@ -43,7 +43,7 @@
 .bw-entry-demo-tag {
   padding: 4px 9px;
   border: 1px solid #c4c9db;
-  border-radius: 6px;
+  border-radius: var(--r-1);
   color: #626670;
   font-size: 12px;
   white-space: nowrap;
@@ -91,7 +91,7 @@
   font-size: 12px;
 }
 .bw-entry-art .bw-stage-pause {
-  font-size: 11px;
+  font-size: 12px;
   color: #666870;
 }
 .bw-entry-art .bw-stage-canvas {
@@ -121,7 +121,7 @@
 }
 .bw-entry-art .bw-stage-team-copy small {
   margin-top: 3px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .bw-entry-art .bw-stage-face {
   width: 28px;
@@ -140,7 +140,7 @@
   margin-top: 0;
   border-color: #cfd3e1;
   background: #ffffff90;
-  border-radius: 12px;
+  border-radius: var(--r-3);
 }
 .bw-entry-art .bw-stage-description p > span {
   font-size: 13px;
@@ -207,7 +207,7 @@
   gap: 4px;
   background: #ebedf3;
   border: 1px solid #dcdee8;
-  border-radius: 12px;
+  border-radius: var(--r-3);
 }
 .bw-entry .pc-account-tabs button {
   display: inline-flex;
@@ -219,7 +219,7 @@
   color: #666870;
   font-size: 14px;
   font-weight: 650;
-  border-radius: 8px;
+  border-radius: var(--r-2);
   transition:
     background 180ms ease,
     box-shadow 180ms ease;
@@ -227,7 +227,7 @@
 .bw-entry .pc-account-tabs button[aria-pressed="true"] {
   color: #333b5b;
   background: #fffefa;
-  box-shadow: 0 2px 5px #34394d12;
+  box-shadow: var(--elev-1);
 }
 .bw-entry .pc-account-tabs svg,
 .bw-entry-password-toggle svg {
@@ -254,7 +254,7 @@
   padding: 11px 13px;
   border-color: #d4d7e2;
   background: #fff;
-  border-radius: 9px;
+  border-radius: var(--r-2);
   font-size: 14px;
   font-weight: 500;
   transition:
@@ -291,7 +291,7 @@
   color: #85907d;
   background: transparent;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-2);
 }
 .bw-entry .pc-password-field .bw-entry-password-toggle:hover {
   color: #404762;
@@ -300,10 +300,10 @@
   position: relative;
   min-height: 47px;
   margin-top: 3px;
-  border-radius: 9px;
+  border-radius: var(--r-2);
   border-color: #424a6b;
   background: #424a6b;
-  box-shadow: 0 4px 9px #424a6b16;
+  box-shadow: var(--elev-1);
   font-size: 13px;
   font-weight: 650;
 }
@@ -370,7 +370,7 @@
   color: #62656e;
   background: #fffefa;
   border: 1px solid #d7dae5;
-  border-radius: 8px;
+  border-radius: var(--r-2);
   font-size: 13px;
   font-weight: 550;
 }
@@ -457,7 +457,7 @@
     flex-direction: column;
     min-height: 0;
     max-width: 480px;
-    border-radius: 22px;
+    border-radius: var(--r-4);
   }
   .pc-start.bw-entry .pc-hero {
     display: contents;

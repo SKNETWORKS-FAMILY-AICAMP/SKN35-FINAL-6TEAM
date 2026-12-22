@@ -16,7 +16,7 @@
   justify-content: space-between;
   gap: 10px;
   padding: 0 4px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .bw-stage-heading > span {
   display: inline-flex;
@@ -27,7 +27,7 @@
 .bw-stage-heading i {
   width: 6px;
   height: 6px;
-  border-radius: 2px;
+  border-radius: var(--r-1);
   background: #858a98;
 }
 .bw-welcome-stage .bw-stage-pause {
@@ -39,9 +39,9 @@
   color: #757881;
   background: #ffffff70;
   border: 1px solid #d8dae4;
-  border-radius: 8px;
+  border-radius: var(--r-2);
   font: inherit;
-  font-size: 10px;
+  font-size: 12px;
   cursor: pointer;
 }
 .bw-stage-pause > span {
@@ -111,10 +111,8 @@
   color: #363d57;
   background: #fffffff2;
   border: 1px solid #d6d9e5;
-  border-radius: 13px;
-  box-shadow:
-    0 12px 25px #34394d10,
-    inset 0 1px 0 #fff;
+  border-radius: var(--r-3);
+  box-shadow: var(--elev-2);
   backdrop-filter: blur(8px);
   text-align: left;
   font: inherit;
@@ -128,9 +126,7 @@
 .bw-welcome-stage .bw-stage-team[aria-pressed="true"] {
   border-color: #979ba9;
   background: #ffffff;
-  box-shadow:
-    0 14px 30px #343c5d19,
-    0 0 0 3px #d8dbe94d;
+  box-shadow: var(--elev-2);
 }
 .bw-stage-team-consultation {
   left: 0;
@@ -156,7 +152,7 @@
   height: 37px;
   color: var(--team-consultation);
   background: var(--team-consultation-bg);
-  border-radius: 8px;
+  border-radius: var(--r-2);
   box-shadow: inset 0 -2px 0 #24293d10;
 }
 .bw-stage-team-design .bw-stage-face {
@@ -191,7 +187,7 @@
   display: block;
   margin-top: 5px;
   color: #62656d;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.4;
   word-break: keep-all;
 }
@@ -200,7 +196,7 @@
   top: 5px;
   right: 7px;
   color: #9fa3af;
-  font-size: 10px;
+  font-size: 12px;
 }
 .bw-stage-description {
   position: relative;
@@ -211,8 +207,8 @@
   padding: 14px 18px;
   background: #ffffffaa;
   border: 1px solid #d4d7e5;
-  border-radius: 14px;
-  box-shadow: 0 6px 18px #343a5104;
+  border-radius: var(--r-3);
+  box-shadow: var(--elev-2);
 }
 .bw-stage-description-number {
   align-self: flex-start;
@@ -230,7 +226,7 @@
   display: block;
   margin-bottom: 4px;
   color: #636877;
-  font-size: 11px;
+  font-size: 12px;
 }
 .bw-stage-description p > span {
   display: block;
@@ -257,7 +253,7 @@
 .bw-stage-caption {
   margin: 10px 5px 0;
   color: #7c808b;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.5;
   text-align: center;
 }
@@ -299,7 +295,7 @@
     padding: 10px 9px;
     gap: 7px;
     transform: none;
-    border-radius: 10px;
+    border-radius: var(--r-2);
   }
   .bw-stage-team-consultation {
     grid-area: consultation;
@@ -316,17 +312,17 @@
   .bw-stage-face {
     width: 28px;
     height: 31px;
-    border-radius: 6px;
+    border-radius: var(--r-1);
   }
   .bw-stage-avatar {
     width: 25px;
     height: 25px;
   }
   .bw-stage-team-copy strong {
-    font-size: 11px;
+    font-size: 12px;
   }
   .bw-stage-team-copy small {
-    font-size: 10px;
+    font-size: 12px;
     margin-top: 3px;
   }
   .bw-stage-card-corner {
@@ -348,7 +344,7 @@
   .bw-stage-caption {
     text-align: left;
     margin: 9px 2px 0;
-    font-size: 10px;
+    font-size: 12px;
   }
 }
 @media (min-width: 701px) {

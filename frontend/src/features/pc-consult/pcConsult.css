@@ -9,7 +9,7 @@
   text-align: left;
   gap: 15px;
   padding: 24px 18px;
-  border-radius: 13px;
+  border-radius: var(--r-3);
   border: 1px solid var(--line);
   background: var(--panel);
   color: var(--text);
@@ -25,7 +25,7 @@
 }
 .pc-entry-card small {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 .pc-entry-card b {
@@ -115,7 +115,7 @@
   flex-direction: column;
   gap: 5px;
   text-align: center;
-  font-size: 11px;
+  font-size: 12px;
 }
 .pc-intake-slot .pc-journey > div::after {
   display: none;
@@ -189,7 +189,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .pc-intake-slot .pc-journey > div {
-    font-size: 10px;
+    font-size: 12px;
   }
 }
 .shell-entry.pc-app {
@@ -280,7 +280,7 @@
   justify-content: center;
   width: 33px;
   height: 33px;
-  border-radius: 9px;
+  border-radius: var(--r-2);
   color: var(--panel);
   background: var(--accent);
   font-size: 23px;
@@ -294,11 +294,11 @@
 }
 .pc-brand-ai {
   color: var(--accent);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0;
   background: color-mix(in srgb, var(--accent) 9%, var(--panel));
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: var(--r-1);
 }
 .pc-header-divider {
   height: 20px;
@@ -330,7 +330,7 @@
 .pc-account-label {
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 20px;
+  border-radius: var(--r-4);
   padding: 5px 12px;
 }
 .pc-main {
@@ -350,7 +350,7 @@
   flex-wrap: wrap;
   gap: 12px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 .pc-footer b {
   margin: 0 8px;
@@ -387,7 +387,7 @@
   place-items: center;
   border-radius: 50%;
   background: var(--bg);
-  font-size: 10px;
+  font-size: 12px;
 }
 .pc-journey > .pc-current {
   color: var(--accent);
@@ -404,7 +404,7 @@
 .pc-eyebrow {
   display: block;
   color: var(--accent);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 750;
   letter-spacing: 0.12em;
   line-height: 1.6;
@@ -417,7 +417,7 @@
 .pc-footnote,
 .pc-fineprint {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.8;
 }
 .pc-error {
@@ -428,7 +428,7 @@
 .pc-notice {
   font-size: 12px;
   line-height: 1.8;
-  border-radius: 10px;
+  border-radius: var(--r-2);
   padding: 13px 16px;
 }
 .pc-warning {
@@ -443,7 +443,7 @@
 }
 .pc-button {
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: var(--r-2);
   padding: 11px 17px;
   background: var(--panel);
   color: var(--text);
@@ -453,32 +453,50 @@
   gap: 14px;
   line-height: 1.5;
   min-height: 44px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 650;
   text-align: center;
   transition:
-    background 0.15s,
-    border-color 0.15s,
-    transform 0.15s;
+    background var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
 }
 .pc-button:hover:not(:disabled) {
   transform: translateY(-1px);
+}
+.pc-button:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+  transition-duration: 60ms;
 }
 .pc-app .pc-primary {
   color: var(--panel);
   background: var(--accent);
   border: 1px solid var(--accent);
+  box-shadow: var(--elev-1);
 }
 .pc-app .pc-primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 85%, var(--text));
+  background: var(--accent-600);
+  border-color: var(--accent-600);
+  box-shadow: var(--elev-2);
+}
+.pc-app .pc-primary:active:not(:disabled) {
+  background: var(--accent-800);
+  border-color: var(--accent-800);
+  box-shadow: none;
 }
 .pc-secondary {
   border-color: var(--line);
   background: var(--panel);
 }
 .pc-secondary:hover:not(:disabled) {
-  border-color: var(--accent);
+  border-color: var(--accent-300);
+  background: var(--accent-50);
   color: var(--accent);
+}
+.pc-secondary:active:not(:disabled) {
+  background: var(--accent-100);
 }
 .pc-ghost {
   background: transparent;
@@ -488,7 +506,7 @@
 }
 .pc-small {
   min-height: 34px;
-  font-size: 11px;
+  font-size: 12px;
   padding: 7px 11px;
 }
 .pc-inline-button {
@@ -496,7 +514,7 @@
   background: none;
   border: 0;
   color: var(--accent) !important;
-  font-size: 11px;
+  font-size: 12px;
   padding: 4px 0;
   text-decoration: underline !important;
   text-underline-offset: 3px;
@@ -517,8 +535,9 @@
 .pc-panel {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 15px;
+  border-radius: var(--r-3);
   padding: 26px;
+  box-shadow: var(--elev-1);
 }
 .pc-section-heading {
   display: flex;
@@ -545,20 +564,45 @@
   min-width: 0;
   width: 100%;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-2);
   padding: 12px 14px;
   min-height: 46px;
   color: var(--text);
   background: var(--panel);
+  transition:
+    border-color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out),
+    background var(--dur-2) var(--ease-out);
+}
+.pc-app input:not([type="checkbox"]):not([type="radio"]):hover:not(:disabled),
+.pc-app select:hover:not(:disabled),
+.pc-app textarea:hover:not(:disabled) {
+  border-color: var(--accent-300);
+}
+.pc-app input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+.pc-app select:focus-visible,
+.pc-app textarea:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+.pc-app input:disabled,
+.pc-app select:disabled,
+.pc-app textarea:disabled {
+  background: var(--surface-2);
+  color: var(--muted);
 }
 .pc-app input::placeholder,
 .pc-app textarea::placeholder {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 400;
 }
 .pc-app input[aria-invalid="true"] {
   border-color: var(--bad);
+}
+.pc-app input[aria-invalid="true"]:focus-visible {
+  box-shadow: 0 0 0 3px #b34a4a33;
 }
 .pc-app textarea {
   resize: vertical;
@@ -579,10 +623,10 @@
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   background: var(--panel);
-  border-radius: 22px;
+  border-radius: var(--r-4);
   border: 1px solid var(--line);
   overflow: hidden;
-  box-shadow: 0 14px 55px color-mix(in srgb, var(--text) 4%, transparent);
+  box-shadow: var(--elev-3);
 }
 .pc-hero {
   padding: 45px 44px 30px;
@@ -615,7 +659,7 @@
   padding-top: 20px;
   display: flex;
   gap: 22px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--accent);
 }
 .pc-hero-stat strong {
@@ -648,7 +692,7 @@
   display: flex;
   background: var(--bg);
   padding: 4px;
-  border-radius: 10px;
+  border-radius: var(--r-2);
   gap: 3px;
   margin: 27px 0 24px;
 }
@@ -658,14 +702,14 @@
   border: 0;
   background: transparent;
   color: var(--muted);
-  border-radius: 7px;
+  border-radius: var(--r-1);
   font-weight: 650;
   font-size: 13px;
 }
 .pc-account-tabs button[aria-pressed="true"] {
   background: var(--panel);
   color: var(--accent);
-  box-shadow: 0 2px 5px color-mix(in srgb, var(--text) 8%, transparent);
+  box-shadow: var(--elev-1);
 }
 .pc-password-field {
   position: relative;
@@ -693,7 +737,7 @@
 }
 .pc-login-demo .pc-fineprint {
   text-align: center;
-  font-size: 10px;
+  font-size: 12px;
 }
 .pc-type-screen {
   max-width: 950px;
@@ -722,7 +766,7 @@
   padding: 34px;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: var(--r-4);
   transition:
     border-color 0.18s,
     box-shadow 0.18s,
@@ -732,7 +776,7 @@
 .pc-type-card:hover {
   border-color: var(--accent);
   transform: translateY(-3px);
-  box-shadow: 0 12px 24px color-mix(in srgb, var(--accent) 6%, transparent);
+  box-shadow: var(--elev-2);
 }
 .pc-type-icon {
   width: 100px;
@@ -741,13 +785,13 @@
   place-items: center;
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 6%, var(--panel));
-  border-radius: 22px;
+  border-radius: var(--r-4);
   margin-bottom: 26px;
 }
 .pc-type-kicker {
   color: var(--muted);
   letter-spacing: 0.1em;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 650;
   margin-bottom: 8px;
 }
@@ -759,9 +803,9 @@
 .pc-type-detail {
   background: var(--bg);
   padding: 7px 12px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
-  border-radius: 6px;
+  border-radius: var(--r-1);
   margin-top: 24px;
 }
 .pc-type-cta {
@@ -789,7 +833,7 @@
 .pc-section {
   padding: 28px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--r-3);
   background: var(--panel);
 }
 .pc-section-number {
@@ -798,14 +842,14 @@
   background: color-mix(in srgb, var(--accent) 8%, var(--panel));
   width: 28px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--r-2);
   color: var(--accent);
-  font-size: 11px;
+  font-size: 12px;
   margin-right: 10px;
 }
 .pc-required {
   color: var(--accent);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
 }
 .pc-form-grid {
@@ -836,8 +880,19 @@
   gap: 10px;
   padding: 16px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-2);
   cursor: pointer;
+  transition:
+    border-color var(--dur-2) var(--ease-out),
+    background var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out);
+}
+.pc-choice:hover {
+  border-color: var(--accent-300);
+  background: var(--accent-50);
+}
+.pc-choice:focus-within {
+  box-shadow: var(--ring);
 }
 .pc-choice strong {
   display: block;
@@ -847,12 +902,14 @@
 .pc-choice small {
   display: block;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   margin-top: 3px;
 }
-.pc-choice-selected {
+.pc-choice-selected,
+.pc-choice-selected:hover {
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 4%, var(--panel));
+  background: var(--accent-50);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .pc-choice-fieldset .pc-error,
 .pc-section > .pc-error {
@@ -878,7 +935,7 @@
 }
 .pc-owned {
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--r-2);
 }
 .pc-owned summary {
   padding: 13px 15px;
@@ -902,7 +959,7 @@
 }
 .pc-owned summary > span:not(.pc-badge) {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   flex: 1;
   overflow-wrap: anywhere;
 }
@@ -1003,7 +1060,7 @@
   margin-bottom: 32px;
   padding: 17px 10px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-3);
   background: var(--panel);
 }
 .pc-steps button {
@@ -1015,7 +1072,7 @@
   align-items: center;
   justify-content: start;
   gap: 6px;
-  font-size: 11px;
+  font-size: 12px;
   padding: 0 3px;
 }
 .pc-steps button > span {
@@ -1025,7 +1082,7 @@
   place-items: center;
   background: var(--bg);
   border-radius: 50%;
-  font-size: 11px;
+  font-size: 12px;
 }
 .pc-steps .pc-selected > span {
   color: var(--ok);
@@ -1044,7 +1101,7 @@
   color: var(--warn);
 }
 .pc-steps small {
-  font-size: 9px;
+  font-size: 12px;
   color: var(--warn);
 }
 .pc-steps button:disabled {
@@ -1067,10 +1124,10 @@
   flex-shrink: 0;
   gap: 4px;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--r-2);
   padding: 10px 15px;
   background: var(--panel);
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
 }
 .pc-budget-chip strong {
@@ -1084,7 +1141,7 @@
   padding: 13px 15px;
   background: color-mix(in srgb, var(--accent) 5%, var(--panel));
   border: 1px solid color-mix(in srgb, var(--accent) 14%, var(--line));
-  border-radius: 9px;
+  border-radius: var(--r-2);
   color: var(--accent);
   font-size: 12px;
 }
@@ -1104,7 +1161,7 @@
 }
 .pc-demo-label {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
 }
 .pc-list-toolbar {
@@ -1115,16 +1172,16 @@
   margin: 22px 0 14px;
 }
 .pc-list-toolbar > p {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 .pc-list-toolbar button {
-  font-size: 11px;
+  font-size: 12px;
   padding: 9px 12px;
   min-height: 38px;
 }
 .pc-criteria {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   border-bottom: 1px solid var(--line);
   padding-bottom: 14px;
@@ -1157,7 +1214,7 @@
   margin-left: 6px;
 }
 .pc-list-title .pc-muted {
-  font-size: 10px;
+  font-size: 12px;
 }
 .pc-candidate-list {
   display: grid;
@@ -1165,11 +1222,22 @@
 }
 .pc-candidate {
   border: 1px solid var(--line);
-  border-radius: 13px;
+  border-radius: var(--r-3);
   background: var(--panel);
   overflow: hidden;
+  box-shadow: var(--elev-1);
+  transition:
+    border-color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-3) var(--ease-out),
+    transform var(--dur-3) var(--ease-out);
 }
-.pc-recommended {
+.pc-candidate:hover {
+  border-color: var(--accent-300);
+  box-shadow: var(--elev-2);
+  transform: translateY(-2px);
+}
+.pc-recommended,
+.pc-recommended:hover {
   border: 2px solid var(--accent);
 }
 .pc-recommendation {
@@ -1180,7 +1248,7 @@
   gap: 6px 15px;
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 6%, var(--panel));
-  font-size: 10px;
+  font-size: 12px;
 }
 .pc-recommendation > span:first-child {
   font-weight: 750;
@@ -1198,7 +1266,7 @@
   justify-content: center;
   width: 76px;
   height: 76px;
-  border-radius: 12px;
+  border-radius: var(--r-3);
   background: color-mix(in srgb, var(--accent) 5%, var(--bg));
   color: color-mix(in srgb, var(--accent) 65%, var(--muted));
   flex-shrink: 0;
@@ -1213,7 +1281,7 @@
 }
 .pc-product .pc-eyebrow {
   margin-bottom: 3px !important;
-  font-size: 9px;
+  font-size: 12px;
   color: var(--muted);
 }
 .pc-product h3 {
@@ -1231,11 +1299,11 @@
   gap: 1px;
 }
 .pc-specs small {
-  font-size: 9px;
+  font-size: 12px;
   color: var(--muted);
 }
 .pc-specs strong {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 550;
   overflow-wrap: anywhere;
 }
@@ -1244,7 +1312,7 @@
   flex-wrap: wrap;
   gap: 4px 12px;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 12px;
   margin-top: 12px;
 }
 .pc-candidate-price {
@@ -1260,13 +1328,13 @@
 }
 .pc-candidate-price > small {
   color: var(--muted);
-  font-size: 9px;
+  font-size: 12px;
 }
 .pc-candidate-price button {
   margin-top: auto;
   min-height: 37px;
   padding: 8px 12px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .pc-candidate-validation {
   padding: 13px 18px;
@@ -1285,8 +1353,8 @@
   align-items: center;
   flex-shrink: 0;
   padding: 3px 8px;
-  border-radius: 7px;
-  font-size: 10px;
+  border-radius: var(--r-1);
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.5;
 }
@@ -1325,7 +1393,7 @@
   display: flex;
   align-items: flex-start;
   gap: 9px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   line-height: 1.7;
 }
@@ -1334,14 +1402,14 @@
   overflow-wrap: anywhere;
 }
 .pc-validation-list .pc-status {
-  font-size: 9px;
+  font-size: 12px;
   padding: 1px 6px;
   margin-top: 1px;
 }
 .pc-source {
   display: block;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 12px;
 }
 .pc-more {
   border: 1px solid var(--line);
@@ -1351,7 +1419,7 @@
 }
 .pc-unknown {
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-3);
   margin: 25px 0 14px;
   background: var(--panel);
 }
@@ -1370,7 +1438,7 @@
   margin-left: 6px;
 }
 .pc-unknown > summary .pc-muted {
-  font-size: 10px;
+  font-size: 12px;
 }
 .pc-unknown-body {
   padding: 0 14px 18px;
@@ -1388,7 +1456,7 @@
   margin: 0;
   padding: 10px 12px;
   border-left: 3px solid var(--warn);
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 var(--r-2) var(--r-2) 0;
   color: var(--text);
   background: color-mix(in srgb, var(--warn) 7%, var(--panel));
   font-size: 12px;
@@ -1398,7 +1466,7 @@
   position: sticky;
   top: 24px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--r-3);
   background: var(--panel);
   padding: 22px 20px;
 }
@@ -1412,7 +1480,7 @@
   letter-spacing: -0.025em;
 }
 .pc-summary-header > span:last-child {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
   display: block;
   margin-top: 5px;
@@ -1431,7 +1499,7 @@
 .pc-build-list .pc-part-glyph {
   width: 36px;
   height: 36px;
-  border-radius: 7px;
+  border-radius: var(--r-1);
 }
 .pc-build-list .pc-part-glyph svg {
   width: 26px;
@@ -1443,18 +1511,18 @@
   gap: 3px;
 }
 .pc-build-category {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
 }
 .pc-build-list strong {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 .pc-build-list small,
 .pc-build-list .pc-muted {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
 }
 .pc-build-list button {
@@ -1463,7 +1531,7 @@
   padding: 0;
 }
 .pc-review-label {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--warn);
   font-weight: 650;
 }
@@ -1477,7 +1545,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 11px;
+  font-size: 12px;
   gap: 8px;
 }
 .pc-totals dt {
@@ -1511,7 +1579,7 @@
   text-align: center;
   padding: 46px 24px;
   border: 1px dashed var(--line);
-  border-radius: 13px;
+  border-radius: var(--r-3);
   margin: 22px 0;
   background: var(--panel);
   display: grid;
@@ -1579,7 +1647,7 @@
   gap: 10px;
   padding: 15px;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--r-2);
   background: var(--panel);
   font-size: 12px;
 }
@@ -1588,7 +1656,7 @@
   min-width: 150px;
 }
 .pc-preview-list small {
-  font-size: 9px;
+  font-size: 12px;
   display: block;
   font-weight: 400;
   text-align: right;
@@ -1599,7 +1667,7 @@
   grid-template-columns: 1fr 20px 1fr;
   padding: 20px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-3);
   background: var(--panel);
   gap: 12px;
   align-items: center;
@@ -1616,7 +1684,7 @@
 }
 .pc-alternative > div > span:first-child {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 .pc-alternative .pc-status {
   justify-self: start;
@@ -1627,7 +1695,7 @@
   background: color-mix(in srgb, var(--accent) 5%, var(--panel));
   border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line));
   padding: 24px;
-  border-radius: 12px;
+  border-radius: var(--r-3);
   align-items: center;
   gap: 15px;
 }
@@ -1644,7 +1712,7 @@
   color: var(--muted);
 }
 .pc-comparison > div > span {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
 }
 .pc-quote-screen {
@@ -1655,7 +1723,7 @@
   color: var(--accent);
   border: 0;
   background: var(--accent-soft);
-  border-radius: 10px;
+  border-radius: var(--r-2);
   padding: 9px 15px;
   font-size: 13px;
   font-weight: 650;
@@ -1664,7 +1732,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   margin-bottom: 20px;
 }
@@ -1673,7 +1741,7 @@
 }
 .pc-quote-table-wrap {
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: var(--r-4);
   background: var(--panel);
   overflow: hidden;
 }
@@ -1691,7 +1759,7 @@
 .pc-quote-table thead {
   background: color-mix(in srgb, var(--bg) 70%, var(--panel));
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 .pc-quote-table th:first-child {
   width: 115px;
@@ -1707,14 +1775,14 @@
 }
 .pc-quote-table td:first-child {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 .pc-quote-table td:nth-child(2) {
   font-weight: 600;
 }
 .pc-quote-table td small {
   display: block;
-  font-size: 9px;
+  font-size: 12px;
   color: var(--muted);
 }
 .pc-quote-item-review {
@@ -1723,7 +1791,7 @@
   gap: 4px;
   margin-top: 4px;
   color: var(--warn);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
   line-height: 1.6;
 }
@@ -1744,7 +1812,7 @@
 }
 .pc-quote-total small {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 .pc-quote-total > strong {
   color: var(--accent);
@@ -1773,14 +1841,14 @@
   gap: 2px 15px;
   padding: 12px 16px;
   border: 1px solid transparent;
-  border-radius: 12px;
+  border-radius: var(--r-3);
   background: var(--surface-soft);
   color: var(--muted);
   font-size: 12px;
 }
 .pc-history-item small {
   grid-column: 2;
-  font-size: 10px;
+  font-size: 12px;
 }
 .pc-history-item.pc-active {
   border-color: var(--accent);
@@ -1792,11 +1860,11 @@
   background: var(--panel);
   color: var(--text);
   padding: 28px;
-  border-radius: 17px;
+  border-radius: var(--r-4);
   width: min(560px, calc(100vw - 32px));
   max-height: calc(100dvh - 40px);
   overflow: auto;
-  box-shadow: 0 20px 80px color-mix(in srgb, var(--text) 25%, transparent);
+  box-shadow: var(--elev-3);
 }
 .pc-modal::backdrop {
   background: color-mix(in srgb, var(--text) 45%, transparent);
@@ -1840,7 +1908,7 @@
   padding: 45px;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 20px;
+  border-radius: var(--r-4);
   text-align: center;
   display: grid;
   justify-items: center;
@@ -1861,7 +1929,7 @@
   gap: 4px;
   padding: 22px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-3);
   width: 100%;
 }
 .pc-success-summary > span,
@@ -1910,7 +1978,7 @@
   border: 1px dashed var(--line);
   padding: 35px;
   background: var(--panel);
-  border-radius: 14px;
+  border-radius: var(--r-3);
   text-align: center;
   margin-top: 20px;
 }
@@ -1942,7 +2010,7 @@
   padding: 12px 18px;
   background: var(--accent);
   color: var(--panel) !important;
-  border-radius: 8px;
+  border-radius: var(--r-2);
 }
 .pc-skip:focus {
   top: 12px;
@@ -2050,7 +2118,7 @@
     margin: 7px 0 12px;
   }
   .pc-hero-copy {
-    font-size: 11px;
+    font-size: 12px;
   }
   .pc-login {
     padding: 30px;
@@ -2125,28 +2193,28 @@
     width: 28px;
     height: 28px;
     font-size: 20px;
-    border-radius: 7px;
+    border-radius: var(--r-1);
   }
   .pc-brand-symbol span {
-    font-size: 9px;
+    font-size: 12px;
   }
   .pc-brand-ai {
-    font-size: 9px;
+    font-size: 12px;
   }
   .pc-header-divider,
   .pc-header-title {
     display: none;
   }
   .pc-header-right {
-    font-size: 10px;
+    font-size: 12px;
     gap: 7px;
   }
   .pc-account-label {
     padding: 4px 7px;
-    font-size: 9px;
+    font-size: 12px;
   }
   .pc-demo-pill {
-    font-size: 9px;
+    font-size: 12px;
     gap: 4px;
   }
   .pc-demo-pill > span {
@@ -2161,7 +2229,7 @@
   }
   .pc-footer {
     padding: 20px 16px;
-    font-size: 9px;
+    font-size: 12px;
     display: grid;
     gap: 6px;
   }
@@ -2173,18 +2241,18 @@
   .pc-journey > div {
     flex-direction: column;
     gap: 5px;
-    font-size: 9px;
+    font-size: 12px;
   }
   .pc-journey > div > span {
     width: 22px;
     height: 22px;
-    font-size: 9px;
+    font-size: 12px;
   }
   .pc-journey > div:not(:last-child)::after {
     display: none;
   }
   .pc-start {
-    border-radius: 15px;
+    border-radius: var(--r-3);
   }
   .pc-hero {
     padding: 23px;
@@ -2194,7 +2262,7 @@
     font-size: 33px;
   }
   .pc-hero-copy {
-    font-size: 11px;
+    font-size: 12px;
   }
   .pc-machine {
     margin: -5px -15px -8px;
@@ -2207,7 +2275,7 @@
     margin-top: 0;
     padding-top: 16px;
     flex-wrap: wrap;
-    font-size: 9px;
+    font-size: 12px;
   }
   .pc-hero-stat strong {
     margin-left: 1px;
@@ -2219,7 +2287,7 @@
     font-size: 21px;
   }
   .pc-login > .pc-muted {
-    font-size: 11px;
+    font-size: 12px;
   }
   .pc-account-tabs {
     margin-top: 20px;
@@ -2242,7 +2310,7 @@
     width: 70px;
     height: 70px;
     margin-bottom: 20px;
-    border-radius: 15px;
+    border-radius: var(--r-3);
   }
   .pc-type-icon svg {
     width: 55px;
@@ -2256,14 +2324,14 @@
   }
   .pc-type-detail {
     margin-top: 15px;
-    font-size: 10px;
+    font-size: 12px;
   }
   .pc-type-cta {
     margin-top: 20px;
     padding-top: 16px;
   }
   .pc-type-footnote {
-    font-size: 10px;
+    font-size: 12px;
   }
   .pc-page-heading .pc-muted {
     font-size: 12px;
@@ -2271,7 +2339,7 @@
   .pc-panel,
   .pc-section {
     padding: 20px 17px;
-    border-radius: 12px;
+    border-radius: var(--r-3);
   }
   .pc-section-heading {
     align-items: flex-start;
@@ -2292,7 +2360,7 @@
     padding: 12px;
   }
   .pc-choice small {
-    font-size: 10px;
+    font-size: 12px;
   }
   .pc-form-grid {
     grid-template-columns: 1fr;
@@ -2304,7 +2372,7 @@
   }
   .pc-owned summary > strong {
     min-width: 65px;
-    font-size: 11px;
+    font-size: 12px;
   }
   .pc-owned summary > span:not(.pc-badge) {
     flex-basis: 110px;
@@ -2334,7 +2402,7 @@
     margin-bottom: 24px;
   }
   .pc-steps button {
-    font-size: 9px;
+    font-size: 12px;
     gap: 4px;
   }
   .pc-steps button > span {
@@ -2342,7 +2410,7 @@
     height: 23px;
   }
   .pc-steps small {
-    font-size: 8px;
+    font-size: 12px;
   }
   .pc-budget-chip {
     display: flex;
@@ -2354,13 +2422,13 @@
     font-size: 13px;
   }
   .pc-team-status {
-    font-size: 11px;
+    font-size: 12px;
     padding: 12px;
     flex-wrap: wrap;
     gap: 7px;
   }
   .pc-team-status .pc-demo-label {
-    font-size: 9px;
+    font-size: 12px;
   }
   .pc-list-toolbar {
     flex-direction: column;
@@ -2368,7 +2436,7 @@
     gap: 12px;
   }
   .pc-list-toolbar > p {
-    font-size: 10px;
+    font-size: 12px;
   }
   .pc-list-toolbar button {
     width: 100%;
@@ -2381,7 +2449,7 @@
   .pc-candidate-main > .pc-part-glyph {
     width: 46px;
     height: 46px;
-    border-radius: 8px;
+    border-radius: var(--r-2);
   }
   .pc-candidate-main > .pc-part-glyph svg {
     width: 34px;
@@ -2395,7 +2463,7 @@
     margin-top: 10px;
   }
   .pc-specs strong {
-    font-size: 9px;
+    font-size: 12px;
   }
   .pc-candidate-price {
     grid-column: 1/-1;
@@ -2418,21 +2486,21 @@
   .pc-recommendation {
     padding: 9px 13px;
     gap: 2px 10px;
-    font-size: 9px;
+    font-size: 12px;
   }
   .pc-recommendation > span:first-child {
-    font-size: 11px;
+    font-size: 12px;
   }
   .pc-validation-list li {
-    font-size: 10px;
+    font-size: 12px;
     gap: 6px;
   }
   .pc-validation-list .pc-status {
-    font-size: 8px;
+    font-size: 12px;
   }
   .pc-unknown > summary {
     padding: 15px;
-    font-size: 11px;
+    font-size: 12px;
   }
   .pc-unknown-body {
     padding: 0 8px 12px;
@@ -2445,11 +2513,11 @@
     font-size: 16px;
   }
   .pc-unknown .pc-candidate-price > small {
-    font-size: 8px;
+    font-size: 12px;
   }
   .pc-unknown .pc-candidate-price button {
     padding: 8px 10px;
-    font-size: 10px;
+    font-size: 12px;
   }
   .pc-summary-panel {
     padding: 20px;
@@ -2467,7 +2535,7 @@
     flex: 1 1 auto;
   }
   .pc-bottom-actions > .pc-muted {
-    font-size: 10px;
+    font-size: 12px;
   }
   .pc-comparison {
     padding: 17px;
@@ -2491,11 +2559,11 @@
     justify-self: center;
   }
   .pc-alternative > div {
-    font-size: 11px;
+    font-size: 12px;
   }
   .pc-quote-meta {
     flex-wrap: wrap;
-    font-size: 10px;
+    font-size: 12px;
     gap: 7px;
   }
   .pc-quote-table,
@@ -2524,7 +2592,7 @@
     grid-column: 1/-1;
   }
   .pc-quote-table td:first-child {
-    font-size: 10px;
+    font-size: 12px;
   }
   .pc-quote-table td:nth-child(2) {
     font-size: 12px;
@@ -2545,7 +2613,7 @@
     font-size: 25px;
   }
   .pc-quote-total > span {
-    font-size: 11px;
+    font-size: 12px;
   }
   .pc-quote-checks {
     padding: 18px 14px;

@@ -8,9 +8,41 @@
   --accent: #2d3c7d;
   --accent-soft: #e7e9f1;
   --surface-soft: #f2f2f4;
-  --shadow-panel: 0 4px 24px #20253b05;
-  --shadow-raised: 0 12px 36px #20253b0d;
-  --radius-panel: 18px;
+  /* 깊이 3단. 남색 기운이 도는 겹 그림자이고, 화면 장식 그림자는 이 셋만 쓴다 */
+  --elev-1: 0 1px 2px #20253b0f, 0 2px 6px #2d3c7d0d;
+  --elev-2: 0 2px 4px #20253b0d, 0 10px 28px #2d3c7d1a;
+  --elev-3: 0 4px 10px #20253b10, 0 24px 56px #2d3c7d2b;
+  --shadow-panel: var(--elev-1);
+  --shadow-raised: var(--elev-2);
+  /* 반지름 5단 */
+  --r-1: 6px;
+  --r-2: 10px;
+  --r-3: 14px;
+  --r-4: 20px;
+  --r-pill: 999px;
+  --radius-panel: var(--r-4);
+  /* 움직임 */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-inout: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --dur-3: 320ms;
+  --dur-4: 560ms;
+  /* 남색 단계. 700 이 포인트 색이다 */
+  --accent-50: #f1f3fb;
+  --accent-100: #e4e7f6;
+  --accent-200: #c6cdeb;
+  --accent-300: #9aa6da;
+  --accent-400: #6c7dc6;
+  --accent-500: #4357ad;
+  --accent-600: #364791;
+  --accent-700: #2d3c7d;
+  --accent-800: #212e63;
+  --accent-900: #151e47;
+  /* 면 단계와 눌렀을 때 고리 */
+  --surface-2: #f8f9fb;
+  --line-soft: #eceef2;
+  --ring: 0 0 0 3px #2d3c7d3d;
   --ok: #367b5c;
   --warn: #94641e;
   --bad: #b34a4a;
