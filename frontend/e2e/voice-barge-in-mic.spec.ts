@@ -382,3 +382,123 @@ test("주변 소리 재기는 조용한 소리를 말소리로 잡지 않는다"
     await browser.close();
   }
 });
+
+/** 마이크만 켜서 듣는 중으로 둡니다. 답을 읽지 않으므로 음성 칸은 계속 듣는 중 모양입니다. */
+async function openListening(page: Page) {
+  await page.goto("/?voice-lab&fake-speech&real-detector");
+  await expect(page.getByRole("heading", { name: "음성 엔진 실험실" })).toBeVisible();
+  await page.waitForFunction(() => window.__voiceLab !== undefined);
+  await page.getByTestId("voice-mic").click();
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+}
+
+interface MeterWindow {
+  __meterLevels?: number[];
+}
+
+/** 기다린 뒤에도 표시판이 소리 크기를 받는 상태인지 봅니다. 중간에 닫혀 0에 머문 것과 가립니다. */
+async function expectStillMetering(page: Page) {
+  await expect(page.locator(".voice-console")).toHaveAttribute("data-meter", "on");
+  await expect(page.getByTestId("voice-core")).toHaveAttribute("data-level", /^[0-4]$/);
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+}
+
+/** 표시판이 실제 소리 크기를 받기 시작한 뒤부터, 막대 단계가 바뀔 때마다 모읍니다. */
+async function watchLevels(page: Page) {
+  await expect(page.getByTestId("voice-core")).toHaveAttribute("data-level", /^[0-4]$/, {
+    timeout: 5_000,
+  });
+  await page.evaluate(() => {
+    const target = document.querySelector('[data-testid="voice-core"]');
+    if (!target) throw new Error("표시판이 없습니다");
+    const seen: number[] = [];
+    const read = () => {
+      const value = target.getAttribute("data-level");
+      if (value !== null) seen.push(Number(value));
+    };
+    read();
+    new MutationObserver(read).observe(target, {
+      attributes: true,
+      attributeFilter: ["data-level"],
+    });
+    (window as MeterWindow).__meterLevels = seen;
+  });
+  return () => page.evaluate(() => [...((window as MeterWindow).__meterLevels ?? [])]);
+}
+
+test("말소리를 넣으면 듣는 중 표시판 막대가 소리만큼 올랐다가 조용해지면 내려온다", async ({
+  playwright,
+  channel,
+  baseURL,
+}) => {
+  const browser = await chromeWithMic(playwright.chromium, channel, SPEECH_FILE);
+  try {
+    const page = await browser.newPage({ baseURL });
+    await openListening(page);
+    await expect(page.locator(".voice-console")).toHaveAttribute("data-listening", "true");
+    // 받아쓴 말이 오기 전에는 기록 맨 아래에도 듣고 있다고 보입니다.
+    await expect(page.getByTestId("voice-listening")).toContainText("듣고 있어요");
+    const levels = await watchLevels(page);
+    // 소리 파일 한 바퀴(약 6초) 안에 말소리 구간이 있습니다.
+    await expect
+      .poll(async () => Math.max(...(await levels())), { timeout: 10_000 })
+      .toBeGreaterThanOrEqual(3);
+    // 말소리 뒤 조용한 구간(2.5초)에서는 0단계로 내려옵니다.
+    await expect.poll(async () => (await levels()).at(-1), { timeout: 5_000 }).toBe(0);
+    // 기록 아래 표시도 같은 소리 크기 단계를 씁니다.
+    await expect(page.getByTestId("voice-listening")).toHaveAttribute("data-level", /^[0-4]$/);
+    test
+      .info()
+      .annotations.push({ type: "막대 단계", description: JSON.stringify(await levels()) });
+  } finally {
+    await browser.close();
+  }
+});
+
+test("조용한 소리만 넣으면 듣는 중 표시판 막대가 0단계에 머문다", async ({
+  playwright,
+  channel,
+  baseURL,
+}) => {
+  const browser = await chromeWithMic(playwright.chromium, channel, QUIET_FILE);
+  try {
+    const page = await browser.newPage({ baseURL });
+    await openListening(page);
+    const levels = await watchLevels(page);
+    await page.waitForTimeout((QUIET_BEFORE_S + SPEECH_S + QUIET_AFTER_S) * 1000 + 500);
+    expect(Math.max(...(await levels()))).toBe(0);
+    await expect(page.getByTestId("voice-listening")).toBeVisible();
+    await expectStillMetering(page);
+    // 답을 읽는 동안에는 재지 않고, 음성 칸도 듣는 중 모양을 끕니다.
+    await page.getByTestId("voice-reply").click();
+    expect(
+      await page.evaluate(() => window.__voiceLab?.say("그래픽카드 추천해 주세요") ?? false),
+    ).toBe(true);
+    await expect(page.getByTestId("voice-status")).toHaveText("말하는 중", { timeout: 15_000 });
+    await expect(page.getByTestId("voice-core")).not.toHaveAttribute("data-level");
+    await expect(page.locator(".voice-console")).not.toHaveAttribute("data-listening");
+    await expect(page.getByTestId("voice-listening")).toHaveCount(0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("세탁기 같은 낮은 웅웅 소리에는 듣는 중 표시판 막대가 거의 움직이지 않는다", async ({
+  playwright,
+  channel,
+  baseURL,
+}) => {
+  const browser = await chromeWithMic(playwright.chromium, channel, RUMBLE_FILE);
+  try {
+    const page = await browser.newPage({ baseURL });
+    await openListening(page);
+    const levels = await watchLevels(page);
+    await page.waitForTimeout((QUIET_BEFORE_S + RUMBLE_S + QUIET_AFTER_S) * 1000 + 500);
+    const seen = await levels();
+    expect(Math.max(...seen)).toBeLessThanOrEqual(1);
+    await expectStillMetering(page);
+    test.info().annotations.push({ type: "막대 단계", description: JSON.stringify(seen) });
+  } finally {
+    await browser.close();
+  }
+});

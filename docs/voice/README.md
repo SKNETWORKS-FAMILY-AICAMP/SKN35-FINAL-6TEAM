@@ -130,6 +130,7 @@ flowchart LR
 - 서버 음성을 켜면 읽을 글을 합성 서비스로 보냅니다. 읽은 소리는 메모리 캐시에만 잠깐 둡니다.
 - 교정을 켜면 받아쓴 글을 상담 서버를 거쳐 OpenAI 로 보냅니다. 상담 답을 만들 때 글이 가는 곳과 같고, 저장하지 않습니다.
 - 끼어들기를 켜면 읽는 동안에도 마이크를 열어 둡니다. 소리 크기만 브라우저 안에서 보고, 녹음하거나 어디에도 보내지 않습니다.
+- 데스크톱 브라우저에서 마이크가 켜져 듣는 동안 음성 칸의 막대가 말소리 크기만큼 움직입니다. 이것도 소리 크기만 브라우저 안에서 재고, 녹음하거나 어디에도 보내지 않습니다.
 - 턴 시간 기록에는 시각과 숫자만 남고 받아쓴 글·답 글·소리는 없습니다.
 - 비용 상한
   - 합성 글자는 세션이 받은 답 글자의 3배에 화면 안내용 1,500자를 더한 만큼입니다. 서버가 만든 확인 질문의 글자도 답 글자에 더하되 세션마다 200자까지만 더합니다. 합성 요청은 세션당 1분에 40번까지입니다.
@@ -181,7 +182,8 @@ flowchart LR
 | `frontend/src/features/chat/endpointPolicy.ts` | 말 끝 판정(마지막 어절 기준 대기 시간) |
 | `frontend/src/features/chat/turnIntent.ts` | 맞장구, 취소, 그만, 다시 읽어 달라는 말, 인사를 문장 전체로 가림 |
 | `frontend/src/features/chat/echoGuard.ts` | 방금 읽은 문장이 다시 받아쓰였는지 봄(스피커 소리 거르기) |
-| `frontend/src/features/chat/micActivity.ts` | 끼어들기 감지기(마이크 소리 크기만 봄) |
+| `frontend/src/features/chat/micActivity.ts` | 끼어들기 감지기와 듣는 중 표시판의 소리 크기(마이크 소리 크기만 봄) |
+| `frontend/src/features/chat/micLevel.ts` | 듣는 중 표시판의 막대 단계(0~4). 바닥 소리와 문턱, 내려오는 속도 |
 | `frontend/src/features/chat/speechShaping.ts` | 말하기용 다듬기(도메인 무관 규칙) |
 | `frontend/src/features/chat/speechText.ts` | 읽기용 글(숫자·단위·모델 번호·사전). `keepNames` 는 서버용으로 영문 이름을 남깁니다 |
 | `frontend/src/features/chat/serverSpeech.ts` · `browserSpeech.ts` | 서버 음성 재생과 실패 시 브라우저 읽기 |
