@@ -28,6 +28,7 @@ import {
   screenTurn,
 } from "./consultTranscript";
 import "./consultationLayout.css";
+import "./phaseStage.css";
 
 /** 실제 상담 서버 세션에서 받은 사무실 상태와 대화. 있으면 시연 연결 대신 이것을 씁니다. */
 export interface LiveConsultation {
