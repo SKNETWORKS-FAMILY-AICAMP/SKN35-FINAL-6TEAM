@@ -71,13 +71,19 @@
   z-index: -1;
   right: 12px;
   bottom: -40px;
-  color: #ffffff80;
+  color: #ffffff5c;
   font-size: 128px;
   font-weight: 900;
   line-height: 1;
   letter-spacing: -0.03em;
   white-space: nowrap;
   pointer-events: none;
+}
+/* 한 글자(방)는 아래를 덜 잘라야 글자로 읽힌다 */
+.ic-layout:not([data-step]) .ic-work > .ic-journey::after,
+.ic-layout[data-step="room"] .ic-work > .ic-journey::after {
+  bottom: -12px;
+  font-size: 104px;
 }
 .ic-work > .ic-journey ol {
   gap: 10px;
@@ -95,7 +101,7 @@
   font-weight: 650;
   white-space: nowrap;
 }
-/* 단계 막대: 닿을 수 있는 단계는 잉크색, 아직 못 가는 단계는 흰빛 */
+/* 단계 막대: 지난 단계와 지금 단계는 잉크색, 갈 수는 있지만 아직 안 간 단계는 옅은 잉크, 못 가는 단계는 흰빛 */
 .ic-work > .ic-journey button::before {
   content: "";
   position: absolute;
@@ -109,6 +115,9 @@
 }
 .ic-work > .ic-journey button:not(:disabled)::before {
   background: var(--ink);
+}
+.ic-work > .ic-journey li:has(> button[aria-current]) ~ li > button:not(:disabled)::before {
+  background: color-mix(in srgb, var(--ink) 38%, transparent);
 }
 .ic-work > .ic-journey button:not(:disabled) {
   color: var(--ink);
@@ -210,6 +219,27 @@
   font-size: 18px;
   font-weight: 900;
   letter-spacing: -0.04em;
+}
+/* 아래 고정 줄: 네 단계 모두 같은 자리에 붙는다. 다음 단계로 가는 단추가 스크롤 아래에 숨지 않는다.
+ * 작업 칸의 아래 여백(24px)만큼 내려 칸 맨 아래에 딱 붙이고, 위로는 지나가는 내용을 흰색으로 흐린다 */
+@media (min-width: 760px) {
+  .ic-work .ic-actions {
+    position: sticky;
+    bottom: -24px;
+    z-index: 3;
+    margin: 12px -24px -24px;
+    padding: 14px 24px;
+    border-radius: 0 0 var(--r-4) var(--r-4);
+    background: var(--panel);
+  }
+  .ic-work .ic-actions::before {
+    content: "";
+    position: absolute;
+    inset: -30px 0 auto 0;
+    height: 30px;
+    background: linear-gradient(to top, var(--panel) 8px, transparent);
+    pointer-events: none;
+  }
 }
 
 /* ── 가구 고르기: 종류 칩, 상품 카드 ───────────────────────────── */
@@ -339,12 +369,14 @@
   background: var(--surface-2);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 7%, transparent);
 }
+/* 가리키기는 옅게, 고른 것은 진하게. 가리킨 줄이 고른 줄보다 진해 보이지 않게 한다 */
 .ic-work .ic-items > li > button:hover:not(:disabled),
 .ic-work .ic-routes button:hover:not(:disabled) {
-  background: var(--field-soft);
-}
-.ic-work .ic-items > li > button[aria-pressed="true"] {
   background: var(--field-wash);
+}
+.ic-work .ic-items > li > button[aria-pressed="true"],
+.ic-work .ic-items > li > button[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--field-soft);
   box-shadow: 0 0 0 2px var(--ink);
 }
 .ic-work .ic-items .ic-role-icon {
@@ -377,19 +409,7 @@
   background: var(--field);
   color: var(--ink);
 }
-.ic-work .ic-total::after {
-  content: var(--phase-word) / "";
-  position: absolute;
-  z-index: -1;
-  right: -4px;
-  bottom: -30px;
-  color: #ffffff80;
-  font-size: 138px;
-  font-weight: 900;
-  line-height: 1;
-  letter-spacing: -0.03em;
-  pointer-events: none;
-}
+/* 합계 칸에는 큰 글자를 깔지 않는다. 금액 글자와 겹치면 숫자 끝이 지저분하다 */
 .ic-work .ic-total > span {
   color: color-mix(in srgb, var(--ink) 74%, transparent);
   font-size: 13px;
@@ -408,12 +428,17 @@
 }
 .ic-work .ic-total [data-over] {
   display: inline-block;
-  margin-top: 6px;
-  padding: 2px 10px;
+  margin-top: 8px;
+  padding: 4px 12px;
   border-radius: var(--r-pill);
   background: #fff;
   color: var(--bad);
-  font-weight: 750;
+  font-size: 14px;
+  font-weight: 800;
+}
+/* 예산을 넘으면 합계 칸이 성공 색으로 읽히지 않게 살구색으로 바꾼다 */
+.ic-work .ic-total:has([data-over]) {
+  background: #ffdcc8;
 }
 .ic-work .ic-lines > li {
   align-items: center;
