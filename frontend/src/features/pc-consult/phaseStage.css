@@ -104,7 +104,7 @@
     align-items: center;
     gap: 6px;
     padding-top: 14px;
-    color: color-mix(in srgb, var(--ink) 66%, transparent);
+    color: color-mix(in srgb, var(--ink) 74%, transparent);
     font-size: 12px;
     font-weight: 650;
     white-space: nowrap;
