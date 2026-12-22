@@ -1,57 +1,39 @@
-import { lazy, Suspense, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  type CSSProperties,
+  type PointerEvent,
+} from "react";
+import {
+  AUTO_EVERY,
+  INTERIOR_DETAILS,
+  TEAMS,
+  type Point,
+  type TeamKey,
+  type TeamStage,
+} from "./teamStage";
 import { WelcomeVisual } from "./WelcomeVisual";
 import "./welcomeStage.css";
 
 const WelcomeRoom = lazy(() => import("../../interior-consult/WelcomeRoom"));
 
-const TEAMS = [
-  {
-    key: "consultation",
-    name: "상담팀",
-    short: "먼저, 당신의 이야기",
-    detail: "용도와 예산을 듣고, 필요한 조건을 함께 정리해요.",
-    hair: "#4d4237",
-    skin: "#e9c5a6",
-    path: "M160 63H182Q202 63 210 84L220 124",
-  },
-  {
-    key: "design",
-    name: "설계·분석팀",
-    short: "조건에 맞는 좋은 선택",
-    detail: "기업의 상품과 판매 정책에서 조건에 맞는 구성을 찾아요.",
-    hair: "#55504e",
-    skin: "#e4bb9b",
-    path: "M440 63H418Q398 63 390 84L380 124",
-  },
-  {
-    key: "validation",
-    name: "검증팀",
-    short: "꼼꼼하게, 한 번 더",
-    detail: "부품 간 호환성을 확인하고, 추가 확인이 필요한 점을 알려 드려요.",
-    hair: "#3c3f47",
-    skin: "#e4c4ad",
-    path: "M160 297H182Q202 297 211 276L224 232",
-  },
-  {
-    key: "quotation",
-    name: "견적·주문팀",
-    short: "한눈에 보는 나의 견적",
-    detail: "선택한 부품과 가격을 견적서로 정리하고, 고객의 승인을 기다려요.",
-    hair: "#574237",
-    skin: "#edccaa",
-    path: "M440 297H418Q398 297 389 276L376 232",
-  },
-] as const;
-
-type TeamKey = (typeof TEAMS)[number]["key"];
-
-/** 가구 판매점에서 하는 일. 상담과 배치 계산은 실제 화면과 같은 범위만 적는다 */
-const INTERIOR_DETAILS: Record<TeamKey, string> = {
-  consultation: "방 크기와 예산을 듣고, 필요한 가구를 함께 정리해요.",
-  design: "판매점 상품 가운데 방에 들어가는 것을 크기로 찾아요.",
-  validation: "겹치는 가구와 막히는 문, 지나다닐 폭을 확인해요.",
-  quotation: "고른 가구와 가격을 견적으로 정리하고, 고객의 확인을 기다려요.",
-};
+/** 첫 화면 왼쪽 전체를 덮는 바탕색. 팀을 고르면 누른 자리에서 원으로 번진다 */
+export function TeamField({ stage }: { stage: TeamStage }) {
+  return (
+    <div className="bw-field" aria-hidden="true">
+      <i className="bw-field-base" data-team={stage.previous ?? "none"} />
+      <i
+        key={stage.wipe}
+        className="bw-field-wipe"
+        data-team={stage.selected}
+        style={{ "--ox": `${stage.at.x}%`, "--oy": `${stage.at.y}%` } as CSSProperties}
+      />
+    </div>
+  );
+}
 
 function PixelFace({ team }: { team: (typeof TEAMS)[number] }) {
   return (
@@ -83,15 +65,46 @@ function PixelFace({ team }: { team: (typeof TEAMS)[number] }) {
 }
 
 /** 팀의 역할을 소개하는 장식 장면입니다. 실제 상담 진행이나 AgentEvent를 재현하지 않습니다. */
-export function WelcomeStage({ domain = "pc" }: { domain?: "pc" | "interior" }) {
-  const [selected, setSelected] = useState<TeamKey>("consultation");
-  const [paused, setPaused] = useState(false);
+export function WelcomeStage({
+  domain = "pc",
+  stage,
+}: {
+  domain?: "pc" | "interior";
+  stage: TeamStage;
+}) {
+  const { selected, paused, select, autoplay } = stage;
   const stageRef = useRef<HTMLElement>(null);
+  const chips = useRef<Partial<Record<TeamKey, HTMLButtonElement | null>>>({});
   const current = TEAMS.find((team) => team.key === selected)!;
+
+  /** 칩 가운데가 첫 화면 왼쪽 판의 어디쯤인지(%) */
+  const originOf = useCallback((key: TeamKey): Point => {
+    const chip = chips.current[key];
+    const hero = chip?.closest(".pc-hero") ?? stageRef.current;
+    if (!chip || !hero) return { x: 50, y: 80 };
+    const c = chip.getBoundingClientRect();
+    const h = hero.getBoundingClientRect();
+    return {
+      x: ((c.left + c.width / 2 - h.left) / h.width) * 100,
+      y: ((c.top + c.height / 2 - h.top) / h.height) * 100,
+    };
+  }, []);
+
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+  useEffect(() => {
+    if (!autoplay) return;
+    const id = window.setInterval(() => {
+      if (!window.matchMedia("(min-width: 761px)").matches) return;
+      const index = TEAMS.findIndex((team) => team.key === selectedRef.current);
+      const next = TEAMS[(index + 1) % TEAMS.length].key;
+      select(next, originOf(next), true);
+    }, AUTO_EVERY);
+    return () => window.clearInterval(id);
+  }, [autoplay, select, originOf]);
+
   function resetTilt() {
     const style = stageRef.current?.style;
-    style?.setProperty("--bw-stage-rotate-x", "0deg");
-    style?.setProperty("--bw-stage-rotate-y", "0deg");
     style?.setProperty("--bw-px", "0");
     style?.setProperty("--bw-py", "0");
   }
@@ -107,57 +120,25 @@ export function WelcomeStage({ domain = "pc" }: { domain?: "pc" | "interior" }) 
     const x = Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width) * 2 - 1));
     const y = Math.max(-1, Math.min(1, ((event.clientY - rect.top) / rect.height) * 2 - 1));
     const style = event.currentTarget.style;
-    style.setProperty("--bw-stage-rotate-x", `${-y * 2}deg`);
-    style.setProperty("--bw-stage-rotate-y", `${x * 2}deg`);
     style.setProperty("--bw-px", x.toFixed(3));
     style.setProperty("--bw-py", y.toFixed(3));
   }
+
   return (
     <section
       ref={stageRef}
       className="bw-welcome-stage"
       aria-label="AI 팀 업무 소개"
+      data-team={selected}
       data-motion={paused ? "paused" : "playing"}
       onPointerMove={tilt}
       onPointerLeave={resetTilt}
     >
       <div className="bw-stage-canvas">
-        <div className="bw-stage-glows" aria-hidden="true">
-          {TEAMS.map((team) => (
-            <i
-              key={team.key}
-              className={`bw-stage-glow bw-stage-glow-${team.key}${selected === team.key ? " is-on" : ""}`}
-            />
-          ))}
+        <div className="bw-stage-word" aria-hidden="true">
+          <span key={selected}>{current.word}</span>
         </div>
-        <svg
-          className="bw-stage-connections"
-          viewBox="0 0 600 360"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-        >
-          <ellipse
-            cx="302"
-            cy="305"
-            rx="210"
-            ry="31"
-            fill="none"
-            stroke="#bdbfc7"
-            strokeWidth=".7"
-            strokeDasharray="3 7"
-            opacity=".6"
-          />
-          {TEAMS.map((team, index) => (
-            <g
-              key={team.key}
-              className={`bw-stage-connection bw-stage-team-${team.key}${selected === team.key ? " is-selected" : ""}`}
-              style={{ "--bw-stage-team-index": index } as CSSProperties}
-            >
-              <path d={team.path} pathLength={1} className="bw-stage-connection-base" />
-              <path d={team.path} className="bw-stage-connection-travel" />
-            </g>
-          ))}
-        </svg>
+        <div className="bw-stage-ground" aria-hidden="true" />
         <div className="bw-stage-product" data-domain={domain}>
           {domain === "interior" ? (
             <Suspense fallback={null}>
@@ -167,53 +148,49 @@ export function WelcomeStage({ domain = "pc" }: { domain?: "pc" | "interior" }) 
             <WelcomeVisual frameless showCaption={false} />
           )}
         </div>
-        {TEAMS.map((team, index) => (
+        <div className="bw-stage-bust" aria-hidden="true">
+          <span key={selected}>
+            <PixelFace team={current} />
+          </span>
+        </div>
+      </div>
+      <div className="bw-stage-chips" role="group" aria-label="AI 팀 선택">
+        {TEAMS.map((team) => (
           <button
             key={team.key}
+            ref={(node) => {
+              chips.current[team.key] = node;
+            }}
             type="button"
-            className={`bw-stage-team bw-stage-team-${team.key}`}
+            className={`bw-stage-chip bw-stage-team-${team.key}`}
             aria-label={`${team.name} 업무 소개`}
             aria-pressed={selected === team.key}
-            style={{ "--bw-stage-team-index": index } as CSSProperties}
-            onClick={() => setSelected(team.key)}
+            onClick={() => select(team.key, originOf(team.key))}
           >
             <span className="bw-stage-face">
               <PixelFace team={team} />
             </span>
-            <span className="bw-stage-team-copy">
-              <strong>{team.name}</strong>
-              <small>{team.short}</small>
-            </span>
-            <span className="bw-stage-card-corner" aria-hidden="true">
-              ↗
-            </span>
+            <span className="bw-stage-chip-name">{team.name}</span>
           </button>
         ))}
       </div>
-      <div className={`bw-stage-description bw-stage-description-${selected}`} aria-live="polite">
-        <span className="bw-stage-description-number" aria-hidden="true">
-          0{TEAMS.indexOf(current) + 1}
-        </span>
-        <p key={selected}>
-          <strong>{current.name}</strong>
-          <span>{domain === "interior" ? INTERIOR_DETAILS[current.key] : current.detail}</span>
-        </p>
-        <span className="bw-stage-description-dots" aria-hidden="true">
-          {TEAMS.map((team) => (
-            <i key={team.key} className={selected === team.key ? "is-selected" : ""} />
-          ))}
-        </span>
-      </div>
       <div className="bw-stage-foot">
-        <p className="bw-stage-caption">
-          팀을 눌러 역할을 살펴보세요. 제품과 팀 연결은 예시 일러스트입니다.
+        <p
+          key={selected}
+          className="bw-stage-description"
+          aria-live={stage.touched ? "polite" : "off"}
+        >
+          <span className="bw-stage-description-number" aria-hidden="true">
+            0{TEAMS.indexOf(current) + 1}
+          </span>
+          <span>{domain === "interior" ? INTERIOR_DETAILS[current.key] : current.detail}</span>
         </p>
         <button
           type="button"
           className="bw-stage-pause"
           aria-pressed={paused}
           onClick={() => {
-            setPaused(!paused);
+            stage.setPaused(!paused);
             resetTilt();
           }}
         >

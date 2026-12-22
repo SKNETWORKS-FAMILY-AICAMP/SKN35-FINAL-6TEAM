@@ -22,25 +22,10 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 28px 32px 20px;
-  background:
-    radial-gradient(62% 46% at 86% 4%, #ffffffeb, #ffffff00 70%),
-    radial-gradient(56% 44% at 8% 98%, #b4bfe880, #b4bfe800 72%),
-    linear-gradient(160deg, #eef0f9, #e2e6f4 58%, #d9def0);
-}
-/* 설계도 바탕. 가운데에서 바깥으로 흐려진다 */
-.pc-start.bw-entry .pc-hero::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background-image:
-    linear-gradient(#2d3c7d14 1px, transparent 1px),
-    linear-gradient(90deg, #2d3c7d14 1px, transparent 1px);
-  background-size: 44px 44px;
-  -webkit-mask-image: radial-gradient(72% 56% at 52% 64%, #000, transparent 80%);
-  mask-image: radial-gradient(72% 56% at 52% 64%, #000, transparent 80%);
-  pointer-events: none;
+  padding: 28px 36px 26px;
+  color: var(--ink);
+  background: #eef0f9;
+  container-type: inline-size;
 }
 .bw-entry-brand {
   display: flex;
@@ -52,7 +37,7 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  color: var(--accent-800);
+  color: var(--ink);
   font-size: 19px;
   font-weight: 800;
   letter-spacing: -0.04em;
@@ -60,108 +45,54 @@
 .bw-entry-wordmark svg {
   width: 32px;
   height: 32px;
-  color: var(--accent);
+  color: var(--ink);
 }
 .bw-entry-demo-tag {
-  padding: 4px 11px;
-  border: 1px solid var(--accent-200);
+  padding: 5px 12px;
+  border: 1px solid #141c4533;
   border-radius: var(--r-pill);
-  color: var(--accent-600);
-  background: #ffffff8c;
+  color: var(--ink);
+  background: #ffffff73;
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 700;
   white-space: nowrap;
 }
 .bw-entry-hero-copy {
-  padding: 26px 0 0;
-}
-.bw-entry .bw-entry-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  margin: 0 0 14px;
-  color: var(--accent-600);
-  font-size: 13px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  animation: bw-rise var(--dur-4) var(--ease-out) 80ms backwards;
-}
-.bw-entry .bw-entry-kicker::before {
-  content: "";
-  width: 20px;
-  height: 2px;
-  border-radius: 2px;
-  background: currentColor;
+  padding: 22px 0 0;
 }
 .pc-start.bw-entry .pc-hero h1 {
-  margin: 0 0 16px;
-  color: var(--text);
-  font-size: clamp(34px, 3.4vw, 49px);
+  margin: 0 0 12px;
+  color: var(--ink);
+  font-size: clamp(32px, 3vw, 42px);
   line-height: 1.2;
-  font-weight: 800;
-  letter-spacing: -0.055em;
+  font-weight: 850;
+  letter-spacing: -0.048em;
   word-break: keep-all;
   text-wrap: balance;
   animation: bw-rise 700ms var(--ease-out) 140ms backwards;
 }
 .bw-entry h1 em {
-  color: var(--accent);
+  color: inherit;
   font-style: normal;
 }
 .pc-start.bw-entry .pc-hero-copy {
   margin: 0;
-  color: var(--entry-sub);
+  color: #141c45cc;
   font-size: 15px;
-  line-height: 1.75;
+  line-height: 1.6;
+  font-weight: 500;
+  letter-spacing: -0.01em;
   word-break: keep-all;
   animation: bw-rise 700ms var(--ease-out) 220ms backwards;
 }
 .bw-entry-art {
   position: relative;
   min-width: 0;
-  margin: auto 0;
-  padding-top: 6px;
+  margin: auto 0 0;
+  padding-top: 4px;
 }
 .bw-entry-art > summary {
   display: none;
-}
-.bw-entry-art .bw-stage-canvas {
-  height: 282px;
-}
-.bw-entry-art .bw-stage-product {
-  top: -4px;
-  left: calc(50% - 21px);
-  width: min(100%, 372px);
-}
-.bw-entry-art .bw-stage-team {
-  width: 164px;
-}
-.bw-entry-art .bw-stage-team-consultation,
-.bw-entry-art .bw-stage-team-design {
-  top: 14px;
-}
-.bw-entry-art .bw-stage-team-validation,
-.bw-entry-art .bw-stage-team-quotation {
-  top: 198px;
-}
-.bw-entry-art .bw-stage-card-corner {
-  display: none;
-}
-.bw-entry-art .bw-stage-description {
-  margin-top: 0;
-}
-.bw-entry .bw-entry-lobby-note {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  margin: 14px 0 0;
-  color: var(--entry-sub);
-  font-size: 12px;
-}
-.bw-entry-lobby-note span {
-  color: var(--accent-400);
-  font-size: 14px;
 }
 .pc-start.bw-entry .pc-login {
   display: grid;
@@ -459,35 +390,30 @@
     min-height: 700px;
   }
   .pc-start.bw-entry .pc-hero {
-    padding: 26px 22px 18px;
+    padding: 26px 24px 22px;
   }
   .bw-entry-hero-copy {
-    padding: 26px 0 0;
+    padding: 20px 0 0;
   }
   .pc-start.bw-entry .pc-hero h1 {
-    font-size: 36px;
+    font-size: 34px;
+  }
+  .pc-start.bw-entry .pc-hero-copy {
+    font-size: 14px;
   }
   .pc-start.bw-entry .pc-login {
     padding: 32px;
-  }
-  .bw-entry-art .bw-stage-team {
-    width: 140px;
-    gap: 7px;
   }
 }
 @media (min-width: 761px) and (max-height: 780px) {
   .pc-start.bw-entry {
     min-height: 670px;
   }
+  .pc-start.bw-entry .pc-hero {
+    padding-block: 22px 20px;
+  }
   .bw-entry-hero-copy {
-    padding-top: 18px;
-  }
-  .bw-entry-art .bw-stage-canvas {
-    height: 250px;
-  }
-  .bw-entry-art .bw-stage-team-validation,
-  .bw-entry-art .bw-stage-team-quotation {
-    top: 174px;
+    padding-top: 14px;
   }
   .pc-start.bw-entry .pc-login {
     padding-block: 26px;
@@ -507,7 +433,8 @@
   .bw-entry-brand {
     order: 0;
     padding: 22px 24px 0;
-    background: #e8ebf6;
+    background: var(--field);
+    transition: background-color var(--dur-3) var(--ease-out);
   }
   .bw-entry-wordmark {
     font-size: 17px;
@@ -519,10 +446,8 @@
   .bw-entry-hero-copy {
     order: 1;
     padding: 22px 24px 26px;
-    background: linear-gradient(180deg, #e8ebf6, #e0e4f3);
-  }
-  .bw-entry .bw-entry-kicker {
-    display: none;
+    background: var(--field);
+    transition: background-color var(--dur-3) var(--ease-out);
   }
   .pc-start.bw-entry .pc-hero h1 {
     font-size: 30px;
@@ -560,7 +485,7 @@
     margin: 0;
     padding: 0;
     border-top: 1px solid var(--line);
-    background: var(--accent-50);
+    background: var(--surface-2);
   }
   .bw-entry-art > summary {
     display: flex;
@@ -585,34 +510,6 @@
   }
   .bw-entry-stage-wrap {
     padding: 0 18px 22px;
-  }
-  .bw-entry-art .bw-stage-canvas {
-    display: grid;
-    height: auto;
-  }
-  .bw-entry-art .bw-stage-connections,
-  .bw-entry-art .bw-stage-glows {
-    display: none;
-  }
-  .bw-entry-art .bw-stage-product {
-    position: relative;
-    top: auto;
-    left: auto;
-    width: 100%;
-    margin: -16px 0 -8px;
-    transform: none;
-  }
-  .bw-entry-art .bw-stage-team {
-    position: relative;
-    inset: auto;
-    width: 100%;
-    min-height: 62px;
-  }
-  .bw-entry-art .bw-stage-description {
-    margin-top: 12px;
-  }
-  .bw-entry .bw-entry-lobby-note {
-    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
