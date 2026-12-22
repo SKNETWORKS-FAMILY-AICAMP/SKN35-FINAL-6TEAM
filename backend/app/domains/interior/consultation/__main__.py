@@ -16,6 +16,7 @@ from app.domains.interior.admin_inventory import INTERIOR_COMPANY_ID
 from . import bge, generation
 from .catalog_sources import search_catalog_references
 from .encoder import open_encoder
+from .followup import QuoteHistory
 from .retrieval import (
     DEFAULT_CARDS,
     DEFAULT_EXPANDED,
@@ -136,7 +137,8 @@ def main(argv: list[str] | None = None) -> int:
             )
         from app.api.interior_consult import _answer
 
-        history, memory = [], None
+        history = QuoteHistory([], {"owned": [], "offered": {}})
+        memory = None
         for question in _questions(args.question):
             if not (question := question.strip()):
                 continue
@@ -145,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.company_id or INTERIOR_COMPANY_ID,
                 body,
                 question,
-                history[-24:],
+                history,
                 memory,
                 open_index=lambda: open_retriever(
                     args.index_path, args.model_cache, encoder_python=args.encoder_python
@@ -158,6 +160,7 @@ def main(argv: list[str] | None = None) -> int:
                     {"role": "assistant", "content": answer.text},
                 ]
             )
+            del history[:-24]
             print(f"\n상담> {answer.text}")
             for number, source in enumerate(answer.sources, 1):
                 print(format_policy_source(number, source.model_dump()))
