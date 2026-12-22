@@ -1111,3 +1111,101 @@
   border-color: var(--field);
   border-top-color: var(--ink);
 }
+
+/* ── 설문·검토 창: 머리가 상담 단계 색 띠, 번호와 선택 표시도 같은 색 ── */
+.integrated-workspace .pc-consult-window .pc-window-header {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 18px 26px 20px;
+  background: var(--field);
+}
+.integrated-workspace .pc-consult-window .pc-window-header::after {
+  content: var(--phase-word) / "";
+  position: absolute;
+  z-index: -1;
+  right: 176px;
+  top: -2px;
+  color: #ffffff8f;
+  font-size: 112px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.integrated-workspace .pc-consult-window .pc-window-heading h2 {
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: -0.05em;
+}
+.integrated-workspace .pc-consult-window .pc-window-heading p {
+  color: color-mix(in srgb, var(--ink) 74%, transparent);
+  font-size: 13px;
+}
+.integrated-workspace .pc-consult-window .pc-window-controls button {
+  padding: 7px 14px;
+  border-radius: var(--r-pill);
+  color: var(--ink);
+  font-weight: 750;
+  box-shadow: 0 1px 0 #141c4514;
+}
+.integrated-workspace .pc-consult-window .pc-window-controls button:hover {
+  border-color: var(--ink);
+  background: #fff;
+}
+.integrated-workspace .pc-consult-window .pc-section-number {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-pill);
+  background: var(--field);
+  color: var(--ink);
+  font-weight: 900;
+}
+.integrated-workspace .pc-consult-window .pc-required {
+  color: color-mix(in srgb, var(--ink) 66%, transparent);
+  font-weight: 700;
+}
+.integrated-workspace .pc-consult-window .pc-choice:hover {
+  border-color: var(--field-deep);
+  background: var(--field-wash);
+}
+.integrated-workspace .pc-consult-window .pc-choice-selected,
+.integrated-workspace .pc-consult-window .pc-choice-selected:hover,
+.integrated-workspace .pc-consult-window .pc-choice:has(input:checked) {
+  border-color: var(--ink);
+  background: var(--field-wash);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.integrated-workspace .pc-consult-window .pc-review .pc-section {
+  border: 0;
+  background: var(--field-wash);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--field-deep) 22%, transparent);
+}
+.integrated-workspace .pc-consult-window .pc-summary-grid dt {
+  color: color-mix(in srgb, var(--ink) 66%, transparent);
+}
+.integrated-workspace .pc-consult-window .pc-summary-grid dd {
+  color: var(--ink);
+}
+.integrated-workspace .pc-consult-window .pc-summary-grid .pc-price {
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 599px) {
+  .integrated-workspace .pc-consult-window .pc-window-header {
+    padding: 14px 16px 16px;
+  }
+  .integrated-workspace .pc-consult-window .pc-window-header::after {
+    display: none;
+  }
+  .integrated-workspace .pc-consult-window .pc-window-heading h2 {
+    font-size: 18px;
+  }
+  .integrated-workspace .pc-consult-window .pc-window-controls button {
+    padding: 5px 9px;
+  }
+}
