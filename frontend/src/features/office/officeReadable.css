@@ -95,3 +95,9 @@
     max-width: 80px;
   }
 }
+
+/* 서류를 나르는 사람 머리 위의 "상담팀 → 설계·분석팀" 줄은 그림 안에서 4~7px 로 그려져 읽을 수 없다.
+ * 그림 전체가 읽어 주는 쪽에서는 빠져 있고 같은 내용이 팀 작업 기록에 있어서 화면에서만 감춘다 */
+.integrated-workspace .office-board .office-runner-caption {
+  display: none;
+}
