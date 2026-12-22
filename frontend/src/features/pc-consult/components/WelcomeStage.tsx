@@ -12,7 +12,7 @@ const TEAMS = [
     detail: "용도와 예산을 듣고, 필요한 조건을 함께 정리해요.",
     hair: "#4d4237",
     skin: "#e9c5a6",
-    path: "M146 92H190Q213 92 230 114L275 170",
+    path: "M160 63H182Q202 63 210 84L220 124",
   },
   {
     key: "design",
@@ -21,7 +21,7 @@ const TEAMS = [
     detail: "기업의 상품과 판매 정책에서 조건에 맞는 구성을 찾아요.",
     hair: "#55504e",
     skin: "#e4bb9b",
-    path: "M454 93H416Q392 93 376 115L336 174",
+    path: "M440 63H418Q398 63 390 84L380 124",
   },
   {
     key: "validation",
@@ -30,7 +30,7 @@ const TEAMS = [
     detail: "부품 간 호환성을 확인하고, 추가 확인이 필요한 점을 알려 드려요.",
     hair: "#3c3f47",
     skin: "#e4c4ad",
-    path: "M146 270H196Q224 270 245 248L278 214",
+    path: "M160 297H182Q202 297 211 276L224 232",
   },
   {
     key: "quotation",
@@ -39,7 +39,7 @@ const TEAMS = [
     detail: "선택한 부품과 가격을 견적서로 정리하고, 고객의 승인을 기다려요.",
     hair: "#574237",
     skin: "#edccaa",
-    path: "M454 267H416Q392 267 373 246L338 214",
+    path: "M440 297H418Q398 297 389 276L376 232",
   },
 ] as const;
 
@@ -89,8 +89,11 @@ export function WelcomeStage({ domain = "pc" }: { domain?: "pc" | "interior" }) 
   const stageRef = useRef<HTMLElement>(null);
   const current = TEAMS.find((team) => team.key === selected)!;
   function resetTilt() {
-    stageRef.current?.style.setProperty("--bw-stage-rotate-x", "0deg");
-    stageRef.current?.style.setProperty("--bw-stage-rotate-y", "0deg");
+    const style = stageRef.current?.style;
+    style?.setProperty("--bw-stage-rotate-x", "0deg");
+    style?.setProperty("--bw-stage-rotate-y", "0deg");
+    style?.setProperty("--bw-px", "0");
+    style?.setProperty("--bw-py", "0");
   }
   function tilt(event: PointerEvent<HTMLElement>) {
     if (
@@ -103,8 +106,11 @@ export function WelcomeStage({ domain = "pc" }: { domain?: "pc" | "interior" }) 
     const rect = event.currentTarget.getBoundingClientRect();
     const x = Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width) * 2 - 1));
     const y = Math.max(-1, Math.min(1, ((event.clientY - rect.top) / rect.height) * 2 - 1));
-    event.currentTarget.style.setProperty("--bw-stage-rotate-x", `${-y * 2}deg`);
-    event.currentTarget.style.setProperty("--bw-stage-rotate-y", `${x * 2}deg`);
+    const style = event.currentTarget.style;
+    style.setProperty("--bw-stage-rotate-x", `${-y * 2}deg`);
+    style.setProperty("--bw-stage-rotate-y", `${x * 2}deg`);
+    style.setProperty("--bw-px", x.toFixed(3));
+    style.setProperty("--bw-py", y.toFixed(3));
   }
   return (
     <section
@@ -115,25 +121,15 @@ export function WelcomeStage({ domain = "pc" }: { domain?: "pc" | "interior" }) 
       onPointerMove={tilt}
       onPointerLeave={resetTilt}
     >
-      <div className="bw-stage-heading">
-        <span>
-          <i aria-hidden="true" />
-          AI 직원 팀 · 업무 소개
-        </span>
-        <button
-          type="button"
-          className="bw-stage-pause"
-          aria-pressed={paused}
-          onClick={() => {
-            setPaused(!paused);
-            resetTilt();
-          }}
-        >
-          <span aria-hidden="true">{paused ? "▷" : "Ⅱ"}</span>
-          {paused ? "움직임 재생" : "움직임 멈춤"}
-        </button>
-      </div>
       <div className="bw-stage-canvas">
+        <div className="bw-stage-glows" aria-hidden="true">
+          {TEAMS.map((team) => (
+            <i
+              key={team.key}
+              className={`bw-stage-glow bw-stage-glow-${team.key}${selected === team.key ? " is-on" : ""}`}
+            />
+          ))}
+        </div>
         <svg
           className="bw-stage-connections"
           viewBox="0 0 600 360"
@@ -151,12 +147,13 @@ export function WelcomeStage({ domain = "pc" }: { domain?: "pc" | "interior" }) 
             strokeDasharray="3 7"
             opacity=".6"
           />
-          {TEAMS.map((team) => (
+          {TEAMS.map((team, index) => (
             <g
               key={team.key}
-              className={`bw-stage-connection${selected === team.key ? " is-selected" : ""}`}
+              className={`bw-stage-connection bw-stage-team-${team.key}${selected === team.key ? " is-selected" : ""}`}
+              style={{ "--bw-stage-team-index": index } as CSSProperties}
             >
-              <path d={team.path} className="bw-stage-connection-base" />
+              <path d={team.path} pathLength={1} className="bw-stage-connection-base" />
               <path d={team.path} className="bw-stage-connection-travel" />
             </g>
           ))}
@@ -197,7 +194,7 @@ export function WelcomeStage({ domain = "pc" }: { domain?: "pc" | "interior" }) 
         <span className="bw-stage-description-number" aria-hidden="true">
           0{TEAMS.indexOf(current) + 1}
         </span>
-        <p>
+        <p key={selected}>
           <strong>{current.name}</strong>
           <span>{domain === "interior" ? INTERIOR_DETAILS[current.key] : current.detail}</span>
         </p>
@@ -207,9 +204,23 @@ export function WelcomeStage({ domain = "pc" }: { domain?: "pc" | "interior" }) 
           ))}
         </span>
       </div>
-      <p className="bw-stage-caption">
-        팀을 눌러 역할을 살펴보세요. 제품과 팀 연결은 예시 일러스트입니다.
-      </p>
+      <div className="bw-stage-foot">
+        <p className="bw-stage-caption">
+          팀을 눌러 역할을 살펴보세요. 제품과 팀 연결은 예시 일러스트입니다.
+        </p>
+        <button
+          type="button"
+          className="bw-stage-pause"
+          aria-pressed={paused}
+          onClick={() => {
+            setPaused(!paused);
+            resetTilt();
+          }}
+        >
+          <span aria-hidden="true">{paused ? "▷" : "Ⅱ"}</span>
+          {paused ? "움직임 재생" : "움직임 멈춤"}
+        </button>
+      </div>
     </section>
   );
 }

@@ -3,57 +3,71 @@
 .bw-welcome-stage {
   --bw-stage-rotate-x: 0deg;
   --bw-stage-rotate-y: 0deg;
+  --bw-px: 0;
+  --bw-py: 0;
   position: relative;
   isolation: isolate;
   min-width: 0;
   width: 100%;
-  color: #29304b;
+  color: var(--text);
   container-type: inline-size;
 }
-.bw-stage-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 0 4px;
-  font-size: 12px;
-}
-.bw-stage-heading > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  color: #6b6f7b;
-}
-.bw-stage-heading i {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--r-1);
-  background: #858a98;
-}
-.bw-welcome-stage .bw-stage-pause {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 30px;
-  padding: 5px 9px;
-  color: #757881;
-  background: #ffffff70;
-  border: 1px solid #d8dae4;
-  border-radius: var(--r-2);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-.bw-stage-pause > span {
-  font-size: 12px;
-}
 .bw-welcome-stage button:focus-visible {
-  outline: 3px solid #50597d;
+  outline: 3px solid var(--accent-400);
   outline-offset: 4px;
 }
 .bw-stage-canvas {
   position: relative;
   height: 330px;
+}
+/* 팀을 고르면 그 팀의 색이 제품 뒤에서 번진다. 켜짐/꺼짐은 투명도와 크기로만 바꾼다 */
+.bw-stage-glows {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  animation: bw-stage-fade 1100ms var(--ease-out) 200ms backwards;
+}
+.bw-stage-glows::before,
+.bw-stage-glow {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 440px;
+  height: 330px;
+  margin: -165px 0 0 -220px;
+  border-radius: 50%;
+}
+.bw-stage-glows::before {
+  content: "";
+  width: 340px;
+  height: 250px;
+  margin: -125px 0 0 -170px;
+  background: radial-gradient(closest-side, #ffffffe0, #ffffff00);
+}
+.bw-stage-glow {
+  --glow: #f2c46d;
+  background: radial-gradient(closest-side, var(--glow) 38%, #ffffff00);
+  opacity: 0;
+  transform: scale(0.78);
+  translate: calc(var(--bw-px) * 16px) calc(var(--bw-py) * 10px);
+  transition:
+    opacity 560ms var(--ease-out),
+    transform 780ms var(--ease-out),
+    translate 480ms var(--ease-out);
+}
+.bw-stage-glow.is-on {
+  opacity: 0.78;
+  transform: scale(1);
+}
+.bw-stage-glow-design {
+  --glow: #b79af0;
+}
+.bw-stage-glow-validation {
+  --glow: #7fc0e2;
+}
+.bw-stage-glow-quotation {
+  --glow: #86d1a4;
 }
 .bw-stage-connections {
   position: absolute;
@@ -66,110 +80,159 @@
 }
 .bw-stage-connection path {
   fill: none;
-  stroke-width: 1.1;
+  stroke-width: 1.2;
 }
 .bw-stage-connection-base {
-  stroke: #b8bbc3;
-  opacity: 0.42;
-  transition: opacity 0.3s;
+  stroke: #8993c4;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  opacity: 0.55;
+  transition:
+    opacity var(--dur-3) var(--ease-out),
+    stroke var(--dur-3) var(--ease-out);
+  animation: bw-stage-line-draw 1200ms var(--ease-out) backwards;
+  animation-delay: calc(520ms + var(--bw-stage-team-index, 0) * 110ms);
 }
 .bw-stage-connection-travel {
-  stroke: #6f789b;
-  stroke-width: 1.4;
+  stroke: var(--tc);
+  stroke-width: 1.8;
   opacity: 0;
   stroke-dasharray: 10 140;
-  animation: bw-stage-connection-flow 5s linear infinite;
+  animation: bw-stage-connection-flow 3.6s linear infinite;
 }
 .bw-stage-connection.is-selected .bw-stage-connection-base {
-  stroke: #7f8595;
-  opacity: 0.9;
+  stroke: var(--tc);
+  opacity: 0.95;
 }
 .bw-stage-connection.is-selected .bw-stage-connection-travel {
-  opacity: 0.85;
+  opacity: 0.9;
 }
 .bw-stage-product {
   position: absolute;
+  z-index: 1;
   width: min(100%, 510px);
   top: -24px;
   left: 50%;
   transform: translateX(-50%);
   pointer-events: none;
+  animation:
+    bw-stage-product-in 1000ms var(--ease-out) 120ms backwards,
+    bw-stage-float 7s ease-in-out 1100ms infinite;
 }
 .bw-stage-product .bw-welcome-visual {
   transform: perspective(1100px) rotateX(var(--bw-stage-rotate-x)) rotateY(var(--bw-stage-rotate-y));
-  transition: transform 0.35s ease-out;
+  translate: calc(var(--bw-px) * 10px) calc(var(--bw-py) * 6px);
+  transition:
+    transform 0.35s ease-out,
+    translate 0.45s var(--ease-out);
+}
+/* 팀 카드. 팀마다 색 하나(--tc)가 카드, 연결선, 설명 카드에 같이 쓰인다 */
+.bw-stage-team-consultation {
+  --tc: var(--team-consultation);
+  --tc-ink: var(--team-consultation-ink);
+  --tc-bg: var(--team-consultation-bg);
+}
+.bw-stage-team-design {
+  --tc: var(--team-design);
+  --tc-ink: var(--team-design-ink);
+  --tc-bg: var(--team-design-bg);
+}
+.bw-stage-team-validation {
+  --tc: var(--team-validation);
+  --tc-ink: var(--team-validation-ink);
+  --tc-bg: var(--team-validation-bg);
+}
+.bw-stage-team-quotation {
+  --tc: var(--team-quotation);
+  --tc-ink: var(--team-quotation-ink);
+  --tc-bg: var(--team-quotation-bg);
 }
 .bw-welcome-stage .bw-stage-team {
   position: absolute;
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 8px;
-  width: 162px;
+  gap: 9px;
+  width: 164px;
   min-height: 70px;
-  padding: 13px 10px;
-  color: #363d57;
-  background: #fffffff2;
-  border: 1px solid #d6d9e5;
+  padding: 11px 10px 11px 10px;
+  color: var(--text);
+  background: #ffffffeb;
+  border: 1px solid #d9ddec;
   border-radius: var(--r-3);
   box-shadow: var(--elev-2);
-  backdrop-filter: blur(8px);
   text-align: left;
   font: inherit;
   cursor: pointer;
+  translate: calc(var(--bw-px) * -7px) calc(var(--bw-py) * -5px);
   transition:
-    border-color 0.25s,
-    box-shadow 0.25s,
-    background 0.25s;
+    border-color var(--dur-3) var(--ease-out),
+    box-shadow var(--dur-3) var(--ease-out),
+    background var(--dur-3) var(--ease-out),
+    transform var(--dur-3) var(--ease-out),
+    translate 420ms var(--ease-out);
+  animation: bw-stage-rise 700ms var(--ease-out) backwards;
+  animation-delay: calc(300ms + var(--bw-stage-team-index, 0) * 90ms);
 }
-.bw-welcome-stage .bw-stage-team:hover,
-.bw-welcome-stage .bw-stage-team[aria-pressed="true"] {
-  border-color: #979ba9;
+.bw-welcome-stage .bw-stage-team::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 14px;
+  bottom: 14px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--tc);
+  transform: scaleY(0);
+  transition: transform var(--dur-3) var(--ease-out);
+}
+.bw-welcome-stage .bw-stage-team:hover {
+  border-color: var(--accent-300);
   background: #ffffff;
-  box-shadow: var(--elev-2);
+  box-shadow: var(--elev-3);
+  transform: translateY(-2px);
 }
-.bw-stage-team-consultation {
-  left: 0;
-  top: 47px;
+.bw-welcome-stage .bw-stage-team[aria-pressed="true"] {
+  border-color: var(--tc);
+  background: #ffffff;
+  box-shadow: var(--elev-3);
+  transform: translateY(-3px);
 }
+.bw-welcome-stage .bw-stage-team[aria-pressed="true"]::before {
+  transform: scaleY(1);
+}
+.bw-welcome-stage .bw-stage-team:active {
+  transform: translateY(0) scale(0.985);
+}
+.bw-stage-team-consultation,
 .bw-stage-team-design {
-  right: 0;
-  top: 50px;
+  top: 14px;
 }
+.bw-stage-team-validation,
+.bw-stage-team-quotation {
+  top: 198px;
+}
+.bw-stage-team-consultation,
 .bw-stage-team-validation {
   left: 0;
-  top: 210px;
 }
+.bw-stage-team-design,
 .bw-stage-team-quotation {
   right: 0;
-  top: 214px;
 }
 .bw-stage-face {
   display: grid;
   place-items: center;
   flex-shrink: 0;
   width: 33px;
-  height: 37px;
-  color: var(--team-consultation);
-  background: var(--team-consultation-bg);
+  height: 38px;
+  color: var(--tc);
+  background: var(--tc-bg);
   border-radius: var(--r-2);
-  box-shadow: inset 0 -2px 0 #24293d10;
-}
-.bw-stage-team-design .bw-stage-face {
-  color: var(--team-design);
-  background: var(--team-design-bg);
-}
-.bw-stage-team-validation .bw-stage-face {
-  color: var(--team-validation);
-  background: var(--team-validation-bg);
-}
-.bw-stage-team-quotation .bw-stage-face {
-  color: var(--team-quotation);
-  background: var(--team-quotation-bg);
 }
 .bw-stage-avatar {
-  width: 28px;
-  height: 28px;
+  width: 27px;
+  height: 27px;
   filter: drop-shadow(0 2px 0 #282d3f10);
 }
 .bw-stage-team-copy {
@@ -177,19 +240,21 @@
 }
 .bw-stage-team-copy strong {
   display: block;
-  color: #353a4d;
-  font-size: 12px;
+  color: var(--text);
+  font-size: 14px;
   font-weight: 700;
-  line-height: 1.4;
+  line-height: 1.35;
   white-space: nowrap;
 }
 .bw-stage-team-copy small {
   display: block;
-  margin-top: 5px;
-  color: #62656d;
+  margin-top: 3px;
+  color: #555a6b;
   font-size: 12px;
   line-height: 1.4;
+  letter-spacing: -0.02em;
   word-break: keep-all;
+  text-wrap: balance;
 }
 .bw-stage-card-corner {
   position: absolute;
@@ -199,34 +264,52 @@
   font-size: 12px;
 }
 .bw-stage-description {
+  --tc: var(--team-consultation);
+  --tc-ink: var(--team-consultation-ink);
   position: relative;
   display: flex;
   align-items: center;
   gap: 14px;
-  min-height: 72px;
-  padding: 14px 18px;
-  background: #ffffffaa;
-  border: 1px solid #d4d7e5;
+  min-height: 70px;
+  padding: 13px 18px;
+  background: #ffffffc4;
+  border: 1px solid #d9ddec;
   border-radius: var(--r-3);
   box-shadow: var(--elev-2);
 }
+.bw-stage-description-design {
+  --tc: var(--team-design);
+  --tc-ink: var(--team-design-ink);
+}
+.bw-stage-description-validation {
+  --tc: var(--team-validation);
+  --tc-ink: var(--team-validation-ink);
+}
+.bw-stage-description-quotation {
+  --tc: var(--team-quotation);
+  --tc-ink: var(--team-quotation-ink);
+}
 .bw-stage-description-number {
   align-self: flex-start;
-  padding-top: 2px;
-  color: #9195a3;
-  font-size: 13px;
+  padding-top: 1px;
+  color: var(--tc-ink);
+  font-size: 16px;
+  font-weight: 750;
   font-variant-numeric: tabular-nums;
+  transition: color var(--dur-3) var(--ease-out);
 }
 .bw-stage-description p {
   flex: 1;
   margin: 0;
   min-width: 0;
+  animation: bw-stage-fade 380ms var(--ease-out) backwards;
 }
 .bw-stage-description strong {
   display: block;
-  margin-bottom: 4px;
-  color: #636877;
-  font-size: 12px;
+  margin-bottom: 3px;
+  color: var(--tc-ink);
+  font-size: 13px;
+  font-weight: 700;
 }
 .bw-stage-description p > span {
   display: block;
@@ -238,24 +321,63 @@
 .bw-stage-description-dots {
   display: flex;
   align-self: flex-start;
-  gap: 4px;
+  gap: 5px;
   padding-top: 6px;
 }
 .bw-stage-description-dots i {
-  width: 4px;
-  height: 4px;
-  background: #c9cdde;
+  width: 5px;
+  height: 5px;
+  background: #cdd2e4;
   border-radius: 50%;
+  transition:
+    background var(--dur-3) var(--ease-out),
+    transform var(--dur-3) var(--ease-out);
 }
 .bw-stage-description-dots i.is-selected {
-  background: #707689;
+  background: var(--tc);
+  transform: scale(1.35);
+}
+.bw-stage-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 4px 0;
 }
 .bw-stage-caption {
-  margin: 10px 5px 0;
-  color: #7c808b;
+  flex: 1;
+  margin: 0;
+  color: #555a6b;
   font-size: 12px;
   line-height: 1.5;
-  text-align: center;
+  text-align: left;
+}
+.bw-welcome-stage .bw-stage-pause {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 12px;
+  color: var(--accent-600);
+  background: #ffffffb3;
+  border: 1px solid var(--accent-100);
+  border-radius: var(--r-pill);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out);
+}
+.bw-welcome-stage .bw-stage-pause:hover {
+  background: #ffffff;
+  border-color: var(--accent-300);
+}
+.bw-stage-pause > span {
+  font-size: 12px;
 }
 .bw-welcome-stage[data-motion="paused"] * {
   animation-play-state: paused !important;
@@ -263,6 +385,34 @@
 @keyframes bw-stage-connection-flow {
   to {
     stroke-dashoffset: -150;
+  }
+}
+@keyframes bw-stage-line-draw {
+  from {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+}
+@keyframes bw-stage-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+@keyframes bw-stage-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes bw-stage-product-in {
+  from {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+@keyframes bw-stage-float {
+  50% {
+    translate: 0 -6px;
   }
 }
 @container (max-width: 500px) {
@@ -341,17 +491,12 @@
     font-size: 13px;
     line-height: 1.65;
   }
-  .bw-stage-caption {
-    text-align: left;
-    margin: 9px 2px 0;
-    font-size: 12px;
-  }
 }
 @media (min-width: 701px) {
   @container (max-width: 500px) {
     .bw-stage-canvas {
       display: block;
-      height: 310px;
+      height: 282px;
       padding-top: 0;
     }
     .bw-stage-connections {
@@ -359,7 +504,7 @@
     }
     .bw-stage-product {
       position: absolute;
-      top: -5px;
+      top: -16px;
       left: 50%;
       width: calc(100% - 28px);
       margin: 0;
@@ -367,25 +512,25 @@
     }
     .bw-welcome-stage .bw-stage-team {
       position: absolute;
-      width: 140px;
-      min-height: 60px;
-      padding: 9px 8px;
-      gap: 6px;
+      width: 144px;
+      min-height: 66px;
+      padding: 10px 10px 10px 9px;
+      gap: 8px;
     }
     .bw-welcome-stage .bw-stage-team-consultation {
-      top: 20px;
+      top: 14px;
       left: 0;
     }
     .bw-welcome-stage .bw-stage-team-design {
-      top: 20px;
+      top: 14px;
       right: 0;
     }
     .bw-welcome-stage .bw-stage-team-validation {
-      top: 218px;
+      top: 198px;
       left: 0;
     }
     .bw-welcome-stage .bw-stage-team-quotation {
-      top: 218px;
+      top: 198px;
       right: 0;
     }
     .bw-stage-description {

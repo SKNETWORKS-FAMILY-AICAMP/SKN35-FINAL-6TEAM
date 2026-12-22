@@ -149,6 +149,12 @@
   flex: 1 1 100%;
   justify-content: flex-start;
 }
+/* 상담 시작 화면의 왼쪽 칸처럼 폭이 넉넉하면 안내와 단추를 한 줄에 둔다 */
+@container (min-width: 460px) {
+  .consult-dock .voice-controls {
+    flex: 0 0 auto;
+  }
+}
 .consult-dock .voice-controls .voice-button-text {
   position: static;
   width: auto;
@@ -259,6 +265,13 @@
     grid-row: 2;
     align-self: stretch;
     overflow-y: auto;
+    /* 카드 그림자가 칸 가장자리에서 잘리지 않게 옆 여백을 두고 같은 폭만큼 되돌린다 */
+    padding-inline: 18px;
+    margin-inline: -18px;
+  }
+  /* 화면이 바뀌면 칸 맨 위로 돌아가 단계 표시줄과 카드 윗선이 보이게 한다 */
+  .consult-fill[data-layout="selection"] .pc-content {
+    scroll-margin-top: 240px;
   }
   .consult-fill[data-layout="intake"] > .consult-dock .consult-dock-body {
     height: auto;

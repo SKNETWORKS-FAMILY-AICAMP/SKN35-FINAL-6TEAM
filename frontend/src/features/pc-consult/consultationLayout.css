@@ -76,6 +76,32 @@
   grid-row: 2;
   min-width: 0;
 }
+/* 가운데 칸은 위에서부터 쌓는다. 한 장만 있을 때 세로 가운데로 내려앉지 않게 */
+.integrated-workspace .consultation-workspace {
+  justify-content: flex-start;
+}
+/* 왼쪽 칸 제목은 카드 안 왼쪽 위에 둔다. 세 칸의 윗선이 같아진다 */
+@media (min-width: 760px) {
+  .integrated-workspace .workspace-results {
+    position: relative;
+  }
+  .integrated-workspace .results-heading {
+    position: absolute;
+    z-index: 1;
+    top: 20px;
+    left: 22px;
+    margin: 0;
+    padding: 0;
+  }
+  .integrated-workspace .results-heading h2 {
+    font-size: 16px;
+    line-height: 1.3;
+  }
+  /* 뒤에 나오는 칸 안쪽 여백 규칙보다 먼저 이기도록 클래스를 하나 더 붙인다 */
+  .integrated-workspace .workspace-results > .pc-app.pc-embedded {
+    padding-top: 54px;
+  }
+}
 .integrated-workspace .workspace-results[hidden] {
   display: none;
 }
@@ -104,6 +130,19 @@
   padding: 6px 10px 12px;
   background: var(--panel);
   box-shadow: var(--elev-2);
+}
+.integrated-workspace .office-quote {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.integrated-workspace .office-quote-value {
+  flex: 1 1 calc(100% - 46px);
+  overflow: visible;
+  font-size: 17px;
+  line-height: 1.35;
+  text-overflow: clip;
+  text-wrap: balance;
+  white-space: normal;
 }
 .integrated-workspace .office-board .office-scene {
   width: 100%;
@@ -474,10 +513,10 @@
   font-size: 17px;
 }
 .integrated-workspace .pc-steps {
-  padding: 10px 6px 12px;
+  padding: 2px 0 4px;
   border: 0;
-  border-radius: var(--r-3);
-  background: var(--surface-soft);
+  border-radius: 0;
+  background: transparent;
 }
 .integrated-workspace .pc-steps button {
   font-size: 12px;
@@ -701,8 +740,8 @@
     padding-top: 16px;
   }
   .integrated-workspace .pc-steps {
-    padding: 10px 4px 12px;
-    margin-bottom: 16px;
+    padding: 2px 0 4px;
+    margin-bottom: 14px;
   }
   .integrated-workspace .pc-selection > .pc-section-heading {
     margin-bottom: 12px;

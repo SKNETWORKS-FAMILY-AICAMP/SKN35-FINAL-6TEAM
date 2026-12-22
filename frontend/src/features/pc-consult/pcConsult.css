@@ -768,15 +768,43 @@
   border: 1px solid var(--line);
   border-radius: var(--r-4);
   transition:
-    border-color 0.18s,
-    box-shadow 0.18s,
-    transform 0.18s;
+    border-color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-3) var(--ease-out),
+    transform var(--dur-3) var(--ease-out);
   color: var(--text);
 }
 .pc-type-card:hover {
   border-color: var(--accent);
   transform: translateY(-3px);
   box-shadow: var(--elev-2);
+}
+.pc-type-card:active {
+  transform: translateY(0) scale(0.992);
+  box-shadow: var(--elev-1);
+}
+.pc-type-card:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+/* 창 안의 음성 줄은 보조 도구라 채우지 않고 연한 면으로 둔다 */
+.voice-bar[data-placement="window"] .voice-bar-button:not([aria-pressed="true"], .voice-bar-stop) {
+  height: 32px;
+  border-color: var(--accent-200);
+  color: var(--accent);
+  background: var(--accent-50);
+}
+.voice-bar[data-placement="window"]
+  .voice-bar-button:not([aria-pressed="true"], .voice-bar-stop):hover:not(:disabled) {
+  background: var(--accent-100);
+}
+.pc-type-cta > span:last-child {
+  font-size: 16px;
+  line-height: 1;
+  transition: transform var(--dur-3) var(--ease-out);
+}
+.pc-type-card:hover .pc-type-cta > span:last-child {
+  transform: translate(3px, -3px);
 }
 .pc-type-icon {
   width: 100px;
@@ -1053,55 +1081,83 @@
   flex: 1;
   overflow-wrap: anywhere;
 }
+/* 부품 단계. 알약 칩이 줄을 바꿔 가며 놓여서 긴 이름도 잘리지 않는다 */
 .pc-steps {
-  display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-  margin-bottom: 32px;
-  padding: 17px 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
+  padding: 12px;
   border: 1px solid var(--line);
   border-radius: var(--r-3);
   background: var(--panel);
 }
 .pc-steps button {
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  display: flex;
-  flex-direction: column;
+  display: inline-flex;
+  flex-direction: row;
   align-items: center;
-  justify-content: start;
-  gap: 6px;
+  gap: 7px;
+  padding: 4px 13px 4px 5px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--muted);
   font-size: 12px;
-  padding: 0 3px;
+  font-weight: 600;
+  transition:
+    background var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out);
 }
 .pc-steps button > span {
-  width: 25px;
-  height: 25px;
   display: grid;
+  flex-shrink: 0;
   place-items: center;
-  background: var(--bg);
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--line);
   border-radius: 50%;
+  background: var(--panel);
   font-size: 12px;
+  font-weight: 700;
+  transition:
+    background var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out);
+}
+.pc-steps button:not(:disabled):hover {
+  border-color: var(--accent-300);
+  background: var(--accent-50);
+}
+.pc-steps .pc-selected {
+  color: var(--text);
 }
 .pc-steps .pc-selected > span {
   color: var(--ok);
-  background: color-mix(in srgb, var(--ok) 8%, var(--panel));
+  border-color: color-mix(in srgb, var(--ok) 30%, var(--panel));
+  background: color-mix(in srgb, var(--ok) 10%, var(--panel));
 }
-.pc-steps .pc-current {
-  color: var(--accent);
+.pc-steps .pc-current,
+.pc-steps .pc-current:hover {
+  color: var(--accent-800);
+  border-color: var(--accent-300);
+  background: var(--accent-50);
   font-weight: 700;
+  box-shadow: var(--elev-1);
 }
 .pc-steps .pc-current > span {
+  border-color: var(--accent);
   background: var(--accent);
   color: var(--panel);
 }
 .pc-steps .pc-stale > span {
+  border-color: color-mix(in srgb, var(--warn) 35%, var(--panel));
   background: color-mix(in srgb, var(--warn) 12%, var(--panel));
   color: var(--warn);
 }
 .pc-steps small {
   font-size: 12px;
+  font-weight: 600;
   color: var(--warn);
 }
 .pc-steps button:disabled {
@@ -1206,6 +1262,18 @@
   gap: 8px;
   margin-bottom: 14px;
 }
+.pc-selection .pc-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 18px 0 12px;
+}
+.pc-selection .pc-list-head > .pc-list-title,
+.pc-selection .pc-list-head > .pc-list-toolbar {
+  margin: 0;
+}
 .pc-list-title h2 {
   font-size: 15px;
 }
@@ -1219,6 +1287,36 @@
 .pc-candidate-list {
   display: grid;
   gap: 15px;
+}
+/* 후보가 위에서부터 차례로 올라온다. 앞의 여섯 장만 시차를 둔다 */
+.pc-candidate-list > .pc-candidate {
+  animation: pc-rise var(--dur-4) var(--ease-out) backwards;
+}
+.pc-candidate-list > .pc-candidate:nth-child(2) {
+  animation-delay: 60ms;
+}
+.pc-candidate-list > .pc-candidate:nth-child(3) {
+  animation-delay: 120ms;
+}
+.pc-candidate-list > .pc-candidate:nth-child(4) {
+  animation-delay: 180ms;
+}
+.pc-candidate-list > .pc-candidate:nth-child(5) {
+  animation-delay: 240ms;
+}
+.pc-candidate-list > .pc-candidate:nth-child(n + 6) {
+  animation-delay: 300ms;
+}
+@keyframes pc-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pc-candidate-list > .pc-candidate {
+    animation: none;
+  }
 }
 .pc-candidate {
   border: 1px solid var(--line);
@@ -1282,7 +1380,9 @@
 .pc-product .pc-eyebrow {
   margin-bottom: 3px !important;
   font-size: 12px;
-  color: var(--muted);
+  font-weight: 650;
+  letter-spacing: 0;
+  color: var(--accent-600);
 }
 .pc-product h3 {
   overflow-wrap: anywhere;
@@ -1329,6 +1429,7 @@
 .pc-candidate-price > small {
   color: var(--muted);
   font-size: 12px;
+  text-wrap: balance;
 }
 .pc-candidate-price button {
   margin-top: auto;
@@ -1727,6 +1828,34 @@
   padding: 9px 15px;
   font-size: 13px;
   font-weight: 650;
+  white-space: nowrap;
+}
+.pc-quote-screen > .pc-section-heading.no-print {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: 8px 10px;
+}
+.pc-quote-screen .pc-version {
+  margin-top: 2px;
+  padding: 5px 12px;
+  border-radius: var(--r-pill);
+  font-size: 12px;
+}
+.pc-quote-screen [data-testid="print-quotation"] {
+  min-height: 36px;
+  padding: 6px 14px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+@container consult-content (max-width: 440px) {
+  .pc-quote-screen > .pc-section-heading.no-print {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .pc-quote-screen [data-testid="print-quotation"] {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
 }
 .pc-quote-meta {
   display: flex;
@@ -1817,6 +1946,56 @@
 .pc-quote-total > strong {
   color: var(--accent);
   font-size: 27px;
+  letter-spacing: -0.04em;
+}
+/* 견적 줄은 위에서부터 차례로, 금액은 한 번 자리를 잡는다. 숫자는 폭이 같은 숫자꼴을 쓴다 */
+.pc-quote-table td:nth-child(3) strong,
+.pc-quote-document-amount strong,
+.pc-candidate-price > strong,
+.pc-totals dd {
+  font-variant-numeric: tabular-nums;
+}
+.pc-quote-table td:nth-child(3) strong {
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+}
+.pc-quote-table tbody tr {
+  transition: background var(--dur-2) var(--ease-out);
+  animation: pc-rise var(--dur-4) var(--ease-out) backwards;
+}
+.pc-quote-table tbody tr:hover {
+  background: var(--surface-2);
+}
+.pc-quote-table tbody tr:nth-child(2) {
+  animation-delay: 50ms;
+}
+.pc-quote-table tbody tr:nth-child(3) {
+  animation-delay: 100ms;
+}
+.pc-quote-table tbody tr:nth-child(4) {
+  animation-delay: 150ms;
+}
+.pc-quote-table tbody tr:nth-child(5) {
+  animation-delay: 200ms;
+}
+.pc-quote-table tbody tr:nth-child(n + 6) {
+  animation-delay: 250ms;
+}
+.pc-quote-document-amount strong {
+  animation: pc-pop 640ms var(--ease-out) 140ms backwards;
+}
+@keyframes pc-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pc-quote-table tbody tr,
+  .pc-quote-document-amount strong {
+    animation: none;
+  }
 }
 .pc-quote-checks {
   margin: 24px 0;
@@ -1965,14 +2144,20 @@
 }
 .pc-order-list li {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 15px;
-  padding: 15px 0;
+  min-height: 56px;
+  padding: 10px 0;
   border-bottom: 1px solid var(--line);
-  font-size: 12px;
+  font-size: 14px;
 }
 .pc-order-list li strong {
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .pc-payment-placeholder {
   border: 1px dashed var(--line);
@@ -1990,6 +2175,29 @@
   margin-top: 10px;
   color: var(--muted);
   font-size: 12px;
+}
+/* 목록이 길어도 합계와 결제 단추는 칸 아래에 붙어 있다 */
+.pc-payment,
+.pc-quote-screen {
+  --pc-pay-bar-h: 70px;
+}
+.pc-payment .pc-bottom-actions,
+.pc-quote-screen .pc-bottom-actions {
+  position: sticky;
+  bottom: var(--consult-sheet-h, 0px);
+  z-index: 3;
+  box-sizing: border-box;
+  min-height: var(--pc-pay-bar-h);
+  margin-top: 20px;
+  padding: 13px 0 7px;
+  background: var(--panel);
+  box-shadow: 0 -10px 14px -12px rgb(20 26 50 / 0.22);
+}
+.pc-payment .pc-panel > .pc-quote-total {
+  position: sticky;
+  bottom: calc(var(--pc-pay-bar-h) + var(--consult-sheet-h, 0px));
+  z-index: 2;
+  background: var(--panel);
 }
 .pc-sr-only {
   position: absolute;
