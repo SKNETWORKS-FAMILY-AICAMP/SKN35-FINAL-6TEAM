@@ -3,12 +3,13 @@
 import json
 from contextlib import contextmanager
 from threading import Event
+from unittest.mock import Mock
 from urllib.error import HTTPError
 from uuid import uuid5
 
 import pytest
 
-from app.domains.hardware.pc_consultation import advisor, complete, service
+from app.domains.hardware.pc_consultation import advisor, complete, intent, quote_answers, service
 from app.domains.hardware.pc_consultation.reviewed_documents import document, manufacturer_points
 from app.domains.hardware.quote_graph.adapters import ServiceUnavailable
 from app.rag.dual_adapter_dpr import DualAdapterDPR
@@ -29,7 +30,7 @@ def response(**overrides):
     return {
         "status": "completed",
         "id": "resp_test",
-        "model": "gpt-5-mini-test",
+        "model": f"{advisor.MODEL}-test",
         "output": [
             {
                 "type": "message",
@@ -46,6 +47,62 @@ def offline(monkeypatch):
     points = [*build_points(load_corpus()), *manufacturer_points()]
     monkeypatch.setenv("OPENAI_API_KEY", "fixture-key-not-a-credential")
     monkeypatch.setattr(advisor, "_index", lambda: (points, None, None))
+
+
+def test_optional_intent_only_supplements_search_or_asks_a_question(offline, monkeypatch):
+    conn = Mock()
+    monkeypatch.setattr(intent, "HTTPConnection", conn)
+    monkeypatch.setenv("BUILDWISE_PC_INTENT", "off")
+    assert intent.predict("배그용 추천", []) is None
+    conn.assert_not_called()
+    monkeypatch.setenv("BUILDWISE_PC_INTENT", "local-qlora")
+    remote = conn.return_value.getresponse.return_value
+    remote.status = 200
+    hint = dict(intent="recommend", ask=None, query="배틀그라운드 QHD")
+    remote.read.return_value = json.dumps(dict(text=json.dumps(hint))).encode()
+    queries = []
+    monkeypatch.setattr(advisor, "_retrieve", lambda q, ctx: (queries.append(q) or "keyword", []))
+    generate = Mock(return_value=response(intent="chat"))
+    monkeypatch.setattr(advisor, "_request_openai", generate)
+    question = "배그용 추천해 줄래?"
+    history = [
+        {"role": "user", "text": "QHD 게임"},
+        {"role": "assistant", "content": "어떤 게임인가요?"},
+    ]
+    advisor.advise(question, {}, history)
+    conn.assert_called_once_with("127.0.0.1", 18762, timeout=10)
+    method, path, data, _ = conn.return_value.request.call_args.args
+    assert (method, path) == ("POST", "/generate")
+    assert json.loads(data) == {"turns": ["QHD 게임", "어떤 게임인가요?", question]}
+    assert queries == [question, f"QHD 게임 {hint['query']} {question}"]
+    clarify = dict(intent="unclear", ask="reference", query="")
+    remote.read.return_value = json.dumps(dict(text=json.dumps(clarify))).encode()
+    result = advisor.advise("그건 어때요?", {}, [])
+    assert result["text"] == intent.QUESTIONS["reference"]
+    assert result["intent"] == "chat" and result["amount"] is None
+    generate.assert_called_once()
+
+
+def test_invalid_or_missing_local_model_keeps_original_search(offline, monkeypatch):
+    monkeypatch.setenv("BUILDWISE_PC_INTENT", "local-qlora")
+    conn = Mock()
+    monkeypatch.setattr(intent, "HTTPConnection", conn)
+    remote = conn.return_value.getresponse.return_value
+    remote.status = 200
+    unsafe = dict(intent="accept", ask=None, query="금액 변경", budget_krw=1)
+    remote.read.side_effect = [
+        TimeoutError(),
+        b"{",
+        b"x" * 8193,
+        json.dumps(dict(text=json.dumps(unsafe))).encode(),
+    ]
+    queries = []
+    monkeypatch.setattr(advisor, "_retrieve", lambda q, ctx: (queries.append(q) or "keyword", []))
+    monkeypatch.setattr(advisor, "_request_openai", lambda *args: response(intent="chat"))
+    for _ in range(4):
+        assert advisor.advise("게임 추천", {}, [])["intent"] == "chat"
+    assert queries == ["게임 추천"] * 4
+    assert conn.return_value.close.call_count == 4
 
 
 def test_quote_search_uses_verified_source_payloads_when_the_local_index_is_unavailable(
@@ -222,6 +279,7 @@ def test_local_preview_uses_its_adapter_and_cites_the_official_page(monkeypatch)
 
 
 def test_actual_release_search_and_trusted_source_attachment(offline, monkeypatch):
+    monkeypatch.setattr(advisor, "MODEL", "gpt-5-mini")
     key = "BW20261119:CHK-HW19-014"
 
     def provider(token, request):
@@ -455,6 +513,57 @@ def test_literal_sku_lookup_includes_metadata_and_excludes_nearby_models(offline
     assert unknown == ("exact", [])
 
 
+@pytest.mark.parametrize("suffix", ["", " 메모리와 저장 슬롯이 궁금해요"])
+def test_product_scope_uses_metadata_and_rejects_unknown_variants(offline, suffix):
+    _, sources = advisor._retrieve("ｎｔ750qgk-k51ag" + suffix, {})
+    assert [s["chunk_key"] for s in sources] == ["JINBONG:CHK-SAM-001"]
+    assert "NT750QGK-K51AG" in sources[0]["title"]
+    for code in ("NT750QGK-K51AG-Z99", "M425R1GB4BB0-CWZ", "CB16GU4899"):
+        assert advisor._retrieve(code + suffix, {}) == ("exact", [])
+
+
+def test_product_questions_use_latest_user_code_and_keep_original_prompt(offline, monkeypatch):
+    history = [
+        {"role": "user", "content": "RZ09-0581x 사양 알려줘요."},
+        {"role": "assistant", "content": "온보드 메모리입니다."},
+    ]
+    expected = "JINBONG:CHK-RAZER-003"
+
+    def provider(_, request):
+        data = json.loads(request["input"])
+        assert data["question"] == question
+        assert [r["chunk_key"] for r in data["evidence"]] == [expected]
+        return response(
+            text="슬롯형입니다.", intent="chat", grounding="documents", citations=[expected]
+        )
+
+    monkeypatch.setattr(advisor, "_request_openai", provider)
+    for question in (
+        "RZ09-0508x로 정정합니다. 램은요?",
+        "그 모델의 최대 용량은요?",
+        "저장장치 규격은요?",
+    ):
+        result = advisor.advise(question, {}, history)
+        assert result["sources"][0]["chunk_key"] == expected
+        history.extend(
+            [
+                {"role": "user", "content": question},
+                {"role": "assistant", "content": "RZ09-0581x와 비교해 볼까요?"},
+            ]
+        )
+
+
+def test_product_scope_keeps_slot_attribute_and_comparisons(offline):
+    _, overview = advisor._retrieve("MAG B550 TOMAHAWK 자료", {})
+    assert all("MAX WIFI" not in s["title"] for s in overview)
+    _, shared = advisor._retrieve("MAG B550 TOMAHAWK의 M.2_2와 PCI_E2, PCI_E3을 동시에 쓰면?", {})
+    assert any(s["chunk_key"] == "BW20261119:CHK-HW19-007" for s in shared)
+    _, compared = advisor._retrieve("CB16GU4800과 CB16GS4800 핀 수 비교", {})
+    assert any(s["chunk_key"] == "BW20261119:CHK-HW19-014" for s in compared)
+    _, support = advisor._retrieve("AD5S560032G의 해당 노트북 메모리 슬롯과 XMP 지원은?", {})
+    assert {"JINBONG:CHK-FW16-001", "JINBONG:CHK-FW16-002"} <= {s["chunk_key"] for s in support}
+
+
 def test_short_answer_reaches_advisor_with_original_survey_and_question(offline, monkeypatch):
     survey = {
         "mode": "replacement",
@@ -563,10 +672,186 @@ def test_hardware_replacement_is_not_a_store_exchange(question, offline, monkeyp
     assert all("판매처" not in source["title"] for source in sources)
 
 
+def test_response_model_must_match_configured_model(offline, monkeypatch):
+    monkeypatch.setattr(advisor, "MODEL", "gpt-5.4-nano")
+    answer = response(text="테스트 답변", intent="chat")
+    monkeypatch.setattr(advisor, "_request_openai", lambda *_: answer)
+    assert advisor.advise("안녕하세요", {}, [])["model"] == "gpt-5.4-nano-test"
+    answer["model"] = "gpt-5-mini"
+    with pytest.raises(advisor.AdvisorError):
+        advisor.advise("안녕하세요", {}, [])
+
+
+def test_hypothetical_cannot_apply_parts_or_overwrite_user_budget(offline, monkeypatch):
+    def unexpected(*args):
+        pytest.fail("가정 질문에서 부품을 변경하려 했습니다.")
+
+    monkeypatch.setattr(service.designer, "generate", unexpected)
+    monkeypatch.setattr(
+        advisor,
+        "_request_openai",
+        lambda *_: response(text="가정 금액입니다.", intent="gpu_budget", amount=650000),
+    )
+    history = [
+        {"role": "user", "content": "총예산 150만원, GPU 50만 원, CPU 25만원으로 확정"},
+        {"role": "assistant", "content": "GPU 90만 원으로 확정했습니다."},
+        {"role": "user", "content": "GPU 80만 원으로 바꾸지 마세요."},
+    ]
+    question = "GPU 예산을 65만원으로 바꾸면 얼마가 남나요?"
+    answer = service.chat(question, None, {}, history)
+    assert answer["intent"] == "chat" and answer["amount"] is None and "_preferences" not in answer
+    assert quote_answers.budget_plan(question, history, None) == {
+        "confirmed_gpu_krw": 500000,
+        "hypothetical_gpu_krw": 650000,
+        "total_krw": 1500000,
+        "other_parts_krw": 850000,
+    }
+    assert quote_answers.gpu_amounts("GPU 50만 원, CPU 25만 원", False) == {500000}
+    assert not quote_answers.gpu_amounts("GPU -50만원", False)
+    assert (
+        quote_answers.budget_plan("그럼 65만원으로 하면?", history, None)["hypothetical_gpu_krw"]
+        == 650000
+    )
+    assert not quote_answers.hypothetical("그래픽카드를 그대로 쓰면서 CPU를 바꿀 수 있나요?")
+
+
+@pytest.mark.parametrize(
+    "unsupported",
+    [
+        "라이젠 1000~5000은 다 지원합니다.",
+        "Ryzen 7 5800X3D도 가능합니다.",
+        "AM5로 바로 교체 가능합니다.",
+        "모든 라이젠이 호환됩니다.",
+    ],
+)
+def test_corrected_board_cannot_inherit_unsupported_cpu_details(offline, monkeypatch, unsupported):
+    key = "PCREF:PLATFORM:AM4"
+
+    def provider(_, request):
+        evidence = json.loads(request["input"])["evidence"]
+        assert [s["chunk_key"] for s in evidence] == [key]
+        return response(text=unsupported, intent="chat", grounding="documents", citations=[key])
+
+    monkeypatch.setattr(advisor, "_request_openai", provider)
+    history = [{"role": "user", "content": "MSI MAG B650 TOMAHAWK WIFI를 써요."}]
+    result = advisor.advise(
+        "잘못 봤어요. MSI MAG B550 TOMAHAWK입니다. 어떤 CPU가 맞나요?", {}, history
+    )
+    assert (
+        unsupported not in result["text"] and "AM4" in result["text"] and "BIOS" in result["text"]
+    )
+    assert result["sources"] == [document(key)]
+    assert advisor._cpu_reference("MAG B550 TOMAHAWK MAX WIFI의 CPU는요?", [], {}) is None
+    assert not advisor._unsupported_cpu_detail(
+        "라이젠 7000·8000·9000 시리즈", document("PCREF:PLATFORM:AM5")
+    )
+
+
+@pytest.mark.parametrize(
+    ("status", "label"),
+    [
+        ("FAIL", "호환 불가"),
+        ("CONDITIONAL", "조건부 지원"),
+        ("UNKNOWN", "확인 필요"),
+    ],
+)
+def test_selected_cpu_follows_server_compatibility_result(status, label):
+    checks = [{"check_type": "CPU_SUPPORT", "result": status, "reason": "테스트 확인 근거"}]
+    selected = {"cpu": {}, "motherboard": {}}
+    result = service._compatibility_answer("선택한 CPU와 보드가 호환되나요?", checks, selected)
+    assert label in result["text"] and "테스트 확인 근거" in result["text"]
+    assert (
+        service._compatibility_answer("CPU를 바꾸면 보드와 호환되나요?", checks, selected) is None
+    )
+
+
+def test_preview_does_not_turn_a_budget_into_a_purchase_or_final_total():
+    survey = {"_preview": True, "budget": 1_200_000, "mode": "new", "purposes": ["gaming"]}
+    history = [{"role": "user", "content": "GPU 예산 40만원으로 확정"}]
+
+    def ask(question):
+        return service.chat(question, survey, {}, history)["text"]
+
+    assert "1,200,000" in ask("모니터는 따로 사요. 설문 기준 본체 예산은 얼마인가요?")
+    assert "정해지지" in ask("아직 SSD는 안 골랐어요. 실제 견적 총액도 120만원인가요?")
+    result = ask("실제 구매한 금액이 40만원인가요?")
+    assert "400,000" in result and "결제가 진행되지" in result
+    assert quote_answers.survey_answer("GPU 예산을 바꾸면 얼마나 남나요?", 1200000, []) is None
+
+
+def test_intel_cpu_question_gets_an_explicit_board_verdict(offline, monkeypatch):
+    key = "PCREF:PLATFORM:AM5"
+    monkeypatch.setattr(
+        advisor,
+        "_request_openai",
+        lambda *_: response(
+            text="BIOS를 확인하세요.", intent="chat", grounding="documents", citations=[key]
+        ),
+    )
+    history = [{"role": "user", "content": "보드는 MSI MAG B650 TOMAHAWK WIFI예요."}]
+    result = advisor.advise("그대로 인텔 CPU 되나요?", {}, history)
+    assert "인텔 CPU를 장착할 수 없습니다" in result["text"] and "AM5" in result["text"]
+    assert result["sources"] == [document(key)]
+    assert (
+        "장착할 수 없습니다" not in advisor.advise("인텔 CPU 말고 라이젠은요?", {}, history)["text"]
+    )
+
+
+@pytest.mark.parametrize(
+    "text", ["예산(confirmed_gpu_krw)은 50만 원입니다.", "quote_progress를 확인하세요."]
+)
+def test_internal_field_is_not_displayed(offline, monkeypatch, text):
+    replies = iter([response(text=text), response(text="설문 예산입니다.", intent="chat")])
+    monkeypatch.setattr(advisor, "_request_openai", lambda *_: next(replies))
+    assert advisor.advise("예산은요?", {}, [])["text"] == "설문 예산입니다."
+    with pytest.raises(advisor.AdvisorError):
+        advisor._parse_reply(response(text=text), [])
+
+
+def test_validation_list_does_not_prove_capacity_or_speed():
+    source = {"chunk_key": "test", "text": "Full Validation 검증 목록에 AD5S560032G 포함"}
+    reply = response(
+        text="DDR5-5600 32GB입니다.", intent="chat", grounding="documents", citations=["test"]
+    )
+    with pytest.raises(advisor.AdvisorError):
+        advisor._parse_reply(reply, [source])
+    source["text"] += " (DDR5 5600 32 GB)"
+    assert advisor._parse_reply(reply, [source])[1] == [source]
+
+
+def test_single_document_limits_use_the_selected_product_only():
+    memory = {"title": "테스트 메모리", "text": "Full Validation 목록에 각 품번이 포함된다."}
+    slots = {"text": "총 저장장치 슬롯 3개"}
+    assert "총 3개" in advisor._document_guidance("빈 슬롯은 몇 개인가요?", [slots])
+    assert advisor._document_guidance("램 슬롯이 비어 있나요?", [slots]) is None
+    ssd = {"text": "양면 M.2 2280 NVMe SSD를 최대 2TB까지 지원한다."}
+    port = {"text": "M.2 사용 시 SATA3와 SATA4을 사용할 수 없다."}
+    assert "조합" in advisor._document_guidance("혼용도 검증했나요?", [memory])
+    assert "2TB" in advisor._document_guidance("양면 SSD 지원하나요?", [ssd])
+    assert "옮겨" in advisor._document_guidance("SATA3에 연결했어요. 어떻게 하죠?", [port])
+    assert advisor._document_guidance("SATA2에 연결했어요. 어떻게 하죠?", [port]) is None
+    assert advisor._document_guidance("양면 SSD 지원하나요?", [ssd, memory]) is None
+
+
+def test_answered_survey_mode_is_not_requested_again():
+    answer = "나머지 부품의 예산은 85만 원입니다."
+    text = (
+        answer
+        + " 다음으로는 새로 조립인지 기존 PC 교체인지 확인해야 해요. 새로 조립인가요, 기존 PC인가요?"
+    )
+    context = {"survey": {"mode": "new"}}
+    assert advisor._omit_answered_mode(text, context) == answer
+    repeated = answer + "\n새로 조립하는 건가요, 아니면 기존 PC를 교체하는 건가요?"
+    assert advisor._omit_answered_mode(repeated, context) == answer
+    assert advisor._omit_answered_mode(text, {}) == text
+    follow_up = answer + " 기존에 쓰시던 모니터의 해상도는 얼마인가요?"
+    assert advisor._omit_answered_mode(follow_up, context) == follow_up
+
+
 def test_no_api_key_stops_before_attempting_a_call(monkeypatch):
     monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", "openai")
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    monkeypatch.setattr(advisor, "dotenv_values", lambda *_args, **_kwargs: {})
+    monkeypatch.setattr(advisor.llm, "dotenv_values", lambda *_args, **_kwargs: {})
     with pytest.raises(advisor.AdvisorError, match="OPENAI_API_KEY"):
         advisor.advise("안녕하세요", {}, [])
 

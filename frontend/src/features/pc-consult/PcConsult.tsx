@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import type { ConsultDataSource } from "./data/ConsultDataSource";
 import { ReviewScreen, SurveyScreen, TypeScreen } from "./components/SurveyScreen";
 import { CandidateScreen } from "./components/CandidateScreen";
@@ -29,6 +30,7 @@ import {
 import { CATEGORY_LABELS, selectionLines, type CandidateRequest, type Survey } from "./types";
 import { PurchaseHistory } from "./components/PurchaseHistory";
 import { designRevision, spokenGpuBudget, type DesignRevision } from "./designRevision";
+import { revisitMove, type PartRevisit, type RevisitMove } from "./partRevisit";
 import {
   acceptRecommendation,
   commandText,
@@ -36,8 +38,12 @@ import {
   useScreenCommand,
   type ScreenCommand,
 } from "../chat/screenCommands";
-import { quoteIntake, replacementIntake, surveyAnswer } from "./quoteIntake";
+import { needsTowerBudget, quoteIntake, replacementIntake, surveyAnswer } from "./quoteIntake";
+import { automaticSelection, verifiedQuote } from "./recommendation";
 import "./pcConsult.css";
+
+const towerBudgetQuestion =
+  "현재 견적은 본체 부품만 포함합니다. 모니터 비용을 뺀 본체 예산은 얼마인가요?";
 
 export function PcConsult({
   source,
@@ -72,6 +78,8 @@ export function PcConsult({
     revise: (change: DesignRevision, record: () => Promise<boolean>) => Promise<void>,
     revisionPending: boolean,
     onWorkspaceCommand: ScreenCommand,
+    /** 말로 부탁한 부품 다시 고르기. 화면 명령이 받지 않은 말에만 씁니다. */
+    revisit: (request: PartRevisit) => Promise<RevisitMove | null>,
   ) => ReactNode;
   initialSurvey?: Survey;
   requestedDiscountPercent?: number;
@@ -281,14 +289,13 @@ export function PcConsult({
             result.handoff?.required
           )
             return;
-          const candidate = result.passed.find((item) => item.recommended);
-          if (candidate && ["PASS", "CONDITIONAL"].includes(candidate.validation.status))
-            dispatch({
-              type: "SELECT",
-              candidate,
-              automatic: true,
-              ...(request.category === "cooler" ? { fans: [] } : {}),
-            });
+          const selection = automaticSelection(result, request.budget);
+          if (selection) dispatch({ type: "SELECT", ...selection, automatic: true });
+          else
+            setRevisionError(
+              CATEGORY_LABELS[request.category] +
+                "의 예산·호환성·추천 근거를 모두 확인하지 못했습니다. 해당 후보를 확인해 주세요.",
+            );
         },
         (failure: unknown) => {
           if (active)
@@ -329,40 +336,8 @@ export function PcConsult({
       return;
     const result = state.candidates;
     const locked = state.editingCategory === category ? undefined : state.selected[category];
-    const pick = locked
-      ? result.passed.find(
-          (c) =>
-            c.part.source_key === locked.source_key &&
-            c.part.current_price === locked.current_price,
-        )
-      : result.passed.find((c) => c.recommended && c.part.specs.cooling_type !== "case_fan");
-    const fan =
-      category === "cooler"
-        ? result.passed.find((c) => c.recommended && c.part.specs.cooling_type === "case_fan")
-        : undefined;
-    const fans = locked?.cooling?.fans ?? (fan ? [{ part: fan.part, quantity: 1 }] : []);
-    const fanTotal = fans.reduce(
-      (sum, entry) => sum + (entry.part.current_price ?? Infinity) * entry.quantity,
-      0,
-    );
-    if (
-      !result.handoff?.required &&
-      result.basis === "api" &&
-      pick &&
-      ["PASS", "CONDITIONAL"].includes(pick.validation.status) &&
-      (pick.part.current_price ?? Infinity) + fanTotal <= request.budget &&
-      (locked ||
-        pick.validation.checks.some(
-          (c) => c.code === "DESIGN_RANK" && c.sources?.length && c.status === "PASS",
-        )) &&
-      dispatch({
-        type: "SELECT",
-        candidate: pick,
-        automatic: true,
-        ...(category === "cooler" ? { fans } : {}),
-      })
-    )
-      return;
+    const selection = automaticSelection(result, request.budget, locked);
+    if (selection && dispatch({ type: "SELECT", ...selection, automatic: true })) return;
     setRevisionError(
       result.basis === "demo"
         ? "RAG 추천은 판매점에 로그인한 상담에서 이용할 수 있습니다."
@@ -377,6 +352,7 @@ export function PcConsult({
     if (replanning || state.screen !== "selection" || !complete || !state.survey) return;
     const requestId = ++requestSequence.current;
     let active = true;
+    const survey = state.survey;
     dispatch({ type: "QUOTE_REQUEST", requestId });
     source
       .createQuote({
@@ -390,10 +366,8 @@ export function PcConsult({
         (result) => {
           if (!active) return;
           if (
-            bulkActive.current &&
-            (result.handoff?.required ||
-              !["PASS", "CONDITIONAL"].includes(result.validation.status) ||
-              ["needs_revision", "needs_input"].includes(result.validation.workflow_status ?? ""))
+            (bulkActive.current || state.revision || (sessionId && survey.mode === "new")) &&
+            !verifiedQuote(result, survey.budget, survey.mode === "new" || !!state.selected.ram)
           ) {
             dispatch({
               type: "ERROR",
@@ -427,6 +401,8 @@ export function PcConsult({
     state.consultationId,
     state.selected,
     state.quotes.length,
+    state.revision,
+    sessionId,
     quoteRetry,
     dispatch,
     deliver,
@@ -537,6 +513,7 @@ export function PcConsult({
         const intake = replacement ? null : quoteIntake(text);
         if (replacement || intake) {
           const survey = chooseMode(replacement ? "replacement" : "new", text);
+          if (needsTowerBudget(text)) return towerBudgetQuestion;
           const missing = Object.values(surveyErrors(survey));
           if (missing.length) return missing.join(" ");
           if (/설문.{0,8}(?:먼저|확인)|먼저.{0,8}확인/.test(text))
@@ -550,6 +527,7 @@ export function PcConsult({
         );
         if (pending) {
           pendingIntake.current = pending;
+          if (needsTowerBudget(text)) return towerBudgetQuestion;
           return "말씀하신 조건을 기억했어요. 새 PC 조립인지, 기존 PC 부품 교체인지 알려주세요.";
         }
         return;
@@ -561,6 +539,11 @@ export function PcConsult({
       const current = state.screen === "survey" ? (draft ?? state.survey) : state.survey;
       const survey = surveyAnswer(text, current) ?? (proceed ? current : null);
       if (!survey) return;
+      if (needsTowerBudget(text)) {
+        setDraft(survey);
+        if (state.screen === "review") dispatch({ type: "EDIT_SURVEY" });
+        return towerBudgetQuestion;
+      }
       const missing = Object.values(surveyErrors(survey));
       if (missing.length) {
         setDraft(survey);
@@ -584,6 +567,8 @@ export function PcConsult({
   } | null>(null);
   const workspaceCommand: ScreenCommand = (text) => {
     const current = stateRef.current;
+    if (["selection", "budget", "quote"].includes(current.screen) && needsTowerBudget(text))
+      return towerBudgetQuestion;
     if (acceptRecommendation.test(text)) {
       if (current.screen === "quote" || current.receipt)
         return "선택한 부품은 이미 견적에 담겨 있습니다.";
@@ -696,6 +681,15 @@ export function PcConsult({
       replanLock.current = false;
       setReplanning(false);
     }
+  }
+  /** 말로 부탁한 부품 탭으로 옮깁니다. 같은 상담의 요청은 서버가 차례로 처리하므로, 뒤이어 보낼 대화보다
+   *  후보 조회가 먼저 나가도록 화면을 바로 반영합니다. */
+  async function revisit(request: PartRevisit) {
+    // 음성은 effect 안에서 말을 보냅니다. 그 effect 가 끝난 뒤라야 화면을 바로 반영할 수 있습니다.
+    await Promise.resolve();
+    const move = revisitMove(stateRef.current, request);
+    if (move?.events.length) flushSync(() => move.events.forEach(dispatch));
+    return move;
   }
   async function confirm(acceptConditions = false) {
     if (!quote || saving.current) return "현재 승인할 견적을 확인해 주세요.";
@@ -1021,6 +1015,7 @@ export function PcConsult({
         revise,
         replanning,
         workspaceCommand,
+        revisit,
       )
     : screen;
 }

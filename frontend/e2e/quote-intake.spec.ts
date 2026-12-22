@@ -51,6 +51,26 @@ async function enterConsultation(page: Page, waitForReply?: Promise<void>) {
   return plans;
 }
 
+test("모니터 포함 예산은 본체 금액을 다시 묻고, 명시한 FPS와 본체 금액으로만 설계한다", async ({
+  page,
+}) => {
+  const plans = await enterConsultation(page);
+  const input = page.getByTestId("chat-input");
+  await input.fill(
+    "모니터 포함 150만 원으로 게임용 PC 맞춰줘. QHD 144Hz 모니터 쓰고 게임은 144fps",
+  );
+  await input.press("Enter");
+  await expect(page.getByText(/모니터 비용을 뺀 본체 예산/).first()).toBeVisible();
+  await expect(page.locator("#pc-budget")).toHaveValue("");
+  expect(plans).toHaveLength(0);
+  await input.fill("본체만 120만으로");
+  await input.press("Enter");
+  await expect(page.getByRole("heading", { name: "내 PC 구성" })).toBeVisible();
+  expect(plans).toEqual([
+    expect.objectContaining({ budget: 1200000, resolution: "qhd", frameRate: "144" }),
+  ]);
+});
+
 test("게임 용도와 GPU 예산, 전체 예산을 차례로 말하면 설문에서 부품 선택으로 넘어간다", async ({
   page,
 }) => {

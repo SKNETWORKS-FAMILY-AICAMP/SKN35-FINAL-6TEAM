@@ -1,5 +1,31 @@
 [
   {
+    "aliases": ["스파이더맨", "spider-man", "spiderman"],
+    "source_url": "https://www.playstation.com/en-us/games/marvels-spider-man-2/marvels-spider-man-2-pc/",
+    "document_hash": "1b5986587761608c2b8b0c2b6eff4d94aa283ce61144b6dc2874e4a3cb2d13bf",
+    "checked_on": "2026-12-18",
+    "source": {
+      "chunk_key": "PLAYSTATION:SPIDERMAN2:1080P:60",
+      "title": "PlayStation · 스파이더맨 2 PC 권장 사양",
+      "url": "https://www.playstation.com/en-us/games/marvels-spider-man-2/marvels-spider-man-2-pc/",
+      "text": "스파이더맨 2의 1080p 중간 설정, 평균 60 FPS 권장 구성은 Core i5-8400 또는 Ryzen 5 3600, RTX 3060 또는 RX 5700, RAM 16GB, SSD 140GB다. 게임 전체 구성의 목표로 CPU 단독 실측값이나 최저 프레임 보장을 뜻하지 않는다.",
+      "origin": "게임 배급사 공개 자료"
+    }
+  },
+  {
+    "aliases": ["호라이즌포비든웨스트", "horizonforbiddenwest"],
+    "source_url": "https://www.playstation.com/en-us/games/horizon-forbidden-west/pc/",
+    "document_hash": "6866e1a72460f218be32252b760981e78d5f7d36568f77dc6c0a33f98f89ed21",
+    "checked_on": "2026-12-18",
+    "source": {
+      "chunk_key": "PLAYSTATION:HORIZONFW:1080P:60",
+      "title": "PlayStation · 호라이즌 포비든 웨스트 컴플리트 에디션 PC 권장 사양",
+      "url": "https://www.playstation.com/en-us/games/horizon-forbidden-west/pc/",
+      "text": "호라이즌 포비든 웨스트 컴플리트 에디션의 1080p 중간 설정, 평균 60 FPS 권장 구성은 Core i5-8600 또는 Ryzen 5 3600, RTX 3060 또는 RX 5700, RAM 16GB, SSD 150GB다. 게임 전체 구성에 대한 조건이며 다른 게임이나 CPU 단독 성능으로 일반화할 수 없다.",
+      "origin": "게임 배급사 공개 자료"
+    }
+  },
+  {
     "aliases": ["오버워치", "overwatch"],
     "source": {
       "chunk_key": "AMD:RX7000:1440P:OVERWATCH2",

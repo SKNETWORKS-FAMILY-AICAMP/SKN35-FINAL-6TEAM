@@ -8,16 +8,15 @@ import re
 from atexit import register
 from concurrent.futures import Future
 from contextlib import ExitStack
-from decimal import Decimal
 from functools import cache
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import Lock, Thread
 from typing import Literal
+from uuid import uuid4
 from zipfile import BadZipFile
 
 import numpy as np
-from dotenv import dotenv_values
 from pydantic import BaseModel, ConfigDict
 from qdrant_client import QdrantClient
 
@@ -34,20 +33,43 @@ from app.rag.onnx_worker import open_onnx_worker
 from app.rag.points import Point, build_points
 from app.rag.qdrant_store import QdrantStore
 from app.rag.reranker import create_reranker
-from app.rag.routing import IdentifierIndex, identifier_evidence
-from app.rag.search import _eligible, search
+from app.rag.routing import IdentifierIndex
+from app.rag.search import _eligible, _normalize, search
 
-from . import official_references, preview
-from .reviewed_documents import ORIGIN, manufacturer_points
+from . import intent as pc_intent
+from . import official_references, preview, quote_answers
+from .reviewed_documents import ORIGIN, cpu_board_reference, manufacturer_points
 
 _DPR_CHECKPOINT = REPO_ROOT / "data" / "rag" / "models" / "dpr_minilm_dual.npz"
 _LOG = logging.getLogger(__name__)
 _SEARCH_LOCK = Lock()
 _VERIFIED = {"verification_status": "verified"}
 _identifier_snapshot = None
-_GPU = re.compile(r"gpu|그래픽\s*카드|글카", re.I)
-_TOTAL = re.compile(r"(총|전체|본체)\s*예산|예산\s*전체")
-_MONEY = re.compile(r"(?<![\d.,])(\d+(?:,\d{3})*(?:\.\d+)?)\s*(만\s*원?|천\s*원|원)")
+_ATTRIBUTE = re.compile(
+    r"사양|규격|메모리|램|슬롯|저장|용량|확장|교체|온보드|핀|폼팩터|데스크톱|노트북|장착|지원|"
+    r"제품|모델|목록|검증|품번|포트|제한|세대|해상도|높이|한도|대역폭|양면|혼용|섞어|"
+    r"ddr|sata|m\.?2|pci|ssd|nvme|ram|xmp|hbr|hz|validation",
+    re.I,
+)
+_MULTIPLE = re.compile(
+    r"비교|차이|중에서|둘 다|대신|제외|말고|아니라|증상|고장|안\s*(?:돼|되|보|떠|켜)"
+)
+_BOARD = re.compile(r"(?<![a-z0-9])[abxhzwq]\d{3}[a-z]?(?![a-z0-9])", re.I)
+_CPU = re.compile(r"cpu|프로세서|라이젠|ryzen|인텔|소켓|bios", re.I)
+_INTEL_CPU = re.compile(r"(?:인텔|intel)\s*(?:cpu|프로세서|코어|core|i[3579])", re.I)
+_INTERNAL_FIELD = re.compile(
+    r"\b(?:[a-z_]+_krw|budget_plan|quote_progress|current_purchase|preference_filter|"
+    r"price_status|survey_only|check_documents|evidence_keys|chunk_key)(?![a-z_])",
+    re.I | re.ASCII,
+)
+_MEMORY_SPEC = re.compile(
+    r"(?<![a-z0-9])(?:\d+(?:\.\d+)?\s*[gt]b|(?:lp)?ddr\d(?:[- ]?\d{4,5})?|\d{4,5}\s*(?:mhz|mt/s))",
+    re.I,
+)
+_CPU_SPEC = re.compile(
+    r"(?<![a-z0-9])(?:am[1-9]|lga\s*\d{3,4}|\d{1,2}\s*세대|\d{4,5}[a-z0-9]*)(?![a-z0-9원]|,\d{3}원)",
+    re.I,
+)
 _INVENTORY = re.compile(
     r"재고|품절|(?:매장|가게|판매처|쇼핑몰).{0,24}(?:몇\s*개|수량|남[아았])"
     r"|몇\s*개.{0,6}(?:구매할\s*수|주문할\s*수)"
@@ -69,13 +91,20 @@ _WHITE_CHANGE = re.compile(
 _INSTRUCTIONS = """당신은 BUILDWISE의 한국어 하드웨어 상담 직원이다. 질문에 간결하고 자연스럽게 답한다.
 상담 설문과 현재 서버 상태를 참고하고 사용자가 확정하지 않은 부품 변경, 승인, 주문을 완료했다고 말하지 않는다.
 견적 상담에서는 이미 말한 전체 예산과 개별 부품 예산을 구분하고 빠진 조건 중 다음 선택에 필요한 것만 묻는다.
+첫 조립 순서를 묻는 고객에게는 중요한 부품과 이유를 먼저 안내한다. 설문 예산이 있으면 부품별 예산을 되묻지 말고 다음 선택 기준을 제시한다.
+예산 배정은 결제가 아니다. 미선택 부품이 있으면 금액은 선택한 부품의 소계이며 최종 견적은 미정이다.
+본문에 영어 변수명이나 내부 필드명을 괄호로도 쓰지 않는다.
 quote_progress의 소계·잔액·미선택 부품을 사용한다. preference_filter는 후보에 적용할 조건이며 구매 확정이 아니다.
 고객이 확정한 조건과 가정해서 물어본 대안을 구분하고, 추천이 달라지는 이유를 설명한다.
+budget_plan의 confirmed_gpu_krw는 확정한 그래픽카드 예산, hypothetical_gpu_krw는 비교용 가정이다.
+other_parts_krw는 그래픽카드 예산만 제외한 금액이다. 견적 잔액은 quote_progress를 우선한다.
+가정·비교를 확정이나 선호 변경으로 처리하지 않는다. 확정 금액을 물으면 가정 금액으로 대체하지 않는다.
 확정한 부품과 그대로 쓸 수 있는 부품을 구분한다. 기존 부품 유지와 교체를 비교하면 성능과 함께 추가로 발생하는 총비용을 설명한다. 확인하지 않은 부품의 보유 여부나 가격 차이를 추정하지 않는다.
 대화하듯 2~5문장으로 바로 답한다. 무엇부터 할지 묻는 고객에게는 가장 먼저 시도할 한 가지와 이유를 먼저 말한다.
 사용자가 한 행동과 다음 행동을 이어서 설명한다. 확인되지 않은 메뉴 경로, 설정 수치, 제품 지원 여부를 지어내거나 여러 대안을 나열하지 않는다.
 근거 식별자는 오직 citations 배열에 넣는다. 본문에는 근거 번호·문서 키·출처 목록을 넣지 않는다.
 현재 설문과 대화에서 이미 알려준 예산·용도·증상·보유 부품을 다시 묻지 않는다. 짧은 답과 오타는 직전 질문에 연결한다.
+고객이 새 예산을 명시하며 재설계를 요청하면 그 금액과 유지할 용도를 짚고 재검증할 사항을 안내한다. 부품을 다시 골라도 되는지 되묻거나 새 견적이 이미 완성됐다고 말하지 않는다.
 설문의 보유 부품과 고객이 추정한 수치는 고객 진술이며, 검증 결과는 서버 조회에서만 가져온다.
 증상을 상담하던 중에는 구매 상담으로 돌리지 않는다. 초보자가 바로 할 수 있는 다음 행동을 쉬운 말로 먼저 안내한다.
 꼭 필요한 경우에만 한 번에 한 가지를 묻는다. 모른다거나 맡기겠다고 하면 선택 가능한 항목은 건너뛰고 확인된 조건으로 제안한다.
@@ -91,11 +120,24 @@ quote_progress의 소계·잔액·미선택 부품을 사용한다. preference_f
 판매처의 배송·설치 정책은 이번 조회에 포함된 해당 판매점 근거만 적용하고 요점을 고객 상황에 맞게 표현한다.
 판매처 재고·주문·환불 상태는 확인할 수 없다. 미등록 정책은 grounding을 insufficient로 두고 판매처 확인을 안내한다.
 GPU 메모리 용량이나 가격만으로 모델의 성능 순위나 게임 프레임을 단정하지 않는다.
+소음 최저 제품을 묻는 경우 동일 조건의 비교 측정이 없으면 순위를 정할 수 없다고 먼저 답한다. 단일 부품의 시험 수치를 완제품에 적용하지 않는다.
+빈 슬롯 질문에는 설치된 드라이브 개수와 위치를 확인한다. 드라이브 용량만으로 빈 슬롯 수를 판단하지 않는다.
 제조사 사양을 설명할 때는 질문의 제품·설정·속성을 직접 뒷받침하는 문단만 쓰고 그 chunk_key를 citations에 넣는다.
+품번의 대소문자는 구분하지 않되 끝자리·접미사가 다른 제품의 사양을 옮기지 않는다. 제목의 대상 모델은 해당 문서의 검증된 모델명이다.
+품번이나 자료만 요청하면 확인된 제품명과 핵심 사양 또는 검증 목록 포함 여부를 알려주고 끝낸다. 묻지 않은 부품의 규격을 되묻지 않는다.
+후속 질문은 가장 최근에 고객이 정정한 모델을 기준으로 답한다. 저장장치 총 슬롯 수와 현재 빈 슬롯 수, 개별 부품 검증과 혼용 검증은 구분한다.
+현재 모델 문서에 명시된 지원 여부와 용량 한도는 함께 답한다. 양면 SSD 질문에서는 양면 지원과 규격도 확인한다.
+품번만으로 메모리 세대·속도·용량을 추정하지 않는다. 검증 목록은 목록에 기재된 범위만 증명한다.
+정확한 품번을 못 찾으면 오타 가능성을 안내하고 라벨의 접미사까지 다시 확인하도록 요청한다.
+저장장치 공유 포트가 비활성화되는 경우라면 사용 가능한 다른 포트로 옮기는 방안도 안내한다.
+고객이 모델명을 정정하면 이전 모델의 사양은 폐기한다. 소켓이 같아도 개별 CPU 지원을 보장하지 않는다.
+메인보드별 근거에 없는 CPU 세대 범위, 모델 예시, BIOS 버전은 제시하지 않는다. 지원표와 BIOS 확인이 필요하면 명시한다.
+서버의 checks에서 FAIL은 호환 불가, CONDITIONAL은 조건부, UNKNOWN은 근거 부족이다. 이를 호환 확정으로 표현하지 않는다.
 게임 배급사의 목표 사양은 해당 설정의 참고 자료로 설명한다. 사용자 PC의 실측 성능으로 일반화하지 않는다.
 검색된 문서에 모델명만 일치하고 질문의 속성이 없으면 확인이 필요하다고 답한다. 출처 URL이나 ID는 답변에 직접 쓰지 않는다.
-grounding은 문서에 근거하면 documents, 서버 부품/견적 정보면 catalog, 추가 질문이면 clarification,
-근거가 부족하면 insufficient로 정한다. 문서를 사용하지 않았으면 citations는 빈 배열이다.
+답변의 근거 유형을 먼저 정한 뒤 인용 목록을 작성한다. 준비 정보나 사용 목적을 묻는 추가 질문만 하는 경우 문서를 인용하지 않는다. 근거 문서를 사용했다면 끝에 질문을 하더라도 grounding은 documents이고 citations에 사용한 키를 한 개 이상 넣는다.
+서버 견적 정보만 사용하면 catalog, 추가 질문만 하면 clarification, 근거가 부족하면 insufficient로 정한다. 세 경우 모두 반드시 citations=[]이다.
+설문 mode=new는 이미 신규 구매로 답한 상태다. 확인된 정보를 다시 묻지 않는다.
 intent는 현재 고객 발화 기준이다. GPU 성능을 높이고 싶지만 금액이 없으면 ask_gpu_budget으로 금액을 묻는다.
 명시한 GPU 금액, 또는 직전 GPU 예산 질문에 대한 금액 답변만 gpu_budget이며 amount에 원 단위 정수를 넣는다.
 총예산과 GPU 예산을 혼동하지 않는다. 화이트 케이스로 변경해달라는 요청은 white_case, 나머지는 chat이다.
@@ -328,23 +370,82 @@ def _reranker():
     )
 
 
+def _identifiers(points, filters):
+    global _identifier_snapshot
+    if filters != _VERIFIED:
+        return IdentifierIndex(_eligible(points, filters))
+    if _identifier_snapshot is None or _identifier_snapshot[0] is not points:
+        _identifier_snapshot = (points, IdentifierIndex(_eligible(points, filters)))
+    return _identifier_snapshot[1]
+
+
+def _product_ids(identifiers):
+    # A slot or memory standard is an attribute, not a replacement product.
+    return [
+        code
+        for code in identifiers
+        if any(c.isdigit() for c in code)
+        and any(c.isalpha() for c in code)
+        and not re.match(r"^(?:(?:lp|g)?ddr|sata|hbr|m\.?2(?:_|$)|pci[e_]|usb|hdmi|nvme)", code)
+        and (" " in code or len(code) >= 7 or re.fullmatch(r"[a-z]{2,}\d{2,}", code))
+    ]
+
+
+def _product_matches(index, question, limit):
+    identifiers, lookup, matches = index.find(question, limit=max(limit, 15))
+    products = _product_ids(identifiers)
+    if len(products) != 1 or _MULTIPLE.search(question):
+        return lookup, matches if lookup else []
+    sku = products[0]
+    # An extra slot identifier in the question must not exclude another passage for this model.
+    if len(identifiers) > 1:
+        _, _, matches = index.find(sku, limit=max(limit, 15))
+    if not matches and " " not in sku and len(sku) >= 7 and _ATTRIBUTE.search(question):
+        return True, []
+    exact = []
+    for p in matches:
+        meta = p["metadata"]
+        models = {_normalize(v) for v in (meta.get("model") or "").split("/")}
+        if sku in map(_normalize, meta.get("part_numbers", ())):
+            exact.append(p)
+            # A validation list identifies the host but does not describe its slots.
+            if not lookup and meta.get("model") and re.search(r"슬롯|xmp|채널", question, re.I):
+                exact.extend(index.find(meta["model"], limit=limit)[2])
+        elif sku in models or (
+            not lookup and models.intersection({sku + " black", sku + " white"})
+        ):
+            exact.append(p)
+    return lookup, exact or matches
+
+
+def _product_query(question, recent):
+    if not recent or _MULTIPLE.search(question):
+        return None
+    with _SEARCH_LOCK:
+        index = _identifiers(_index()[0], _VERIFIED)
+        current = _product_ids(index.find(question, limit=1)[0])
+        if current:
+            return question if len(current) == 1 else None
+        if not _ATTRIBUTE.search(question):
+            return None
+        for m in reversed(recent[-6:]):
+            if m["role"] == "user":
+                products = _product_ids(index.find(m["text"], limit=1)[0])
+                if products:
+                    return f"{products[0]} {question}" if len(products) == 1 else None
+    return None
+
+
 def search_passages(
     question: str, filters: dict, *, limit: int, lookup_sku: bool = False
 ) -> tuple[str, list[dict]]:
-    global _identifier_snapshot
     with _SEARCH_LOCK:
         points, encoder, store = _index()
+        priority = []
         if lookup_sku:
-            if filters == _VERIFIED:
-                if _identifier_snapshot is None or _identifier_snapshot[0] is not points:
-                    _identifier_snapshot = (points, IdentifierIndex(_eligible(points, filters)))
-                _, lookup, matches = _identifier_snapshot[1].find(question, limit=limit)
-            else:
-                _, lookup, matches = identifier_evidence(
-                    question, _eligible(points, filters), limit=limit
-                )
+            lookup, priority = _product_matches(_identifiers(points, filters), question, limit)
             if lookup:
-                return "exact", matches
+                return "exact", priority[:limit]
         reranker = _reranker() if limit > 0 else None
         fetch_limit = max(limit * 4, 15) if reranker is not None else limit
         if store is None:
@@ -357,6 +458,11 @@ def search_passages(
             )
             payloads = [hit.payload for hit in hits]
             mode = "hybrid"
+        if priority:
+            # Preserve semantic ranking within the exact product, including metadata-only hits.
+            by_key = {p["chunk_key"] for p in priority}
+            payloads = [p for p in payloads if p["chunk_key"] in by_key]
+            payloads = list({p["chunk_key"]: p for p in [*payloads, *priority]}.values())
         if reranker is not None and payloads:
             payloads = reranker.rerank(question, payloads, limit=limit)
         return mode, payloads[:limit]
@@ -386,6 +492,14 @@ def _origin_label(document_type: str) -> str:
     return "배포 문단"
 
 
+def _source_title(passage):
+    title = passage["source_title"]
+    model = passage["metadata"].get("model")
+    if model and _normalize(model) not in _normalize(title + " " + passage["chunk_text"]):
+        return f"{title} (대상 모델 {model})"
+    return title
+
+
 def _retrieve(question: str, context: dict) -> tuple[str, list[dict]]:
     if (scoped := official_references.retrieve(question)) is not None:
         return "keyword", scoped
@@ -394,7 +508,7 @@ def _retrieve(question: str, context: dict) -> tuple[str, list[dict]]:
     sources = [
         {
             "chunk_key": p["chunk_key"],
-            "title": p["source_title"],
+            "title": _source_title(p),
             "url": p["source_url"],
             "text": p["chunk_text"],
             "origin": _origin_label(p["document_type"]),
@@ -416,9 +530,146 @@ def _retrieve(question: str, context: dict) -> tuple[str, list[dict]]:
     return mode, list({source["chunk_key"]: source for source in sources}.values())
 
 
-def _parse_reply(response: dict, sources: list[dict]) -> tuple[_Reply, list[dict]]:
-    try:
+def _cpu_reference(question, recent, context):
+    if context.get("selected") or re.search(
+        r"비교|차이|슬롯|메모리|저장|ssd|m\.?2", question, re.I
+    ):
+        return None
+    turns = [m["text"] for m in recent if m["role"] == "user"]
+    if not (
+        _CPU.search(question)
+        or (
+            re.search(r"보드|호환|지원|장착|전부|모두", question)
+            and any(_CPU.search(t) for t in turns[-3:])
+        )
+    ):
+        return None
+    owned = (context.get("survey") or {}).get("owned", {}).get("motherboard", {})
+    # A newly named board supersedes the older one even when we have no passage for it.
+    for text in [question, *reversed(turns), owned.get("name", "")]:
+        text = re.split(r"아니라|아니고|말고", text)[-1]
+        if boards := _BOARD.findall(text):
+            return cpu_board_reference(text) if len(boards) == 1 else None
+    return None
+
+
+def _unsupported_cpu_detail(text, reference):
+    facts = reference["text"]
+    if re.search(
+        r"무조건|모든\s*(?:라이젠|cpu)|전\s*세대|100\s*%|호환\s*보장|(?:전부|모두)\s*(?:호환|지원)",
+        text,
+        re.I,
+    ):
+        return True
+    claimed = {v.casefold() for v in _CPU_SPEC.findall(text)}
+    supported = {v.casefold() for v in _CPU_SPEC.findall(facts)}
+    return bool(claimed - supported or re.search(r"\d{4}\s*(?:~|[-–]|부터)\s*\d{4}", text))
+
+
+def _omit_answered_mode(text, context):
+    if (context.get("survey") or {}).get("mode") not in ("new", "replacement"):
+        return text
+    # Drop only trailing prompts that repeat the survey choice, keeping the answer itself.
+    boundaries = list(re.finditer(r"(?<=[.!?])\s+", text))
+    for boundary in reversed(boundaries):
+        last = text[boundary.end() :]
         if (
+            context.get("budget_krw")
+            and "예산" in last
+            and re.search(r"모니터|주변기기|본체만", last)
+            and re.search(r"맞을까|맞나요|포함인가요|제외인가요", last)
+        ):
+            text = text[: boundary.start()]
+            continue
+        if not (
+            re.search(r"신규|새로|새\s*PC", last, re.I)
+            and re.search(r"기존|업그레이드|교체", last)
+            and re.search(r"인지|인가요|건가요|건지|이신가요|하시나요|하실\s*예정", last)
+            and re.search(r"\?|확인|알려\s*주", last)
+        ):
+            break
+        text = text[: boundary.start()]
+    return text
+
+
+def _document_guidance(question, sources):
+    """Use explicit limits only when there is a single unambiguous product passage."""
+    if len(sources) != 1 or _MULTIPLE.search(question):
+        return None
+    facts = sources[0]["text"]
+    if re.search(r"혼용|섞어", question) and "Full Validation 목록" in facts:
+        return (
+            f"{sources[0]['title']}의 Full Validation 목록은 개별 메모리 품번에 대한 자료입니다. "
+            "서로 다른 메모리를 섞은 조합까지 검증됐다고 볼 수 없습니다."
+        )
+    if (
+        re.search(r"비어|빈\s*슬롯|여유\s*슬롯", question)
+        and not re.search(r"램|메모리|ram", question, re.I)
+        and (count := re.search(r"총 저장장치 슬롯 (\d+)개", facts))
+    ):
+        return (
+            f"저장장치 슬롯은 총 {count[1]}개입니다. 빈 슬롯 수는 전체에서 사용 중인 슬롯 수를 "
+            "뺀 값입니다. 실제 장착 개수와 위치를 확인해야 하며 모두 비었다고 단정할 수 없습니다."
+        )
+    if "양면" in question and re.search(r"ssd|저장장치", question, re.I):
+        match = re.search(r"양면 M\.2 \d{4} [^.,\n]{1,60}?SSD를 최대 \d+\s*TB까지 지원", facts)
+        if match:
+            return f"제조사 자료에 따르면 이 모델은 {match[0]}합니다."
+    if (
+        (port := re.search(r"\bSATA\d+\b", question, re.I | re.ASCII))
+        and re.search(r"꽂|연결", question)
+        and re.search(r"확인|어떻게|옮겨", question)
+        and (
+            shared := re.search(
+                r"M\.2[^.]{0,60}?(SATA\d+[와과] SATA\d+)[을를] 사용할 수 없다", facts
+            )
+        )
+        and port[0].upper() in re.findall(r"SATA\d+", shared[1])
+    ):
+        return (
+            f"M.2 장착 시 {shared[1]} 포트를 사용할 수 없습니다. "
+            "전원을 끈 뒤 보드 설명서에서 사용 가능한 다른 SATA 포트를 확인하고 "
+            "기존 드라이브를 그 포트로 옮겨 인식 여부를 확인해 주세요."
+        )
+    return None
+
+
+def _memory_specs(text):
+    return {re.sub(r"[-\s]", "", v.casefold()) for v in _MEMORY_SPEC.findall(text)}
+
+
+def provider():
+    return pc_intent.provider(llm.settings())
+
+
+def provider_key():
+    settings = llm.settings()
+    selected = pc_intent.provider(settings)
+    if selected == pc_intent.LOCAL:
+        return None
+    if selected != "openai":
+        raise AdvisorError(
+            "상담 모델이 연결되어 있지 않습니다. 서버의 상담 모델 설정을 확인해 주세요."
+        )
+    key = (settings.get("OPENAI_API_KEY") or "").strip()
+    if not key:
+        raise AdvisorError("서버에 OPENAI_API_KEY를 설정해 주세요.")
+    return key
+
+
+def request_model(key, request):
+    if key is None:
+        return pc_intent.generate(request)
+    return _request_openai(key, request)
+
+
+def _parse_reply(
+    response: dict | pc_intent.Generation, sources: list[dict]
+) -> tuple[_Reply, list[dict]]:
+    try:
+        if isinstance(response, pc_intent.Generation):
+            texts = [response.text]
+        elif (
             response["status"] != "completed"
             or not isinstance(response["id"], str)
             or not response["id"].startswith("resp_")
@@ -426,13 +677,14 @@ def _parse_reply(response: dict, sources: list[dict]) -> tuple[_Reply, list[dict
             or not (response["model"] == MODEL or response["model"].startswith(MODEL + "-"))
         ):
             raise ValueError
-        texts = [
-            part["text"]
-            for message in response["output"]
-            if message["type"] == "message" and message["role"] == "assistant"
-            for part in message["content"]
-            if part["type"] == "output_text"
-        ]
+        else:
+            texts = [
+                part["text"]
+                for message in response["output"]
+                if message["type"] == "message" and message["role"] == "assistant"
+                for part in message["content"]
+                if part["type"] == "output_text"
+            ]
         reply = _Reply.model_validate_json("".join(texts))
         if (
             not reply.text.strip()
@@ -440,12 +692,17 @@ def _parse_reply(response: dict, sources: list[dict]) -> tuple[_Reply, list[dict
             or re.search(r"https?://|\[\d+\]", reply.text)
         ):
             raise ValueError
-        if any(s["chunk_key"] in reply.text for s in sources):
+        if _INTERNAL_FIELD.search(reply.text) or any(s["chunk_key"] in reply.text for s in sources):
             raise ValueError
         if (reply.grounding == "documents") != bool(reply.citations):
             raise ValueError
         by_key = {s["chunk_key"]: s for s in sources}
         cited = [by_key[k] for k in dict.fromkeys(reply.citations)]
+        # Validation lists can contain a part number without documenting its specifications.
+        if any("Full Validation" in s["text"] for s in sources):
+            facts = " ".join(s["text"] for s in cited)
+            if _memory_specs(reply.text) - _memory_specs(facts):
+                raise ValueError
     except KeyError, TypeError, ValueError:
         raise AdvisorError(
             "생성 답변이나 인용 근거를 확인하지 못했습니다. 다시 질문해 주세요."
@@ -454,29 +711,13 @@ def _parse_reply(response: dict, sources: list[dict]) -> tuple[_Reply, list[dict
 
 
 def _budget_intent(reply: _Reply, question: str, context: dict) -> tuple[str, int | None]:
+    if quote_answers.hypothetical(question):
+        return "chat", None
     if reply.intent != "gpu_budget":
         return reply.intent, None
-    if not _GPU.search(question) and (
-        not context.get("awaiting_gpu_budget") or _TOTAL.search(question)
-    ):
+    amounts = quote_answers.gpu_amounts(question, context.get("awaiting_gpu_budget"))
+    if amounts is None:
         return "chat", None
-    amounts = set()
-    has_total_budget = _TOTAL.search(question) is not None
-    for match in _MONEY.finditer(question):
-        if has_total_budget:
-            # A total amount mentioned in the same sentence cannot authorize a GPU change.
-            before = question[: match.start()]
-            gpu_offset = max((m.start() for m in _GPU.finditer(before)), default=-1)
-            total_offset = max((m.start() for m in _TOTAL.finditer(before)), default=-1)
-            if gpu_offset <= total_offset:
-                continue
-        number, unit = match.groups()
-        amount = Decimal(number.replace(",", "")) * (
-            10_000 if "만" in unit else 1000 if "천" in unit else 1
-        )
-        amounts.add(amount)
-    if question.strip().replace(",", "").isdecimal():
-        amounts.add(Decimal(question.strip().replace(",", "")))
     if reply.amount not in amounts or not 0 < reply.amount <= 1_000_000_000:
         return "ask_gpu_budget", None
     return "gpu_budget", reply.amount
@@ -488,15 +729,11 @@ def advise(question: str, context: dict, history: list[dict]) -> dict:
     if not 1 <= len(question) <= 2000:
         raise AdvisorError("질문을 1~2,000자로 입력해 주세요.")
     seller = seller_topic(question)
-    settings = {**dotenv_values(REPO_ROOT / ".env", interpolate=False), **os.environ}
-    use_openai = settings.get("BUILDWISE_CONSULTATION_PROVIDER", "local") == "openai"
-    if not use_openai:
-        raise AdvisorError(
-            "상담 모델이 연결되어 있지 않습니다. 서버의 상담 모델 설정을 확인해 주세요."
-        )
-    key = settings.get("OPENAI_API_KEY")
-    if not key or not key.strip():
-        raise AdvisorError("서버에 OPENAI_API_KEY를 설정해 주세요.")
+    key = provider_key()
+    predicted = "_hint" in context
+    hint = context.get("_hint")
+    if predicted:
+        context = {k: v for k, v in context.items() if k != "_hint"}
     if len(json.dumps(context, default=str, ensure_ascii=False)) > 32_000:
         raise AdvisorError("상담 정보가 너무 큽니다. 현재 선택과 설문 항목을 확인해 주세요.")
     recent = []
@@ -506,6 +743,20 @@ def advise(question: str, context: dict, history: list[dict]) -> dict:
         if role in {"user", "assistant"} and isinstance(content, str):
             recent.append({"role": role, "text": content[:750]})
     policy = context.get("store_policy")
+    reference = None
+    if (
+        not seller
+        and policy is None
+        and (
+            plan := quote_answers.budget_plan(
+                question,
+                recent,
+                context.get("budget_krw"),
+                note=(context.get("survey") or {}).get("problemNote", ""),
+            )
+        )
+    ):
+        context = {**context, "budget_plan": plan}
     if policy is not None:
         mode = "policy"
         sources = [
@@ -520,16 +771,36 @@ def advise(question: str, context: dict, history: list[dict]) -> dict:
         ]
     elif seller or "quote_progress" in context:
         mode, sources = "none", []
+    elif reference := _cpu_reference(question, recent, context):
+        mode, sources = "exact", [reference]
     else:
         try:
-            mode, sources = _retrieve(question, context)
-            if mode != "exact" and official_references.retrieve(question) is None:
+            scoped = official_references.retrieve(question) is not None
+            product_query = (
+                None
+                if scoped or context.get("check_documents")
+                else _product_query(question, recent)
+            )
+            mode, sources = _retrieve(product_query or question, context)
+            if mode != "exact" and not scoped and not product_query:
                 selected = context.get("selected", {}) or (context.get("survey") or {}).get(
                     "owned", {}
                 )
-                query = llm.context_query(
-                    question, recent, terms=[row["name"] for row in selected.values()]
-                )
+                terms = [row["name"] for row in selected.values()]
+                if not predicted and not context.get("check_documents"):
+                    hint = pc_intent.predict(question, recent)
+                if not context.get("check_documents") and hint:
+                    if hint.ask and not selected and not context.get("survey"):
+                        return {
+                            "text": pc_intent.QUESTIONS[hint.ask],
+                            "sources": [],
+                            "intent": "chat",
+                            "amount": None,
+                            "retrieval_mode": mode,
+                        }
+                    if hint.query and not hint.ask:
+                        terms.append(hint.query)
+                query = llm.context_query(question, recent, terms=terms)
                 if query != question:
                     _, additional = _retrieve(query, context)
                     sources = list({s["chunk_key"]: s for s in [*sources, *additional]}.values())
@@ -537,6 +808,23 @@ def advise(question: str, context: dict, history: list[dict]) -> dict:
             raise AdvisorError(
                 "검색 근거를 불러오지 못했습니다. 배포 자료와 로컬 모델을 확인해 주세요."
             ) from None
+        if mode == "exact" and not sources and _ATTRIBUTE.search(question):
+            return {
+                "text": "정확히 일치하는 품번의 자료가 없어 사양이나 검증 여부를 확인할 수 없습니다. "
+                "오타가 없는지 제품 라벨의 끝자리와 접미사까지 확인해 주세요.",
+                "sources": [],
+                "intent": "chat",
+                "amount": None,
+                "retrieval_mode": mode,
+            }
+        if product_query and (guidance := _document_guidance(question, sources)):
+            return {
+                "text": guidance,
+                "sources": sources,
+                "intent": "chat",
+                "amount": None,
+                "retrieval_mode": mode,
+            }
     prompt = {
         "current": {
             k: v for k, v in context.items() if k not in {"check_documents", "store_policy"}
@@ -568,7 +856,7 @@ def advise(question: str, context: dict, history: list[dict]) -> dict:
             }
         },
     }
-    response = _request_openai(key.strip(), request)
+    response = request_model(key, request)
     try:
         reply, cited = _parse_reply(response, sources)
     except AdvisorError:
@@ -585,10 +873,41 @@ def advise(question: str, context: dict, history: list[dict]) -> dict:
         ):
             raise
         request["instructions"] += (
-            " 본문에 인용번호나 키를 표시하지 않는다. 실제 근거 키는 citations에만 넣고, 인용이 있을 때만 grounding을 documents로 반환한다."
+            " 직전 출력이 검증에 실패했다. 본문에 인용번호, 키, URL을 쓰지 않는다."
+            " 내부 변수명을 쓰지 말고 검증 목록에 없는 메모리 용량·세대·속도는 생략한다."
+            " citations가 한 개 이상이면 반드시 grounding=documents이다."
+            " citations=[]이면 반드시 catalog, clarification, insufficient 중 하나를 고른다."
         )
-        response = _request_openai(key.strip(), request)
+        response = request_model(key, request)
         reply, cited = _parse_reply(response, sources)
+    incompatible = (
+        reference
+        and _INTEL_CPU.search(question)
+        and re.search(r"\bAM[45]\b", reference["text"], re.ASCII)
+        and not re.search(r"말고|아니라|대신|보드.{0,6}(?:교체|바꾸)", question)
+    )
+    if reference and (
+        incompatible
+        or _unsupported_cpu_detail(reply.text, reference)
+        or _unsupported_cpu_detail(question, reference)
+        or (not cited and _CPU_SPEC.search(reply.text))
+    ):
+        fact = re.sub(r"한다$", "합니다", reference["text"].split(". ")[0])
+        prefix = ""
+        if incompatible:
+            prefix = "이 보드에는 인텔 CPU를 장착할 수 없습니다. "
+        elif re.search(r"전부|모두|전체", question):
+            prefix = "해당 범위 전체를 지원한다고 확인할 수는 없습니다. "
+        reply = reply.model_copy(
+            update={
+                "text": prefix
+                + fact
+                + ". 개별 CPU는 제조사 지원 목록과 설치된 BIOS 버전을 함께 확인해 주세요.",
+                "intent": "chat",
+                "amount": None,
+            }
+        )
+        cited = [reference]
     if (seller or policy) and not sources:
         if reply.grounding not in {"insufficient", "clarification"}:
             raise AdvisorError(
@@ -602,9 +921,13 @@ def advise(question: str, context: dict, history: list[dict]) -> dict:
     else:
         intent, amount = _budget_intent(reply, question, context)
     return {
-        "text": reply.text.strip(),
-        "model": response["model"],
-        "response_id": response["id"],
+        "text": _omit_answered_mode(reply.text.strip(), context),
+        "model": response.model
+        if isinstance(response, pc_intent.Generation)
+        else response["model"],
+        "response_id": str(uuid4())
+        if isinstance(response, pc_intent.Generation)
+        else response["id"],
         "sources": cited,
         "intent": intent,
         "amount": amount,

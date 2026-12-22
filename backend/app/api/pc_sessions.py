@@ -38,6 +38,8 @@ class GuestSession:
     messages: list[MessageOut] = field(default_factory=list)
     design: dict = field(default_factory=dict)
     assessments: dict = field(default_factory=dict)
+    conditions: dict | None = None
+    condition_note: str = ""
     candidate_preferences: dict[str, str] = field(default_factory=dict)
     draft_preferences: dict[str, str] = field(default_factory=dict)
     candidate_explanations: dict[str, dict] = field(default_factory=dict)
@@ -64,6 +66,7 @@ class GuestSession:
             **survey.model_dump(),
             "_cooling": cooling.model_dump() if cooling else {},
             "_preferences": self.candidate_preferences.copy(),
+            **({"_conditions": self.conditions.copy()} if self.conditions is not None else {}),
             "_design": self.design,
             "_assessments": self.assessments,
         }

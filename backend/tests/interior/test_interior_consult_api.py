@@ -479,6 +479,125 @@ def test_disabled_model_does_not_show_cards_as_chat(client, signed_in, monkeypat
     assert "모델" in response.json()["detail"]
 
 
+@pytest.fixture
+def base_server(monkeypatch):
+    monkeypatch.setenv("BUILDWISE_INTERIOR_GENERATOR", "local-base")
+    monkeypatch.setenv("BUILDWISE_INTERIOR_MODEL", "fixture-base")
+    connection = MagicMock()
+    monkeypatch.setattr(api.generation, "HTTPConnection", connection)
+    response = connection.return_value.getresponse.return_value
+    response.status = 200
+
+    def emit(content, model="fixture-base", finish="stop"):
+        message = {"role": "assistant", "content": json.dumps(content)}
+        choice = {"message": message, "finish_reason": finish}
+        response.read.return_value = json.dumps({"model": model, "choices": [choice]}).encode()
+
+    return connection, emit
+
+
+def test_base_model_uses_masked_seller_facts_and_cited_cards_only(base_server, model_requests):
+    connection, emit = base_server
+    emit({"text": "가상 침대와 의자 사이의 폭을 확인하세요.", "citations": [0]})
+    card = Evidence(
+        "k", "통로", "가상 배치 근거", ({"title": "통로", "url": "https://example.test"},), ()
+    )
+    facts = {"catalog": {"subtotal_krw": 150000}}
+    text, sources = api.generation.compose(
+        "통로를 어떻게 재요?",
+        [{"role": "user", "content": "fixture@example.test"}],
+        {"room_mm": [3000, 4000]},
+        [card],
+        facts=facts,
+        seller_sources=[{"title": "가상 판매점"}],
+    )
+    assert text.startswith("가상 침대") and [s["title"] for s in sources] == ["통로"]
+    connection.assert_called_once_with("127.0.0.1", 18761, timeout=300)
+    method, path, body, headers = connection.return_value.request.call_args.args
+    assert (method, path) == ("POST", "/v1/chat/completions")
+    assert headers == {"Content-Type": "application/json"}
+    payload = json.loads(body)
+    assert payload["model"] == "fixture-base"
+    assert payload["response_format"]["json_schema"]["name"] == "FurnitureReply"
+    inputs = json.loads(payload["messages"][1]["content"])
+    assert inputs["history"][0]["content"] == "[이메일]"
+    assert inputs["server"] == facts and inputs["documents"][0]["fact"] == card.text
+    assert inputs["conditions"]["room_mm"] == [3000, 4000]
+    assert model_requests == []
+
+
+def test_base_quote_missing_unit_prices_uses_verified_items(
+    client, signed_in, monkeypatch, base_server, model_requests
+):
+    def find(company_id, categories, *, room_mm=None):
+        return {
+            "bed": QuoteItem("가상 침대", "b1", 300_000, 1000, 2000, "흰색"),
+            "desk": QuoteItem("가상 책상", "d1", 80_000, 1000, 500, "흰색"),
+        }
+
+    monkeypatch.setattr("app.domains.interior.consultation.quote_dialogue.find_quote_items", find)
+    connection, emit = base_server
+    emit({"text": "합계는 380,000원입니다.", "citations": []})
+    result = client.post(
+        MESSAGES,
+        json={"question": "방은 320×400cm이고 예산 50만원으로 침대랑 책상을 맞춰줘."},
+        headers=WRITE,
+    )
+    assert result.status_code == 200 and result.json()["kind"] == "quote"
+    assert connection.call_count == 2
+    assert "가상 침대 300,000원" in result.json()["text"]
+    assert "가상 책상 80,000원" in result.json()["text"]
+    assert model_requests == []
+
+
+def test_base_intent_cannot_select_for_a_price_or_deferral(base_server, model_requests):
+    _, emit = base_server
+    emit({"intent": "select_all_recommended"})
+    for question in ("그 구성이면 얼마예요?", "아직 담지 말아줘"):
+        assert api.generation.recommendation_intent(question, [], ["bed"]) == "chat"
+    emit({"intent": "show_candidates"})
+    assert api.generation.recommendation_intent("침대 추천해 줘", [], ["bed"]) == "preview"
+    assert model_requests == []
+
+
+def test_furniture_adapter_keeps_its_original_protocol(base_server, monkeypatch, model_requests):
+    connection, _ = base_server
+    monkeypatch.setenv("BUILDWISE_INTERIOR_GENERATOR", "local-qlora")
+    response = connection.return_value.getresponse.return_value
+    response.read.return_value = b'{"text":"show_candidates","citations":[]}'
+    assert api.generation.recommendation_intent("책상을 추천해 줘", [], ["desk"]) == "preview"
+    _, path, body, _ = connection.return_value.request.call_args.args
+    assert path == "/generate" and json.loads(body)["task"] == "recommendation_intent"
+    assert model_requests == []
+
+
+@pytest.mark.parametrize(
+    "failure", ["offline", "redirect", "size", "model", "cut", "format", "source"]
+)
+def test_base_failure_never_calls_openai(client, signed_in, base_server, model_requests, failure):
+    connection, emit = base_server
+    response = connection.return_value.getresponse.return_value
+    reply = {"text": "가상 응답", "citations": []}
+    if failure == "offline":
+        connection.return_value.request.side_effect = TimeoutError
+    elif failure == "redirect":
+        response.status = 302
+    elif failure == "size":
+        response.read.return_value = b" " * 65537
+    elif failure == "model":
+        emit(reply, model="another")
+    elif failure == "cut":
+        emit(reply, finish="length")
+    elif failure == "format":
+        emit({"text": "누락"})
+    else:
+        emit({**reply, "citations": [42]})
+    result = client.post(MESSAGES, json={"question": "문을 열 공간은 어떻게 재요?"}, headers=WRITE)
+    assert result.status_code == 503
+    assert model_requests == []
+    connection.return_value.close.assert_called()
+
+
 def test_missing_cards_are_reported_without_the_server_path(client, signed_in, monkeypatch):
     monkeypatch.setattr(api, "open_retriever", unavailable)
     response = client.post(
@@ -566,3 +685,208 @@ def test_long_valid_reply_gets_one_edit_and_survives_editor_failure(monkeypatch)
     )
     assert text == draft.strip() and references == []
     assert len(requests) == 2 and requests[1]["draft"] == text
+
+
+@pytest.mark.parametrize(
+    ("question", "allowed"),
+    [
+        ("벽지예요.", True),
+        ("커튼 무게는 2kg이에요.", True),
+        ("가상레일사 말고 다른 거요.", False),
+        ("아직 제품을 안 골랐어요.", False),
+        ("다른 회사 제품을 쓸게요.", False),
+        ("가상 레일사 레일의 설치면은요?", True),
+    ],
+)
+def test_generation_scopes_product_facts_to_customer_choice(question, allowed, model_requests):
+    product = Evidence(
+        "fixture",
+        "시험용 레일",
+        "특정 제품 전용 한도",
+        ({"title": "가상 사양", "url": "https://example.test/fixture"},),
+        (),
+        ("가상 레일사", "가상 레일"),
+    )
+    history = [{"role": "user", "content": "가상레일사 접착식 커튼 레일을 보고 있어요."}]
+    seller = {"title": "가상 판매점", "text": "판매점 조회 결과"}
+    _, sources = api.generation.compose(
+        question, history, {}, [product], facts={}, seller_sources=[seller]
+    )
+    docs = model_requests[-1]["documents"]
+    assert len(docs) == 1 + allowed
+    assert docs[-1]["fact"] == seller["text"]
+    assert docs[0]["id"] == 0 and sources[0]["title"] == docs[0]["source"]
+    assert ("특정 제품 전용 한도" in str(docs)) == allowed
+
+
+def test_assistant_mention_does_not_select_manufacturer(model_requests):
+    product = Evidence(
+        "fixture",
+        "시험용",
+        "특정 제품 전용 한도",
+        ({"title": "가상 사양", "url": "https://example.test/fixture"},),
+        (),
+        ("가상회사",),
+    )
+    history = [{"role": "assistant", "content": "가상회사 접착식 커튼 레일을 말씀하시나요?"}]
+    api.generation.compose("벽지예요.", history, {}, [product], facts={}, seller_sources=[])
+    assert model_requests[-1]["documents"] == []
+
+
+@pytest.mark.parametrize("edit", ["short", "uncited", "longer"])
+def test_short_edit_keeps_references_or_falls_back(monkeypatch, edit):
+    card = Evidence(
+        "fixture", "개폐", "가상 근거", ({"title": "예시", "url": "https://example.test"},), ()
+    )
+    draft = "문과 서랍을 여는 범위와 가구 외곽을 대조해 보세요. " * 12
+    short = "가구 외곽과 문·서랍이 움직이는 범위를 대조해 보세요."
+
+    def generate(schema, instructions, inputs, *, verbosity):
+        if "draft" not in inputs:
+            return schema(text=draft, citations=[0])
+        assert inputs["draft_citations"] == [0]
+        return schema(
+            text=draft + short if edit == "longer" else short,
+            citations=[] if edit == "uncited" else [0],
+        )
+
+    monkeypatch.setattr(api.llm, "generate", generate)
+    text, used = api.generation.compose("어떻게 재요?", [], {}, [card], facts={}, seller_sources=[])
+    assert text == (short if edit == "short" else draft.strip())
+    assert used[0]["title"] == "예시"
+
+
+def test_retry_removes_unrelated_spec_without_reassigning_citations(monkeypatch):
+    # 수치는 검증용 가상 데이터다.
+    cards = [
+        Evidence(
+            "example",
+            "SMÅSTAD 침대",
+            "검사용 하부 높이 123cm",
+            ({"title": "가상 제품", "url": "https://example.test/bed"},),
+            (),
+        ),
+        Evidence(
+            "general",
+            "개폐",
+            "서랍 이동 범위 확인",
+            ({"title": "일반 자료", "url": "https://example.test/path"},),
+            (),
+        ),
+    ]
+    requests = []
+
+    def generate(schema, instructions, inputs, *, verbosity):
+        requests.append([d["id"] for d in inputs["documents"]])
+        if len(requests) == 1:
+            return schema(text="하부가 123cm이므로 걸리지 않아요.", citations=[0])
+        return schema(text="서랍을 다 뺐을 때의 외곽을 표시하세요.", citations=[1])
+
+    monkeypatch.setattr(api.llm, "generate", generate)
+    text, used = api.generation.compose(
+        "서랍이 침대에 걸릴까요?", [], {}, cards, facts={}, seller_sources=[]
+    )
+    assert requests == [[0, 1], [1]]
+    assert "123" not in text and used[0]["title"] == "일반 자료"
+
+
+@pytest.mark.parametrize(
+    ("question", "reply", "blocked"),
+    [
+        ("천장 높이만 확인해요.", "PAX 옷장은요.", True),
+        ("팍스 옷장입니다.", "PAX 옷장은요.", False),
+        ("304.540.37 침대는요?", "SMÅSTAD 침대입니다.", False),
+        ("팍스 말고 다른 옷장이요.", "PAX 옷장은요.", True),
+        ("침대는요?", "높이 240cm입니다.", True),
+        ("팍스는요?", "높이 240cm입니다.", False),
+        ("방이 240cm예요.", "높이 240cm입니다.", False),
+    ],
+)
+def test_product_spec_context(question, reply, blocked):
+    cards = [
+        Evidence("a", "PAX", "가상 치수 240cm", (), ()),
+        Evidence("b", "SMÅSTAD", "가상 치수 240cm", (), ()),
+    ]
+    assert api.generation.unrelated_spec(reply, question, cards) is blocked
+
+
+def test_edit_cannot_turn_a_conditional_check_into_approval(monkeypatch):
+    draft = "치수를 확인하기 전에는 판단하기 어려워요. " * 14
+    emitted = iter([draft, "가능해요."])
+    monkeypatch.setattr(
+        api.llm,
+        "generate",
+        lambda *_, verbosity: api.generation.FurnitureReply(text=next(emitted), citations=[]),
+    )
+    text, _ = api.generation.compose("될까요?", [], {}, [], facts={}, seller_sources=[])
+    assert text == draft.strip()
+
+
+def test_edit_preserves_measurements_supported_by_cited_evidence():
+    draft = "가상 제품의 높이 121cm와 너비를 대조하고 표면 색상을 확인하세요."
+    evidence = "검사용 가상 수치 121cm, 높이와 폭 확인"
+    assert api.generation.preserves_checks(draft, "높이 121cm와 폭을 재세요.", evidence)
+    assert not api.generation.preserves_checks(draft, "높이와 폭을 재세요.", evidence)
+    assert not api.generation.preserves_checks(draft, "높이 121cm를 확인하세요.", evidence)
+
+
+@pytest.mark.parametrize(
+    ("question", "expected", "irrelevant"),
+    [
+        ("침대가 보여도 돼요. 공부 분위기만 내고 싶어요.", "바닥·조명", "펼친 받침"),
+        ("의자를 당길 때 지나갈 자리는요?", "등받이 끝", "최대 돌출"),
+        ("맨 아래 칸을 당길 때는요?", "최대 돌출", "등받이 끝"),
+        ("앞에 판을 물려서 가리고 싶어요.", "장착부 규격", "펼친 받침"),
+        ("복층 평면도를 그려야 해요.", "기존 가구의 외곽", "등받이 끝"),
+    ],
+)
+def test_latest_request_guides_measurements_only_in_consultation(
+    question, expected, irrelevant, monkeypatch
+):
+    generate = MagicMock(return_value=api.generation.FurnitureReply(text="시험 답변", citations=[]))
+    monkeypatch.setattr(api.llm, "generate", generate)
+    history = [{"role": "user", "content": "가림판을 세우고 싶어요."}]
+    api.generation.compose(question, history, {}, [], facts={}, seller_sources=[])
+    instructions = generate.call_args.args[1]
+    assert expected in instructions and irrelevant not in instructions
+    api.generation.compose(question, history, {}, [], facts={"policy": {}}, seller_sources=[])
+    assert expected not in generate.call_args.args[1]
+
+
+@pytest.mark.parametrize(
+    ("draft", "short", "incomplete"),
+    [
+        ("다락은 면적 산정 기준을 확인해 구분해요.", "다락 포함 여부를 봐요.", "다락도 봐요."),
+        ("커튼을 접어 둔 상태의 통로를 확인해요.", "걷었을 때 통로를 봐요.", "통로를 봐요."),
+        ("서랍을 끝까지 열어 돌출을 재세요.", "최대 돌출을 재요.", "돌출을 재요."),
+    ],
+)
+def test_edit_preserves_measurement_conditions(draft, short, incomplete):
+    assert api.generation.preserves_checks(draft, short, "")
+    assert not api.generation.preserves_checks(draft, incomplete, "")
+
+
+@pytest.mark.parametrize(
+    ("question", "topic", "reply", "check"),
+    [
+        ("책상에 가림판을 붙여도 되나요?", "책상 부착형 스크린", "눈높이를 보세요.", "장착부"),
+        ("서랍 앞은 비워 둬야 하나요?", "서랍 인출", "주변을 살펴보세요.", "끝까지"),
+    ],
+)
+def test_placement_check_uses_only_cited_topics(monkeypatch, question, topic, reply, check):
+    source = {"title": "검사용 근거", "url": "https://example.test"}
+    cards = [
+        Evidence("other", "다른 근거", "별도 주제", (source,), ("다른 주제",)),
+        Evidence("example", "설치 근거", "가상 점검", (source, source), (topic,)),
+    ]
+    fake = MagicMock()
+    monkeypatch.setattr(api.llm, "generate", fake)
+
+    def compose(text, citations):
+        fake.return_value = api.generation.FurnitureReply(text=text, citations=citations)
+        return api.generation.compose(question, [], {}, cards, facts={}, seller_sources=[])[0]
+
+    assert compose(reply, []) == compose(reply, [0]) == reply
+    completed = compose(reply, [2])
+    assert check in completed and completed.endswith(reply)
+    assert compose(completed, [2]) == completed

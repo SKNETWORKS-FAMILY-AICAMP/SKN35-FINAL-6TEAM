@@ -67,6 +67,18 @@ def _text(value: Any) -> str | None:
     return None if value is None else str(getattr(value, "value", value))
 
 
+def open_system_failure(cursor, company_id, session_id, reason, *, interior=False):
+    """호출자가 해당 상담 행을 잠근 상태에서 미완료 오류를 한 건만 유지한다."""
+    table = "buildwise_interior.issues" if interior else "issues"
+    cursor.execute(
+        f"INSERT INTO {table} (company_id, session_id, kind, status, reason)"
+        " SELECT %s, %s, 'system_failure', 'received', %s FROM DUAL WHERE NOT EXISTS ("
+        f" SELECT 1 FROM {table} WHERE company_id=%s AND session_id=%s"
+        " AND kind='system_failure' AND status<>'done')",
+        (company_id, session_id, reason, company_id, session_id),
+    )
+
+
 class Writer:
     def __init__(
         self,
@@ -420,6 +432,15 @@ class Writer:
             " WHERE company_id=%s AND session_id=%s AND run_id=%s AND finished_at IS NULL",
             (final_status, occurred_at, company_id, session_id, event.run_id),
         )
+        # 완료된 실행의 이벤트를 재전송해도 새 장애로 접수하지 않는다.
+        if (
+            self.open_issues
+            and event_type == "run.failed"
+            and event.error
+            and event.error.retryable
+            and cursor.rowcount == 1
+        ):
+            open_system_failure(cursor, company_id, session_id, message)
         if pending and pending["run_id"] == event.run_id:
             if event_type == "run.completed" and pending["snapshot"]["status"] == "CONFIRMED":
                 cursor.execute(
@@ -430,19 +451,6 @@ class Writer:
             state.pop("quote", None)
         if state.get("run") == event.run_id:
             state.pop("run", None)
-        if (
-            self.open_issues
-            and event_type == "run.failed"
-            and event.error
-            and event.error.retryable
-        ):
-            cursor.execute(
-                "INSERT INTO issues (company_id, session_id, kind, status, reason)"
-                " SELECT %s, %s, 'system_failure', 'received', %s FROM DUAL WHERE NOT EXISTS ("
-                " SELECT 1 FROM issues WHERE company_id=%s AND session_id=%s"
-                " AND kind='system_failure' AND status<>'done')",
-                (company_id, session_id, message, company_id, session_id),
-            )
 
     @staticmethod
     def _op_messages(cursor, company_id, session_id, rows, state) -> None:

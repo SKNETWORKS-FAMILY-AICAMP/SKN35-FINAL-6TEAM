@@ -221,11 +221,16 @@ def named_manufacturer(message: str, names: Iterable[tuple[str, ...]]) -> str | 
         return None
     matches = set()
     for aliases in names:
-        for alias in aliases:
-            spelling = r"\s*".join(re.escape(word) for word in _normalize(alias).split())
-            for match in re.finditer(r"(?<![\w])" + spelling + r"(?![a-z0-9])", text):
-                if not _DISMISSED.match(text, match.end()):
-                    matches.add(aliases[0])
+        # 긴 이름 뒤의 거절 표현을 짧은 별칭이 다시 긍정으로 인식하지 않게 한다.
+        spellings = {
+            r"\s*".join(re.escape(word) for word in _normalize(alias).split()) for alias in aliases
+        }
+        if not spellings:
+            continue
+        pattern = "|".join(sorted(spellings, key=len, reverse=True))
+        for match in re.finditer(r"(?<!\w)(?:" + pattern + r")(?![a-z0-9])", text):
+            if not _DISMISSED.match(text, match.end()):
+                matches.add(aliases[0])
     return next(iter(matches)) if len(matches) == 1 else None
 
 

@@ -250,7 +250,7 @@ export function QuoteStep({
             {dateTime.format(new Date(state.confirmedAt))}.{" "}
             {example
               ? "예시 견적은 판매점에는 보내지 않습니다."
-              : "이 금액으로 모의 결제하면 구매 내역이 저장됩니다."}
+              : "모의 결제하면 구매 내역이 저장되고 판매점 재고가 줄어듭니다."}
           </p>
         ) : (
           <p>
@@ -286,7 +286,7 @@ export function QuoteStep({
               실제 금액은 청구되지 않습니다.{" "}
               {example
                 ? "예시 구매는 이 화면에서만 확인할 수 있습니다."
-                : "결제에 동의하면 구매 내역이 마이페이지에 저장됩니다."}
+                : "결제에 동의하면 구매 내역이 마이페이지에 저장되고 판매점 재고가 상품별로 1개씩 줄어듭니다."}
             </p>
             {error && <p role="alert">{error}</p>}
             {stale ? (

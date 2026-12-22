@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ChatMessage } from "../../api/client";
 import { ConsultControls, useConsultControls } from "../chat/screenCommands";
 import { ChatPanel } from "../chat/ChatPanel";
 import { useChat } from "../chat/useChat";
@@ -9,6 +10,7 @@ import { teamNotesForOffice } from "../office/officeNotes";
 import type { OfficeState } from "../office/officeState";
 import { PcConsult } from "./PcConsult";
 import { designRevision } from "./designRevision";
+import { partRevisit } from "./partRevisit";
 import { ConsultWindow } from "./components/ConsultWindow";
 import type { ConsultDataSource } from "./data/ConsultDataSource";
 import type { PcApi } from "./data/apiSource";
@@ -23,6 +25,7 @@ import {
   appendConsultMessage,
   appendConsultTransition,
   initialConsultChatState,
+  screenTurn,
 } from "./consultTranscript";
 import "./consultationLayout.css";
 
@@ -80,7 +83,19 @@ export function IntegratedWorkspace({
     },
     [onConsultState],
   );
-  const chat = live?.chat ?? demoChat;
+  // 화면이 바로 처리한 말은 상담 서버에 없으므로 여기서 들고 있다가 대화 칸에만 끼워 보여 줍니다.
+  const [screenTurns, setScreenTurns] = useState<ChatMessage[]>([]);
+  const baseChat = live?.chat ?? demoChat;
+  const chat = useMemo(
+    () =>
+      screenTurns.length
+        ? {
+            ...baseChat,
+            messages: [...baseChat.messages, ...screenTurns].sort((a, b) => a.id - b.id),
+          }
+        : baseChat,
+    [baseChat, screenTurns],
+  );
   const notes = useMemo(() => teamNotesForOffice(office), [office]);
   useEffect(() => onOffice(office), [office, onOffice]);
   const displayedChat = useMemo(
@@ -137,20 +152,37 @@ export function IntegratedWorkspace({
           revise,
           revisionPending,
           onWorkspaceCommand,
+          revisit,
         ) => {
           const chatPanel = (
             <ChatPanel
               key={sessionId}
+              speechSession={live ? sessionId : undefined}
               state={displayedChat}
               disabled={false}
               paused={revisionPending}
               onWorkspaceCommand={onWorkspaceCommand}
               onSend={async (text) => {
-                const change =
+                const editable =
                   ["selection", "budget", "quote"].includes(screen) &&
-                  !consultState.current?.receipt
-                    ? designRevision(text)
-                    : null;
+                  !consultState.current?.receipt;
+                const change = editable ? designRevision(text) : null;
+                // 화면 명령이 받지 않은 말 가운데 부품을 다시 고르겠다는 말은 그 부품 탭으로 돌아갑니다.
+                const part = editable && !change ? partRevisit(text) : null;
+                const move = part && (await revisit(part));
+                if (part?.plain && move) {
+                  setScreenTurns((turns) => [
+                    ...turns,
+                    ...screenTurn(
+                      [...baseChat.messages, ...turns],
+                      text,
+                      move.reply,
+                      sessionId,
+                      new Date().toISOString(),
+                    ),
+                  ]);
+                  return;
+                }
                 const record = async () => {
                   if (live) {
                     const owner = controls.active.current;
@@ -177,12 +209,18 @@ export function IntegratedWorkspace({
                 else await record();
               }}
               inputPlaceholder={
-                live && screen === "type" ? "예: 150만 원 안에서 게임용 PC 맞춰줘" : undefined
+                live && screen === "type"
+                  ? "예: 150만 원 안에서 게임용 PC 맞춰줘"
+                  : screen === "selection"
+                    ? "예: CPU를 다시 고르고 싶어"
+                    : undefined
               }
               notes={notes}
               officeRunStatus={office.runStatus}
+              officeTeams={office.teams}
               intakeMode={intake}
               compactWelcome={intake}
+              keepChildren={screen !== "type"}
             >
               {intake && (
                 <div className="pc-intake-slot">

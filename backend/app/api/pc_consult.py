@@ -165,6 +165,8 @@ def plan(request: Request, session_id: str, body: c.PlanIn):
             with session.work(Team.consultation, "상담 조건 분석"):
                 inputs = session.survey_inputs(body.survey)
                 inputs.update(_design={}, _assessments={}, _history=session.history())
+                if session.conditions is not None:
+                    inputs["_prior_note"] = session.condition_note
                 try:
                     result = c.PlanOut.model_validate(_call(service.plan, inputs))
                 except ClarificationNeeded as exc:
@@ -173,6 +175,8 @@ def plan(request: Request, session_id: str, body: c.PlanIn):
                     raise
                 recorder.requirements(session.log, body.survey)
                 session.design = inputs["_design"]
+                session.conditions = inputs.get("_conditions")
+                session.condition_note = inputs.get("problemNote", "")
                 session.assessments = inputs["_assessments"]
                 session.candidate_explanations.clear()
                 session.draft = session.draft_input = None
@@ -420,10 +424,25 @@ def send_message(request: Request, session_id: str, body: c.MessageIn):
             body.selected,
             history,
             {} if preview else session.candidate_explanations,
+            **({"previous": session.conditions} if session.conditions is not None else {}),
             **({"store_policy": policy} if policy is not None else {}),
         )
         session.add_message("user", body.text)
         reply = session.add_message("assistant", answer["text"], answer.get("sources", []))
+        if "_conditions" in answer:
+            if any(
+                (session.conditions or {}).get(key) != answer["_conditions"].get(key)
+                for key in ("prefer", "exclude")
+            ):
+                session.candidate_preferences.clear()
+            session.conditions = answer["_conditions"]
+            session.candidate_explanations.clear()
+            session.assessments.clear()
+            if session.survey:
+                session.pending_survey = session.survey
+                session.survey = None
+                session.draft = session.draft_input = None
+                session.approval_run_id = None
         session.candidate_preferences.update(answer.get("_preferences", ()))
         if answer.get("_preferences"):
             session.candidate_explanations.clear()
