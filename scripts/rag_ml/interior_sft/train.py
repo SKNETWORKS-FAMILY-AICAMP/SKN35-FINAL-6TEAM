@@ -148,8 +148,11 @@ def fit(
     system,
     intent_data=None,
     on_progress=None,
+    rank=8,
 ):
     """Train an independent adapter from already tokenized (ids, prompt length) pairs."""
+    if type(rank) is not int or rank <= 0 or not math.isfinite(lr) or lr <= 0:
+        raise ValueError("LoRA 랭크와 학습률은 양수여야 합니다.")
     cfg = dict(
         base_model="meta-llama/Llama-3.1-8B-Instruct",
         quantized_model=MODEL,
@@ -166,8 +169,8 @@ def fit(
         lr=lr,
         optimizer="AdamW",
         lr_schedule="warmup_cosine",
-        r=8,
-        alpha=16,
+        r=rank,
+        alpha=2 * rank,
         dropout=0.0,
         modules=["q_proj", "v_proj"],
         objective="assistant answer plus end-of-turn only",
@@ -192,9 +195,9 @@ def fit(
     model = get_peft_model(
         model,
         LoraConfig(
-            r=8,
-            lora_alpha=16,
-            lora_dropout=0.0,
+            r=cfg["r"],
+            lora_alpha=cfg["alpha"],
+            lora_dropout=cfg["dropout"],
             target_modules=cfg["modules"],
             task_type="CAUSAL_LM",
         ),

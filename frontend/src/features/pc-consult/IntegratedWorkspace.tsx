@@ -185,7 +185,10 @@ export function IntegratedWorkspace({
                     !consultState.current?.receipt;
                   const change = editable ? designRevision(text) : null;
                   // 화면 명령이 받지 않은 말 가운데 부품을 다시 고르겠다는 말은 그 부품 탭으로 돌아갑니다.
-                  const part = editable && !change ? partRevisit(text) : null;
+                  const inDraft =
+                    (screen === "quote" || !!consultState.current?.editingCategory) &&
+                    consultState.current?.quotes.at(-1)?.status === "DRAFT";
+                  const part = editable && !change ? partRevisit(text, inDraft) : null;
                   const move = part && (await revisit(part));
                   if (part?.plain && move) {
                     setScreenTurns((turns) => [

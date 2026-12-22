@@ -9,7 +9,11 @@ import {
 } from "../features/pc-consult/data/apiSource";
 import { initialOfficeState, officeReducer } from "../features/office/officeState";
 
-export function useConsultation(mode: PcCustomerSessionMode | null, attempt: number) {
+export function useConsultation(
+  mode: PcCustomerSessionMode | null,
+  attempt: number,
+  onAccessError: (status: 401 | 404) => void,
+) {
   const opening = useRef<{
     mode: PcCustomerSessionMode;
     attempt: number;
@@ -40,7 +44,9 @@ export function useConsultation(mode: PcCustomerSessionMode | null, attempt: num
     void opening.current.request
       .then(({ session_id: id }) => {
         if (!active) return;
-        const api = createApiSource(id, mode === "required");
+        const api = createApiSource(id, mode === "required", (status) => {
+          if (active) onAccessError(status);
+        });
         setSession({ id, api, office: initialOfficeState() });
         unsubscribe = api.subscribe(
           (event) =>
@@ -61,7 +67,7 @@ export function useConsultation(mode: PcCustomerSessionMode | null, attempt: num
       active = false;
       unsubscribe?.();
     };
-  }, [mode, attempt]);
+  }, [mode, attempt, onAccessError]);
   return {
     session,
     error: failure?.message ?? "",

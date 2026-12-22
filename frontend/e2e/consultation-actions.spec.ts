@@ -63,6 +63,26 @@ test("PC 음성·채팅·버튼이 같은 구성으로 견적 승인과 모의 �
   await expect(page.getByRole("button", { name: "이 견적으로 확정" })).toBeEnabled({
     timeout: 30000,
   });
+  const steps = page.getByRole("navigation", { name: "부품 구성 순서" });
+  const originalTotal = await page.locator(".pc-quote-total strong").innerText();
+  await expect(page.getByRole("button", { name: /상향 후보 보기/ })).toHaveCount(0);
+  await steps.getByRole("button", { name: /저장장치/ }).click();
+  await expect(page.getByRole("heading", { name: "저장장치, 다시 골라 주세요." })).toBeVisible();
+  await page.getByRole("button", { name: /견적으로 돌아가기/ }).click();
+  for (const message of ["gpu성능을 높이고 싶어", "90만원이 남았으니까 gpu나 cpu성능을 올려보자"]) {
+    await sayOrType(page, message);
+    await expect(page.getByRole("heading", { name: "GPU, 다시 골라 주세요." })).toBeVisible();
+    await expect(page.getByText(/시연 자료에서는 성능 향상/)).toBeVisible();
+    await expect(page.locator(".pc-candidate.pc-recommended")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /상향 후보 보기/ })).toHaveCount(0);
+    await steps.getByRole("button", { name: /CPU$/ }).click();
+    await expect(page.getByRole("heading", { name: "CPU, 다시 골라 주세요." })).toBeVisible();
+    await sayOrType(page, "SSD");
+    await expect(steps.locator('[aria-current="step"]')).toContainText("저장장치");
+    await page.getByRole("button", { name: /견적으로 돌아가기/ }).click();
+    await expect(page.locator(".pc-quote-total strong")).toHaveText(originalTotal);
+    await expect(page.getByRole("button", { name: "이 견적으로 확정" })).toBeEnabled();
+  }
   await sayOrType(page, "승인할게");
   if (await dialog.getByRole("checkbox").isVisible()) await sayOrType(page, "조건에 동의할게");
   await expect(page.getByRole("heading", { name: "선택하신 견적을 승인했어요." })).toBeVisible();

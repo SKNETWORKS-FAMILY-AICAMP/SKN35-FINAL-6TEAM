@@ -99,6 +99,26 @@ a {
   padding-left: 80px;
   min-height: 100dvh;
 }
+#root > .customer-verification {
+  position: fixed;
+  z-index: 100;
+  inset: 12px 12px auto;
+  width: fit-content;
+  margin: auto;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--shadow-raised);
+}
+.customer-verification button {
+  margin-left: 12px;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 8px;
+  background: var(--accent);
+  color: white;
+}
 main {
   max-width: 1660px;
   margin: 0 auto;

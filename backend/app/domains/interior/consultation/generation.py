@@ -283,17 +283,37 @@ def compose(question, history, conditions, cards, *, facts, seller_sources):
     for source in seller_sources:
         add(source["title"], source.get("url"), source.get("text", ""), "판매점 조회 근거")
 
-    inputs = mask_tree(
-        {
-            "question": question,
-            "history": history,
-            "conditions": conditions,
-            "server": facts,
-            "documents": documents,
-        }
-    )
     use_base = _base_enabled()
     instructions = _BASE_INSTRUCTIONS if use_base else _INSTRUCTIONS
+    requested = facts.get("quote_check", {}).get("requested", {})
+    summary = use_base and "wanted" in requested
+    if summary:
+        # 지난 예산이나 가정 금액이 최신 조건과 섞이지 않도록 요청한 항목만 보낸다.
+        current = {"새로 살 가구": requested["wanted"]}
+        if requested.get("room"):
+            current["방 크기(mm)"] = conditions["requirements"].get("room_mm")
+        if requested["budget"]:
+            current["현재 예산(원)"] = facts["quote_check"]["budget_krw"]
+        if requested["owned"]:
+            current["보유 가구"] = conditions.get("owned_furniture")
+        inputs = mask_tree(
+            {"question": question, "conditions": current, "history": [], "documents": []}
+        )
+        instructions = (
+            "가구 상담원으로서 conditions에 있는 항목만 빠짐없이 짧은 한국어로 요약하세요. "
+            "방 크기는 가로×세로와 단위, 예산은 원 단위로 쓰세요. 보유 가구와 새로 살 가구는 "
+            "각각 해당 항목이 있을 때만 별도 문장으로 쓰세요. 미확인 값은 추측하지 마세요. citations는 빈 배열입니다."
+        )
+    else:
+        inputs = mask_tree(
+            {
+                "question": question,
+                "history": history,
+                "conditions": conditions,
+                "server": facts,
+                "documents": documents,
+            }
+        )
     if use_base and facts.get("quote_check") and facts.get("catalog", {}).get("items"):
         instructions += (
             "\n견적 답변의 첫 문장에 server.catalog.items의 모든 상품을 '상품명 단가원' 형식으로 나열하세요. "
@@ -347,7 +367,7 @@ def compose(question, history, conditions, cards, *, facts, seller_sources):
             and not any(len(doc["fact"]) >= 35 and doc["fact"] in text for doc in documents)
             and set(result.citations) <= {doc["id"] for doc in inputs["documents"]}
         ):
-            if attempt == 0 and len(text) > 240:
+            if attempt == 0 and len(text) > 240 and not summary:
                 valid_draft = result, text
                 inputs = {**inputs, "draft": text, "draft_citations": result.citations}
                 instructions += (
