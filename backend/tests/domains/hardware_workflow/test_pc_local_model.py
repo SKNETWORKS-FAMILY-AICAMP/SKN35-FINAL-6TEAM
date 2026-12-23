@@ -63,14 +63,14 @@ def test_serverless_routes_pc_and_furniture_and_masks_contacts(serverless):
     plan = prediction("build") | {"model": "v5/pc-v5"}
     complete("pc", {"text": json.dumps(plan)})
     assert intent.predict("가상 상담 fixture@example.test", []).intent == "build"
-    connection.assert_called_once_with("api.runpod.ai", timeout=245)
+    connection.assert_called_once_with("api.runpod.ai", timeout=270)
     method, path, raw, headers = connection.return_value.request.call_args.args
-    assert method == "POST" and path == "/v2/fixture-endpoint/runsync?wait=235000"
+    assert method == "POST" and path == "/v2/fixture-endpoint/runsync?wait=260000"
     assert headers["Authorization"] == "Bearer fixture-inference"
     assert b"fixture-inference" not in raw
     request = json.loads(raw)
     assert request["input"] == {"target": "pc", "payload": {"turns": ["가상 상담 [이메일]"]}}
-    assert request["policy"] == {"executionTimeout": 180000, "ttl": 240000}
+    assert request["policy"] == {"executionTimeout": 180000, "ttl": 450000}
 
     complete("pc", {"text": json.dumps({"model": "v5/pc-v5", "text": "{}"})})
     assert intent.generate({"input": "{}", "instructions": "", "text": {"format": {"schema": {}}}})
@@ -88,6 +88,22 @@ def test_serverless_routes_pc_and_furniture_and_masks_contacts(serverless):
     )
     job = json.loads(connection.return_value.request.call_args.args[2])["input"]
     assert job["target"] == "interior" and job["payload"]["model"] == "Qwen3.5-9B"
+
+
+@pytest.mark.parametrize("target", ["pc", "interior"])
+def test_serverless_late_start_leaves_time_to_report_result(serverless, target):
+    connection, response = serverless
+    response.read.return_value = json.dumps(
+        {"status": "COMPLETED", "output": {"target": target, "body": "{}"}}
+    ).encode()
+    assert runpod.infer(target, {}, limit=2) == b"{}"
+    connection.return_value.request.assert_called_once()
+    _, path, raw, _ = connection.return_value.request.call_args.args
+    wait = int(path.split("?wait=")[1])
+    policy = json.loads(raw)["policy"]
+    # 기존 235초 대기 끝에 시작해 17초간 실행된 경우에도 동기 응답을 받을 수 있어야 한다.
+    assert 235_000 + 17_000 < wait < connection.call_args.kwargs["timeout"] * 1000 < 300_000
+    assert policy["ttl"] >= wait + policy["executionTimeout"] + 10_000
 
 
 def test_serverless_v12_only_writes_consultation_text(serverless, monkeypatch):
