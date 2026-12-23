@@ -3,6 +3,7 @@
  * 같은 상태와 들은 말, 마이크 단추를 한 줄로 보입니다. 상태는 음성 칸과 같은 계산(voiceStatus)을 씁니다.
  */
 import { useContext } from "react";
+import { useMicLevel } from "./micLevel";
 import { VoiceBarContext, type VoiceBarModel } from "./voiceBarContext";
 
 export function MicrophoneIcon() {
@@ -29,6 +30,7 @@ function detailFor(bar: VoiceBarModel, placement: "window" | "dock"): string {
 
 export function VoiceBar({ placement }: { placement: "window" | "dock" }) {
   const bar = useContext(VoiceBarContext);
+  const level = useMicLevel(bar?.level);
   if (!bar) return null;
   return (
     <div
@@ -37,7 +39,12 @@ export function VoiceBar({ placement }: { placement: "window" | "dock" }) {
       data-status={bar.status.kind}
       data-testid={`voice-bar-${placement}`}
     >
-      <span className="voice-bar-dot" aria-hidden="true" />
+      {/* 듣는 중에 마이크 소리 크기를 받으면 점이 그 크기만큼 커집니다. */}
+      <span
+        className="voice-bar-dot"
+        aria-hidden="true"
+        data-level={bar.level ? level : undefined}
+      />
       {/* 창 안에서는 뒤쪽 음성 칸을 읽을 수 없어 여기서 상태를 알립니다. 아래쪽 줄은 음성 칸과 겹치지 않게 조용히 둡니다. */}
       <p className="voice-bar-text" role={placement === "window" ? "status" : undefined}>
         <strong>{bar.status.label}</strong>

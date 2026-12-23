@@ -5,6 +5,7 @@ import {
   UNDUCK_MS,
   VOICE_MARGIN_DB,
   createEnergyGate,
+  mobileBrowser,
   rmsToDb,
   summarizeAmbient,
   type GateEvent,
@@ -363,5 +364,37 @@ describe("손님 목소리 크기 배우기(B4)", () => {
     gate.learnVoice(2400);
     // 가운데값(-17.5)에서 20dB 내리면 -37.5 지만, 작게 말한 쪽(-30)보다 10dB 는 낮게 둡니다.
     expect(gate.voiceFloor).toBe(-40);
+  });
+});
+
+describe("휴대폰 브라우저 가리기(mobileBrowser)", () => {
+  const WINDOWS_CHROME =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
+  const MAC_SAFARI =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+
+  it("데스크톱 Chrome 과 Mac 은 휴대폰이 아니다", () => {
+    expect(mobileBrowser({ userAgent: WINDOWS_CHROME, maxTouchPoints: 0 })).toBe(false);
+    expect(mobileBrowser({ userAgent: MAC_SAFARI, maxTouchPoints: 0 })).toBe(false);
+    expect(mobileBrowser(undefined)).toBe(false);
+  });
+
+  it("Android, iPhone, Mac 으로 자기를 알리는 iPad 는 휴대폰으로 본다", () => {
+    expect(
+      mobileBrowser({
+        userAgent:
+          "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36",
+      }),
+    ).toBe(true);
+    expect(
+      mobileBrowser({
+        userAgent:
+          "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+      }),
+    ).toBe(true);
+    expect(mobileBrowser({ userAgent: MAC_SAFARI, maxTouchPoints: 5 })).toBe(true);
+    expect(mobileBrowser({ userAgent: WINDOWS_CHROME, userAgentData: { mobile: true } })).toBe(
+      true,
+    );
   });
 });
