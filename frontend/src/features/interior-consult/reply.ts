@@ -15,6 +15,11 @@ const names = (roles: readonly Role[]) => roles.map((role) => ROLE_LABELS[role])
 
 /** 읽은 조건에서 화면이 실제로 바꿀 것만 남기고, 바꾸지 않는 것은 이유를 적는다 */
 export function settle(read: Needs, state: ConsultState): { needs: Needs; notes: string[] } {
+  const { budgetDelta, ...needs } = read;
+  if (budgetDelta !== undefined && state.budget !== null) {
+    const total = state.budget + budgetDelta;
+    if (total > 0 && total <= 10 ** 15) needs.budget = total;
+  }
   const buying = (role: Role) => state.buy.includes(role);
   const having = (role: Role) => Boolean(state.own[role]);
   const kept = read.add.filter(having);
@@ -24,12 +29,15 @@ export function settle(read: Needs, state: ConsultState): { needs: Needs; notes:
   const unsized = newOwned.filter((role) => !read.ownedSizes?.[role]);
   return {
     needs: {
-      ...read,
+      ...needs,
       add: read.add.filter((role) => !buying(role) && !having(role)),
       remove: read.remove.filter((role) => buying(role) || having(role)),
       owned: newOwned,
     },
     notes: [
+      budgetDelta !== undefined &&
+        needs.budget === null &&
+        "변경할 전체 예산을 원 단위로 알려 주세요.",
       kept.length > 0 &&
         `${withTopic(names(kept))} 이미 있는 가구로 적혀 있어요. 새로 사시려면 방 단계에서 바꿔 주세요.`,
       listed.length > 0 &&
@@ -66,7 +74,8 @@ export function restoreSurvey(state: ConsultState, transcript: Transcript): Cons
   for (let i = 0; i < transcript.messages.length; i++) {
     const user = transcript.messages[i];
     if (user.role !== "user") continue;
-    const needs = parseNeeds(user.content, recovered.measured, previous, recovered.own);
+    const read = parseNeeds(user.content, recovered.measured, previous, recovered.own);
+    const { needs } = settle(read, recovered);
     recovered = reducer(recovered, { type: "NEEDS", needs });
     const answer = transcript.messages[i + 1];
     if (answer?.role === "assistant") {

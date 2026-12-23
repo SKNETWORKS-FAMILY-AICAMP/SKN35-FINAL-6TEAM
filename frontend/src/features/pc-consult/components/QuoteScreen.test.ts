@@ -98,6 +98,8 @@ it("shows the budget and blocking reason without listing technical checks on the
   expect(html).toContain("BUILDWISE 참고 견적서 · v1");
   expect(html).toContain("가격은 견적 작성 시점의 카탈로그 기준");
   expect(html).toContain("예산 이내 (잔액 ₩50,000)");
+  expect(html).not.toContain("상향 후보 보기");
+  expect(html).toContain("GPU 변경 요청");
   for (const verdict of ["통과 1개", "조건부 1개", "확인 필요 1개", "탈락 0개"])
     expect(html).not.toContain(verdict);
   expect(html).not.toContain('href="https://example.org/clearance"');

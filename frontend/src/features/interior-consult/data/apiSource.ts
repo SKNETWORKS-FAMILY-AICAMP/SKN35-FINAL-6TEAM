@@ -1,9 +1,7 @@
 /** 로그인한 가구점 고객의 상품, 대화와 구매 내역. */
-import createClient from "openapi-fetch";
-import type { components, paths } from "../../../api/pcSchema";
+import { consultationApi as api } from "../../../api/customerSession";
+import type { components } from "../../../api/pcSchema";
 import { SourceError, type InteriorSource } from "./source";
-
-const api = createClient<paths>({ baseUrl: "", credentials: "same-origin", cache: "no-store" });
 
 const PRODUCTS_FAILED = "판매점의 상품을 불러올 수 없습니다. 잠시 후 다시 불러와 주세요.";
 function answerError(status: number, detail: unknown): string {

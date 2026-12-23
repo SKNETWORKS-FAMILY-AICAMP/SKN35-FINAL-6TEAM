@@ -1,12 +1,11 @@
-import createClient from "openapi-fetch";
-import type { components, paths } from "../../../api/pcSchema";
+import { consultationApi as api } from "../../../api/customerSession";
+import type { components } from "../../../api/pcSchema";
 import type { AgentEvent, ChatMessage } from "../../../api/client";
 import type { ConnectionState } from "../../../events/eventStream";
 import type { ConsultDataSource } from "./ConsultDataSource";
 import type { CandidateRequest, SelectionMap, Survey } from "../types";
 import { cpuCandidates } from "../designRevision";
 
-const api = createClient<paths>({ baseUrl: "", credentials: "same-origin" });
 const route = "/api/pc-consult/sessions/{session_id}" as const;
 
 export type PcCustomerSessionMode = components["schemas"]["PcCustomerSessionMode"];
@@ -20,11 +19,13 @@ export class PcConsultRequestError extends Error {
   }
 }
 
-async function result<T>(
-  call: Promise<{ data?: T; error?: unknown; response: Response }>,
-): Promise<T> {
+type ApiCall<T> = Promise<{ data?: T; error?: unknown; response: Response }>;
+type AccessErrorHandler = (status: 401 | 404) => void;
+
+async function readResult<T>(call: ApiCall<T>, onAccessError?: AccessErrorHandler): Promise<T> {
   const { data, error, response } = await call;
   if (response.ok && data !== undefined) return data;
+  if (response.status === 401 || response.status === 404) onAccessError?.(response.status);
   const detail = error && typeof error === "object" && "detail" in error ? error.detail : null;
   throw new PcConsultRequestError(
     response.status,
@@ -35,7 +36,7 @@ async function result<T>(
 }
 
 export function openSession(mode: PcCustomerSessionMode) {
-  return result(
+  return readResult(
     api.POST("/api/pc-consult/sessions", {
       params: { header: { "X-Buildwise-Customer-Session": mode } },
     }),
@@ -90,7 +91,12 @@ function candidateBody(input: CandidateRequest) {
   };
 }
 
-export function createApiSource(sessionId: string, signedIn = false) {
+export function createApiSource(
+  sessionId: string,
+  signedIn = false,
+  onAccessError?: AccessErrorHandler,
+) {
+  const result = <T>(call: ApiCall<T>) => readResult(call, signedIn ? onAccessError : undefined);
   const params = { path: { session_id: sessionId } };
   const toMessage = (row: components["schemas"]["MessageOut"]): ChatMessage => ({
     ...row,

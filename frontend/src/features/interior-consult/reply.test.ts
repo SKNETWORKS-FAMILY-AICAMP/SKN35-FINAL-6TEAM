@@ -122,6 +122,63 @@ describe("칸에 옮긴 것만 옮겼다고 한다", () => {
     return { text: heard(needs), notes, next: reducer(state, { type: "NEEDS", needs }) };
   };
 
+  const survey = say(
+    "방은 320×400cm이고 예산 50만원으로 침대랑 책상을 맞춰줘.",
+    initialState(),
+  ).next;
+
+  it.each([
+    "배송비가 3만 원이면 예산 안에 들어?",
+    "설치비가 5만 원 더 붙어도 돼?",
+    "책상 가격이 20만 원이면 얼마 남지?",
+    "예산을 10만 원 줄이면 어때?",
+    "예산을 10만 원 줄이지 마",
+  ])("금액 문의나 가정은 기존 조건을 유지한다: %s", (question) => {
+    const result = say(question, survey);
+    expect(result.next).toBe(survey);
+    expect(result.text).toBeNull();
+    expect(screenContext(result.next).budget_krw).toBe(500_000);
+  });
+
+  it.each([
+    ["예산을 10만 원 줄여줘.", 400_000],
+    ["예산을 10만 원으로 줄여줘.", 100_000],
+    ["예산을 30,000원 더 늘려줘", 530_000],
+    ["예산을 3만 5천 원만큼 낮춰 줘", 465_000],
+    ["예산을 50만 원에서 35만 원으로 바꿔줘", 350_000],
+    ["배송비는 3만 원이고 전체 예산은 60만 원이야", 600_000],
+    ["예산을 60만 원 줄여줘", 500_000],
+  ] as const)("증감과 새 한도를 구별한다: %s", (question, budget) => {
+    expect(screenContext(say(question, survey).next)).toMatchObject({
+      budget_krw: budget,
+      room_mm: [3200, 4000],
+      wanted: ["bed", "desk"],
+    });
+  });
+
+  it("현재 예산 없이 증감액만 주면 새 예산을 만들지 않는다", () => {
+    expect(say("예산을 10만 원 줄여줘.", initialState()).next.budget).toBeNull();
+  });
+
+  it("복원 시에도 예산 변경과 보유 가구는 반영하고 가격 질문은 건너뛴다", () => {
+    const messages = [
+      "침대와 책상 예산은 50만 원",
+      "침대는 이미 있어. 예산을 10만 원 줄여줘.",
+      "책상 가격이 20만 원이면 얼마 남지?",
+    ].map((content, id) => ({
+      role: "user" as const,
+      content,
+      id,
+      created_at: "2026-12-09T01:00:00Z",
+      sources: [],
+    }));
+    expect(restoreSurvey(initialState(), { messages, memory: null })).toMatchObject({
+      budget: 400_000,
+      buy: ["desk"],
+      own: { bed: {} },
+    });
+  });
+
   it("집에 있는 가구는 살 가구로 바꾸지 않고 이유를 적는다", () => {
     const said = say("침대랑 책상 추천해 주세요");
     expect(said.text).toContain("살 가구 책상");

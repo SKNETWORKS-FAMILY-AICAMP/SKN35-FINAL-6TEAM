@@ -1,5 +1,8 @@
 import type { ConsultEvent, ConsultState } from "./state";
-import { CATEGORIES, CATEGORY_LABELS, type Category } from "./types";
+import { hypothetical } from "./quoteIntake";
+import { CATEGORIES, CATEGORY_LABELS, won, type Category } from "./types";
+
+export const UPGRADE_NOTE = "현재 선택 부품보다 성능이 높은 후보";
 
 /** 이미 고른 부품을 다시 고르겠다는 말 한 마디. */
 export interface PartRevisit {
@@ -8,6 +11,7 @@ export interface PartRevisit {
   others: Category[];
   /** 부품만 말했으면 true. "더 싼 CPU로 바꿔 줘"처럼 조건이 붙으면 상담 서버에도 보내야 합니다. */
   plain: boolean;
+  upgrade?: true;
 }
 
 /** 탭을 누른 것과 같은 화면 동작과 대화 칸에 적을 답. events 가 비면 화면은 그대로입니다. */
@@ -56,6 +60,12 @@ const WILL =
 const asking = (stem: string, joined: string, future: string) =>
   `(?:(?:${stem})(?:${WANT}|자(?![가-힣])|겠[가-힣]*)|(?:${joined})(?:${GIVE}|${TRY}|야겠[가-힣]*)|(?:${future})${WILL})`;
 const PICK = asking("고르|선택하|보", "골라|선택해|보여|추천해|찾아|뽑아", "고를|선택할|볼");
+const UPGRADE = new RegExp(
+  "(?:성능|사양|등급|프레임)(?:을|를)?\\s*(?:좀\\s*|더\\s*)*" +
+    asking("높이|올리|향상시키|강화하", "높여|올려|향상시켜|강화해", "높일|올릴") +
+    "|(?:성능[이가]?\\s*)?(?:더\\s*(?:좋은|높은|나은)|한\\s*단계\\s*위|상위)\\s*(?:걸로|거|제품|모델|후보|부품)?\\s*(?:으로\\s*)?(?:추천해|보여|바꿔|찾아)\\s*(?:줘|주세요|줄래)" +
+    "|(?:업그레이드|업글|성능\\s*향상)\\s*(?:해\\s*(?:줘|주세요|보자)|하고\\s*싶어|하자)",
+);
 const KIND = "(?:걸|거|것|제품|모델|후보|종류|부품)(?:으?로|를|을|도)?";
 const INTENT = new RegExp(
   [
@@ -92,7 +102,7 @@ const FILLER = new RegExp(
 );
 
 /** 부품을 다시 고르겠다고 분명히 부탁한 말만 읽습니다. 질문, 가정, 거절은 대화로 남깁니다. */
-export function partRevisit(message: string): PartRevisit | null {
+export function partRevisit(message: string, inDraft = false): PartRevisit | null {
   const text = message
     .normalize("NFKC")
     .toLowerCase()
@@ -122,6 +132,32 @@ export function partRevisit(message: string): PartRevisit | null {
     from = end;
   }
   rest += text.slice(from);
+  // 견적에서 부품 이름만 부르는 것은 해당 탭을 누르는 동작과 같다.
+  if (inDraft && asked.length === 1 && !kept.length && !hypothetical.test(text)) {
+    const { category } = asked[0];
+    const command = rest.replace(/\s+/g, "");
+    if (
+      (!command && !/[?？]/.test(message)) ||
+      /^(?:선택)?(?:화면|탭|후보|목록)?(?:으로|로|을|를)?(?:보여줘|보여주세요|열어줘|열어주세요|추천해줘|추천해주세요|가자|가줘)$/.test(
+        command,
+      ) ||
+      (category === "storage" &&
+        (UPGRADE.test(rest) ||
+          /^용량을?(?:좀|더)?(?:늘려줘|늘려주세요|늘리자|늘리고싶어)$/.test(command)))
+    )
+      return { category, others: [], plain: true };
+  }
+  // 성능 상향은 금액 변경이나 추천 수락이 아니다. 여러 부품을 말하면 언급한 순서를 지킨다.
+  if (
+    UPGRADE.test(rest.trim()) &&
+    !hypothetical.test(text) &&
+    !/안\s*(?:올|높|업)|(?:올리|높이|원하)지|필요\s*없|말고\s*$|예산을?\s*(?:올|높)/.test(text) &&
+    asked.length &&
+    asked.every(({ category }) => category === "gpu" || category === "cpu")
+  ) {
+    const [category, ...others] = [...new Set(asked.map((item) => item.category))];
+    return { category, others, plain: true, upgrade: true };
+  }
   // "이 CPU 말고 다른 걸로 바꿔 줘"처럼 부품이 하나뿐이면 그 부품을 바꾸려는 말입니다.
   if (!asked.length && kept.length === 1) asked.push({ category: kept[0], particle: "" });
   const left = rest.replace(INTENT, " ");
@@ -161,7 +197,7 @@ function recheckNote(category: Category, later: Category[]): string {
  */
 export function revisitMove(
   state: ConsultState,
-  { category, others }: Pick<PartRevisit, "category" | "others">,
+  { category, others, upgrade }: Pick<PartRevisit, "category" | "others" | "upgrade">,
 ): RevisitMove | null {
   if (
     !state.plan ||
@@ -172,6 +208,10 @@ export function revisitMove(
     return null;
   const label = CATEGORY_LABELS[category];
   const stay = (reply: string): RevisitMove => ({ events: [], reply });
+  const quote = state.quotes.at(-1);
+  if (upgrade && !quote) return null;
+  if (upgrade && quote?.status !== "DRAFT")
+    return stay("승인 전 견적에서만 상향 후보를 조회할 수 있어요.");
   const index = state.plan.steps.indexOf(category);
   if (index === -1)
     return stay(
@@ -191,6 +231,28 @@ export function revisitMove(
   const events: ConsultEvent[] = onBudget ? [{ type: "REJECT_BUDGET", spoken: true }] : [];
 
   if (state.screen === "quote" || state.editingCategory) {
+    if (upgrade && quote && state.survey) {
+      if (!state.selected[category]) return stay("현재 견적에서 비교할 부품을 찾지 못했어요.");
+      if (state.editingCategory === category && state.conditions.note === UPGRADE_NOTE && !onBudget)
+        return stay("지금 상향 후보를 보고 있어요. 직접 고르기 전까지 견적은 그대로예요.");
+      if (state.editingCategory) events.push({ type: "CANCEL_EDIT", spoken: true });
+      events.push({ type: "EDIT_QUOTE", category, note: UPGRADE_NOTE, spoken: true });
+      const gap = state.survey.budget - quote.total_amount;
+      const budget = gap >= 0 ? "견적 잔액 " + won(gap) : "예산 초과 " + won(-gap);
+      const more =
+        others.length && state.selected[others[0]]
+          ? " " + CATEGORY_LABELS[others[0]] + " 상향 후보도 따로 볼 수 있어요."
+          : "";
+      return {
+        events,
+        reply:
+          budget +
+          " 기준으로 호환되는 " +
+          label +
+          " 상향 후보를 확인할게요. 선택 전까지 원래 견적을 유지해요." +
+          more,
+      };
+    }
     if (state.editingCategory !== category) {
       if (state.editingCategory) events.push({ type: "CANCEL_EDIT", spoken: true });
       events.push({ type: "EDIT_QUOTE", category, spoken: true });

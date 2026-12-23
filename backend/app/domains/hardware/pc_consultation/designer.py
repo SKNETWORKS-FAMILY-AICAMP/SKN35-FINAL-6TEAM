@@ -994,7 +994,9 @@ def design(survey, owned):
 
 def assess(survey, role, rows, original, *, selected=None, fit_checks=None, memory_support=None):
     design = survey["_design"]
-    if uses_catalog_rules(survey):
+    # 신규 조립 견적을 상향할 때도 기준 부품과의 차이가 필요하다.
+    compare = survey["mode"] == "replacement" or (original is not None and role in {"cpu", "gpu"})
+    if uses_catalog_rules(survey) and not compare:
         if role in {"cpu", "gpu", "storage"}:
             return [catalog_goal(survey, row) for row in rows]
         if role == "cooler":
@@ -1006,7 +1008,6 @@ def assess(survey, role, rows, original, *, selected=None, fit_checks=None, memo
                 for row in rows
             ]
     docs = {s["chunk_key"]: s for s in design["documents"]}
-    compare = survey["mode"] == "replacement"
     if compare and not original:
         return [
             (False, "기존 부품의 사양을 확인할 수 없어 성능 향상을 비교할 수 없습니다.", [])
@@ -1160,7 +1161,8 @@ def assess(survey, role, rows, original, *, selected=None, fit_checks=None, memo
             "참고 문서가 다른 게임 또는 제품에 관한 것이면 이 후보의 측정 결과로 인용하지 않는다. "
             "memory_qvl은 해당 보드·CPU 계열·RAM 키트의 제조사 호환 근거다. 속도와 BIOS 조건은 "
             "유지하고, ECC라는 이유만으로 이 조합을 미지원으로 추정하지 않는다. "
-            "합격 조건은 고객 설문과 명시한 선호다. 신규 조립이면 향상 비교를 하지 말고 "
+            "합격 조건은 고객 설문과 명시한 선호다. replacement=true이면 견적 수정도 original과 성능을 비교한다. "
+            "replacement=false이면 향상 비교를 하지 말고 "
             "improves=false여도 suitable은 독립적으로 판정한다. "
             "GPU의 카탈로그 실측값이 고객이 지정한 게임·해상도·옵션의 목표 FPS를 충족하면 게임 성능은 충족한다. "
             "별도 요구가 없는 브랜드, 메모리 용량, 1% low, 레이트레이싱, 다른 부품의 미선택을 탈락 사유로 쓰지 않는다. "

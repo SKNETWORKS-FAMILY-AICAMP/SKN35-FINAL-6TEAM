@@ -101,7 +101,7 @@ function useInteriorChat(
   const memory = useRef<Answer["memory"] | null>(null);
   const [ready, setReady] = useState(!source.transcript);
   const [reload, setReload] = useState(0);
-  const retryTurn = useRef<{ text: string; id: string } | null>(null);
+  const retryTurn = useRef<{ text: string; id: string; noted: string | null } | null>(null);
   const sending = useRef(false);
   useEffect(() => {
     let active = true;
@@ -179,7 +179,9 @@ function useInteriorChat(
           ? { question: user.content, reply: assistant.content }
           : undefined;
       const accept = acceptRecommendation.test(commandText(text));
-      const noted = accept ? null : apply(text, previousTurn);
+      // 실패한 요청도 이미 화면에 반영됐으므로 재전송할 때 예산을 다시 증감하지 않는다.
+      const retry = retryTurn.current?.text === text ? retryTurn.current : null;
+      const noted = retry ? retry.noted : accept ? null : apply(text, previousTurn);
       const current = stateRef.current;
       if (
         accept &&
@@ -206,7 +208,7 @@ function useInteriorChat(
       }
       sending.current = true;
       setFormNotice(noted ?? "");
-      if (retryTurn.current?.text !== text) retryTurn.current = { text, id: newId() };
+      retryTurn.current = retry ?? { text, id: newId(), noted };
       setChat((current) => ({ ...current, pending: text, error: null }));
       try {
         const state = stateRef.current;
