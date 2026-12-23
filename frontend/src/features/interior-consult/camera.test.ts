@@ -78,7 +78,7 @@ describe("방 모형 시점", () => {
       height: 2000,
       x: 2300,
       y: 3600,
-      turn: 2,
+      angle: 180,
     } as Placement;
     const corner = clearestCorner(room, [wardrobe], 0);
     expect(corner).not.toBe(0);

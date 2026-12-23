@@ -12,7 +12,7 @@
 }
 .pc-part-visual[data-category="ram"],
 .pc-part-visual[data-category="storage"] {
-  --part-tint: #e7f2ed;
+  --part-tint: #e7e9f2;
 }
 .pc-part-visual[data-category="gpu"],
 .pc-part-visual[data-category="case"] {

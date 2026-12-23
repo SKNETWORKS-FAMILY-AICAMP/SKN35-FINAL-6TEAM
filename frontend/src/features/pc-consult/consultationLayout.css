@@ -24,6 +24,9 @@
 .consultation-topline strong {
   color: var(--text);
 }
+.consultation-topline > .consult-complete {
+  margin-left: auto;
+}
 .consultation-company-mark {
   display: grid;
   place-items: center;

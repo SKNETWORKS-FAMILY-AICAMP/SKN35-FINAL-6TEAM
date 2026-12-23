@@ -48,6 +48,7 @@ export function StartScreen({
   onBusinessEnter,
   admin,
   customer,
+  demoCustomer,
 }: {
   onEnter: (account: AccountKind) => void;
   onBusinessEnter: (session: SellerSession) => void;
@@ -66,9 +67,16 @@ export function StartScreen({
     /** 로그인 없이 저장소에 담긴 예시 상품으로 가구 상담을 연다 */
     onInteriorExample: () => void;
   };
+  /** 시연 모드의 개인 탭: 로그인 없이 판매점을 골라 예시로 들어간다 */
+  demoCustomer?: {
+    storefront: CustomerStorefront;
+    preferPersonal: boolean;
+    onStorefrontChange: (storefront: CustomerStorefront) => void;
+    onInteriorExample: () => void;
+  };
 }) {
   const [account, setAccount] = useState<AccountKind>(
-    customer?.preferPersonal ? "personal" : "business",
+    (customer ?? demoCustomer)?.preferPersonal ? "personal" : "business",
   );
   const [signup, setSignup] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -80,8 +88,10 @@ export function StartScreen({
   const accountLabel = account === "business" ? "기업용" : "개인용";
   const companyAdmin = account === "business" ? admin : undefined;
   const customerAccount = account === "personal" ? customer : undefined;
+  const demoStore = account === "personal" && !customer ? demoCustomer : undefined;
+  const store = customerAccount ?? demoStore;
   const realAccount = Boolean(companyAdmin || customerAccount);
-  const interior = (companyAdmin?.domain ?? customerAccount?.storefront) === "interior";
+  const interior = (companyAdmin?.domain ?? store?.storefront) === "interior";
 
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 761px)");
@@ -188,7 +198,8 @@ export function StartScreen({
       );
     } else {
       form.reset();
-      enter("admin", userId);
+      if (demoStore?.storefront === "interior") demoStore.onInteriorExample();
+      else enter("admin", userId);
     }
   }
   function choose(kind: AccountKind) {
@@ -262,7 +273,9 @@ export function StartScreen({
                     ? "기업을 선택하고 관리자 계정으로 로그인하세요."
                     : account === "business"
                       ? "우리 회사의 AI 상담팀을 만나보세요."
-                      : "부품 교체부터 새 PC 조립까지, 함께 찾아드려요."}
+                      : interior
+                        ? "방 치수부터 가구 배치와 견적까지, 함께 찾아드려요."
+                        : "부품 교체부터 새 PC 조립까지, 함께 찾아드려요."}
             </p>
           </div>
           <div className="pc-account-tabs" role="group" aria-label="로그인 계정 유형">
@@ -319,15 +332,15 @@ export function StartScreen({
                 </select>
               </label>
             )}
-            {customerAccount && (
+            {store && (
               <label className="pc-field">
                 판매점 선택
                 <select
-                  value={customerAccount.storefront}
+                  value={store.storefront}
                   disabled={pending}
                   onChange={(event) => {
                     const storefront = parseCustomerStorefront(event.currentTarget.value);
-                    if (storefront) customerAccount.onStorefrontChange(storefront);
+                    if (storefront) store.onStorefrontChange(storefront);
                     clearPassword(event.currentTarget.form);
                     setError("");
                   }}
@@ -482,14 +495,14 @@ export function StartScreen({
                 </a>
               </div>
             )
-          ) : customerAccount?.storefront === "interior" ? (
+          ) : store?.storefront === "interior" ? (
             <div className="pc-login-demo">
               <p className="bw-entry-demo-divider">로그인 없이 둘러보기</p>
               <button
                 type="button"
                 className="pc-button pc-secondary"
                 disabled={pending}
-                onClick={customerAccount.onInteriorExample}
+                onClick={store.onInteriorExample}
               >
                 예시 상품으로 가구 상담 <span aria-hidden="true">↗</span>
               </button>
