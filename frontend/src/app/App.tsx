@@ -7,6 +7,7 @@ import {
   type CustomerSession,
   type CustomerStorefront,
 } from "../api/customerSession";
+import { announceCustomerLogout } from "../api/customerSessionSync";
 import type { ConnectionState } from "../events/eventStream";
 import type { DisplayStatus, OfficeState } from "../features/office/officeState";
 import { StartScreen } from "../features/pc-consult/components/StartScreen";
@@ -21,6 +22,7 @@ import { snapshotSource } from "../features/interior-consult/data/snapshotSource
 import type { AdminDomain, AdminSession } from "../features/pc-consult/seller/adminSession";
 import { mockIntervalFromSearch } from "./mockPace";
 import { useConsultation } from "./useConsultation";
+import { useCustomerSessionWatch } from "./useCustomerSessionWatch";
 
 const SEARCH = new URLSearchParams(window.location.search);
 /** ?demo 면 처음부터 스냅샷 시연 데이터로 상담합니다. 기본은 상담 서버(부품 DB)에 붙습니다. */
@@ -232,6 +234,7 @@ function Shell() {
       setLogoutError("");
       try {
         await logoutCustomer(customerEntry.storefront);
+        announceCustomerLogout(customerEntry.storefront);
         showCustomerLogin(customerEntry.storefront);
       } catch {
         setLogoutError("로그아웃에 실패했습니다. 잠시 후 다시 시도해 주세요.");
@@ -252,6 +255,15 @@ function Shell() {
     window.history.replaceState(window.history.state, "", url);
     setActiveSection("#login");
   }, [resetAccount]);
+  // 다른 탭에서 로그아웃했거나 서버가 로그인을 모른다고 하면 이 탭도 로그아웃 처리합니다.
+  useCustomerSessionWatch(customerEntry?.storefront ?? null, (store, reason) =>
+    showCustomerLogin(
+      store,
+      reason === "other-tab"
+        ? "다른 탭에서 로그아웃했습니다. 다시 로그인해 주세요."
+        : "로그인이 만료되었습니다. 다시 로그인해 주세요.",
+    ),
+  );
   // 기업을 바꾸거나 다시 보기를 누른 직후에는 이전 화면의 상태를 보이지 않습니다.
   const shown = status?.key === workspaceKey ? status : null;
   const connection: { label: string; state: ConnectionState | "demo" } = interior
