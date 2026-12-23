@@ -417,3 +417,142 @@
     order: 1;
   }
 }
+
+/* ── 시작 화면에서 대화가 시작된 뒤 ───────────────────────────────
+   이 화면은 대화 칸이 본문이라 기록 높이를 80px 로 묶어 두었다. 답이 쌓이면 한두 줄만 보여서
+   지난 대화를 볼 수 없었다. 첫 말이 오가면 카드를 한 줄 단추로 줄이고, 기록이 남는 높이를 쓴다. */
+.integrated-workspace .chat:has(.pc-type-screen):has(.transcript-log .chat-user) {
+  --type-screen-gap: 8px;
+}
+.integrated-workspace .chat:has(.pc-type-screen):has(.transcript-log .chat-user) .pc-type-screen {
+  margin: 0;
+}
+.integrated-workspace
+  .chat:has(.pc-type-screen):has(.transcript-log .chat-user)
+  .pc-type-screen
+  .pc-page-heading {
+  margin: 0 0 var(--type-screen-gap);
+  text-align: left;
+}
+.integrated-workspace
+  .chat:has(.pc-type-screen):has(.transcript-log .chat-user)
+  .pc-type-screen
+  .pc-page-heading
+  h1 {
+  font-size: 15px;
+  letter-spacing: -0.02em;
+}
+.integrated-workspace
+  .chat:has(.pc-type-screen):has(.transcript-log .chat-user)
+  .pc-type-screen
+  .pc-page-heading
+  .pc-muted {
+  display: none;
+}
+.integrated-workspace
+  .chat:has(.pc-type-screen):has(.transcript-log .chat-user)
+  .pc-type-screen
+  .pc-type-grid {
+  gap: var(--type-screen-gap);
+  animation: type-grid-settle var(--dur-3) var(--ease-out) both;
+}
+.integrated-workspace
+  .chat:has(.pc-type-screen):has(.transcript-log .chat-user)
+  .pc-type-screen
+  .pc-type-card {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto;
+  align-items: center;
+  column-gap: 10px;
+  padding: 8px 8px 8px 20px;
+}
+/* 큰 색 바탕은 왼쪽 띠로 줄인다 */
+.integrated-workspace
+  .chat:has(.pc-type-screen):has(.transcript-log .chat-user)
+  .pc-type-screen
+  .pc-type-card::before {
+  inset: 0 auto 0 0;
+  width: 6px;
+  height: auto;
+}
+.integrated-workspace
+  .chat:has(.pc-type-screen):has(.transcript-log .chat-user)
+  .pc-type-screen
+  .pc-type-card::after,
+.integrated-workspace
+  .chat:has(.pc-type-screen):has(.transcript-log .chat-user)
+  .pc-type-screen
+  :is(.pc-type-word, .pc-type-card > .pc-part-visual, .pc-type-card > .pc-muted, .pc-type-detail) {
+  display: none;
+}
+.integrated-workspace
+  .chat:has(.pc-type-screen):has(.transcript-log .chat-user)
+  .pc-type-screen
+  .pc-type-card
+  > strong {
+  grid-column: 1;
+  grid-row: 1;
+  margin: 0;
+  font-size: 15px;
+}
+.integrated-workspace
+  .chat:has(.pc-type-screen):has(.transcript-log .chat-user)
+  .pc-type-screen
+  .pc-type-cta {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+  padding: 7px 12px;
+  font-size: 13px;
+}
+.integrated-workspace
+  .chat:has(.pc-type-screen):has(.transcript-log .chat-user)
+  .pc-type-screen
+  .pc-type-card:hover {
+  transform: none;
+}
+@container type-screen (max-width: 600px) {
+  .integrated-workspace
+    .chat:has(.pc-type-screen):has(.transcript-log .chat-user)
+    .pc-type-screen
+    .pc-type-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@keyframes type-grid-settle {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+/* 기록 칸 높이: 휴대폰은 화면 높이에 비례, 넓은 화면은 칸의 남는 높이를 채운다 */
+.integrated-workspace .chat:has(.pc-type-screen):has(.transcript-log .chat-user) .transcript-log {
+  min-height: 220px;
+  max-height: min(56svh, 440px);
+}
+@media (min-width: 760px) {
+  .consult-fill[data-layout="intake"]
+    > .consult-dock:has(.pc-type-screen):has(.transcript-log .chat-user)
+    .consult-dock-body {
+    /* 내용이 칸보다 길면 본문이 같이 자라야 아래 흐림 띠가 칸 끝에 붙는다 */
+    height: auto;
+    min-height: 100%;
+  }
+  .consult-fill[data-layout="intake"]
+    > .consult-dock:has(.pc-type-screen):has(.transcript-log .chat-user)
+    :is(
+      .panel.consultation-transcript,
+      .transcript-conversation,
+      .transcript-history,
+      .transcript-log-wrap
+    ) {
+    flex: 1 1 auto;
+  }
+  .consult-fill[data-layout="intake"]
+    > .consult-dock:has(.pc-type-screen):has(.transcript-log .chat-user)
+    .transcript-log {
+    flex: 1 1 0;
+    max-height: none;
+  }
+}

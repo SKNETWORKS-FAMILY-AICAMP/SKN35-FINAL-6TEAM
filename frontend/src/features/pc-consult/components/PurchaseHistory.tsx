@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PURPOSE_LABELS } from "../data/demoRules";
 import { CATEGORY_LABELS, won, type Purchase, type Survey } from "../types";
 import { Modal } from "./ui";
@@ -26,26 +26,38 @@ export function PurchaseHistory({
 export function PurchaseList({
   load,
   onUse,
+  onExpired,
 }: {
   load: Load;
   /** 상담 중에 열었을 때만 지난 구성을 가져다 쓴다 */
   onUse?: (owned: Survey["owned"]) => void;
+  /** 로그인이 끝났다는 답을 받으면 부른다. 없으면 안내 문구만 보인다 */
+  onExpired?: () => void;
 }) {
   const [page, setPage] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [rows, setRows] = useState<Purchase[] | null>(null);
   const [error, setError] = useState("");
+  const [expired, setExpired] = useState(false);
+  const expiredHandler = useRef(onExpired);
+  expiredHandler.current = onExpired;
   useEffect(() => {
     let active = true;
     setRows(null);
     setError("");
+    setExpired(false);
     load(page * PAGE_SIZE, PAGE_SIZE + 1).then(
       (data) => {
         if (active) setRows(data);
       },
-      (failure) => {
-        if (active)
-          setError(failure instanceof Error ? failure.message : "구매 내역을 불러오지 못했습니다.");
+      (failure: unknown) => {
+        if (!active) return;
+        if ((failure as { status?: number } | null)?.status === 401) {
+          if (expiredHandler.current) expiredHandler.current();
+          else setExpired(true);
+          return;
+        }
+        setError(failure instanceof Error ? failure.message : "구매 내역을 불러오지 못했습니다.");
       },
     );
     return () => {
@@ -54,7 +66,9 @@ export function PurchaseList({
   }, [load, page, attempt]);
   return (
     <>
-      {error ? (
+      {expired ? (
+        <p role="alert">로그인이 끝났습니다. 다시 로그인해 주세요.</p>
+      ) : error ? (
         <div role="alert">
           {error}{" "}
           <button type="button" onClick={() => setAttempt((v) => v + 1)}>

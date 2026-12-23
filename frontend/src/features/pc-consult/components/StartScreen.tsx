@@ -400,7 +400,8 @@ export function StartScreen({
                   <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
                     <path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5Z" />
                     <circle cx="10" cy="10" r="2" />
-                    {showPassword && <path d="m3 3 14 14" />}
+                    {/* 사선이 그려진 눈은 숨김 상태, 사선이 없는 눈은 표시 상태 */}
+                    {!showPassword && <path d="m3 3 14 14" />}
                   </svg>
                 </button>
               </div>
@@ -499,14 +500,14 @@ export function StartScreen({
             )
           ) : store?.storefront === "interior" ? (
             <div className="pc-login-demo">
-              <p className="bw-entry-demo-divider">로그인 없이 둘러보기</p>
+              <p className="bw-entry-demo-divider">게스트 상담</p>
               <button
                 type="button"
                 className="pc-button pc-secondary"
                 disabled={pending}
                 onClick={store.onInteriorExample}
               >
-                예시 상품으로 가구 상담 <span aria-hidden="true">↗</span>
+                로그인 없이 가구 상담 시작 <span aria-hidden="true">↗</span>
               </button>
             </div>
           ) : (
