@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.admin import service, store
+from app.admin import agent_api, service, store
 from app.admin.security import current_staff, get_db
 
 router = APIRouter(prefix="/api/admin/work")
@@ -271,5 +271,6 @@ def approvals(staff=Depends(current_staff), db=Depends(get_db)):
                 "requested_by_name": flag["requested_by_name"],
             }
         )
+    items.extend(agent_api.inbox_items())  # 에이전트 이용 정지 후보 등(승인함 하나로, S6)
     items.sort(key=lambda item: item["at"], reverse=True)
     return items

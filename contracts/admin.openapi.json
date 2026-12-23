@@ -1,6 +1,78 @@
 {
   "components": {
     "schemas": {
+      "AgentAskIn": {
+        "properties": {
+          "arguments": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Arguments",
+            "type": "object"
+          },
+          "intent": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Intent",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "center",
+              "consult",
+              "sales",
+              "stock",
+              "docs"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "intent"
+        ],
+        "title": "AgentAskIn",
+        "type": "object"
+      },
+      "AgentDecisionIn": {
+        "properties": {
+          "approve": {
+            "title": "Approve",
+            "type": "boolean"
+          },
+          "duration_minutes": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Minutes"
+          }
+        },
+        "required": [
+          "approve"
+        ],
+        "title": "AgentDecisionIn",
+        "type": "object"
+      },
+      "AgentDemoProfanityIn": {
+        "properties": {
+          "customer_ref": {
+            "default": "demo-customer",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Customer Ref",
+            "type": "string"
+          }
+        },
+        "title": "AgentDemoProfanityIn",
+        "type": "object"
+      },
       "AgentEventOut": {
         "description": "업무팀 실행 이벤트 한 건. 화면은 seq 순서로만 처리합니다.",
         "properties": {
@@ -4931,6 +5003,234 @@
         "summary": "Dismiss",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/api/admin/agent/approvals/{approval_id}": {
+      "post": {
+        "operationId": "decide_api_admin_agent_approvals__approval_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "approval_id",
+            "required": true,
+            "schema": {
+              "title": "Approval Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentDecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decide",
+        "tags": [
+          "admin-agent"
+        ]
+      }
+    },
+    "/api/admin/agent/ask": {
+      "post": {
+        "operationId": "ask_api_admin_agent_ask_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentAskIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ask",
+        "tags": [
+          "admin-agent"
+        ]
+      }
+    },
+    "/api/admin/agent/customers/{customer_ref}": {
+      "get": {
+        "operationId": "customer_api_admin_agent_customers__customer_ref__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "customer_ref",
+            "required": true,
+            "schema": {
+              "title": "Customer Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Customer",
+        "tags": [
+          "admin-agent"
+        ]
+      }
+    },
+    "/api/admin/agent/customers/{customer_ref}/revert": {
+      "post": {
+        "operationId": "revert_api_admin_agent_customers__customer_ref__revert_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "customer_ref",
+            "required": true,
+            "schema": {
+              "title": "Customer Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revert",
+        "tags": [
+          "admin-agent"
+        ]
+      }
+    },
+    "/api/admin/agent/demo/profanity": {
+      "post": {
+        "description": "시연 전용: 고객 쪽이 보낼 \"욕설로 상담 일시정지\" 확정 사건을 대신 넣는다(이슈 #171 전까지).",
+        "operationId": "demo_profanity_api_admin_agent_demo_profanity_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentDemoProfanityIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Demo Profanity",
+        "tags": [
+          "admin-agent"
+        ]
+      }
+    },
+    "/api/admin/agent/overview": {
+      "get": {
+        "operationId": "overview_api_admin_agent_overview_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Overview",
+        "tags": [
+          "admin-agent"
         ]
       }
     },

@@ -31,6 +31,13 @@ function tagOf(item: ApprovalItem): Tag {
   }
   if (item.kind === "hold")
     return { text: item.status === "FAILED" ? "실패" : "사람 확인", tone: "red" };
+  if (item.kind === "agent") {
+    if (item.open) return { text: "승인 대기", tone: "red" };
+    if (item.status === "APPROVED")
+      return { text: item.action === "TEMPORARY_SUSPENSION" ? "정지함" : "승인", tone: "red" };
+    if (item.status === "REJECTED") return { text: "반려함", tone: "gray" };
+    return { text: "취소됨", tone: "gray" };
+  }
   if (item.open)
     return { text: item.status === "REQUESTED" ? "차단 요청" : "사람 확인", tone: "red" };
   return item.status === "BLOCKED"
@@ -46,11 +53,41 @@ function titleOf(item: ApprovalItem): string {
       : `부품 ${lines.length}종 발주`;
   }
   if (item.kind === "hold") return `견적 ${item.quote_id ?? "?"}번 처리 멈춤`;
+  if (item.kind === "agent")
+    return item.action === "TEMPORARY_SUSPENSION"
+      ? `고객 ${item.customer ?? "?"} 이용 정지 여부`
+      : `${AGENT_ACTION[item.action ?? ""] ?? item.action} 확인`;
   return `${item.customer} 차단 여부`;
 }
 
+// 5역할 에이전트가 승인함에 올리는 일의 이름(agent_runtime 승인 종류)
+const AGENT_ACTION: Record<string, string> = {
+  TEMPORARY_SUSPENSION: "고객 이용 정지",
+  APPEAL_REVIEW: "정지 재검토",
+  PURCHASE_ORDER: "발주 초안",
+  PAPER_VALUES: "서류 값",
+  DOCUMENT_REVIEW: "문서",
+  CLAIM_DECISION: "환불·반품",
+  NEW_PRODUCT_TARGET: "신상품 목표",
+};
+
+const AGENT_ROLE: Record<string, string> = {
+  center: "센터장",
+  consult: "상담·클레임",
+  sales: "판매·고객관리",
+  stock: "재고",
+  docs: "서류·경영",
+};
+
 function metaOf(item: ApprovalItem): string {
-  const who = item.kind === "po" ? "재고 담당" : item.kind === "hold" ? "경영 담당" : "상담 담당";
+  const who =
+    item.kind === "po"
+      ? "재고 담당"
+      : item.kind === "hold"
+        ? "경영 담당"
+        : item.kind === "agent"
+          ? "AI 에이전트"
+          : "상담 담당";
   return `${who}${item.quote_id ? ` · 견적 ${item.quote_id}번` : ""} · ${when(item.at)}`;
 }
 
@@ -552,6 +589,99 @@ function BlockDetail({
   );
 }
 
+// 5역할 에이전트 승인 건: 이용 정지는 관리자가 시간을 정해 승인할 때만 건다(12-11 결정, 자동·영구 없음).
+function AgentDetail({
+  item,
+  isAdmin,
+  refresh,
+  toast,
+  onError,
+}: {
+  item: ApprovalItem;
+  isAdmin: boolean;
+  refresh: () => void;
+  toast: (message: string) => void;
+  onError: (error: unknown) => void;
+}) {
+  const [minutes, setMinutes] = useState("");
+  const suspension = item.action === "TEMPORARY_SUSPENSION";
+  const actions: Action[] = [
+    {
+      label: suspension ? "이용 정지 승인" : "승인",
+      cls: "go",
+      ask: suspension
+        ? `고객 ${item.customer}을(를) ${minutes || "?"}분 동안 이용 정지합니다.`
+        : "이 일을 승인합니다.",
+      run: () => {
+        const value = Number(minutes);
+        if (suspension && !(value > 0)) {
+          return Promise.reject(new Error("정지 시간을 분 단위로 입력해 주세요."));
+        }
+        return ledger.agentDecide(item.approval_id!, true, suspension ? value : null);
+      },
+      done: suspension ? "이용 정지를 승인했습니다." : "승인했습니다.",
+    },
+    {
+      label: "반려",
+      cls: "",
+      ask: suspension ? "정지하지 않고 후보에서 내립니다." : "이 일을 반려합니다.",
+      run: () => ledger.agentDecide(item.approval_id!, false, null),
+      done: "반려했습니다.",
+    },
+  ];
+  return (
+    <>
+      <div className="body">
+        <h3>무슨 일인가요</h3>
+        {suspension ? (
+          <p>
+            고객 <b>{item.customer}</b>의 상담이 욕설로 {item.terminated_consultations ?? "?"}번
+            멈췄습니다. 정지할지, 얼마나 정지할지는 관리자가 정합니다.
+          </p>
+        ) : (
+          <p>{AGENT_ACTION[item.action ?? ""] ?? item.action} 건입니다.</p>
+        )}
+        <p className="slsub">
+          올린 역할: {AGENT_ROLE[item.role ?? ""] ?? item.role} · 처리 기록은 AI 에이전트 화면의
+          고객 정지 상태에서 볼 수 있습니다.
+        </p>
+      </div>
+      {item.open &&
+        (isAdmin ? (
+          <div className="body">
+            {suspension && (
+              <p>
+                <label>
+                  정지 시간(분){" "}
+                  <input
+                    type="number"
+                    min={1}
+                    placeholder="예: 4320 = 3일"
+                    value={minutes}
+                    onChange={(e) => setMinutes(e.target.value)}
+                  />
+                </label>
+              </p>
+            )}
+            <Decide
+              noteLabel={null}
+              actions={actions}
+              onError={onError}
+              onDone={(m) => {
+                toast(m);
+                refresh();
+              }}
+            />
+          </div>
+        ) : (
+          <div className="body">
+            <p className="slsub">결정은 관리자가 합니다.</p>
+          </div>
+        ))}
+    </>
+  );
+}
+
 export function ApprovePage({ staff, tick, go, toast, onError, refresh }: PageProps) {
   const [tab, setTab] = useState<Tab>("open");
   const [kind, setKind] = useState<Kind>("all");
@@ -604,6 +734,7 @@ export function ApprovePage({ staff, tick, go, toast, onError, refresh }: PagePr
                   ["po", `발주 ${count("po")}`],
                   ["hold", `보류 ${count("hold")}`],
                   ["block", `고객 차단 ${count("block")}`],
+                  ["agent", `이용 정지 ${count("agent")}`],
                 ]}
               />
             </div>
@@ -665,6 +796,16 @@ export function ApprovePage({ staff, tick, go, toast, onError, refresh }: PagePr
                     onError={onError}
                   />
                 )}
+                {current.kind === "agent" && (
+                  <AgentDetail
+                    key={current.key}
+                    item={current}
+                    isAdmin={isAdmin}
+                    refresh={refresh}
+                    toast={toast}
+                    onError={onError}
+                  />
+                )}
                 {current.kind === "block" && (
                   <BlockDetail
                     key={current.key}
@@ -683,9 +824,9 @@ export function ApprovePage({ staff, tick, go, toast, onError, refresh }: PagePr
           </section>
         </div>
         <p className="foot">
-          발주·보류는 업무 실행 기록에서, 고객 차단은 비속어 감지 기록에서 가져옵니다 · 처리한 일은
-          발주 확정·반려와 차단·감지 해제만 남습니다(보류는 원인이 풀려 다시 처리되면 목록에서
-          빠집니다)
+          발주·보류는 업무 실행 기록에서, 고객 차단은 예전 비속어 감지 기록에서, 이용 정지는 AI
+          에이전트에서 가져옵니다 · 처리한 일은 발주 확정·반려, 차단·감지 해제, 이용 정지
+          승인·반려만 남습니다(보류는 원인이 풀려 다시 처리되면 목록에서 빠집니다)
         </p>
       </div>
     </div>

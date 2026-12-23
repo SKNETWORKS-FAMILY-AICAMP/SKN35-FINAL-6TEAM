@@ -27,6 +27,13 @@ const ICONS = {
   doc: ["#8a5a00", "M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7"],
 } as const;
 
+interface AgentPending {
+  approval_id: number;
+  action: string;
+  created_at: string;
+  payload: Record<string, unknown>;
+}
+
 interface StockRow {
   part_id: number;
   on_hand: number;
@@ -182,6 +189,15 @@ export function CompanyHome({ staff, tick, go, toast, onError, onAccessLost }: P
     [tick],
     onError,
   );
+  // 에이전트 승인 대기(이용 정지 후보 등). 에이전트 표가 없으면 빈 목록으로 본다.
+  const { data: agent } = useData(
+    () =>
+      api
+        .get<{ pending: AgentPending[] }>("/api/admin/agent/overview")
+        .catch(() => ({ pending: [] as AgentPending[] })),
+    [tick],
+    onError,
+  );
   const [ticket, setTicket] = useState<number | null>(null);
   const isAdmin = staff.role === "ADMIN";
   const pcStock = isAdmin && adminMode === "team" && adminStorefront === "pc";
@@ -189,7 +205,8 @@ export function CompanyHome({ staff, tick, go, toast, onError, onAccessLost }: P
 
   const cards = data.cards;
   const counts = countRuns(runs);
-  const toDecide = counts.waiting + counts.escalated + cards.abuse_open;
+  const agentPending = agent?.pending ?? [];
+  const toDecide = counts.waiting + counts.escalated + cards.abuse_open + agentPending.length;
   const pendingRuns = runs
     .filter((r) => r.status === "WAITING_APPROVAL" || r.status === "ESCALATED")
     .slice(0, 4);
@@ -358,9 +375,26 @@ export function CompanyHome({ staff, tick, go, toast, onError, onAccessLost }: P
                   <small>{shortTime(t.created_at)}</small>
                 </li>
               ))}
+            {agentPending.slice(0, 4).map((p) => (
+              <li key={`g${p.approval_id}`}>
+                <span className="chip red">승인 대기</span>
+                <span className="t">
+                  <button
+                    type="button"
+                    className="textlink"
+                    onClick={() => go("approve", `?key=agent:${p.approval_id}`)}
+                  >
+                    {p.action === "TEMPORARY_SUSPENSION"
+                      ? `고객 ${String(p.payload.customer_ref ?? "?")} 이용 정지 여부`
+                      : "AI 에이전트 승인 건"}
+                  </button>
+                </span>
+                <small>{shortTime(p.created_at)}</small>
+              </li>
+            ))}
           </ul>
           {!toDecide && <p className="note">기다리는 항목이 없습니다.</p>}
-          <p className="note">발주 확정과 고객 차단은 사람이 정합니다.</p>
+          <p className="note">발주 확정과 고객 차단·이용 정지는 사람이 정합니다.</p>
         </section>
       </div>
 

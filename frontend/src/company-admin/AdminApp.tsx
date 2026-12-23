@@ -11,6 +11,7 @@ import { CenterPage } from "./pages/CenterPage";
 import { CompanyHome } from "./pages/CompanyHome";
 import { PendingPage } from "./pages/PendingPage";
 import { ApprovePage } from "./pages/ApprovePage";
+import { AgentPage } from "./pages/AgentPage";
 import { PurchasesPage } from "./pages/PurchasesPage";
 import { StockPage } from "./pages/StockPage";
 import { OrdersPage } from "./pages/OrdersPage";
@@ -145,16 +146,18 @@ export function AdminApp() {
     [toast],
   );
 
-  // 승인함 옆 숫자: 사람이 정해야 하는 것(발주 승인 · 견적 확인 · 비속어 검토)
+  // 승인함 옆 숫자: 사람이 정해야 하는 것(발주 승인 · 견적 확인 · 비속어 검토 · 에이전트 이용 정지)
   useEffect(() => {
     if (!staff) return;
     Promise.all([
       api.get<Dashboard>("/api/admin/dashboard"),
       api.get<WorkRun[]>("/api/admin/work/runs"),
+      // 에이전트 승인 대기(이용 정지 후보 등). 에이전트 표가 없으면 0으로 본다.
+      api.get<{ pending: unknown[] }>("/api/admin/agent/overview").catch(() => ({ pending: [] })),
     ])
-      .then(([d, runs]) => {
+      .then(([d, runs, agent]) => {
         const c = countRuns(runs);
-        setInbox(c.waiting + c.escalated + d.cards.abuse_open);
+        setInbox(c.waiting + c.escalated + d.cards.abuse_open + agent.pending.length);
       })
       .catch(() => undefined);
   }, [staff, tick]);
@@ -299,6 +302,8 @@ export function AdminApp() {
             <CompanyHome {...props} />
           ) : page === "center" ? (
             <CenterPage {...props} />
+          ) : page === "agent" ? (
+            <AgentPage {...props} />
           ) : page === "approve" ? (
             <ApprovePage {...props} />
           ) : page === "quotes" ? (

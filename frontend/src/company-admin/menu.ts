@@ -3,6 +3,7 @@ export type PageKey =
   | "home"
   | "center"
   | "approve"
+  | "agent"
   | "issues"
   | "customers"
   | "feedback"
@@ -32,6 +33,7 @@ export const MENU_GROUPS: { title: string; open?: boolean; items: MenuItem[] }[]
       { key: "home", label: "기업 홈" },
       { key: "center", label: "센터장" },
       { key: "approve", label: "승인함" },
+      { key: "agent", label: "AI 에이전트" },
     ],
   },
   { title: "상담·클레임", open: true, items: [{ key: "issues", label: "상담·클레임" }] },

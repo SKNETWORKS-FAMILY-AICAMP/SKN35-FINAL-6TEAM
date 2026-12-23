@@ -86,7 +86,7 @@ export interface LedgerOrder {
   run_status: string;
 }
 
-export type ApprovalKind = "po" | "hold" | "block";
+export type ApprovalKind = "po" | "hold" | "block" | "agent";
 
 export interface ApprovalItem {
   key: string;
@@ -104,6 +104,11 @@ export interface ApprovalItem {
   matched_text?: string;
   flag_kind?: string;
   requested_by_name?: string | null;
+  // kind "agent": 5역할 에이전트 승인 건(/api/admin/agent)
+  approval_id?: number;
+  action?: string;
+  role?: string;
+  terminated_consultations?: number | null;
 }
 
 export const ledger = {
@@ -123,6 +128,11 @@ export const ledger = {
   moves: (partId: number) => api.get<LedgerMove[]>(`/api/admin/work/stock/${partId}/moves`),
   orders: () => api.get<LedgerOrder[]>("/api/admin/work/orders"),
   approvals: () => api.get<ApprovalItem[]>("/api/admin/work/approvals"),
+  agentDecide: (approvalId: number, approve: boolean, minutes: number | null) =>
+    api.post(`/api/admin/agent/approvals/${approvalId}`, {
+      approve,
+      duration_minutes: minutes,
+    }),
   // 쓰기는 기존 API 그대로
   decide: (runId: number, approve: boolean, note: string) =>
     api.post(`/api/admin/work/runs/${runId}/decision`, { approve, note }),

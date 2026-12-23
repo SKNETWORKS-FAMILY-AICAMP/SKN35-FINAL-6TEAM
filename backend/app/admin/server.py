@@ -9,7 +9,7 @@ import asyncio
 import os
 from contextlib import asynccontextmanager, suppress
 
-from app.admin import center, interior_views, store, team_mode
+from app.admin import agent_api, center, interior_views, store, team_mode
 from app.admin.intake import poller
 from app.admin.routes import router
 from app.admin.work import api as work_api
@@ -66,6 +66,7 @@ def build():
     application.include_router(center.router, tags=["admin-center"])
     application.include_router(work_api.router, tags=["admin-work"])
     application.include_router(work_views.router, tags=["admin-work"])
+    application.include_router(agent_api.router, tags=["admin-agent"])
     return application
 
 
