@@ -18,7 +18,8 @@ import {
 } from "../seller/adminSession";
 import { DEMO_COMPANIES } from "../seller/mockData";
 import type { SellerSession, SellerRole } from "../seller/types";
-import { WelcomeStage } from "./WelcomeStage";
+import { useTeamStage } from "./teamStage";
+import { TeamField, WelcomeStage } from "./WelcomeStage";
 import "./entryScreen.css";
 
 function customerError(error: unknown, signup: boolean) {
@@ -85,6 +86,7 @@ export function StartScreen({
   const [pending, setPending] = useState(false);
   const [companyCode, setCompanyCode] = useState<string>(DEMO_COMPANIES[0].code);
   const [stageOpen, setStageOpen] = useState(() => window.matchMedia("(min-width: 761px)").matches);
+  const stage = useTeamStage();
   const accountLabel = account === "business" ? "기업용" : "개인용";
   const companyAdmin = account === "business" ? admin : undefined;
   const customerAccount = account === "personal" ? customer : undefined;
@@ -216,8 +218,14 @@ export function StartScreen({
     setShowPassword(false);
   }
   return (
-    <div className="pc-start bw-entry" data-stage="login" data-account={account}>
+    <div
+      className="pc-start bw-entry"
+      data-stage="login"
+      data-account={account}
+      data-team={stage.selected}
+    >
       <section className="pc-hero" aria-labelledby="pc-welcome-title">
+        <TeamField stage={stage} />
         <div className="bw-entry-brand">
           <span className="bw-entry-wordmark">
             <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
@@ -229,16 +237,13 @@ export function StartScreen({
           {!realAccount && <span className="bw-entry-demo-tag">시연 공간</span>}
         </div>
         <div className="bw-entry-hero-copy">
-          <p className="bw-entry-kicker">기업의 기준으로, 고객의 편에서</p>
           <h1 id="pc-welcome-title">
             일 잘하는 AI 팀,
             <br />
             <em>이제 우리 회사에.</em>
           </h1>
           <p className="pc-hero-copy">
-            상품과 판매 정책을 연결하면,
-            <br />
-            상담부터 견적까지 함께하는 팀이 생깁니다.
+            상품과 판매 정책을 연결하면, 상담부터 견적까지 함께하는 팀이 생깁니다.
           </p>
         </div>
         <details
@@ -251,12 +256,9 @@ export function StartScreen({
             <span aria-hidden="true">＋</span>
           </summary>
           <div className="bw-entry-stage-wrap">
-            <WelcomeStage domain={interior ? "interior" : "pc"} />
+            <WelcomeStage domain={interior ? "interior" : "pc"} stage={stage} />
           </div>
         </details>
-        <p className="bw-entry-lobby-note">
-          <span aria-hidden="true">◇</span> 같은 엔진에 우리 회사의 기준을 담습니다.
-        </p>
       </section>
       <section className="pc-login" aria-labelledby="pc-login-title">
         <div className="bw-entry-form-inner">

@@ -297,7 +297,7 @@ export function PartVisual({
         )}
       </div>
       {caption && (
-        <figcaption>
+        <figcaption className={loaded ? "pc-sr-only" : undefined}>
           {loaded
             ? "제품 이미지"
             : available
