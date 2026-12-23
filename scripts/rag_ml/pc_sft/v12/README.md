@@ -30,7 +30,7 @@
 - 맥북에서 아래 명령으로 가상 모델 응답과 배포 당시 질문을 검사한다. 인테리어는 창문 반사 안내와 판매점 상품 합계·잔액 계산을 포함한다. 실제 GPU 추론과 운영 DB는 사용하지 않는다.
 
 ~~~bash
-.venv/bin/python -B -m pytest -q backend/tests/hardware_workflow/test_pc_local_model.py backend/tests/hardware_workflow/test_consultation_service.py backend/tests/interior/test_interior_consult_api.py -k 'v12 or window_glare or base_quote_total_and_remaining'
+.venv/bin/python -B -m pytest -q backend/tests/domains/hardware_workflow/test_pc_local_model.py backend/tests/domains/hardware_workflow/test_consultation_service.py backend/tests/domains/interior/test_interior_consult_api.py -k 'v12 or window_glare or base_quote_total_and_remaining'
 ~~~
 
 ## 1. V11에서 새로 놓친 74건
