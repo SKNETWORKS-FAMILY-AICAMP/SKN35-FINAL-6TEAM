@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.api import interior_consult as api
+from app.companies import policy_consultation
 from app.domains.interior.admin_inventory import INTERIOR_COMPANY_ID
 from app.domains.interior.consultation import __main__ as cli
 from app.domains.interior.consultation import quote_dialogue
@@ -34,6 +35,8 @@ def shop(monkeypatch):
 def run_cli(monkeypatch, capsys):
     requests = []
     monkeypatch.setattr(cli.llm, "enabled", lambda: True)
+    # Shipping questions still go through policy routing, but this fictional seller has no policy.
+    monkeypatch.setattr(policy_consultation, "load_policy", lambda *args, **kwargs: None)
     monkeypatch.setattr(
         cli,
         "open_retriever",

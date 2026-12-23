@@ -17,8 +17,8 @@ from app.companies.policy_documents_cli import main
 from app.domains.interior.consultation.__main__ import main as interior_consultation
 from app.main import create_app
 
-FIXTURES = Path(__file__).resolve().parents[3] / "data/fixtures/company_policies"
-SQL = Path(__file__).resolve().parents[2] / "app/db/sql"
+FIXTURES = Path(__file__).resolve().parents[4] / "data/fixtures/company_policies"
+SQL = Path(__file__).resolve().parents[3] / "app/db/sql"
 
 
 @pytest.fixture

@@ -92,3 +92,12 @@ def test_benchmark_missing_foil_and_unretrieved_gold():
     scores = metrics(ranked)
     assert scores["wins"] == 1 and scores["empty_rate"] == pytest.approx(1 / 3)
     assert scores["hit5"] == 2 and scores["mrr"] == pytest.approx(1 / 3)
+
+
+@pytest.mark.parametrize(("rank", "hit"), [(1, 1), (3, 1), (5, 1), (6, 0)])
+def test_benchmark_top_five_boundary(rank, hit):
+    keys = [str(i) for i in range(1, 7)]
+    row = {"gold": ["missing", str(rank)]}
+    result = ranked_result(keys, row)
+    assert result["gold_rank"] == rank
+    assert metrics([result])["hit5"] == hit

@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from app.domains.interior.consultation import quote_catalog
+from app.domains.interior.consultation import quote_catalog, quote_dialogue
 
 
 def row(category, sku, price, size, product_type):
@@ -84,3 +84,26 @@ def test_desk_surface_compares_stock_within_budget_and_room_and_keeps_a_referenc
     assert select("wide", 120000)[0]["desk"].sku == "saving"
     assert select("compact", 260000)[0]["desk"].sku == "saving"
     assert select("wide", 150000, sku="gone") == ({}, {})
+
+
+def test_quote_dialogue_passes_room_and_prices_to_catalog(catalog):
+    catalog.fetchall.return_value = [
+        row("desk", "too-wide", 80000, (2200, 700), "Desk"),
+        row("desk", "fits", 90000, (1800, 700), "Desk"),
+        row("bed", "bed", 450000, (1900, 1000), "Bed frame"),
+        row("chair", "chair", 60000, (500, 500), "Chair"),
+    ]
+    state = quote_dialogue.QuoteRequest(
+        active=True, budget=600000, categories=("bed", "desk", "chair")
+    )
+
+    result = quote_dialogue.build_quote_reply(
+        "견적 다시 보여주세요", state, company_id=17, room_mm=(1900, 1800)
+    )
+
+    assert catalog.execute.call_args.args[1] == (17, "bed", "desk", "chair_stool_bench", "chair")
+    assert result.state.budget == 600000
+    assert result.facts["items"]["desk"]["width_mm"] == 1800
+    assert result.recommended_skus == ("bed", "fits", "chair")
+    assert result.facts["subtotal_krw"] == 600000
+    assert result.facts["remaining_krw"] == 0
