@@ -709,6 +709,11 @@
   font-size: 14px;
   font-weight: 800;
 }
+/* ↗ 모양 글자는 줄 가운데보다 위에 앉아 보여서 조금 내린다 */
+.integrated-workspace .pc-type-screen .pc-type-cta > span:last-child {
+  position: relative;
+  top: 2px;
+}
 @container type-screen (max-width: 520px) {
   .integrated-workspace .pc-type-screen .pc-type-grid {
     grid-template-columns: minmax(0, 1fr);
