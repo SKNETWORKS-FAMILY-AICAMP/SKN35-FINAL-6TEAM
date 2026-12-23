@@ -18,7 +18,8 @@ import {
 } from "../seller/adminSession";
 import { DEMO_COMPANIES } from "../seller/mockData";
 import type { SellerSession, SellerRole } from "../seller/types";
-import { WelcomeStage } from "./WelcomeStage";
+import { useTeamStage } from "./teamStage";
+import { TeamField, WelcomeStage } from "./WelcomeStage";
 import "./entryScreen.css";
 
 function customerError(error: unknown, signup: boolean) {
@@ -48,6 +49,7 @@ export function StartScreen({
   onBusinessEnter,
   admin,
   customer,
+  demoCustomer,
 }: {
   onEnter: (account: AccountKind) => void;
   onBusinessEnter: (session: SellerSession) => void;
@@ -66,9 +68,16 @@ export function StartScreen({
     /** 로그인 없이 저장소에 담긴 예시 상품으로 가구 상담을 연다 */
     onInteriorExample: () => void;
   };
+  /** 시연 모드의 개인 탭: 로그인 없이 판매점을 골라 예시로 들어간다 */
+  demoCustomer?: {
+    storefront: CustomerStorefront;
+    preferPersonal: boolean;
+    onStorefrontChange: (storefront: CustomerStorefront) => void;
+    onInteriorExample: () => void;
+  };
 }) {
   const [account, setAccount] = useState<AccountKind>(
-    customer?.preferPersonal ? "personal" : "business",
+    (customer ?? demoCustomer)?.preferPersonal ? "personal" : "business",
   );
   const [signup, setSignup] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -77,11 +86,14 @@ export function StartScreen({
   const [pending, setPending] = useState(false);
   const [companyCode, setCompanyCode] = useState<string>(DEMO_COMPANIES[0].code);
   const [stageOpen, setStageOpen] = useState(() => window.matchMedia("(min-width: 761px)").matches);
+  const stage = useTeamStage();
   const accountLabel = account === "business" ? "기업용" : "개인용";
   const companyAdmin = account === "business" ? admin : undefined;
   const customerAccount = account === "personal" ? customer : undefined;
+  const demoStore = account === "personal" && !customer ? demoCustomer : undefined;
+  const store = customerAccount ?? demoStore;
   const realAccount = Boolean(companyAdmin || customerAccount);
-  const interior = (companyAdmin?.domain ?? customerAccount?.storefront) === "interior";
+  const interior = (companyAdmin?.domain ?? store?.storefront) === "interior";
 
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 761px)");
@@ -188,7 +200,8 @@ export function StartScreen({
       );
     } else {
       form.reset();
-      enter("admin", userId);
+      if (demoStore?.storefront === "interior") demoStore.onInteriorExample();
+      else enter("admin", userId);
     }
   }
   function choose(kind: AccountKind) {
@@ -205,8 +218,14 @@ export function StartScreen({
     setShowPassword(false);
   }
   return (
-    <div className="pc-start bw-entry" data-stage="login" data-account={account}>
+    <div
+      className="pc-start bw-entry"
+      data-stage="login"
+      data-account={account}
+      data-team={stage.selected}
+    >
       <section className="pc-hero" aria-labelledby="pc-welcome-title">
+        <TeamField stage={stage} />
         <div className="bw-entry-brand">
           <span className="bw-entry-wordmark">
             <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
@@ -218,16 +237,13 @@ export function StartScreen({
           {!realAccount && <span className="bw-entry-demo-tag">시연 공간</span>}
         </div>
         <div className="bw-entry-hero-copy">
-          <p className="bw-entry-kicker">기업의 기준으로, 고객의 편에서</p>
           <h1 id="pc-welcome-title">
             일 잘하는 AI 팀,
             <br />
             <em>이제 우리 회사에.</em>
           </h1>
           <p className="pc-hero-copy">
-            상품과 판매 정책을 연결하면,
-            <br />
-            상담부터 견적까지 함께하는 팀이 생깁니다.
+            상품과 판매 정책을 연결하면, 상담부터 견적까지 함께하는 팀이 생깁니다.
           </p>
         </div>
         <details
@@ -240,12 +256,9 @@ export function StartScreen({
             <span aria-hidden="true">＋</span>
           </summary>
           <div className="bw-entry-stage-wrap">
-            <WelcomeStage domain={interior ? "interior" : "pc"} />
+            <WelcomeStage domain={interior ? "interior" : "pc"} stage={stage} />
           </div>
         </details>
-        <p className="bw-entry-lobby-note">
-          <span aria-hidden="true">◇</span> 같은 엔진에 우리 회사의 기준을 담습니다.
-        </p>
       </section>
       <section className="pc-login" aria-labelledby="pc-login-title">
         <div className="bw-entry-form-inner">
@@ -262,7 +275,9 @@ export function StartScreen({
                     ? "기업을 선택하고 관리자 계정으로 로그인하세요."
                     : account === "business"
                       ? "우리 회사의 AI 상담팀을 만나보세요."
-                      : "부품 교체부터 새 PC 조립까지, 함께 찾아드려요."}
+                      : interior
+                        ? "방 치수부터 가구 배치와 견적까지, 함께 찾아드려요."
+                        : "부품 교체부터 새 PC 조립까지, 함께 찾아드려요."}
             </p>
           </div>
           <div className="pc-account-tabs" role="group" aria-label="로그인 계정 유형">
@@ -319,15 +334,15 @@ export function StartScreen({
                 </select>
               </label>
             )}
-            {customerAccount && (
+            {store && (
               <label className="pc-field">
                 판매점 선택
                 <select
-                  value={customerAccount.storefront}
+                  value={store.storefront}
                   disabled={pending}
                   onChange={(event) => {
                     const storefront = parseCustomerStorefront(event.currentTarget.value);
-                    if (storefront) customerAccount.onStorefrontChange(storefront);
+                    if (storefront) store.onStorefrontChange(storefront);
                     clearPassword(event.currentTarget.form);
                     setError("");
                   }}
@@ -385,7 +400,8 @@ export function StartScreen({
                   <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
                     <path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5Z" />
                     <circle cx="10" cy="10" r="2" />
-                    {showPassword && <path d="m3 3 14 14" />}
+                    {/* 사선이 그려진 눈은 숨김 상태, 사선이 없는 눈은 표시 상태 */}
+                    {!showPassword && <path d="m3 3 14 14" />}
                   </svg>
                 </button>
               </div>
@@ -482,16 +498,16 @@ export function StartScreen({
                 </a>
               </div>
             )
-          ) : customerAccount?.storefront === "interior" ? (
+          ) : store?.storefront === "interior" ? (
             <div className="pc-login-demo">
-              <p className="bw-entry-demo-divider">로그인 없이 둘러보기</p>
+              <p className="bw-entry-demo-divider">게스트 상담</p>
               <button
                 type="button"
                 className="pc-button pc-secondary"
                 disabled={pending}
-                onClick={customerAccount.onInteriorExample}
+                onClick={store.onInteriorExample}
               >
-                예시 상품으로 가구 상담 <span aria-hidden="true">↗</span>
+                로그인 없이 가구 상담 시작 <span aria-hidden="true">↗</span>
               </button>
             </div>
           ) : (

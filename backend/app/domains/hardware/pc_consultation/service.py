@@ -18,12 +18,12 @@ from . import (
     designer,
     flow,
     intent,
+    official_references,
     parts_db,
     quote_answers,
     reviewed_documents,
 )
 from .catalog import CATEGORY_ORDER, LABELS, cooler_checks, validate_selection
-from .complete import inspect_build
 from .flow import InputError
 
 # A slow model call may finish after this interval. Return its verified results
@@ -224,6 +224,14 @@ def _affordable_platform(design, ids, available):
     return False
 
 
+def _gpu_limit(survey):
+    if "_conditions" in survey:
+        return survey["_conditions"].get("gpu_krw")
+    return quote_answers.budget_plan(
+        "", survey.get("_history", []), survey["budget"], note=survey.get("problemNote", "")
+    ).get("confirmed_gpu_krw")
+
+
 def plan(survey):
     flow.money(survey.get("budget"))
     owned = flow.owned(survey)
@@ -293,12 +301,7 @@ def plan(survey):
         )
     locked = {}
     if survey["mode"] == "new" and "gpu" in roles:
-        if "_conditions" in survey:
-            amount = survey["_conditions"].get("gpu_krw")
-        else:
-            amount = quote_answers.budget_plan(
-                "", survey.get("_history", []), survey["budget"], note=survey.get("problemNote", "")
-            ).get("confirmed_gpu_krw")
+        amount = _gpu_limit(survey)
         if amount:
             other_minimum = minimum_total - prices["gpu"]
             if amount < prices["gpu"] or amount + other_minimum > survey["budget"]:
@@ -503,6 +506,9 @@ def _evaluate(survey, rows, buy, snapshot, *, run_graph, scope=None):
         )
     result = _result(raw)
     if run_graph and set(rows) == set(CATEGORY_ORDER):
+        # 단순 상담의 첫 요청에서 완성 견적용 LangGraph를 초기화하지 않는다.
+        from .complete import inspect_build
+
         result.update(inspect_build(survey, list(rows.values()), payable, raw))
         if result["workflow_status"] != "completed":
             if result["status"] != "FAIL":
@@ -560,6 +566,13 @@ def candidates(
         color, color
     )
     previous = flow.owned(survey).get(role)
+    upgrade = (
+        role in {"gpu", "cpu"} and payload.get("note") == "현재 선택 부품보다 성능이 높은 후보"
+    )
+    if upgrade and role not in selected:
+        raise InputError("성능을 비교할 현재 견적의 부품이 필요합니다.")
+    if upgrade and role == "gpu" and survey["mode"] == "new" and (limit := _gpu_limit(survey)):
+        budget = min(budget, limit)
     if (
         role == "ram"
         and survey["_design"].get("platforms")
@@ -588,7 +601,9 @@ def candidates(
         known[k]["price"] for k in buy if k != role and known[k]["id"] != survey.get("_free_cooler")
     )
     available = min(budget, survey["budget"] - other_cost - cooling.fan_cost(survey))
-    original = next((r for r in snapshot.parts if r["id"] == previous), None)
+    original = (
+        known[role] if upgrade else next((r for r in snapshot.parts if r["id"] == previous), None)
+    )
     passed = []
     reasons = {}
     is_new = survey["mode"] == "new"
@@ -640,7 +655,7 @@ def candidates(
                 bands[band.get(row["price"], 0)].append(row)
             ordered = [row for group in zip_longest(*bands) for row in group if row is not None]
     families = None
-    if role == "gpu" and not standard and (is_new or original):
+    if role == "gpu" and not standard and not upgrade and (is_new or original):
         families = designer.screen_gpu_families(
             survey,
             [
@@ -744,6 +759,8 @@ def candidates(
             if cooling.is_fan(row):
                 continue
             if row["category"] != role or row["id"] == previous or row["price"] > available:
+                continue
+            if upgrade and row["id"] == original["id"]:
                 continue
             if color and color not in str(row["specs"].get("color", "")).lower():
                 continue
@@ -870,6 +887,11 @@ def candidates(
             for (row, validation), (accepted, reason, sources) in zip(
                 batch, decisions, strict=True
             ):
+                if accepted and upgrade and standard:
+                    # 상향 판정과 기존 카탈로그 목표를 모두 통과해야 견적 재검증이 가능하다.
+                    accepted, goal, references = designer.catalog_goal(survey, row)
+                    reason = f"{reason} {goal}" if accepted else goal
+                    sources = [*sources, *references]
                 if not accepted:
                     reject(row, reason)
                     rejected += 1
@@ -1059,7 +1081,14 @@ def candidates(
             criteria.append(
                 f"{LABELS[role]}에 배정된 {available:,}원 안에서 조건에 맞는 상품이 없습니다. 예산이나 선택 조건을 조정해 주세요."
             )
-    if note := payload.get("note"):
+    if upgrade:
+        sort_label = f"현재 {LABELS[role]} 대비 성능 향상 · 예산과 호환성 확인"
+        if not passed:
+            criteria.insert(
+                0,
+                f"현재 {LABELS[role]}보다 성능이 높다고 확인된 호환 후보가 {available:,}원 이내에 없습니다. 기존 견적을 유지합니다.",
+            )
+    elif note := payload.get("note"):
         criteria.append(f"추가 요청 {note} · 자유 입력 조건은 별도 확인이 필요합니다.")
     if explanation is not None:
         checks = passed[0]["validation"]["checks"] if passed else []
@@ -1273,14 +1302,51 @@ def _candidate_step(survey, shortlists):
     return latest.get("category") if latest.get("shown") else None
 
 
+def _quote_progress(survey, selected, *, replacement=None):
+    survey = cooling.resolve(survey, selected, _read)
+    roles, _ = flow.steps(survey)
+    ids, buy = _ids(survey, selected)
+    rows = _resolve(_read(part_ids=ids.values()), ids) if ids else {}
+    items = _purchase_items(survey, rows, buy)
+    missing = [role for role in roles if role not in buy]
+    if replacement:
+        if missing:
+            return "아직 선택하지 않은 부품이 있어요. 견적을 완성하면 교체 비용을 계산할 수 있어요."
+        limit = _gpu_limit(survey) if survey["mode"] == "new" else None
+        return quote_answers.replacement_answer(replacement, items, survey["budget"], limit)
+    return quote_answers.progress(survey["budget"], items, missing)
+
+
 def chat(question, survey, selected, history, shortlists=None, *, store_policy=None, previous=None):
     if not isinstance(question, str) or not question.strip():
         raise InputError("상담 질문을 입력해 주세요.")
+    prior = previous if previous is not None else (survey or {}).get("_conditions") or {}
+    local_reply = intent.v12_enabled()
+    if local_reply and store_policy is None and not advisor.seller_topic(question):
+        if answer := official_references.verified_answer(question, ambiguous_slots=True):
+            return answer
+        total = (survey or {}).get("budget") or prior.get("budget_krw")
+        calculation = quote_answers.budget_question(
+            question, total, history, has_selection=bool(selected)
+        )
+        if isinstance(calculation, str):
+            return {"text": calculation, "sources": []}
+        if calculation and survey and not survey.get("_preview"):
+            text = _quote_progress(survey, selected, replacement=calculation)
+            return {"text": text, "sources": []}
+    if (
+        survey
+        and not survey.get("_preview")
+        and store_policy is None
+        and quote_answers.only_progress(question)
+        and advisor.provider() == intent.LOCAL
+    ):
+        summary = _quote_progress(survey, selected)
+        return {"text": quote_answers.progress_answer(summary), "sources": []}
     hint = None
     if store_policy is None and not advisor.seller_topic(question):
         selecting = _candidate_step(survey, shortlists) is not None
         hint = intent.predict(question, history, selecting=selecting)
-    prior = previous if previous is not None else (survey or {}).get("_conditions", {})
     state = conditions.update(prior, hint, question)
     if (
         hint
@@ -1297,9 +1363,17 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
         and not advisor.seller_topic(question)
         else None
     )
-    answer = _chat(
-        question, survey, selected, history, shortlists, store_policy, hint, state, prior
-    )
+    try:
+        answer = _chat(
+            question, survey, selected, history, shortlists, store_policy, hint, state, prior
+        )
+    except intent.InvalidReply:
+        if not local_reply:
+            raise
+        return {
+            "text": "확인된 정보만으로 답하기 어려워요. 궁금한 제품명과 확인할 항목을 하나씩 알려 주세요.",
+            "sources": [],
+        }
     # 재설계 요청은 아직 새 견적이 아니다. 선택한 제품의 유지 여부는 이후 검증에서 결정된다.
     if (
         revision
@@ -1440,15 +1514,7 @@ def _chat(question, survey, selected, history, shortlists, store_policy, hint, s
         if preview:
             context["quote_progress"] = {"survey_only": True}
         else:
-            survey = cooling.resolve(survey, selected, _read)
-            roles, _ = flow.steps(survey)
-            ids, buy = _ids(survey, selected)
-            rows = _resolve(_read(part_ids=ids.values()), ids) if ids else {}
-            context["quote_progress"] = quote_answers.progress(
-                survey["budget"],
-                _purchase_items(survey, rows, buy),
-                [role for role in roles if role not in buy],
-            )
+            context["quote_progress"] = _quote_progress(survey, selected)
         return advisor.advise(question, context, history)
     if filters:
         context["preference_filter"] = filters

@@ -10,6 +10,20 @@ useDefault = true
 id = "generic-api-key"
 
 [[rules.allowlists]]
+description = "SHA-256 of V9 local token counts verified against GPU inputs"
+condition = "AND"
+regexTarget = "match"
+paths = ['''^var/buildwise-pc/reply-v9/manifest\.json$''']
+regexes = ['''^local-tokens\.json"[ \t]*:[ \t]*"e81310155e0faa73f56ab5197fce2ddd2a4d99aa56df1b7f2b7cceb8441f9851"$''']
+
+[[rules.allowlists]]
+description = "SHA-256 of V12 local token counts verified against GPU inputs"
+condition = "AND"
+regexTarget = "match"
+paths = ['''^var/buildwise-pc/reply-v12/manifest\.json$''']
+regexes = ['''^local-tokens\.json"[ \t]*:[ \t]*"e7da0bfc4241dbf2636bfa88b4535790e8667ae186d09dffc232625e884ff263"$''']
+
+[[rules.allowlists]]
 description = "PRIME B650-PLUS WIFI catalog identifier from docyx_compatibility.json"
 condition = "AND"
 regexTarget = "match"

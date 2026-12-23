@@ -30,7 +30,7 @@ import {
 import { CATEGORY_LABELS, selectionLines, type CandidateRequest, type Survey } from "./types";
 import { PurchaseHistory } from "./components/PurchaseHistory";
 import { designRevision, spokenGpuBudget, type DesignRevision } from "./designRevision";
-import { revisitMove, type PartRevisit, type RevisitMove } from "./partRevisit";
+import { revisitMove, UPGRADE_NOTE, type PartRevisit, type RevisitMove } from "./partRevisit";
 import {
   acceptRecommendation,
   commandText,
@@ -228,6 +228,12 @@ export function PcConsult({
   const category = currentCategory(state);
   const complete = isSelectionComplete(state);
   const quote = currentQuote(state);
+  const editingDraft =
+    quote?.status === "DRAFT" &&
+    !state.receipt &&
+    !state.savePending &&
+    (state.screen === "quote" ||
+      (state.screen === "selection" && !!state.editingCategory && state.awaitingSelection));
   const request = useMemo<CandidateRequest | null>(() => {
     if (!state.survey || !state.plan || !category) return null;
     // Ordinary steps may replace the later configuration; quote edits preserve it.
@@ -804,12 +810,17 @@ export function PcConsult({
                     step === category && state.screen === "selection" ? "step" : undefined
                   }
                   disabled={
-                    state.screen !== "selection" ||
                     state.quotePending ||
-                    Boolean(state.editingCategory) ||
-                    (!selected && index !== state.stepIndex)
+                    (editingDraft
+                      ? !selected || state.editingCategory === step
+                      : state.screen !== "selection" ||
+                        Boolean(state.editingCategory) ||
+                        (!selected && index !== state.stepIndex))
                   }
-                  onClick={() => dispatch({ type: "VISIT_STEP", index })}
+                  onClick={() => {
+                    if (editingDraft) void revisit({ category: step, others: [], plain: true });
+                    else dispatch({ type: "VISIT_STEP", index });
+                  }}
                 >
                   <span>{stale ? "!" : selected ? "✓" : index + 1}</span>
                   {CATEGORY_LABELS[step]}
@@ -829,7 +840,7 @@ export function PcConsult({
                   className="pc-button pc-secondary"
                   onClick={() => setHistoryOpen(true)}
                 >
-                  {state.screen === "type" ? "마이페이지" : "구매 이력에서 부품 불러오기"}
+                  구매 이력에서 부품 불러오기
                 </button>
               )}
             {historyOpen && source.purchases && (
@@ -909,6 +920,11 @@ export function PcConsult({
                 </section>
               ) : (
                 <>
+                  {state.conditions.note === UPGRADE_NOTE && state.candidates?.basis === "demo" && (
+                    <p className="pc-notice">
+                      시연 자료에서는 성능 향상을 확인할 수 없어 교체 대안만 표시해요.
+                    </p>
+                  )}
                   <CandidateScreen
                     key={`${category}-${state.conditions.color}-${retry}-${state.plan?.allocations[category]}`}
                     category={category}
@@ -953,7 +969,7 @@ export function PcConsult({
                     canBudget={state.survey?.mode === "new"}
                     editing={Boolean(state.editingCategory)}
                   />
-                  {state.conditions.note && (
+                  {state.conditions.note && state.conditions.note !== UPGRADE_NOTE && (
                     <p className="pc-notice">변경 요청 메모: {state.conditions.note}</p>
                   )}
                 </>

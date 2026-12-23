@@ -32,6 +32,9 @@ _ITEM = re.compile("|".join(_NAMES))
 _MONEY = re.compile(
     r"(?<![\d.,-])(?P<number>\d+(?:,\d{3})*(?:\.\d+)?)\s*(?P<unit>만\s*원?|천\s*원|원)"
 )
+_COST = re.compile(
+    r"(배송비|설치비|조립비|운송비|판매가|가격|상품가|물건값|잔액|차액)(?:은|는|이|가|을|를)?\s*$"
+)
 _SHOPPING = re.compile(
     r"견적|예산|구매|구입|판매가|가격|물건값|최저가|재고|살\s*건데|사고\s*싶|사려|얼마(?:예요|인가요)"
 )
@@ -206,6 +209,13 @@ def _categories(text: str, current: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(role for role in (*previous, *included) if role not in removed))
 
 
+def _won(match: re.Match) -> int | None:
+    unit = match["unit"].strip()
+    scale = 10_000 if unit.startswith("만") else 1000 if unit.startswith("천") else 1
+    value = Decimal(match["number"].replace(",", "")) * scale
+    return int(value) if value == value.to_integral_value() and value <= 10**15 else None
+
+
 def _budget(text: str, matches: list[re.Match], previous: int | None) -> int | None:
     if not matches:
         return previous
@@ -229,33 +239,94 @@ def _budget(text: str, matches: list[re.Match], previous: int | None) -> int | N
     ]
     if len(budget_mentions) == 1:
         matches = budget_mentions
-    elif all(
-        re.search(
-            r"(?:판매가|가격|상품가|물건값|잔액|차액|배송비)(?:은|는|이|가)?\s*$", text[: m.start()]
-        )
-        for m in matches
-    ):
+    elif all(_COST.search(text[: m.start()]) for m in matches):
         return previous
     if len(matches) != 1 or re.search(r"\d\s*[~-]|[~-]\s*\d", text):
         return None
     match = matches[0]
-    unit = match["unit"].strip()
-    scale = 10_000 if unit.startswith("만") else 1000 if unit.startswith("천") else 1
-    value = Decimal(match["number"].replace(",", "")) * scale
-    if value != int(value):
+    amount = _won(match)
+    if amount is None:
         return None
-    amount = int(value)
     # "30만원으로 줄여요" sets a new total. "10만원 줄여요" subtracts a difference.
     suffix = text[match.end() :].strip()
-    if re.match(r"(?:만큼\s*|더\s*|을\s*|를\s*)?(?:줄|낮|깎|내려|올|늘|추가)", suffix):
+    if re.match(
+        r"(?:이?면|이라면)|(?:으로|로|만큼|더|을|를)?\s*"
+        r"(?:줄이|낮추|깎으?|내리|올리|늘리|추가하)(?:면|지\s*(?:마|말|않))",
+        suffix,
+    ):
+        return previous
+    if change := re.match(
+        r"(?:만큼|을|를)?\s*(?:더\s*)?(줄여|줄이|낮춰|낮추|깎|내려|내리|올려|올리|늘려|늘리|추가)",
+        suffix,
+    ):
         if previous is None:
             return None
-        amount = previous + amount if re.search(r"올|늘|추가", suffix) else previous - amount
-    return amount if 0 < amount <= 10**15 else None
+        amount = (
+            previous + amount if change[1].startswith(("올", "늘", "추가")) else previous - amount
+        )
+    return amount if 0 < amount <= 10**15 else previous
 
 
 def includes_fees(question: str) -> bool:
     return bool(_TOTAL_COST.search(question))
+
+
+def cost_hypothesis(question: str) -> tuple[str, int] | None:
+    """Identify a fee to add or the single item whose price would change."""
+    amounts = list(_MONEY.finditer(question))
+    if len(amounts) != 1:
+        return None
+    amount = amounts[0]
+    prefix = question[: amount.start()]
+    label = _COST.search(prefix)
+    if (
+        not label
+        or label[1] in ("잔액", "차액")
+        or not re.match(
+            r"\s*(?:이?면|이라면|(?:더\s*)?(?:붙|들|추가되)(?:어도|으면|면)|(?:이?라고|으로)\s*가정)",
+            question[amount.end() :],
+        )
+    ):
+        return None
+    value = _won(amount)
+    if value is None:
+        return None
+    if label[1].endswith("비"):
+        return label[1], value
+    names = _ITEM.findall(prefix)
+    return (_NAMES[names[0]] if len(names) == 1 else ""), value
+
+
+def hypothetical_total(items, budget, assumption, previous_fee=None):
+    """Calculate against current seller prices without changing the quote."""
+    target, value = assumption
+    subtotal = sum(item.price for item in items.values())
+
+    def result(total):
+        if budget is None:
+            return f"합계는 {total:,}원입니다. 전체 예산을 알려 주시면 잔액도 계산해 드릴게요."
+        remaining = budget - total
+        if remaining < 0:
+            return f"합계는 {total:,}원으로 예산을 {-remaining:,}원 초과해요."
+        if remaining == 0:
+            return f"합계는 {total:,}원으로 예산과 딱 맞아 잔액은 0원이에요."
+        return f"합계는 {total:,}원이고 {remaining:,}원이 남아요."
+
+    if target.endswith("비"):
+        total = subtotal + value
+        text = f"상품 {subtotal:,}원에 {target} {value:,}원만 더하면 {result(total)}"
+        if previous_fee and previous_fee[0].endswith("비") and previous_fee[0] != target:
+            fee, extra = previous_fee
+            text += f" 앞서 가정한 {fee} {extra:,}원까지 더하면 {result(total + extra)}"
+        return text + " 말씀하신 금액으로 계산한 예시이며 실제 요금은 판매점 정책을 확인해 주세요."
+    if target not in items:
+        return "현재 구성에서 어떤 가구의 가격을 바꿔 계산할지 알려 주세요."
+    other = ", ".join(f"{_LABELS[r]} {i.price:,}원" for r, i in items.items() if r != target)
+    kept = f"{other}은 그대로 두고 " if other else ""
+    return (
+        f"{kept}{_LABELS[target]} 가격을 {value:,}원으로 가정하면 "
+        f"{result(subtotal - items[target].price + value)} 배송비와 설치비는 제외했어요."
+    )
 
 
 def build_quote_reply(
@@ -265,6 +336,7 @@ def build_quote_reply(
     company_id: int,
     room_mm: tuple[int, int] | None,
     room_updated: bool = False,
+    budget_from_screen: bool = False,
     physical_check: bool = False,
     offered: dict | None = None,
     desk_preferences: dict | None = None,
@@ -308,7 +380,8 @@ def build_quote_reply(
     if re.search(r"배송|설치비|운송장|환불|반품", text) and not _TOTAL_COST.search(text):
         return None
     categories = _categories(text, state.categories)
-    budget = _budget(text, amounts, state.budget)
+    # The validated survey already includes this turn's adjustment.
+    budget = state.budget if budget_from_screen else _budget(text, amounts, state.budget)
     quote = replace(state, active=True, budget=budget, categories=categories)
     kept = {name for names, _, owns, _ in _mentions(text) if owns for name in names}
     extra = next((m for m in _EXTRA.finditer(text) if m[0] not in kept), None)

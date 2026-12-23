@@ -177,6 +177,28 @@ question이 조건만 덧붙인 말이면 history의 고객이 풀려던 문제�
 customer_screen에 step이 있으면 현재 설문 상태다. 살 가구와 예산, 실측한 방 크기는 화면에 반영된다. 추천 상품은 판매점 목록과 연결되면 '내 방'의 '상담 추천 가구'에 나타나고 치수가 있으면 방에 미리 보인다. 고객은 직접 상품을 고르거나 대화로 추천 구성 선택을 맡길 수 있다. 견적은 가격과 배치 검증을 통과하면 열린다. 장바구니나 '선택 보기'를 안내하지 않는다."""
 
 
+def window_glare_advice(question):
+    if not (
+        _base_enabled()
+        and re.search(r"창문|창가|창쪽|창\s*옆", question)
+        and re.search(r"모니터|화면|디스플레이", question)
+        and re.search(r"반사|눈부|눈이\s*부|빛이\s*비[치쳐]", question)
+        and not re.search(r"가격|사이즈|구매|견적|추천해|예산|통로|간격", question)
+    ):
+        return None
+    return (
+        "앉았을 때 창문이 왼쪽이나 오른쪽에 오도록 책상을 놓고, "
+        "모니터 화면과 창문이 직각을 이루게 해 보세요. "
+        "그래도 화면에 빛이 비치면 블라인드나 커튼으로 햇빛을 조절하세요.",
+        [
+            {
+                "title": "OSHA · 컴퓨터 작업 환경과 화면 반사",
+                "url": "https://www.osha.gov/etools/computer-workstations/workstation-environment",
+            }
+        ],
+    )
+
+
 def _consultation_focus(question):
     """마지막 발화가 좁힌 주제에만 점검 지침을 보탠다."""
     if re.search(
@@ -283,17 +305,37 @@ def compose(question, history, conditions, cards, *, facts, seller_sources):
     for source in seller_sources:
         add(source["title"], source.get("url"), source.get("text", ""), "판매점 조회 근거")
 
-    inputs = mask_tree(
-        {
-            "question": question,
-            "history": history,
-            "conditions": conditions,
-            "server": facts,
-            "documents": documents,
-        }
-    )
     use_base = _base_enabled()
     instructions = _BASE_INSTRUCTIONS if use_base else _INSTRUCTIONS
+    requested = facts.get("quote_check", {}).get("requested", {})
+    summary = use_base and "wanted" in requested
+    if summary:
+        # 지난 예산이나 가정 금액이 최신 조건과 섞이지 않도록 요청한 항목만 보낸다.
+        current = {"새로 살 가구": requested["wanted"]}
+        if requested.get("room"):
+            current["방 크기(mm)"] = conditions["requirements"].get("room_mm")
+        if requested["budget"]:
+            current["현재 예산(원)"] = facts["quote_check"]["budget_krw"]
+        if requested["owned"]:
+            current["보유 가구"] = conditions.get("owned_furniture")
+        inputs = mask_tree(
+            {"question": question, "conditions": current, "history": [], "documents": []}
+        )
+        instructions = (
+            "가구 상담원으로서 conditions에 있는 항목만 빠짐없이 짧은 한국어로 요약하세요. "
+            "방 크기는 가로×세로와 단위, 예산은 원 단위로 쓰세요. 보유 가구와 새로 살 가구는 "
+            "각각 해당 항목이 있을 때만 별도 문장으로 쓰세요. 미확인 값은 추측하지 마세요. citations는 빈 배열입니다."
+        )
+    else:
+        inputs = mask_tree(
+            {
+                "question": question,
+                "history": history,
+                "conditions": conditions,
+                "server": facts,
+                "documents": documents,
+            }
+        )
     if use_base and facts.get("quote_check") and facts.get("catalog", {}).get("items"):
         instructions += (
             "\n견적 답변의 첫 문장에 server.catalog.items의 모든 상품을 '상품명 단가원' 형식으로 나열하세요. "
@@ -347,7 +389,7 @@ def compose(question, history, conditions, cards, *, facts, seller_sources):
             and not any(len(doc["fact"]) >= 35 and doc["fact"] in text for doc in documents)
             and set(result.citations) <= {doc["id"] for doc in inputs["documents"]}
         ):
-            if attempt == 0 and len(text) > 240:
+            if attempt == 0 and len(text) > 240 and not summary:
                 valid_draft = result, text
                 inputs = {**inputs, "draft": text, "draft_citations": result.citations}
                 instructions += (

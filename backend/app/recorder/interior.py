@@ -28,14 +28,35 @@ def _session(cur, customer, session_id):
         params,
     )
     cur.execute(
-        "SELECT requirements FROM buildwise_interior.consultation_sessions"
+        "SELECT requirements,status FROM buildwise_interior.consultation_sessions"
         " WHERE company_id=%s AND session_id=%s AND customer_id=%s FOR UPDATE",
         params,
     )
     session = cur.fetchone()
     if session is None:
         raise HTTPException(404, "상담을 찾을 수 없습니다.")
+    status = session["status"] if isinstance(session, dict) else session[1]
+    if status == "completed":
+        raise HTTPException(409, "끝낸 상담입니다. 새 상담을 시작해 주세요.")
     return session
+
+
+def complete(customer, session_id):
+    """Close an open consultation. A confirmed quote keeps its own status."""
+    scope = (customer.company_id, str(session_id), customer.account_id)
+    owned = " WHERE company_id=%s AND session_id=%s AND customer_id=%s"
+    with closing(get_pooled_connection()) as conn, conn.cursor() as cur:
+        cur.execute(
+            "UPDATE buildwise_interior.consultation_sessions SET status='completed'"
+            + owned
+            + " AND status='active'",
+            scope,
+        )
+        if not cur.rowcount:
+            cur.execute("SELECT 1 FROM buildwise_interior.consultation_sessions" + owned, scope)
+            if cur.fetchone() is None:
+                raise HTTPException(404, "상담을 찾을 수 없습니다.")
+        conn.commit()
 
 
 def _record_failure(customer, turn):
@@ -217,7 +238,7 @@ def _quote_items(cur, customer, body, *, purchasing=False):
         if (
             not row
             or row["price"] != item.unit_price
-            or row["stock"] < 1
+            or row["stock"] < item.quantity
             or row["category"] not in (item.role, quote_catalog._CATEGORIES[item.role])
             or not quote_catalog._is_requested_item(
                 item.role, row["category"], (row["product_type"] or "").casefold()
@@ -225,7 +246,7 @@ def _quote_items(cur, customer, body, *, purchasing=False):
         ):
             raise HTTPException(409, "상품 가격이나 재고가 변경됐습니다. 상품을 다시 골라 주세요.")
         lines.append(c.FurniturePurchaseItem(**item.model_dump(), name=row["name"]))
-    total = sum(i.unit_price for i in lines)
+    total = sum(i.unit_price * i.quantity for i in lines)
     if total > 9_999_999_999_999:
         raise HTTPException(422, "견적 금액이 저장 범위를 초과합니다.")
     return lines, total
@@ -268,8 +289,8 @@ def purchase(customer, body):
             if saved["consent_snapshot"]:
                 receipt = c.FurniturePurchaseOut.model_validate_json(saved["consent_snapshot"])
                 if receipt.room_mm == body.room_mm and [
-                    (i.sku, i.role, i.unit_price) for i in receipt.items
-                ] == [(i.sku, i.role, i.unit_price) for i in body.items]:
+                    (i.sku, i.role, i.unit_price, i.quantity) for i in receipt.items
+                ] == [(i.sku, i.role, i.unit_price, i.quantity) for i in body.items]:
                     return receipt
             raise HTTPException(409, "이미 사용된 견적 번호입니다. 견적을 다시 확인해 주세요.")
         lines, total = _quote_items(cur, customer, body, purchasing=True)
@@ -325,8 +346,11 @@ def purchase(customer, body):
         )
         cur.executemany(
             "INSERT INTO buildwise_interior.reference_quote_items"
-            " (company_id,quote_id,source_ref,name_snapshot,quantity,unit_price) VALUES (%s,%s,%s,%s,1,%s)",
-            [(customer.company_id, str(body.quote_id), i.sku, i.name, i.unit_price) for i in lines],
+            " (company_id,quote_id,source_ref,name_snapshot,quantity,unit_price) VALUES (%s,%s,%s,%s,%s,%s)",
+            [
+                (customer.company_id, str(body.quote_id), i.sku, i.name, i.quantity, i.unit_price)
+                for i in lines
+            ],
         )
         cur.execute(
             "UPDATE buildwise_interior.consultation_sessions SET status='quote_confirmed'"

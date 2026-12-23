@@ -21,10 +21,12 @@ import {
 } from "../chat/screenCommands";
 import { ChatPanel } from "../chat/ChatPanel";
 import type { ChatState } from "../chat/chatState";
+import { ConsultDock } from "../consult-shell/ConsultDock";
+import { CompleteConsultation } from "../customer/CompleteConsultation";
 import { OfficeBoard } from "../office/OfficeBoard";
 import { teamNotesForOffice } from "../office/officeNotes";
 import type { OfficeState } from "../office/officeState";
-import { evaluate, serverPlan, type Verdict } from "./arrange";
+import { deskOf, inspect, seatedSet, serverPlan, type Verdict } from "./arrange";
 import { clearestCorner } from "./camera";
 import { measureFit } from "./candidates";
 import { SourceError, type Answer, type InteriorSource, type SourceNote } from "./data/source";
@@ -33,6 +35,7 @@ import { GREETING, heard, restoreSurvey, screenContext, settle } from "./reply";
 import { RoomModel, type RoomView } from "./RoomModel";
 import {
   canOpen,
+  countOf,
   initialState,
   judge,
   loadDraft,
@@ -48,15 +51,16 @@ import {
   type ConsultState,
   type ConsultAction,
 } from "./state";
-import { PickStep, type Shelf } from "./steps/PickStep";
+import { seriesName, typeText } from "./productText";
+import { PickStep, ProductPhoto, type Shelf } from "./steps/PickStep";
 import { PlaceStep } from "./steps/PlaceStep";
 import { QuoteStep } from "./steps/QuoteStep";
-import { FurnitureHistory } from "./steps/FurnitureHistory";
 import { RoomStep } from "./steps/RoomStep";
 import { cm, ROLE_LABELS, won, type Product, type Role } from "./types";
 import { useInteriorOffice } from "./useInteriorOffice";
 import "../pc-consult/consultationLayout.css";
 import "./interiorConsult.css";
+import "./stepStage.css";
 
 type Loaded = { products: Product[] } | { error: string };
 
@@ -101,7 +105,7 @@ function useInteriorChat(
   const memory = useRef<Answer["memory"] | null>(null);
   const [ready, setReady] = useState(!source.transcript);
   const [reload, setReload] = useState(0);
-  const retryTurn = useRef<{ text: string; id: string } | null>(null);
+  const retryTurn = useRef<{ text: string; id: string; noted: string | null } | null>(null);
   const sending = useRef(false);
   useEffect(() => {
     let active = true;
@@ -179,7 +183,9 @@ function useInteriorChat(
           ? { question: user.content, reply: assistant.content }
           : undefined;
       const accept = acceptRecommendation.test(commandText(text));
-      const noted = accept ? null : apply(text, previousTurn);
+      // 실패한 요청도 이미 화면에 반영됐으므로 재전송할 때 예산을 다시 증감하지 않는다.
+      const retry = retryTurn.current?.text === text ? retryTurn.current : null;
+      const noted = retry ? retry.noted : accept ? null : apply(text, previousTurn);
       const current = stateRef.current;
       if (
         accept &&
@@ -206,7 +212,7 @@ function useInteriorChat(
       }
       sending.current = true;
       setFormNotice(noted ?? "");
-      if (retryTurn.current?.text !== text) retryTurn.current = { text, id: newId() };
+      retryTurn.current = retry ?? { text, id: newId(), noted };
       setChat((current) => ({ ...current, pending: text, error: null }));
       try {
         const state = stateRef.current;
@@ -334,11 +340,19 @@ export function InteriorConsult({
 }) {
   const [state, dispatch] = useReducer(reducer, owner, (key) => loadDraft(key) ?? initialState());
   const controls = useConsultControls(state.sessionId);
-  const [historyOpen, setHistoryOpen] = useState(false);
   const [view, setView] = useState<RoomView>("solid");
   const [corner, setCorner] = useState(0);
   const [side, setSide] = useState<"room" | "office">("room");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // 돌림 손잡이는 어느 단계에서나 늘 한 가구 앞에 있다. 고른 가구가 없으면 첫 가구에 둔다.
+  // 책상 짝 의자는 책상을 따라 움직이니 책상을 고른 것으로 본다.
+  const activeId = useMemo(() => {
+    const sitting = seatedSet(state.items);
+    const picked = state.items.find((item) => item.id === selectedId);
+    if (picked && sitting.has(picked)) return deskOf(state.items, picked)?.id ?? picked.id;
+    if (picked) return picked.id;
+    return (state.items.find((item) => !sitting.has(item)) ?? state.items[0])?.id ?? null;
+  }, [state.items, selectedId]);
   const [routeId, setRouteId] = useState<string | null>(null);
   const [peek, setPeek] = useState<Product | null>(null);
   const [tab, setTab] = useState<Role | null>(null);
@@ -355,7 +369,7 @@ export function InteriorConsult({
   // 끌고 있는 동안에는 그림부터 따라오고 길 계산은 뒤따른다.
   const settled = useDeferredValue(state);
   const verdict: Verdict = useMemo(
-    () => evaluate(settled.room, settled.items, settled.rules),
+    () => inspect(settled.room, settled.items, settled.rules),
     [settled.room, settled.items, settled.rules],
   );
 
@@ -530,11 +544,19 @@ export function InteriorConsult({
     () => (showingPreview ? judge(preview) : verdict),
     [preview, showingPreview, verdict],
   );
+
+  /* ── 방 그림 구석에 띄울 고른 가구의 상품 사진. 모형과 실물을 바로 견줘 본다 ── */
+  const shown = useMemo(() => {
+    if (state.step === "pick") return null;
+    const item = state.items.find((other) => other.id === activeId);
+    const product = item && state.picks[item.role];
+    return item && product && product.sku === item.sku ? { item, product } : null;
+  }, [state.step, state.items, state.picks, activeId]);
   const ghost = useMemo(() => {
     if (!peek || state.step !== "pick" || state.picks[peek.role]?.sku === peek.sku) return null;
     const item = productPlacement(peek);
     if (!item) return null;
-    const found = place(preview, item).find((other) => other.role === item.role);
+    const found = place(preview, item).find((other) => other.id === item.id);
     return found ? { ...found, id: "ghost" } : null;
   }, [peek, state, preview]);
 
@@ -554,6 +576,8 @@ export function InteriorConsult({
     setPeek(null);
     setRouteId(null);
     // 단계가 바뀌면 새 제목부터 읽게 한다. 이미 보이는 자리면 화면을 움직이지 않는다.
+    // 넓은 화면에서는 단계 칸 안에서 스크롤하니 새 단계는 맨 위에서 시작한다.
+    if (work.current) work.current.scrollTop = 0;
     const heading = work.current?.querySelector<HTMLElement>("h1");
     heading?.focus({ preventScroll: true });
     if (work.current && work.current.getBoundingClientRect().top < 0)
@@ -587,9 +611,24 @@ export function InteriorConsult({
         ? verdict.issues[0].text
         : "걸리는 곳이 없습니다.";
 
+  const restart = () => {
+    dispatch({ type: "RESET" });
+    setSelectedId(null);
+    setLoaded({});
+    setTab(null);
+  };
+  const complete = async () => {
+    try {
+      await source.complete?.(state.sessionId);
+    } catch (cause) {
+      if (cause instanceof SourceError && cause.status === 401) onExpired();
+      throw cause;
+    }
+  };
+
   return (
     <ConsultControls.Provider value={controls}>
-      <div className="layout integrated-workspace ic-layout" data-step={step}>
+      <div className="layout integrated-workspace ic-layout consult-fill" data-step={step}>
         <div className="consultation-topline">
           <div>
             <span className="consultation-company-mark" aria-hidden="true">
@@ -599,22 +638,7 @@ export function InteriorConsult({
               <strong>{companyName}</strong>의 가구 상담실
             </span>
           </div>
-          {source.purchases && (
-            <button
-              type="button"
-              className="pc-button pc-secondary"
-              onClick={() => setHistoryOpen(true)}
-            >
-              마이페이지
-            </button>
-          )}
-          {historyOpen && source.purchases && (
-            <FurnitureHistory
-              load={source.purchases}
-              onClose={() => setHistoryOpen(false)}
-              onExpired={onExpired}
-            />
-          )}
+          {source.complete && <CompleteConsultation complete={complete} onRestart={restart} />}
           <span className="consultation-presence">
             <i aria-hidden="true" /> 배치와 금액은 규칙으로 계산합니다
           </span>
@@ -647,7 +671,10 @@ export function InteriorConsult({
             <p className="ic-hint" role="status">
               선택한 가구 ·{" "}
               {Object.values(state.picks)
-                .map((product) => product.name)
+                .map((product) => {
+                  const count = countOf(state, product.role);
+                  return count > 1 ? `${product.name} × ${count}` : product.name;
+                })
                 .join(", ")}{" "}
               · {won(total)}
             </p>
@@ -668,6 +695,7 @@ export function InteriorConsult({
                 setTab(product.role);
                 setPeek(null);
                 dispatch({ type: "PICK", product });
+                setSelectedId(product.role);
               }}
               onPeek={setPeek}
               onRetry={() => {
@@ -693,7 +721,7 @@ export function InteriorConsult({
               state={state}
               dispatch={dispatch}
               verdict={verdict}
-              selectedId={selectedId}
+              selectedId={activeId}
               onSelect={setSelectedId}
               onRoute={setRouteId}
             />
@@ -712,12 +740,7 @@ export function InteriorConsult({
                 setLoaded({});
                 dispatch({ type: "GO", step: "pick" });
               }}
-              onHome={() => {
-                dispatch({ type: "RESET" });
-                setSelectedId(null);
-                setLoaded({});
-                setTab(null);
-              }}
+              onHome={restart}
               onConfirm={(quoteId) => {
                 if (stateRef.current !== state) return false;
                 dispatch({ type: "CONFIRM", at: now(), quoteId });
@@ -778,13 +801,26 @@ export function InteriorConsult({
                     verdict={previewVerdict}
                     view={view}
                     corner={corner}
-                    selectedId={state.step === "place" ? selectedId : null}
+                    selectedId={activeId}
                     routeId={routeId}
                     ghost={ghost}
                     onSelect={setSelectedId}
                     onMove={showingPreview ? undefined : (item) => dispatch({ type: "MOVE", item })}
+                    onOpening={(id, change) => dispatch({ type: "OPENING", id, change })}
                     label={`가로 ${cm(state.room.width)}cm 세로 ${cm(state.room.depth)}cm 방, 가구 ${preview.items.length}개${showingPreview ? ", 추천 배치 미리보기" : ""}`}
                   />
+                  {shown && !ghost && (
+                    <figure className="ic-photo-card" data-testid="photo-card">
+                      <ProductPhoto product={shown.product} compact />
+                      <figcaption>
+                        <strong>{shown.item.label}</strong>
+                        <span>
+                          {seriesName(shown.product)} {typeText(shown.product)}
+                        </span>
+                        <small>상품 사진</small>
+                      </figcaption>
+                    </figure>
+                  )}
                 </div>
                 <p
                   className="ic-status"
@@ -842,13 +878,15 @@ export function InteriorConsult({
               <OfficeBoard state={office} quoteNote="배송비·설치비 별도" />
             )}
           </section>
+        </div>
+        <ConsultDock messageCount={chat.messages.length}>
           {chatPanel}
           {!ready && chat.error && (
             <button type="button" className="pc-button pc-secondary" onClick={retry}>
               상담 기록 다시 불러오기
             </button>
           )}
-        </div>
+        </ConsultDock>
       </div>
     </ConsultControls.Provider>
   );

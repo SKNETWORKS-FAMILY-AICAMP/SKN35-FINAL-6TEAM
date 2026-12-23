@@ -1,0 +1,7 @@
+# 로컬에서 검증한 V5 + Qwen 이미지의 모델과 라이브러리를 그대로 쓴다.
+FROM buildwise-inference:pc-v5-qwen35-9b
+COPY --from=pc /serve_intent.py /structured.py /app/scripts/rag_ml/pc_intent/
+COPY --from=reply /adapter_config.json /adapter_model.safetensors /app/var/buildwise-pc/reply-v12/v12/adapter/
+ENV BUILDWISE_PC_REPLY_RUN=v12/pc-v12
+RUN PYTHONPATH=scripts/rag_ml/pc_intent:scripts/rag_ml/interior_sft python -c \
+    'import runtime, serve_intent as s; s.verify_reply(s.REPLY_DIR, runtime.MODEL, runtime.REV)'

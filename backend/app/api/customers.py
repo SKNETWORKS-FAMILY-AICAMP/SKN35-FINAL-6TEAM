@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -12,6 +13,7 @@ from mysql.connector import Error as MySQLError
 from app.api import customer_auth as auth
 from app.api.pc_admin_auth import SESSION_TTL, LoginRateLimited
 from app.contracts import customer as c
+from app.db import customer_accounts
 from app.domains.hardware.pc_consultation.parts_db import SHOP_COMPANY_ID
 from app.domains.interior.admin_inventory import INTERIOR_COMPANY_ID
 
@@ -177,6 +179,70 @@ def read_session(request: Request, storefront: c.CustomerStorefront) -> c.Custom
     if session is None:
         raise HTTPException(401, "고객 로그인이 필요합니다.")
     return _out(session)
+
+
+def _signed_in(request: Request, storefront: c.CustomerStorefront) -> auth.CustomerSession:
+    session = session_from_cookie(request, storefront, revalidate=True)
+    if session is None:
+        raise HTTPException(401, "고객 로그인이 필요합니다.")
+    return session
+
+
+@router.get("/{storefront}/profile", response_model=c.CustomerProfileOut, responses=_AUTH_ERRORS)
+def read_profile(request: Request, storefront: c.CustomerStorefront) -> c.CustomerProfileOut:
+    session = _signed_in(request, storefront)
+    with _account_operation():
+        joined = customer_accounts.joined_at(session.storefront, session.identity.account_id)
+    if joined is None:
+        raise HTTPException(401, "고객 로그인이 필요합니다.")
+    return c.CustomerProfileOut(
+        login_id=session.login_id, company_name=session.company_name, joined_at=joined
+    )
+
+
+@router.get(
+    "/{storefront}/consultations",
+    response_model=list[c.ConsultationOut],
+    responses=_AUTH_ERRORS,
+)
+def read_consultations(
+    request: Request, storefront: c.CustomerStorefront
+) -> list[c.ConsultationOut]:
+    session = _signed_in(request, storefront)
+    with _account_operation():
+        rows = customer_accounts.consultations(
+            session.storefront, session.identity.account_id, limit=30
+        )
+    return [
+        c.ConsultationOut(
+            session_id=session_id,
+            status=status,
+            created_at=created_at,
+            first_message=first and first[:40],
+        )
+        for session_id, status, created_at, first in rows
+    ]
+
+
+@router.get(
+    "/{storefront}/consultations/{session_id}/messages",
+    response_model=list[c.ConsultationMessageOut],
+    responses=_AUTH_ERRORS,
+)
+def read_consultation_messages(
+    request: Request, storefront: c.CustomerStorefront, session_id: UUID
+) -> list[c.ConsultationMessageOut]:
+    session = _signed_in(request, storefront)
+    with _account_operation():
+        rows = customer_accounts.consultation_messages(
+            session.storefront, session.identity.account_id, str(session_id)
+        )
+    if rows is None:
+        raise HTTPException(404, "상담을 찾을 수 없습니다.")
+    return [
+        c.ConsultationMessageOut(role=role, content=content, created_at=created_at)
+        for role, content, created_at in rows
+    ]
 
 
 @router.delete(
