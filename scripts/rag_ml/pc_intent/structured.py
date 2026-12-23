@@ -6,6 +6,7 @@ syntax, using the model's logits to choose values, array lengths and free text.
 
 import json
 import re
+from contextlib import nullcontext
 from decimal import Decimal
 from functools import lru_cache
 from time import monotonic
@@ -493,10 +494,12 @@ def condition_answer(model, tokenizer, current, question):
     raise ValueError("고객이 정한 조건과 상담 답변을 대조할 수 없습니다.")
 
 
-def answer_text(model, tokenizer, instructions, payload):
-    """Let the base chat model answer in its native roles before classifying the reply."""
+def answer_text(model, tokenizer, instructions, payload, *, reply_v12=False):
+    """서버가 제공한 사실과 대화 이력으로 고객에게 보여 줄 본문만 생성한다."""
     from runtime import generate
 
+    if reply_v12 and "<|" in dumps(payload):
+        raise ValueError("대화 역할 구분자 포함")
     current = payload.get("current", {})
     if not payload.get("evidence") and condition_turn(current):
         return condition_answer(model, tokenizer, current, payload["question"])
@@ -522,7 +525,7 @@ def answer_text(model, tokenizer, instructions, payload):
             "질문을 반복하거나 JSON을 출력하지 마세요. "
             "현재 확정 조건을 우선하고, 가정은 별도로 구분하세요. " + guidance,
         },
-        *history,
+        *(history[-4:] if reply_v12 else history),
         {
             "role": "user",
             "content": "현재 상담 자료 (이미 알려드린 조건입니다)\n"
@@ -531,7 +534,9 @@ def answer_text(model, tokenizer, instructions, payload):
             + question,
         },
     ]
-    text = generate(model, tokenizer, prompt, max_new_tokens=192).strip()
+    text = generate(
+        model, tokenizer, prompt, max_new_tokens=128 if reply_v12 else 192
+    ).strip()
     if (
         not text
         or text.startswith(("{", "```"))
@@ -615,9 +620,11 @@ def budget_question_intent(model, tokenizer, question):
     return actions[decision]
 
 
-def generate_object(model, tokenizer, prompt, schema, payload):
+def generate_object(model, tokenizer, prompt, schema, payload, *, reply_v12=False):
     import torch
 
+    # V5 경로는 호출자가 이미 어댑터를 끈다. V12도 본문 이외의 판정에는 쓰지 않는다.
+    base = model.disable_adapter if reply_v12 else nullcontext
     with torch.inference_mode():
         # Leave headroom for the server to respond before the client's 120s timeout.
         deadline = monotonic() + 110
@@ -632,7 +639,9 @@ def generate_object(model, tokenizer, prompt, schema, payload):
             "grounding",
             "citations",
         } <= properties.keys() and "question" in payload:
-            if not need_documents(model, tokenizer, payload):
+            with base():
+                use_documents = need_documents(model, tokenizer, payload)
+            if not use_documents:
                 payload = {**payload, "evidence": []}
                 prompt[-1]["content"] = dumps(payload)
                 properties = {
@@ -640,7 +649,7 @@ def generate_object(model, tokenizer, prompt, schema, payload):
                     "citations": {**properties["citations"], "maxItems": 0},
                 }
             generated["text"] = answer_text(
-                model, tokenizer, prompt[0]["content"], payload
+                model, tokenizer, prompt[0]["content"], payload, reply_v12=reply_v12
             )
             prompt[-1]["content"] += "\n상담 답변을 읽고 근거와 고객 의도를 분류한다. "
             prompt[-1]["content"] += "근거 문서를 직접 사용한 경우에만 documents이다."
@@ -669,20 +678,21 @@ def generate_object(model, tokenizer, prompt, schema, payload):
                 **{key: {"enum": [value]} for key, value in generated.items()},
             }
             schema = {**schema, "properties": properties}
-        stream = TokenStream(model, tokenizer, prompt, 2048)
-        stream.deadline = deadline
-        result = SchemaDecoder(stream, schema, payload).read(schema)
-        if (
-            "text" in generated
-            and result.get("intent") == "ask_gpu_budget"
-            and "chat" in properties["intent"].get("enum", ())
-            and not payload.get("current", {}).get("awaiting_gpu_budget")
-        ):
-            # The long metadata prompt itself contains GPU instructions. Confirm
-            # this classification from the customer message alone. Both choices
-            # have null amount and leave the text and citations untouched.
-            del stream
-            result["intent"] = budget_question_intent(
-                model, tokenizer, payload["question"]
-            )
+        with base():
+            stream = TokenStream(model, tokenizer, prompt, 2048)
+            stream.deadline = deadline
+            result = SchemaDecoder(stream, schema, payload).read(schema)
+            if (
+                "text" in generated
+                and result.get("intent") == "ask_gpu_budget"
+                and "chat" in properties["intent"].get("enum", ())
+                and not payload.get("current", {}).get("awaiting_gpu_budget")
+            ):
+                # The long metadata prompt itself contains GPU instructions. Confirm
+                # this classification from the customer message alone. Both choices
+                # have null amount and leave the text and citations untouched.
+                del stream
+                result["intent"] = budget_question_intent(
+                    model, tokenizer, payload["question"]
+                )
         return result

@@ -65,6 +65,9 @@ test("PC 음성·채팅·버튼이 같은 구성으로 견적 승인과 모의 �
   });
   const steps = page.getByRole("navigation", { name: "부품 구성 순서" });
   const originalTotal = await page.locator(".pc-quote-total strong").innerText();
+  await sayOrType(page, "남은 예산 얼마예요?");
+  await expect(page.getByText(/^견적 합계는 ₩/).last()).toContainText(originalTotal);
+  await expect(page.locator(".pc-quote-total strong")).toHaveText(originalTotal);
   await expect(page.getByRole("button", { name: /상향 후보 보기/ })).toHaveCount(0);
   await steps.getByRole("button", { name: /저장장치/ }).click();
   await expect(page.getByRole("heading", { name: "저장장치, 다시 골라 주세요." })).toBeVisible();
@@ -72,6 +75,9 @@ test("PC 음성·채팅·버튼이 같은 구성으로 견적 승인과 모의 �
   for (const message of ["gpu성능을 높이고 싶어", "90만원이 남았으니까 gpu나 cpu성능을 올려보자"]) {
     await sayOrType(page, message);
     await expect(page.getByRole("heading", { name: "GPU, 다시 골라 주세요." })).toBeVisible();
+    const reply = page.getByText(/하나만 바꾸면 GPU 최대/).last();
+    await expect(reply).toContainText(originalTotal);
+    if (message.includes("cpu")) await expect(reply).toContainText("또는 CPU 최대");
     await expect(page.getByText(/시연 자료에서는 성능 향상/)).toBeVisible();
     await expect(page.locator(".pc-candidate.pc-recommended")).toHaveCount(0);
     await expect(page.getByRole("button", { name: /상향 후보 보기/ })).toHaveCount(0);

@@ -38,6 +38,7 @@ def serverless(monkeypatch):
         "BUILDWISE_RUNPOD_INFERENCE_KEY": "fixture-inference",
         "BUILDWISE_PC_PROVIDER": intent.LOCAL,
         "BUILDWISE_PC_EXPECTED_RUN": "v5/pc-v5",
+        "BUILDWISE_PC_REPLY_RUN": "",
         "BUILDWISE_INTERIOR_GENERATOR": "local-base",
         "BUILDWISE_INTERIOR_MODEL": "Qwen3.5-9B",
     }.items():
@@ -89,6 +90,120 @@ def test_serverless_routes_pc_and_furniture_and_masks_contacts(serverless):
     assert job["target"] == "interior" and job["payload"]["model"] == "Qwen3.5-9B"
 
 
+def test_serverless_v12_only_writes_consultation_text(serverless, monkeypatch):
+    connection, response = serverless
+    monkeypatch.setenv("BUILDWISE_PC_REPLY_RUN", intent.REPLY_V12)
+    document = {
+        "chunk_key": "fixture",
+        "origin": "가상 제조사",
+        "title": "가상 근거",
+        "text": "DDR5 지원",
+    }
+    monkeypatch.setattr(advisor, "_retrieve", lambda *_: ("exact", [document]))
+
+    def complete(model, value):
+        body = {"text": json.dumps({"model": model, "text": json.dumps(value)})}
+        output = {"target": "pc", "body": json.dumps(body)}
+        response.read.return_value = json.dumps({"status": "COMPLETED", "output": output}).encode()
+
+    def submitted():
+        return json.loads(connection.return_value.request.call_args.args[2])["input"]["payload"]
+
+    answer = dict(
+        text="DDR5를 지원해요.",
+        grounding="documents",
+        citations=["fixture"],
+        intent="chat",
+        amount=None,
+    )
+    complete(intent.REPLY_V12, answer)
+    result = advisor.advise("어떤 메모리를 쓸 수 있나요?", {}, [])
+    assert result["model"] == intent.REPLY_V12 and result["sources"] == [document]
+    assert submitted()["reply_run"] == intent.REPLY_V12
+    assert json.loads(submitted()["input"])["evidence"] == [document]
+    complete(intent.REPLY_V12, {**answer, "citations": ["other-company"]})
+    with pytest.raises(advisor.AdvisorError):
+        advisor.advise("어떤 메모리를 쓸 수 있나요?", {}, [])
+    complete("v5/pc-v5", answer)
+    with pytest.raises(llm.ModelError):
+        advisor.advise("어떤 메모리를 쓸 수 있나요?", {}, [])
+    design = {
+        "instructions": "",
+        "input": "{}",
+        "text": {"format": {"name": "Design", "schema": {}}},
+    }
+    complete("v5/pc-v5", {})
+    assert intent.generate(design).model == "v5/pc-v5"
+    assert "reply_run" not in submitted()
+    complete(intent.REPLY_V12, {})
+    with pytest.raises(llm.ModelError):
+        intent.generate(design)
+
+
+def test_v12_session_preserves_official_reference(serverless, monkeypatch, caplog):
+    connection, response = serverless
+    monkeypatch.setenv("BUILDWISE_PC_REPLY_RUN", intent.REPLY_V12)
+    question = "ThinkPad T14 Gen 4 인텔 모델 RAM 슬롯은 몇 개예요?"
+    calls = []
+
+    def complete(*_):
+        payload = json.loads(connection.return_value.request.call_args.args[2])["input"]["payload"]
+        calls.append(payload)
+        if "turns" in payload:
+            value = prediction("spec") | {"model": "v5/pc-v5"}
+        elif "category" in payload["schema"]["properties"]:
+            pref = dict(
+                apply_recommended_build=False, category=None, requirement="", clarification=""
+            )
+            value = {"model": "v5/pc-v5", "text": json.dumps(pref)}
+        else:
+            data = json.loads(payload["input"])
+            assert data["question"] == question
+            (source,) = data["evidence"]
+            assert "슬롯 1개" in source["text"]
+            answer = dict(
+                text="램 슬롯은 1개입니다.",
+                intent="chat",
+                grounding="documents",
+                citations=[source["chunk_key"]],
+                amount=None,
+            )
+            value = {"model": intent.REPLY_V12, "text": json.dumps(answer)}
+        output = {"target": "pc", "body": json.dumps({"text": json.dumps(value)})}
+        return json.dumps({"status": "COMPLETED", "output": output}).encode()
+
+    response.read.side_effect = complete
+    client = TestClient(create_app())
+    root = "/api/pc-consult/sessions"
+    session = client.post(root).json()["session_id"]
+    with caplog.at_level("INFO", logger=intent.__name__):
+        result = client.post(f"{root}/{session}/messages", json={"text": question})
+    assert result.is_success, result.text
+    assert [r.getMessage() for r in caplog.records if r.name == intent.__name__] == [
+        f"PC 상담 본문 수신 model={intent.REPLY_V12}"
+    ]
+    assert calls[0]["turns"] == [question]
+    assert [p.get("reply_run") for p in calls] == [None, None, intent.REPLY_V12]
+    body = result.json()
+    assert body["text"] == "램 슬롯은 1개입니다."
+    assert "Gen_4_Intel" in body["sources"][0]["url"]
+    assert body["messages"][-1]["sources"] == body["sources"]
+
+
+def test_serverless_rejects_unknown_writer_before_sending(serverless, monkeypatch):
+    connection, _ = serverless
+    monkeypatch.setenv("BUILDWISE_PC_REPLY_RUN", "v12/other")
+    with pytest.raises(llm.ModelError):
+        intent.generate(
+            {
+                "instructions": "",
+                "input": "{}",
+                "text": {"format": {"name": "consultation_reply", "schema": {}}},
+            }
+        )
+    connection.assert_not_called()
+
+
 @pytest.mark.parametrize(
     "failure", ["timeout", "redirect", "oversize", "wrong", "queued", "failed"]
 )
@@ -136,6 +251,7 @@ def local(monkeypatch, request):
     run = getattr(request, "param", RUN)
     monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", intent.LOCAL)
     monkeypatch.setenv("BUILDWISE_PC_EXPECTED_RUN", run)
+    monkeypatch.setenv("BUILDWISE_PC_REPLY_RUN", "")
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.setattr(advisor, "_request_openai", lambda *_: pytest.fail("external call"))
     monkeypatch.setattr(advisor, "_retrieve", lambda *_: ("keyword", []))

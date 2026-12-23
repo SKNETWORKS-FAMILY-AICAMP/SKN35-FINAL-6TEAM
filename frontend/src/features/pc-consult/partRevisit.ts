@@ -1,8 +1,31 @@
-import type { ConsultEvent, ConsultState } from "./state";
+import { categoryBudget, type ConsultEvent, type ConsultState } from "./state";
 import { hypothetical } from "./quoteIntake";
 import { CATEGORIES, CATEGORY_LABELS, won, type Category } from "./types";
 
 export const UPGRADE_NOTE = "현재 선택 부품보다 성능이 높은 후보";
+
+function quoteBalance(total: number, gap: number): string {
+  const label = `견적 합계는 ${won(total)}`;
+  if (gap === 0) return `${label}으로 예산에 딱 맞아요.`;
+  return gap > 0
+    ? `${label}, 잔액은 ${won(gap)}이에요.`
+    : `${label}으로 예산보다 ${won(-gap)} 초과했어요.`;
+}
+
+/** 시연용 견적은 서버 세션이 없으므로 화면에 표시한 견적 금액을 사용한다. */
+export function demoQuoteAnswer(state: ConsultState, message: string): string | null {
+  const quote = state.quotes.at(-1);
+  if (!state.survey || quote?.status !== "DRAFT" || state.quotePending || state.savePending)
+    return null;
+  const question = message.replace(/\s+/g, "");
+  if (
+    !/^(?:현재|지금)?(?:(?:견적(?:합계|금액)?|총액|합계|잔액|남은예산|잔여예산|예산잔액)[은는이가을를]?(?:얼마(?:야|예요|에요|죠|인가요)?|알려줘|알려주세요)|(?:예산[이가은는]?)?얼마나?남(?:았어|았어요|았지|았죠|았나요|아))[?？!.]*$/.test(
+      question,
+    )
+  )
+    return null;
+  return quoteBalance(quote.total_amount, state.survey.budget - quote.total_amount);
+}
 
 /** 이미 고른 부품을 다시 고르겠다는 말 한 마디. */
 export interface PartRevisit {
@@ -233,24 +256,33 @@ export function revisitMove(
   if (state.screen === "quote" || state.editingCategory) {
     if (upgrade && quote && state.survey) {
       if (!state.selected[category]) return stay("현재 견적에서 비교할 부품을 찾지 못했어요.");
-      if (state.editingCategory === category && state.conditions.note === UPGRADE_NOTE && !onBudget)
-        return stay("지금 상향 후보를 보고 있어요. 직접 고르기 전까지 견적은 그대로예요.");
-      if (state.editingCategory) events.push({ type: "CANCEL_EDIT", spoken: true });
-      events.push({ type: "EDIT_QUOTE", category, note: UPGRADE_NOTE, spoken: true });
+      const alreadyOpen =
+        state.editingCategory === category && state.conditions.note === UPGRADE_NOTE && !onBudget;
+      if (!alreadyOpen) {
+        if (state.editingCategory) events.push({ type: "CANCEL_EDIT", spoken: true });
+        events.push({ type: "EDIT_QUOTE", category, note: UPGRADE_NOTE, spoken: true });
+      }
       const gap = state.survey.budget - quote.total_amount;
-      const budget = gap >= 0 ? "견적 잔액 " + won(gap) : "예산 초과 " + won(-gap);
-      const more =
-        others.length && state.selected[others[0]]
-          ? " " + CATEGORY_LABELS[others[0]] + " 상향 후보도 따로 볼 수 있어요."
-          : "";
+      const limits: string[] = [];
+      // 같은 잔액을 두 번 지출하지 않도록 한 부품씩 교체하는 경우만 비교한다.
+      for (const role of [category, ...others]) {
+        const part = state.selected[role];
+        if (!part || !state.plan.steps.includes(role)) continue;
+        const line = quote.items?.find((i) => i.category === role && i.part_id === part.part_id);
+        if (!line || line.quantity !== 1 || line.unit_price <= 0) continue;
+        const available = Math.min(
+          line.unit_price + gap,
+          categoryBudget(state.survey, state.plan, state.selected, role),
+        );
+        if (available > 0) limits.push(`${CATEGORY_LABELS[role]} 최대 ${won(available)}`);
+      }
+      const comparison = limits.length ? ` 하나만 바꾸면 ${limits.join(" 또는 ")}까지예요.` : "";
+      const action = alreadyOpen
+        ? `지금 ${label} 상향 후보를 보고 있어요.`
+        : `${label} 상향 후보를 확인할게요.`;
       return {
         events,
-        reply:
-          budget +
-          " 기준으로 호환되는 " +
-          label +
-          " 상향 후보를 확인할게요. 선택 전까지 원래 견적을 유지해요." +
-          more,
+        reply: `${quoteBalance(quote.total_amount, gap)}${comparison} ${action} 선택 전까지 원래 견적을 유지해요.`,
       };
     }
     if (state.editingCategory !== category) {
