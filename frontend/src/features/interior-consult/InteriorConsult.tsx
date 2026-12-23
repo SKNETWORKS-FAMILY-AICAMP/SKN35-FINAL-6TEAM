@@ -60,6 +60,7 @@ import { cm, ROLE_LABELS, won, type Product, type Role } from "./types";
 import { useInteriorOffice } from "./useInteriorOffice";
 import "../pc-consult/consultationLayout.css";
 import "./interiorConsult.css";
+import "./stepStage.css";
 
 type Loaded = { products: Product[] } | { error: string };
 
