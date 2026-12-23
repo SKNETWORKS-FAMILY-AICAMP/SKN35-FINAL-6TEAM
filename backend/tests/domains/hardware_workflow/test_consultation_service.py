@@ -867,6 +867,29 @@ def test_local_total_does_not_intercept_other_requests(question):
     assert not service.quote_answers.only_progress(question)
 
 
+def test_v12_replacement_uses_current_prices_and_cap(shop, monkeypatch):
+    monkeypatch.setenv("BUILDWISE_PC_PROVIDER", intent.LOCAL)
+    monkeypatch.setenv("BUILDWISE_PC_EXPECTED_RUN", "v5/pc-v5")
+    monkeypatch.setenv("BUILDWISE_PC_REPLY_RUN", intent.REPLY_V12)
+    monkeypatch.setattr(intent, "predict", Mock(side_effect=AssertionError))
+    survey = {**SURVEY, "budget": 2_000_000}
+    data = service.chat("GPU를 90만 원짜리로 교체하면 얼마 남아요?", survey, BUILD, [])
+    assert "550,000원" in data["text"] and "250,000원" in data["text"]
+    assert "1,750,000원" in data["text"]
+    data = service.chat("GPU를 120만원으로 바꾸면 얼마 부족해요?", survey, BUILD, [])
+    assert "2,050,000원" in data["text"] and "50,000원이 부족" in data["text"]
+    data = service.chat("현재 견적 합계랑 남은 예산을 알려줘", survey, BUILD, [])
+    assert "1,200,000원" in data["text"] and "800,000원" in data["text"]
+    data = service.chat("GPU 교체 한도는 얼마야?", survey, {"gpu": 402}, [])
+    assert "아직 선택하지 않은" in data["text"]
+    data = service.chat("GPU나 CPU 교체 예산 한도는 얼마예요?", survey, BUILD, [])
+    assert "1,150,000원" in data["text"] and "CPU" in data["text"]
+    capped = {**survey, "_conditions": {"gpu_krw": 440_000}}
+    data = service.chat("그래픽카드 교체 한도는 얼마야?", capped, BUILD, [])
+    assert "440,000원" in data["text"] and "1,150,000원" not in data["text"]
+    assert "action" not in data and "_conditions" not in data
+
+
 def test_quoted_gpu_upgrade_keeps_configuration_and_checks_remaining_budget(shop):
     survey = {**SURVEY, "budget": 2_000_000}
     selected = dict(BUILD)
