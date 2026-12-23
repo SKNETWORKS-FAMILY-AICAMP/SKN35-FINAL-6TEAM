@@ -77,12 +77,74 @@ def test_draft_must_match_roles_and_exact_values():
     assert not facts.accepts("가상 책상은 162,800원이고 37,200원이 부족해요.")
 
 
+def test_recall_keeps_owned_and_wanted_furniture_separate():
+    question = "지금 방 크기랑 예산, 이미 갖고 있는 가구와 새로 살 가구를 다시 정리해줘."
+    facts = QuoteFacts.for_question(
+        question, quotes.QuoteRequest(True, 200000, ("desk",)), {}, ["침대"], room_mm=(3200, 4000)
+    )
+    prefix = "방 크기는 3200mm x 4000mm이며 현재 예산은 20만 원입니다. "
+    assert facts.accepts(prefix + "이미 침대를 갖고 있고 새로 구매할 가구는 책상입니다.")
+    assert facts.accepts(" ".join(facts.sentences()))
+    labeled = (
+        "방 크기는 가로 3200mm × 세로 4000mm이며, 예산은 200,000 원입니다. "
+        "이미 보유한 가구는 침대이고, 새로 살 가구는 책상입니다."
+    )
+    assert facts.accepts(labeled)
+    assert not facts.accepts(labeled.replace("4000mm", "4100mm"))
+    assert not facts.accepts(labeled.replace("3200mm", "3200cm"))
+    for draft in (
+        "이미 책상을 갖고 있고 새로 구매할 가구는 침대입니다.",
+        "보유 가구는 침대입니다.",
+        "이미 침대와 책상이 있고 새로 살 가구는 책상입니다.",
+        "보유 가구는 침대입니다. 새로 살 가구는 책상과 의자입니다.",
+        "보유 가구는 침대입니다. 책상은 사지 않습니다.",
+    ):
+        assert not facts.accepts(prefix + draft)
+    assert not facts.accepts(" ".join(facts.sentences()).replace("200,000", "500,000"))
+
+
+def test_recall_does_not_claim_unreported_ownership():
+    facts = QuoteFacts.for_question(
+        "지금까지 말한 방 크기와 현재 예산, 새로 살 가구를 다시 정리해줘.",
+        quotes.QuoteRequest(True, 400000, ("bed", "desk")),
+        {},
+        [],
+        room_mm=(3200, 4000),
+    )
+    summary = "방 크기는 가로 3200mm, 세로 4000mm이며 현재 예산은 400,000원입니다. "
+    assert facts.accepts(summary + "새로 살 가구는 침대와 책상입니다.")
+    assert not facts.accepts(summary + "새로 살 가구는 침대와 책상이며, 보유 가구는 없습니다.")
+    assert not facts.accepts(summary + "새로 살 가구는 책상입니다.")
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("배송비가 3만 원이면 예산 안에 들어?", ("배송비", 30000)),
+        ("설치비가 5만 원 더 붙어도 돼?", ("설치비", 50000)),
+        ("책상 가격이 20만 원이면 얼마 남지?", ("desk", 200000)),
+        ("소파 가격이 350,000원이라면?", ("sofa", 350000)),
+        ("배송비가 3만 원 맞나요?", None),
+        ("설치비는 얼마야?", None),
+        ("예산을 10만 원 줄여줘.", None),
+        ("예산은 20만원. 배송비 3만원은 확정인가요?", None),
+    ],
+)
+def test_cost_hypothesis_only_uses_a_conditional_amount(question, expected):
+    assert quotes.cost_hypothesis(question) == expected
+
+
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
         ("예산을 27만 원에서 21만 원으로 낮춰요.", 210000),
         ("예산을 3만 원만큼 줄여요.", 240000),
         ("상품 가격이 21만 원 맞나요?", 270000),
+        ("설치비가 5만 원 더 붙어도 돼?", 270000),
+        ("예산을 10만 원 줄이면 어때?", 270000),
+        ("예산을 10만 원 줄이지 마", 270000),
+        ("예산을 30만 원 줄여줘.", 270000),
+        ("예산을 3만 원 더 늘려줘", 300000),
     ],
 )
 def test_budget_correction_is_not_a_price_confirmation(text, expected):

@@ -450,7 +450,7 @@ PYTHONPATH=backend .venv/bin/python -B -m app.domains.interior.consultation cons
 ## 요청이 있을 때만 GPU 사용
 
 배포 링크 → EC2 백엔드와 기존 판매점 DB·RAG → RunPod Serverless 대기열 → GPU 한 대.
-PC는 V5 어댑터로 의도를 분류하고 Llama 3.1 8B 기본 모델로 구조화 답변을 생성합니다.
+PC는 같은 Llama 3.1 8B에서 V5가 의도·조건을 추출하고 V12가 고객에게 보일 상담 본문을 생성합니다. 기본 모델은 문서 필요 여부, 인용 선택과 설계 등 구조화 출력을 담당합니다. DB 조회, RAG 검색, 가격 계산, 인용 검증은 기존 백엔드가 처리합니다.
 가구는 별도 학습 없이 [Qwen3.5-9B Q4_K_M](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF)으로 의도를 분류하고 답변합니다.
 두 모델은 한 이미지에 담고 워커가 요청받은 모델만 처음에 로드합니다. 다음에 다른 모델을 쓰면 같은 워커에 추가로 로드합니다.
 맥북, SSH 터널, 기존 일반 Pod를 운영 중에 켜 둘 필요가 없습니다.
@@ -474,6 +474,21 @@ docker run --rm -i --network none --entrypoint python buildwise-inference:pc-v5-
 
 마지막 검사는 CPU로 PC 파일과 양쪽 한국어 토크나이저, 가구 모델 서버 로딩까지 확인합니다. CUDA 추론과 두 모델을 함께 올렸을 때의 VRAM은 실제 GPU에서 확인합니다.
 기존 맥북용 가구 4B 설정은 그대로 둡니다. 아래 운영용 변수는 맥북에 넣지 않습니다.
+
+### V12 상담 이미지 준비
+
+위 V5 로컬 이미지가 있으면 그 이미지에서 시작합니다. PC 의도 모델과 인테리어 모델은 유지합니다. 빌드에는 현재 추론 코드 두 파일과 검증한 V12 어댑터 두 파일만 추가합니다. 원본 ZIP은 수정하지 않습니다. 명령은 저장소 루트에서 실행합니다.
+
+```sh
+docker build --pull=false --platform linux/amd64 --network none \
+  --build-context pc=scripts/rag_ml/pc_intent \
+  --build-context reply=var/buildwise-pc/reply-v12/v12/adapter \
+  -f scripts/runpod/Dockerfile.v12 -t buildwise-inference:pc-v5-v12-qwen35-9b scripts/runpod
+docker run --rm -i --network none --entrypoint python buildwise-inference:pc-v5-v12-qwen35-9b \
+  -B -u - --require-v12 < scripts/runpod/check_image.py
+```
+
+CPU 검사는 어댑터 해시와 리비전, 실제 LoRA 가중치 장착, 활성 어댑터 전환과 복귀를 확인합니다. 전체 모델이 생성한 상담 내용이나 응답 시간은 CUDA에서 측정해야 합니다. 이 단계에는 이미지 푸시나 RunPod 호출이 없습니다.
 
 ### 유료 전환 전 준비와 설정
 
@@ -500,23 +515,26 @@ docker run --rm -i --network none --entrypoint python buildwise-inference:pc-v5-
 
 ### EC2에 연결하고 검증하기
 
-[배포 절차](scripts/deploy-ec2-ci.sh)는 `main`의 CI 통과를 확인합니다. [백엔드와 검색 색인](scripts/deploy-ec2.sh)이 반영된 뒤 EC2 전용 비밀 설정에 아래 여섯 항목을 함께 적용합니다. 빈 두 값은 해당 엔드포인트 ID와 그 엔드포인트만 호출 가능한 Restricted 키로 채웁니다. 소스나 프런트엔드에는 넣지 않습니다.
+[배포 절차](scripts/deploy-ec2-ci.sh)는 `main`의 CI 통과를 확인합니다. [백엔드와 검색 색인](scripts/deploy-ec2.sh)이 반영된 뒤, V12 비공개 이미지의 다이제스트를 기존 Serverless 엔드포인트에 지정하고 EC2 전용 비밀 설정에서 답변 버전을 활성화합니다. 이미 설정된 값은 유지하고 빈 두 값은 해당 엔드포인트 ID와 그 엔드포인트만 호출 가능한 Restricted 키로 채웁니다. 소스나 프런트엔드에는 넣지 않습니다.
 
 ```dotenv
 BUILDWISE_PC_PROVIDER=local-qlora
 BUILDWISE_PC_EXPECTED_RUN=v5/pc-v5
+BUILDWISE_PC_REPLY_RUN=v12/pc-v12
 BUILDWISE_INTERIOR_GENERATOR=local-base
 BUILDWISE_INTERIOR_MODEL=Qwen3.5-9B
 BUILDWISE_RUNPOD_ENDPOINT_ID=
 BUILDWISE_RUNPOD_INFERENCE_KEY=
 ```
 
-- 두 RunPod 변수가 모두 비어 있으면 기존 맥북의 루프백 서버를 사용합니다. 하나만 설정했거나 버전이 다르면 원격 추론을 차단합니다. 연결 장애 시 동일 작업을 자동 재전송하거나 외부 생성 API로 우회하지 않습니다.
+- `BUILDWISE_PC_EXPECTED_RUN`은 V5로 유지합니다. EC2의 `BUILDWISE_PC_REPLY_RUN`은 상담 본문에만 적용합니다. V12를 요청했는데 이전 워커가 V5 식별자를 돌려주면 응답을 거절합니다. 이전 경로로 복구하려면 먼저 EC2의 답변 변수를 해제하고 백엔드를 재시작한 뒤 필요하면 기존 이미지 다이제스트로 복원합니다.
+- 두 RunPod 변수가 모두 비어 있으면 같은 호스트의 루프백 서버를 사용합니다. 하나만 설정했거나 버전이 다르면 원격 추론을 차단합니다. 연결 장애 시 동일 작업을 자동 재전송하거나 외부 생성 API로 우회하지 않습니다.
 - [작업별 제한](https://docs.runpod.io/serverless/endpoints/send-requests)은 실행 180초, 대기 포함 수명 240초입니다. 동기 응답은 최대 235초 기다립니다. EC2 프록시와 상위 게이트웨이의 대기 시간은 한 턴의 전체 시간을 고려해 설정하고 실측합니다. 대기 시간이 짧아도 제출된 작업은 과금될 수 있습니다.
 - 기존 설정을 보관하고 백엔드 서비스를 재시작합니다. API 상태, DB, [EC2 검색 색인](docs/database/qdrant-ec2.md)을 먼저 확인합니다. 일반 상태 조회가 GPU를 켜지 않는지 확인합니다.
-- **유료 시험**은 가상 계정과 가상 질문으로 시작합니다. PC에서 “게임용 본체를 150만 원에 맞춰줘”, 인테리어에서 “방은 320×400cm이고 예산 50만원으로 침대랑 책상을 맞춰줘”를 보냅니다. PC 의도와 추천, 가구 단가·합계·출처를 확인하고 두 모델 동시 적재 시 VRAM, 첫 요청과 후속 요청 시간, 대기열 오류를 기록합니다.
-- 콘솔에서 처리 중·대기 중 작업이 사라진 뒤 워커가 0대로 돌아오는지 확인합니다. 한 번 더 요청해 다시 시작되는지 확인합니다. 종료 확인을 위해 모델을 호출하지 마세요.
-- 중단할 때는 먼저 신규 요청을 막고 EC2의 여섯 값을 이전 상태로 복원한 뒤 서비스를 재시작합니다. 대기열과 실행 중 작업을 확인하고 엔드포인트 최대 워커를 0으로 조정합니다. 키 노출이 의심되면 해당 키를 폐기합니다.
+- **유료 시험**은 승인 후 가상 계정으로 일반 상담 화면에서 진행합니다. `/?demo`와 서버가 직접 계산하는 단순 잔액 질문만으로는 V12 호출을 확인할 수 없습니다. 새 PC 상담에서 “ThinkPad T14 Gen 4 인텔 모델 RAM 슬롯은 몇 개예요?”를 묻고 제조사 출처와 답변을 대조합니다. 백엔드에서 `app.domains.hardware.pc_consultation.intent`의 INFO 로그를 켜면 `PC 상담 본문 수신 model=v12/pc-v12`로 모델을 확인할 수 있습니다. 이 기록은 버전과 JSON 형식 확인 시 남습니다. 인용 검증을 통과해 화면에 전달됐는지는 별도로 확인합니다.
+- 별도 상담에서 “게임용 본체를 150만 원에 맞춰줘”, 인테리어에서 “방은 320×400cm이고 예산 50만원으로 침대랑 책상을 맞춰줘”를 보냅니다. PC 의도와 추천, 가구 단가·합계·출처를 확인하고 두 모델 동시 적재 시 VRAM, 첫 요청과 후속 요청 시간, 대기열 오류를 기록합니다.
+- 콘솔에서 처리 중·대기 중 작업이 사라진 뒤 워커가 0대로 돌아오는지 확인합니다. 종료 확인을 위해 모델을 호출하지 마세요.
+- 중단할 때는 먼저 신규 요청을 막고 EC2의 변경한 설정을 이전 상태로 복원한 뒤 서비스를 재시작합니다. 대기열과 실행 중 작업을 확인하고 엔드포인트 최대 워커를 0으로 조정합니다. 키 노출이 의심되면 해당 키를 폐기합니다.
 
 아래 10~12단계는 기존 일반 Pod로 PC만 수동 시험할 때 사용합니다. Serverless 운영에서는 건너뜁니다.
 

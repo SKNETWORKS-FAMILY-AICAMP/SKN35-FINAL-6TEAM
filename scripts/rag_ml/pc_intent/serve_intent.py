@@ -2,8 +2,10 @@
 
 import argparse
 import json
+import os
 import re
 import sys
+from contextlib import contextmanager
 
 from run import (
     DATA,
@@ -21,6 +23,37 @@ from run import (
     valid,
 )
 from structured import classify, generate_object
+
+REPLY_V12 = "v12/pc-v12"
+REPLY_DIR = HERE.parents[2] / "var/buildwise-pc/reply-v12/v12/adapter"
+REPLY_FILES = {
+    "adapter_config.json": "fc2bb12ee2a6d23151b6dd9b69ad38af0783e052a031b5072f9bd7aa263da7b7",
+    "adapter_model.safetensors": "b40ab5beca22adc64ce1bf7eb67771eedb6738dadcd15a95a51a3e1f0f75fe97",
+}
+
+
+def verify_reply(folder, base, revision):
+    for name, checksum in REPLY_FILES.items():
+        if digest(folder / name) != checksum:
+            raise ValueError("V12 답변 어댑터 체크섬 불일치")
+    spec = json.loads((folder / "adapter_config.json").read_bytes())
+    if spec["base_model_name_or_path"] != base or spec["revision"] != revision:
+        raise ValueError("V12 기본 모델 또는 리비전 불일치")
+
+
+@contextmanager
+def reply_adapter(model):
+    # 한 워커는 한 번에 한 요청만 처리한다. 실패한 다음 요청에도 V5가 필요하다.
+    try:
+        model.set_adapter("reply_v12")
+        model.eval()
+        if model.active_adapters != ["reply_v12"]:
+            raise RuntimeError("V12 활성화 실패")
+        yield
+    finally:
+        model.set_adapter("default")
+        model.eval()
+
 
 # 초기 세 버전은 공통 검증만 사용한다. 이후 버전은 학습기의 검증 목록을 따른다.
 DATASETS = (
@@ -174,41 +207,81 @@ def main():
 def serve_model(dataset, run, checksum):
     """Start the loopback worker after local training or deployment verification."""
     from peft import PeftModel
-    from runtime import REV, encode_prompt, generate, load_model, load_tokenizer
+    from runtime import MODEL, REV, encode_prompt, generate, load_model, load_tokenizer
     from serve import serve_local
 
     identity = f"{dataset}/{run.name}"
+    writer = os.environ.get("BUILDWISE_PC_REPLY_RUN")
+    if writer:
+        if writer != REPLY_V12 or identity != "v5/pc-v5":
+            raise ValueError("V12는 PC V5 의도 모델과 함께 실행합니다.")
+        verify_reply(REPLY_DIR, MODEL, REV)
     tok = load_tokenizer()
     model = PeftModel.from_pretrained(
         load_model(), run / "adapter", is_trainable=False
     ).eval()
     if not model.active_adapters or model.get_model_status().merged_adapters:
         raise RuntimeError("PC 의도 어댑터를 활성화할 수 없습니다.")
+    if writer:
+        model.load_adapter(str(REPLY_DIR), adapter_name="reply_v12", is_trainable=False)
+        model.set_adapter("default")
+        model.eval()
 
     def reply(data):
         if not isinstance(data, dict):
             raise TypeError("잘못된 모델 요청")
         task = data.get("task", "plan")
         meta = {"model": identity, "adapter_sha256": checksum, "task": task}
+        requested = data.get("reply_run")
+        if "reply_run" in data and (
+            requested != REPLY_V12
+            or requested != writer
+            or task not in ("identity", "structured")
+        ):
+            raise ValueError("답변 모델 요청 불일치")
+        if requested:
+            meta.update(
+                model=writer, adapter_sha256=REPLY_FILES["adapter_model.safetensors"]
+            )
         if task == "identity":
             return dumps(
-                {"model": identity, "adapter_sha256": checksum, "revision": REV}
+                {
+                    "model": meta["model"],
+                    "adapter_sha256": meta["adapter_sha256"],
+                    "revision": REV,
+                }
             ), meta
         if task == "structured":
             # The intent adapter was trained on short Plan/Route JSON, not dialogue or ranking.
             prompt = structured_prompt(data)
             schema = data["schema"]
-            with model.disable_adapter():
+            if requested and set(schema.get("properties", {})) != {
+                "text",
+                "grounding",
+                "citations",
+                "intent",
+                "amount",
+            }:
+                raise ValueError("V12는 PC 상담 답변 전용입니다.")
+            with reply_adapter(model) if requested else model.disable_adapter():
                 if schema.get("properties"):
                     payload = json.loads(data["input"], object_pairs_hook=unique_fields)
-                    parsed = generate_object(model, tok, prompt, schema, payload)
+                    if requested and (
+                        not isinstance(payload, dict)
+                        or not isinstance(payload.get("question"), str)
+                        or not payload["question"].strip()
+                    ):
+                        raise ValueError("상담 질문 누락")
+                    parsed = generate_object(
+                        model, tok, prompt, schema, payload, reply_v12=bool(requested)
+                    )
                 else:
                     output = generate(model, tok, prompt, max_new_tokens=2048)
                     parsed = json.loads(output, object_pairs_hook=unique_fields)
             if not isinstance(parsed, dict):
                 raise ValueError("JSON 객체가 필요합니다.")
-            return dumps({"model": identity, "text": dumps(parsed)}), dict(
-                meta, active=[]
+            return dumps({"model": meta["model"], "text": dumps(parsed)}), dict(
+                meta, active=["reply_v12"] if requested else []
             )
         if task != "plan":
             raise ValueError("지원하지 않는 모델 작업")

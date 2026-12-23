@@ -46,6 +46,7 @@ const MATTRESS = 2200;
 export interface Needs {
   room: { width: number; depth: number } | null;
   budget: number | null;
+  budgetDelta?: number;
   passage: number | null;
   add: Role[];
   remove: Role[];
@@ -152,26 +153,55 @@ function readRoom(text: string, known: boolean, previous?: PreviousTurn): Needs[
 
 /** "1,200만", "30만 5천", "30만 5000원" */
 const TENS = String.raw`(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*만(?:\s*(\d(?:\.\d)?)\s*천|\s*(\d{1,4})(?=\s*원))?`;
-const TENS_FROM = new RegExp(String.raw`${TENS}\s*원?\s*(?:~|-|에서|부터)\s*(?=\d[\d,.]*\s*만)`);
+const MONEY = new RegExp(String.raw`(?:${TENS}\s*원?|(\d{1,3}(?:,\d{3})+|\d+)\s*(천\s*)?원)`, "g");
+const COST =
+  /(?:배송비|설치비|조립비|운송비|판매가|가격|상품가|물건값|잔액|차액)(?:은|는|이|가|을|를)?\s*$/;
+const LIMIT = /(?:예산|한도)(?:만|은|는|이|가|을|를)?\s*$/;
 
-function readBudget(text: string) {
-  // "20만~30만 원", "100만 원에서 80만 원으로" 는 뒤의 금액이다.
-  const from = TENS_FROM.exec(text);
-  const tens = new RegExp(TENS).exec(from ? text.slice(from.index + from[0].length) : text);
-  if (tens) {
-    const [, man, thousands, rest] = tens;
-    return Math.round(
-      Number(man.replaceAll(",", "")) * 10_000 + Number(thousands ?? 0) * 1000 + Number(rest ?? 0),
+function readBudget(text: string): Pick<Needs, "budget" | "budgetDelta"> {
+  const amounts = [...text.matchAll(MONEY)].filter((m) => !COST.test(text.slice(0, m.index)));
+  // 범위나 정정은 뒤의 금액을 쓰고, 여러 금액이 섞이면 명시한 예산을 우선한다.
+  const [first, second] = amounts;
+  const range =
+    second &&
+    /^\s*(?:~|-|에서|부터|말고|대신)\s*$/.test(
+      text.slice(first.index + first[0].length, second.index),
     );
+  const match = range ? second : (amounts.find((m) => LIMIT.test(text.slice(0, m.index))) ?? first);
+  if (!match) return { budget: null };
+  const [, man, thousands, rest, plain, thousandUnit] = match;
+  const amount = man
+    ? Math.round(
+        Number(man.replaceAll(",", "")) * 10_000 +
+          Number(thousands ?? 0) * 1000 +
+          Number(rest ?? 0),
+      )
+    : Number(plain.replaceAll(",", "")) * (thousandUnit ? 1000 : 1);
+  const suffix = text.slice(match.index + match[0].length).trimStart();
+  if (
+    !amount ||
+    amount > 10 ** 15 ||
+    /^(?:이?면|이라면|맞(?:죠|지|나요))/.test(suffix) ||
+    /^(?:으로|로|만큼|더|을|를)?\s*(?:줄이|낮추|깎으?|내리|올리|늘리|추가하)(?:면|지\s*(?:마|말|않))/.test(
+      suffix,
+    )
+  )
+    return { budget: null };
+  // "10만 원으로 줄여"는 새 총액, "10만 원 줄여"는 현재 예산에서 뺄 금액이다.
+  const change =
+    /^(?:만큼|을|를)?\s*(?:더\s*)?(줄여|줄이|낮춰|낮추|깎|내려|내리|올려|올리|늘려|늘리|추가)/.exec(
+      suffix,
+    );
+  if (change) {
+    return { budget: null, budgetDelta: /^(올|늘|추가)/.test(change[1]) ? amount : -amount };
   }
-  const plain = /(\d{1,3}(?:,\d{3})+|\d{5,9})\s*원/.exec(text);
-  return plain ? Number(plain[1].replaceAll(",", "")) : null;
+  return { budget: amount };
 }
 
 const JOINED = /^\s*(?:이?랑|[와과]|하고|및|그리고|[,·/])?\s*$/;
 /** 가구가 아니라 그 가구의 배치나 설치를 말한 것 */
 const ABOUT =
-  /^\s*(?:의\s*)?(?:설치|배송|조립|배치(?!하고\s*싶|할)|머리|문|서랍|앞|옆|뒤|위치|자리)/;
+  /^\s*(?:의\s*)?(?:가격|판매가|설치|배송|조립|배치(?!하고\s*싶|할)|머리|문|서랍|앞|옆|뒤|위치|자리)/;
 const LEAVE_OUT = /빼|제외|말고|없이|필요\s*없|필요하지\s*않|안\s*(?:사|살)|사지\s*않/;
 const OWNED = /이미|쓰던|쓰고\s*있|보유|가지고|갖고|집에\s*있|있(?:고|는데|어요|어서|습니다|음)/;
 /** "침대를 어디에 두면 좋을까요?" 처럼 묻기만 한 가구는 살 가구로 옮기지 않는다 */
@@ -253,7 +283,7 @@ export function parseNeeds(
   }
   return {
     room: readRoom(text.replace(FURNITURE_SIZE, "$1"), known, previous),
-    budget: readBudget(text),
+    ...readBudget(text),
     passage: passageMm && passageMm >= 300 && passageMm <= 1500 ? passageMm : null,
     ...wishes,
     ...(Object.keys(ownedSizes).length && { ownedSizes }),

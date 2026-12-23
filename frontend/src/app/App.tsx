@@ -1,15 +1,30 @@
 /* TailAdmin (MIT) sidebar grouping adapted within the existing shell; pc-consult/THIRD_PARTY_NOTICES.md. */
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  consultationApi,
+  customerChannel,
+  customerOwner,
   getCustomerSession,
   logoutCustomer,
   parseCustomerStorefront,
+  rememberTabOwner,
+  tabOwner,
   type CustomerSession,
   type CustomerStorefront,
 } from "../api/customerSession";
 import type { ConnectionState } from "../events/eventStream";
 import type { DisplayStatus, OfficeState } from "../features/office/officeState";
 import { StartScreen } from "../features/pc-consult/components/StartScreen";
+import { Modal } from "../features/pc-consult/components/ui";
 import { IntegratedWorkspace, LiveWorkspace } from "../features/pc-consult/IntegratedWorkspace";
 import { createCompanySource } from "../features/pc-consult/data/snapshotSource";
 import { DEFAULT_COMPANY_POLICIES } from "../features/pc-consult/data/companyPolicy";
@@ -22,6 +37,8 @@ import { mockIntervalFromSearch } from "./mockPace";
 import { useConsultation } from "./useConsultation";
 
 const SEARCH = new URLSearchParams(window.location.search);
+const ACCOUNT_CHANGED =
+  "다른 탭에서 다른 계정으로 로그인하여 기존 상담을 종료했습니다. 다시 로그인해 주세요.";
 /** ?demo 면 처음부터 스냅샷 시연 데이터로 상담합니다. 기본은 상담 서버(부품 DB)에 붙습니다. */
 const FORCE_DEMO = SEARCH.has("demo");
 const PACE_MS = mockIntervalFromSearch(window.location.search);
@@ -118,7 +135,10 @@ function Shell() {
   );
   const [customerMessage, setCustomerMessage] = useState("");
   const [logoutPending, setLogoutPending] = useState(false);
-  const [logoutError, setLogoutError] = useState("");
+  const [sessionError, setSessionError] = useState("");
+  const channelRef = useRef<BroadcastChannel | null>(null);
+  const sessionCheck = useRef<AbortController | null>(null);
+  const [verification, setVerification] = useState<"checking" | "failed" | null>(null);
   const [selectedCompany, setSelectedCompany] = useState<AdminDomain>(
     () => adminDomainFor(window.location.hash) ?? "pc",
   );
@@ -136,35 +156,6 @@ function Shell() {
   const interior =
     account === "personal" && (customerEntry?.storefront === "interior" || interiorExample);
   const personalLive = account === "personal" && !demo && !interior;
-  const live = useConsultation(
-    personalLive ? (customerEntry ? "required" : "guest") : null,
-    attempt,
-  );
-
-  useEffect(() => {
-    if (!restoringCustomer) return;
-    const controller = new AbortController();
-    const request = getCustomerSession(restoringCustomer, controller.signal);
-    void request
-      .then((session) => {
-        if (controller.signal.aborted) return;
-        if (session) {
-          setCustomerEntry({ storefront: restoringCustomer, session });
-          setAccount("personal");
-        } else {
-          setCustomerMessage("로그인이 만료되었습니다. 다시 로그인해 주세요.");
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          setCustomerMessage("로그인 상태를 확인할 수 없습니다. 다시 로그인해 주세요.");
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setRestoringCustomer(null);
-      });
-    return () => controller.abort();
-  }, [restoringCustomer]);
 
   useEffect(() => {
     const updateSection = () => {
@@ -185,49 +176,194 @@ function Shell() {
     [workspaceKey],
   );
   const resetAccount = useCallback(() => {
+    sessionCheck.current?.abort();
+    setVerification(null);
     setAccount(null);
     setInteriorExample(false);
     setCustomerEntry(null);
-    setLogoutError("");
+    setRestoringCustomer(null);
+    setSessionError("");
     setStatus(null);
     setDemoRun((run) => run + 1);
     setDemo(FORCE_DEMO);
     setMobileMenu(false);
   }, []);
-  function navigateCustomer(
-    next: CustomerStorefront | null,
-    section: "#workspace" | "#login",
-    example = false,
-  ) {
-    const url = new URL(window.location.href);
-    if (example) url.searchParams.set("example", "");
-    else url.searchParams.delete("example");
-    if (next) url.searchParams.set("storefront", next);
-    else url.searchParams.delete("storefront");
-    url.hash = section;
-    window.history.replaceState(window.history.state, "", url);
-    setActiveSection(section);
-  }
-  function showCustomerLogin(store: CustomerStorefront, message = "") {
-    resetAccount();
-    setCustomerMessage(message);
-    navigateCustomer(store, "#login");
-  }
+  const navigateCustomer = useCallback(
+    (next: CustomerStorefront | null, section: "#workspace" | "#login", example = false) => {
+      const url = new URL(window.location.href);
+      if (example) url.searchParams.set("example", "");
+      else url.searchParams.delete("example");
+      if (next) url.searchParams.set("storefront", next);
+      else url.searchParams.delete("storefront");
+      url.hash = section;
+      window.history.replaceState(window.history.state, "", url);
+      setActiveSection(section);
+    },
+    [],
+  );
+  const showCustomerLogin = useCallback(
+    (store: CustomerStorefront, message = "") => {
+      resetAccount();
+      setCustomerMessage(message);
+      if (!adminDomainFor(window.location.hash)) navigateCustomer(store, "#login");
+    },
+    [resetAccount, navigateCustomer],
+  );
+  const expireCustomer = useCallback(() => {
+    if (!customerEntry) return;
+    showCustomerLogin(
+      customerEntry.storefront,
+      customerEntry.storefront === "interior"
+        ? "로그인이 만료되었습니다. 다시 로그인하면 이어서 볼 수 있습니다."
+        : "로그인이 만료되었습니다. 다시 로그인해 주세요.",
+    );
+  }, [customerEntry, showCustomerLogin]);
+
+  useEffect(() => {
+    if (!restoringCustomer) return;
+    const controller = new AbortController();
+    sessionCheck.current = controller;
+    void getCustomerSession(restoringCustomer, controller.signal)
+      .then((session) => {
+        if (controller.signal.aborted) return;
+        if (!session) {
+          setCustomerMessage("로그인이 만료되었습니다. 다시 로그인해 주세요.");
+        } else {
+          // 쿠키는 탭끼리 공유되므로 새로고침 때 기존 탭의 계정을 바꾸지 않는다.
+          const previous = tabOwner(restoringCustomer);
+          if (previous && previous !== customerOwner(session)) {
+            return showCustomerLogin(restoringCustomer, ACCOUNT_CHANGED);
+          }
+          rememberTabOwner(restoringCustomer, session);
+          setCustomerEntry({ storefront: restoringCustomer, session });
+          setAccount("personal");
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setCustomerMessage("로그인 상태를 확인할 수 없습니다. 다시 로그인해 주세요.");
+        }
+      })
+      .finally(() => {
+        if (sessionCheck.current === controller) sessionCheck.current = null;
+        if (!controller.signal.aborted) setRestoringCustomer(null);
+      });
+    return () => controller.abort();
+  }, [restoringCustomer, showCustomerLogin]);
+
+  // 음성 명령이나 이미 열린 결제 창에서도 확인 중인 계정으로 요청을 보내지 않는다.
+  useLayoutEffect(() => {
+    if (!customerEntry) return;
+    const block = {
+      onRequest() {
+        if (sessionCheck.current || verification) {
+          throw new Error("로그인 상태를 확인한 후 다시 시도해 주세요.");
+        }
+      },
+    };
+    consultationApi.use(block);
+    return () => consultationApi.eject(block);
+  }, [customerEntry, verification]);
+
+  const checkCustomer = useCallback(
+    async (status?: 401 | 404) => {
+      if (!customerEntry) return;
+      if (status === 401) return expireCustomer();
+      // PC 상담만 만료된 경우에도 404가 오므로 고객 세션을 따로 확인한다.
+      if (sessionCheck.current && status !== 404) return;
+      sessionCheck.current?.abort();
+      const controller = new AbortController();
+      sessionCheck.current = controller;
+      setVerification("checking");
+      const { storefront, session } = customerEntry;
+      try {
+        const current = await getCustomerSession(storefront, controller.signal);
+        if (controller.signal.aborted) return;
+        if (!current) return expireCustomer();
+        if (customerOwner(current) !== customerOwner(session)) {
+          return showCustomerLogin(storefront, ACCOUNT_CHANGED);
+        }
+        setVerification(null);
+      } catch {
+        if (!controller.signal.aborted) setVerification("failed");
+      } finally {
+        if (sessionCheck.current === controller) sessionCheck.current = null;
+      }
+    },
+    [customerEntry, expireCustomer, showCustomerLogin],
+  );
+  const live = useConsultation(
+    personalLive ? (customerEntry ? "required" : "guest") : null,
+    attempt,
+    checkCustomer,
+  );
+
+  const sessionStore = customerEntry?.storefront ?? restoringCustomer;
+  useEffect(() => {
+    if (!sessionStore) return;
+    const channel = customerChannel(sessionStore);
+    channelRef.current = channel;
+    if (channel) {
+      channel.onmessage = ({ data }) => {
+        if (data?.type === "login" && typeof data.owner === "string") {
+          if (!customerEntry || data.owner !== customerOwner(customerEntry.session)) {
+            showCustomerLogin(sessionStore, ACCOUNT_CHANGED);
+          }
+          return;
+        }
+        if (data !== "logout") return;
+        rememberTabOwner(sessionStore, null);
+        if (sessionStore === "interior") clearDraft();
+        showCustomerLogin(sessionStore, "다른 탭에서 로그아웃했습니다.");
+      };
+    }
+    const onReturn = (event: Event) => {
+      if (document.hidden || event.type === "blur") {
+        // 다시 돌아오기 전에 시작한 조회 결과로 새 계정의 잠금을 풀지 않는다.
+        if (customerEntry) {
+          sessionCheck.current?.abort();
+          sessionCheck.current = null;
+        }
+      } else {
+        void checkCustomer();
+      }
+    };
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("blur", onReturn);
+    window.addEventListener("focus", onReturn);
+    return () => {
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("blur", onReturn);
+      window.removeEventListener("focus", onReturn);
+      channel?.close();
+      channelRef.current = null;
+      sessionCheck.current?.abort();
+      sessionCheck.current = null;
+    };
+  }, [sessionStore, customerEntry, checkCustomer, showCustomerLogin]);
+
   async function logout() {
-    if (interior) clearDraft();
     if (interiorExample) {
+      clearDraft();
       showCustomerLogin("interior");
       return;
     }
     if (customerEntry) {
-      if (logoutPending) return;
+      if (logoutPending || sessionCheck.current || verification) return;
+      const channel = channelRef.current;
       setLogoutPending(true);
-      setLogoutError("");
+      setSessionError("");
       try {
         await logoutCustomer(customerEntry.storefront);
+        if (channel !== channelRef.current) return;
+        rememberTabOwner(customerEntry.storefront, null);
+        if (interior) clearDraft();
+        channel?.postMessage("logout");
         showCustomerLogin(customerEntry.storefront);
       } catch {
-        setLogoutError("로그아웃에 실패했습니다. 잠시 후 다시 시도해 주세요.");
+        if (channel === channelRef.current) {
+          setSessionError("로그아웃에 실패했습니다. 잠시 후 다시 시도해 주세요.");
+        }
       } finally {
         setLogoutPending(false);
       }
@@ -236,15 +372,6 @@ function Shell() {
     resetAccount();
     window.location.hash = "login";
   }
-  const expireInterior = useCallback(() => {
-    resetAccount();
-    setCustomerMessage("로그인이 만료되었습니다. 다시 로그인하면 이어서 볼 수 있습니다.");
-    const url = new URL(window.location.href);
-    url.searchParams.set("storefront", "interior");
-    url.hash = "#login";
-    window.history.replaceState(window.history.state, "", url);
-    setActiveSection("#login");
-  }, [resetAccount]);
   // 기업을 바꾸거나 다시 보기를 누른 직후에는 이전 화면의 상태를 보이지 않습니다.
   const shown = status?.key === workspaceKey ? status : null;
   const connection: { label: string; state: ConnectionState | "demo" } = interior
@@ -353,7 +480,7 @@ function Shell() {
     );
   }
 
-  return (
+  const workspace = (
     <div className={`app-shell${account === "personal" ? " app-shell-personal" : ""}`}>
       <aside className={`app-rail${mobileMenu ? " rail-expanded" : ""}`} aria-label="화면 이동">
         <a className="brand" href="#workspace" aria-label="BUILDWISE 사무실로 가기">
@@ -453,7 +580,7 @@ function Shell() {
             </label>
           )}
         </header>
-        {logoutError && <p role="alert">{logoutError}</p>}
+        {sessionError && <p role="alert">{sessionError}</p>}
         {interior ? (
           <Suspense
             fallback={
@@ -466,13 +593,9 @@ function Shell() {
               key={workspaceKey}
               source={customerEntry ? apiSource : snapshotSource}
               companyName={customerEntry?.session.company_name ?? "예시 가구점"}
-              owner={
-                customerEntry
-                  ? `${customerEntry.session.company_id}:${customerEntry.session.login_id}`
-                  : "example"
-              }
+              owner={customerEntry ? customerOwner(customerEntry.session) : "example"}
               onOffice={showOfficeStatus}
-              onExpired={expireInterior}
+              onExpired={expireCustomer}
             />
           </Suspense>
         ) : demo ? (
@@ -536,6 +659,32 @@ function Shell() {
         </footer>
       </main>
     </div>
+  );
+  const notice =
+    verification === "checking" ? (
+      <span role="status">로그인 상태를 확인하고 있습니다.</span>
+    ) : (
+      <>
+        <span role="alert">로그인 상태를 확인할 수 없습니다.</span>
+        <button type="button" onClick={() => void checkCustomer()}>
+          다시 확인
+        </button>
+      </>
+    );
+  return (
+    <>
+      {verification &&
+        (document.querySelector("dialog[open]:modal") ? (
+          <Modal title="로그인 상태 확인">
+            <div className="customer-verification">{notice}</div>
+          </Modal>
+        ) : (
+          <div className="customer-verification">{notice}</div>
+        ))}
+      <fieldset disabled={!!verification} style={{ display: "contents" }}>
+        {workspace}
+      </fieldset>
+    </>
   );
 }
 

@@ -833,6 +833,148 @@ def test_unranked_first_page_searches_remaining_candidates_for_a_grounded_pick(s
     assert any(c["code"] == "DESIGN_RANK" and c["sources"] for c in first["validation"]["checks"])
 
 
+def test_local_quote_totals_use_catalog_and_skip_model(shop, monkeypatch):
+    monkeypatch.setenv("BUILDWISE_PC_PROVIDER", intent.LOCAL)
+    monkeypatch.setattr(intent, "_worker", lambda *a, **kw: pytest.fail("GPU 호출"))
+    monkeypatch.setattr(service.advisor, "advise", lambda *a: pytest.fail("생성 모델 호출"))
+    survey = {**SURVEY, "budget": 2_000_000}
+    history = [{"role": "user", "text": "90만 원 남았죠?"}]
+    result = service.chat("남은 예산 얼마예요?", survey, BUILD, history)
+    assert result == {
+        "text": "현재 견적 합계는 1,200,000원이에요. 800,000원이 남아요.",
+        "sources": [],
+    }
+    assert "딱 맞아요" in service.chat("현재 견적 얼마예요?", SURVEY, BUILD, [])["text"]
+    over = service.chat("예산 얼마 남았어?", {**SURVEY, "budget": 1_199_999}, BUILD, [])
+    assert "1원이 부족해요" in over["text"]
+    partial = service.chat("선택한 부품 합계 알려줘", survey, {"gpu": 402}, [])
+    assert "소계는 350,000원" in partial["text"] and "1,650,000원이 남아요" in partial["text"]
+    assert "아직 선택한" in service.chat("잔액은 얼마야?", survey, {}, [])["text"]
+    with pytest.raises(InputError):
+        service.chat("합계 알려줘", survey, {"gpu": 101}, [])
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "총예산 얼마야?",
+        "GPU 바꾸면 얼마 남아?",
+        "견적 합계 알려줘 그리고 CPU 바꿔 줘",
+        "남은 예산으로 GPU 추천해 줘",
+    ],
+)
+def test_local_total_does_not_intercept_other_requests(question):
+    assert not service.quote_answers.only_progress(question)
+
+
+def test_quoted_gpu_upgrade_keeps_configuration_and_checks_remaining_budget(shop):
+    survey = {**SURVEY, "budget": 2_000_000}
+    selected = dict(BUILD)
+    request = dict(
+        survey=survey,
+        category="gpu",
+        selected=selected,
+        budget=1_250_000,
+        note="현재 선택 부품보다 성능이 높은 후보",
+    )
+    result = service.candidates(request, gpu_target=1)
+    assert [r["part"]["part_id"] for r in result["passed"]] == [403]
+    assert result["passed"][0]["recommended"]
+    assert selected == BUILD and survey["budget"] == 2_000_000
+    # 현재 카드 35만 원보다 비싼 동급 카드와 케이스에 맞지 않는 카드도 제외한다.
+    result = service.candidates({**request, "budget": 440_000})
+    assert not result["passed"] and "기존 견적을 유지" in result["criteria"][0]
+    assert not service.candidates({**request, "survey": SURVEY})["passed"]
+    limited = {**survey, "_conditions": {"gpu_krw": 440_000}}
+    assert not service.candidates({**request, "survey": limited})["passed"]
+    with pytest.raises(InputError, match="비교할"):
+        service.candidates({**request, "selected": {}})
+
+
+def test_upgrade_lookup_preserves_api_draft_until_selection(shop, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    for record in shop.compatibility:
+        record["source_url"] = "https://example.test/fixture-qvl"
+    client = TestClient(create_app())
+    url = "/api/pc-consult/sessions"
+    url += "/" + client.post(url).json()["session_id"]
+    survey = {k: v for k, v in SURVEY.items() if not k.startswith("_")}
+    survey.update(budget=2_000_000, problemNote="")
+    assert client.post(url + "/plan", json={"survey": survey}).status_code == 200
+    first = dict(survey=survey, selected=BUILD, version=1)
+    draft = client.post(url + "/quotes", json=first).json()
+    assert draft["total_amount"] == 1_200_000
+    with monkeypatch.context() as local:
+        local.setenv("BUILDWISE_PC_PROVIDER", intent.LOCAL)
+        local.setattr(intent, "_worker", lambda *a, **kw: pytest.fail("GPU 호출"))
+        reply = client.post(
+            url + "/messages", json={"text": "예산 얼마 남았어?", "selected": BUILD}
+        )
+        assert reply.status_code == 200, reply.text
+        assert "800,000원이 남아요" in reply.json()["messages"][-1]["content"]
+        assert not reply.json().get("action")
+        assert client.post(url + "/quotes", json=first).json() == draft
+    query = dict(
+        survey=survey,
+        selected=BUILD,
+        category="gpu",
+        budget=1_150_000,
+        note="현재 선택 부품보다 성능이 높은 후보",
+    )
+    response = client.post(url + "/candidates", json=query)
+    assert response.status_code == 200, response.text
+    offered = response.json()["passed"]
+    assert [c["part"]["part_id"] for c in offered] == [403]
+    assert client.post(url + "/quotes", json=first).json() == draft
+    updated = dict(survey=survey, selected={**BUILD, "gpu": 403}, version=2)
+    revised = client.post(url + "/quotes", json=updated).json()
+    assert revised["version"] == 2 and revised["status"] == "DRAFT"
+    assert revised["total_amount"] == 850_000 + offered[0]["part"]["current_price"]
+
+
+def test_quoted_cpu_upgrade_requires_improvement_against_current_cpu(shop, monkeypatch):
+    generate = designer.generate
+
+    def compare(schema, instruction, data):
+        if schema is not designer.Assessments:
+            return generate(schema, instruction, data)
+        assert data["replacement"] and data["role"] == "cpu"
+        original = data["original"]["specs"]["tier"]
+        assert original == 1
+        return schema(
+            decisions=[
+                designer.Assessment(
+                    index=i,
+                    suitable=True,
+                    improves=row["specs"]["tier"] > original,
+                    reason="가상 CPU 측정 등급 비교",
+                    spec_fields=["tier"],
+                    citations=[],
+                )
+                for i, row in data["candidates"]
+            ]
+        )
+
+    monkeypatch.setattr(designer, "generate", compare)
+    request = dict(
+        survey={**SURVEY, "budget": 2_000_000},
+        category="cpu",
+        selected=dict(BUILD),
+        budget=980_000,
+        note="현재 선택 부품보다 성능이 높은 후보",
+    )
+    # CPU를 바꾸면 기존 메모리의 제조사 호환 목록도 다시 확인해야 한다.
+    assert not service.candidates(request)["passed"]
+    for record in shop.compatibility:
+        record["source_url"] = "https://example.test/fixture-qvl"
+    result = service.candidates(request)
+    assert [r["part"]["part_id"] for r in result["passed"]] == [102], result["criteria"]
+    assert not service.candidates({**request, "budget": 244_999})["passed"]
+
+
 def test_upgrade_requires_measured_improvement_and_compatible_fit(shop):
     owned = {k: {"part_id": v} for k, v in {**BUILD, "gpu": 402}.items()}
     survey = {**SURVEY, "mode": "replacement", "owned": owned, "problems": ["gaming"]}

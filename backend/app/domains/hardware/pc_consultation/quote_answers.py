@@ -251,6 +251,31 @@ def asks_for_progress(question: str) -> bool:
     return bool(_PROGRESS.search("".join(question.split())))
 
 
+def only_progress(question: str) -> bool:
+    """견적 조회 한 가지에만 즉답한다. 가정·부품 변경·복합 요청은 상담으로 보낸다."""
+    return bool(
+        re.fullmatch(
+            r"(?:지금까지|지금|현재|이번)?(?:선택한부품|고른부품|이구성|이견적)?"
+            r"(?:(?:견적(?:금액)?|총액|합계|소계|총금액|잔액|남은예산|잔여예산|예산잔액)"
+            r"[이가은는을를]?(?:총?얼마(?:야|예요|에요|인가요|죠|인지알려줘)?|알려줘|알려주세요|보여줘)"
+            r"|(?:예산[이가은는]?)?얼마나?남(?:았어|았나요|았어요|았지|았죠|았을까|아))"
+            r"[?？!.]*",
+            "".join(question.split()),
+        )
+    )
+
+
+def progress_answer(summary: dict) -> str:
+    total, gap = summary["subtotal_krw"], summary["remaining_krw"]
+    if not summary["items"]:
+        return f"아직 선택한 구매 부품이 없어요. 현재 예산은 {gap:,}원입니다."
+    label = "지금까지 선택한 부품의 소계" if summary["missing"] else "현재 견적 합계"
+    if gap == 0:
+        return f"{label}는 {total:,}원으로 예산에 딱 맞아요."
+    difference = f"{gap:,}원이 남아요." if gap > 0 else f"{-gap:,}원이 부족해요."
+    return f"{label}는 {total:,}원이에요. {difference}"
+
+
 def survey_answer(question, total, history, *, note=""):
     """The preview has no selected items or payment record to total."""
     text = "".join(question.split())
