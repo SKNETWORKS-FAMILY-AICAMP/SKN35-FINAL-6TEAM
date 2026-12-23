@@ -1299,9 +1299,30 @@ def _candidate_step(survey, shortlists):
     return latest.get("category") if latest.get("shown") else None
 
 
+def _quote_progress(survey, selected):
+    survey = cooling.resolve(survey, selected, _read)
+    roles, _ = flow.steps(survey)
+    ids, buy = _ids(survey, selected)
+    rows = _resolve(_read(part_ids=ids.values()), ids) if ids else {}
+    return quote_answers.progress(
+        survey["budget"],
+        _purchase_items(survey, rows, buy),
+        [role for role in roles if role not in buy],
+    )
+
+
 def chat(question, survey, selected, history, shortlists=None, *, store_policy=None, previous=None):
     if not isinstance(question, str) or not question.strip():
         raise InputError("상담 질문을 입력해 주세요.")
+    if (
+        survey
+        and not survey.get("_preview")
+        and store_policy is None
+        and quote_answers.only_progress(question)
+        and advisor.provider() == intent.LOCAL
+    ):
+        summary = _quote_progress(survey, selected)
+        return {"text": quote_answers.progress_answer(summary), "sources": []}
     hint = None
     if store_policy is None and not advisor.seller_topic(question):
         selecting = _candidate_step(survey, shortlists) is not None
@@ -1466,15 +1487,7 @@ def _chat(question, survey, selected, history, shortlists, store_policy, hint, s
         if preview:
             context["quote_progress"] = {"survey_only": True}
         else:
-            survey = cooling.resolve(survey, selected, _read)
-            roles, _ = flow.steps(survey)
-            ids, buy = _ids(survey, selected)
-            rows = _resolve(_read(part_ids=ids.values()), ids) if ids else {}
-            context["quote_progress"] = quote_answers.progress(
-                survey["budget"],
-                _purchase_items(survey, rows, buy),
-                [role for role in roles if role not in buy],
-            )
+            context["quote_progress"] = _quote_progress(survey, selected)
         return advisor.advise(question, context, history)
     if filters:
         context["preference_filter"] = filters

@@ -19,130 +19,130 @@
       "id": "unit-all-catalog-domain-002",
       "label": "카탈로그·도메인 규칙",
       "targetRoot": "project",
-      "testPath": "backend/tests/test_catalog_and_domain.py",
+      "testPath": "backend/tests/domains/test_catalog_and_domain.py",
       "requirementId": "ALL",
       "subject": "catalog-domain",
       "sequence": "002",
       "requiredProjectPaths": [
         "backend/pyproject.toml",
-        "backend/tests/test_catalog_and_domain.py"
+        "backend/tests/domains/test_catalog_and_domain.py"
       ]
     },
     {
       "id": "unit-all-hardware-assembly-003",
       "label": "하드웨어 조립 규칙",
       "targetRoot": "project",
-      "testPath": "backend/tests/hardware_data/test_assembly.py",
+      "testPath": "backend/tests/domains/hardware_data/test_assembly.py",
       "requirementId": "ALL",
       "subject": "hardware-assembly",
       "sequence": "003",
       "requiredProjectPaths": [
         "backend/pyproject.toml",
-        "backend/tests/hardware_data/test_assembly.py"
+        "backend/tests/domains/hardware_data/test_assembly.py"
       ]
     },
     {
       "id": "unit-all-layout-settings-004",
       "label": "레이아웃·설정 규칙",
       "targetRoot": "project",
-      "testPath": "backend/tests/hardware_data/test_layout_and_settings.py",
+      "testPath": "backend/tests/domains/hardware_data/test_layout_and_settings.py",
       "requirementId": "ALL",
       "subject": "layout-settings",
       "sequence": "004",
       "requiredProjectPaths": [
         "backend/pyproject.toml",
-        "backend/tests/hardware_data/test_layout_and_settings.py"
+        "backend/tests/domains/hardware_data/test_layout_and_settings.py"
       ]
     },
     {
       "id": "unit-all-paid-quotes-005",
       "label": "유료 견적 저장 규칙",
       "targetRoot": "project",
-      "testPath": "backend/tests/hardware_data/test_paid_quotes.py",
+      "testPath": "backend/tests/domains/hardware_data/test_paid_quotes.py",
       "requirementId": "ALL",
       "subject": "paid-quotes",
       "sequence": "005",
       "requiredProjectPaths": [
         "backend/pyproject.toml",
-        "backend/tests/hardware_data/test_paid_quotes.py"
+        "backend/tests/domains/hardware_data/test_paid_quotes.py"
       ]
     },
     {
       "id": "unit-all-hardware-pipeline-006",
       "label": "하드웨어 데이터 파이프라인",
       "targetRoot": "project",
-      "testPath": "backend/tests/hardware_data/test_pipeline.py",
+      "testPath": "backend/tests/domains/hardware_data/test_pipeline.py",
       "requirementId": "ALL",
       "subject": "hardware-pipeline",
       "sequence": "006",
       "requiredProjectPaths": [
         "backend/pyproject.toml",
-        "backend/tests/hardware_data/test_pipeline.py"
+        "backend/tests/domains/hardware_data/test_pipeline.py"
       ]
     },
     {
       "id": "unit-all-hardware-workflow-adapters-007",
       "label": "하드웨어 워크플로 어댑터",
       "targetRoot": "project",
-      "testPath": "backend/tests/hardware_workflow/test_adapters.py",
+      "testPath": "backend/tests/domains/hardware_workflow/test_adapters.py",
       "requirementId": "ALL",
       "subject": "hardware-workflow-adapters",
       "sequence": "007",
       "requiredProjectPaths": [
         "backend/pyproject.toml",
-        "backend/tests/hardware_workflow/test_adapters.py"
+        "backend/tests/domains/hardware_workflow/test_adapters.py"
       ]
     },
     {
       "id": "unit-all-hardware-workflow-design-008",
       "label": "하드웨어 워크플로 설계",
       "targetRoot": "project",
-      "testPath": "backend/tests/hardware_workflow/test_design.py",
+      "testPath": "backend/tests/domains/hardware_workflow/test_design.py",
       "requirementId": "ALL",
       "subject": "hardware-workflow-design",
       "sequence": "008",
       "requiredProjectPaths": [
         "backend/pyproject.toml",
-        "backend/tests/hardware_workflow/test_design.py"
+        "backend/tests/domains/hardware_workflow/test_design.py"
       ]
     },
     {
       "id": "unit-all-rag-loader-009",
       "label": "RAG 로더",
       "targetRoot": "project",
-      "testPath": "backend/tests/rag/test_loader.py",
+      "testPath": "backend/tests/rag_agent/test_loader.py",
       "requirementId": "ALL",
       "subject": "rag-loader",
       "sequence": "009",
       "requiredProjectPaths": [
         "backend/pyproject.toml",
-        "backend/tests/rag/test_loader.py"
+        "backend/tests/rag_agent/test_loader.py"
       ]
     },
     {
       "id": "unit-all-rag-mappings-010",
       "label": "RAG 매핑",
       "targetRoot": "project",
-      "testPath": "backend/tests/rag/test_mappings.py",
+      "testPath": "backend/tests/rag_agent/test_mappings.py",
       "requirementId": "ALL",
       "subject": "rag-mappings",
       "sequence": "010",
       "requiredProjectPaths": [
         "backend/pyproject.toml",
-        "backend/tests/rag/test_mappings.py"
+        "backend/tests/rag_agent/test_mappings.py"
       ]
     },
     {
       "id": "unit-all-rag-search-011",
       "label": "RAG 검색",
       "targetRoot": "project",
-      "testPath": "backend/tests/rag/test_search.py",
+      "testPath": "backend/tests/rag_agent/test_search.py",
       "requirementId": "ALL",
       "subject": "rag-search",
       "sequence": "011",
       "requiredProjectPaths": [
         "backend/pyproject.toml",
-        "backend/tests/rag/test_search.py"
+        "backend/tests/rag_agent/test_search.py"
       ]
     },
     {
@@ -158,43 +158,393 @@
         "backend/tests/unit/discover.py",
         "backend/tests/unit/harness/test_route_discovery.py"
       ]
+    },
+    {
+      "id": "unit-all-account-rules-013",
+      "label": "인증 입력·세션·계정 변경 규칙",
+      "targetRoot": "project",
+      "testPath": "backend/tests/unit/auth/test_account_rules.py",
+      "requirementId": "ALL",
+      "subject": "account-rules",
+      "sequence": "013",
+      "requiredProjectPaths": [
+        "backend/tests/unit/auth/test_account_rules.py"
+      ]
+    },
+    {
+      "id": "unit-all-inventory-contract-014",
+      "label": "관리자 재고 입력 계약",
+      "targetRoot": "project",
+      "testPath": "backend/tests/domains/hardware_workflow/test_pc_inventory_contract.py",
+      "requirementId": "ALL",
+      "subject": "inventory-contract",
+      "sequence": "014",
+      "requiredProjectPaths": [
+        "backend/tests/domains/hardware_workflow/test_pc_inventory_contract.py"
+      ]
+    },
+    {
+      "id": "unit-all-domain-connections-015",
+      "label": "도메인별 연결 대상 선택 (실접속 아님)",
+      "targetRoot": "project",
+      "testPath": "backend/tests/unit/auth/test_domain_connections.py",
+      "requirementId": "ALL",
+      "subject": "domain-connections",
+      "sequence": "015",
+      "requiredProjectPaths": [
+        "backend/tests/unit/auth/test_domain_connections.py"
+      ]
+    },
+    {
+      "id": "unit-all-connection-pool-016",
+      "label": "DB 연결 풀의 대여·반납·끊긴 연결 처리",
+      "targetRoot": "project",
+      "testPath": "backend/tests/domains/db/test_connection_pool.py",
+      "requirementId": "ALL",
+      "subject": "connection-pool",
+      "sequence": "016",
+      "requiredProjectPaths": [
+        "backend/tests/domains/db/test_connection_pool.py"
+      ]
+    },
+    {
+      "id": "unit-all-cooling-rules-017",
+      "label": "쿨러 열성능 근거의 적용 범위",
+      "targetRoot": "project",
+      "testPath": "backend/tests/domains/hardware_workflow/test_consultation_cooling_documents.py",
+      "requirementId": "ALL",
+      "subject": "cooling-rules",
+      "sequence": "017",
+      "requiredProjectPaths": [
+        "backend/tests/domains/hardware_workflow/test_consultation_cooling_documents.py"
+      ]
+    },
+    {
+      "id": "unit-all-fit-rules-018",
+      "label": "카탈로그 치수·저장장치 호환 판정",
+      "targetRoot": "project",
+      "testPath": "backend/tests/domains/hardware_workflow/test_consultation_fit_documents.py",
+      "requirementId": "ALL",
+      "subject": "fit-rules",
+      "sequence": "018",
+      "requiredProjectPaths": [
+        "backend/tests/domains/hardware_workflow/test_consultation_fit_documents.py"
+      ]
+    },
+    {
+      "id": "unit-all-memory-rules-019",
+      "label": "메모리 슬롯·QVL 근거 적용",
+      "targetRoot": "project",
+      "testPath": "backend/tests/domains/hardware_workflow/test_consultation_memory_document.py",
+      "requirementId": "ALL",
+      "subject": "memory-rules",
+      "sequence": "019",
+      "requiredProjectPaths": [
+        "backend/tests/domains/hardware_workflow/test_consultation_memory_document.py"
+      ]
+    },
+    {
+      "id": "unit-all-power-rules-020",
+      "label": "전원 공급 용량·치수 규칙",
+      "targetRoot": "project",
+      "testPath": "backend/tests/domains/hardware_workflow/test_consultation_power_documents.py",
+      "requirementId": "ALL",
+      "subject": "power-rules",
+      "sequence": "020",
+      "requiredProjectPaths": [
+        "backend/tests/domains/hardware_workflow/test_consultation_power_documents.py"
+      ]
+    },
+    {
+      "id": "unit-all-interior-quote-rules-021",
+      "label": "인테리어 치수·가격·예산 경계",
+      "targetRoot": "project",
+      "testPath": "backend/tests/unit/test_interior_quote_rules.py",
+      "requirementId": "ALL",
+      "subject": "interior-quote-rules",
+      "sequence": "021",
+      "requiredProjectPaths": [
+        "backend/tests/unit/test_interior_quote_rules.py"
+      ]
+    },
+    {
+      "id": "unit-all-consultation-api-call-022",
+      "label": "상담 외부 API 호출 경로 (모의 전송)",
+      "targetRoot": "project",
+      "testPath": "backend/tests/unit/test_consultation_llm.py",
+      "requirementId": "ALL",
+      "subject": "consultation-api-call",
+      "sequence": "022",
+      "requiredProjectPaths": [
+        "backend/tests/unit/test_consultation_llm.py"
+      ]
     }
   ],
   "classifiedElsewhere": [
+    {
+      "testPath": "backend/tests/rag_agent/test_evaluation.py",
+      "testType": "rag",
+      "reason": "검색 평가셋, 순위 집계 및 재채점 검증. RAG 평가 테스트로 별도 실행."
+    },
     {
       "testPath": "backend/tests/module/test_value_flow.py",
       "testType": "module",
       "reason": "모듈 간 입력·호출 인수·반환값·견적 상태 전달 검증"
     },
     {
-      "testPath": "backend/tests/hardware_data/test_mysql.py",
+      "testPath": "backend/tests/domains/hardware_data/test_mysql.py",
       "testType": "module",
       "reason": "이전 실제 DB 제약·쓰기 검사는 범위 제외. 모듈의 기존 자료 읽기 시나리오는 module/db_flow.py에서 관리."
     },
     {
-      "testPath": "backend/tests/rag/test_qdrant.py",
+      "testPath": "backend/tests/rag_agent/test_qdrant.py",
       "testType": "module",
       "reason": "인메모리 Qdrant 저장소 연동 검증"
     },
     {
-      "testPath": "backend/tests/hardware_workflow/test_graph.py",
+      "testPath": "backend/tests/rag_agent/agent/test_graph.py",
       "testType": "module",
       "reason": "전체 LangGraph 워크플로 호출 검증"
     },
     {
-      "testPath": "backend/tests/hardware_workflow/test_consultation_advisor.py",
+      "testPath": "backend/tests/rag_agent/agent/test_consultation_advisor.py",
       "testType": "module",
       "reason": "검색 근거 → AI 요청 / AI 응답 → 답변·출처"
     },
     {
-      "testPath": "backend/tests/hardware_workflow/test_consultation_parts_db.py",
+      "testPath": "backend/tests/domains/hardware_workflow/test_consultation_parts_db.py",
       "testType": "module",
       "reason": "조회 조건 → SQL 인수 / DB 행 → 카탈로그 (Mock DB)"
     },
     {
-      "testPath": "backend/tests/hardware_workflow/test_consultation_service.py",
+      "testPath": "backend/tests/domains/hardware_workflow/test_consultation_service.py",
       "testType": "module",
       "reason": "설문 → 설계 / 선택 → 검증·견적 / 로컬 답변"
+    },
+    {
+      "testPath": "backend/tests/domains/hardware_workflow/test_customer_api.py",
+      "testType": "module",
+      "reason": "고객 요청 → 인증·저장소 → 세션·상담 소유권 (DB 대역 사용·다중 컴포넌트 연결)"
+    },
+    {
+      "testPath": "backend/tests/domains/hardware_workflow/test_pc_admin_auth.py",
+      "testType": "module",
+      "reason": "관리자 계정 조회 → 인증·만료·권한 변경 (DB 대역 사용·다중 컴포넌트 연결)"
+    },
+    {
+      "testPath": "backend/tests/domains/hardware_workflow/test_pc_admin_api.py",
+      "testType": "module",
+      "reason": "PC 관리자 인증 → 재고 조회·오류 반환 (DB 대역 사용·다중 컴포넌트 연결)"
+    },
+    {
+      "testPath": "backend/tests/domains/hardware_workflow/test_pc_admin_ops_api.py",
+      "testType": "module",
+      "reason": "PC 관리자 → 상담·이슈·상품 현황 조회 (DB 대역 사용·다중 컴포넌트 연결)"
+    },
+    {
+      "testPath": "backend/tests/domains/hardware_workflow/test_admin_operations.py",
+      "testType": "module",
+      "reason": "이슈·견적·업무 요청 → SQL·응답 (DB 대역 사용·다중 컴포넌트 연결)"
+    },
+    {
+      "testPath": "backend/tests/domains/hardware_workflow/test_change_admin_credentials.py",
+      "testType": "module",
+      "reason": "계정 변경 요청 → 저장소 인수·트랜잭션 (DB 대역 사용·다중 컴포넌트 연결)"
+    },
+    {
+      "testPath": "backend/tests/domains/interior/test_interior_admin_api.py",
+      "testType": "module",
+      "reason": "가구 관리자 인증 → 재고 조회·권한 (DB 대역 사용·다중 컴포넌트 연결)"
+    },
+    {
+      "testPath": "backend/tests/domains/interior/test_interior_admin_ops.py",
+      "testType": "module",
+      "reason": "가구 관리자 → 도메인 상품 현황 (DB 대역 사용·다중 컴포넌트 연결)"
+    },
+    {
+      "testPath": "backend/tests/module/test_domain_switch.py",
+      "testType": "module",
+      "reason": "PC↔가구 변경 이후 쿠키·기업·상품·상담 접근 범위 검증"
+    },
+    {
+      "testPath": "backend/tests/rag_agent/test_routing.py",
+      "testType": "module",
+      "reason": "검색 라우팅·문서 필터 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/rag_agent/test_domain_finetune.py",
+      "testType": "module",
+      "reason": "도메인별 학습 분리·평가 입력 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/rag_agent/test_training.py",
+      "testType": "module",
+      "reason": "학습 자료의 배치·라벨 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/hardware_data/test_fit_specs.py",
+      "testType": "module",
+      "reason": "제조사 사양 → 검증 필드·판정 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/interior/test_interior_consult_api.py",
+      "testType": "module",
+      "reason": "가구 상담 API·서비스 연동 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/interior/test_quote_followup.py",
+      "testType": "module",
+      "reason": "가구 견적 후속 질문·가격 재조회 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/companies/test_policy_consultation.py",
+      "testType": "module",
+      "reason": "판매사 정책 문의 → 주제 선택·공개 근거 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/companies/test_policy_documents.py",
+      "testType": "module",
+      "reason": "판매사 정책 등록·발행 → 파일·메타데이터·실패 정리 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/hardware_data/test_issue_history.py",
+      "testType": "module",
+      "reason": "이슈 상태·배정·메모 변경 → 기업별 이력과 트랜잭션 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/hardware_data/test_reference_quotes.py",
+      "testType": "module",
+      "reason": "견적·판매 정책 → 항목·금액·버전 유지 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/rag_agent/agent/test_consultation_designer.py",
+      "testType": "module",
+      "reason": "설계 요청·검토 근거 → 후보와 재설계 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/hardware_workflow/test_consultation_recorder.py",
+      "testType": "module",
+      "reason": "상담·메시지·견적 → 저장 순서·개인정보 마스킹·오류 복구 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/hardware_workflow/test_pc_accounts.py",
+      "testType": "module",
+      "reason": "PC 계정·게스트 세션 → 기업 범위와 상담 소유권 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/hardware_workflow/test_pc_consult_api.py",
+      "testType": "module",
+      "reason": "PC 상담 요청 → 검색·재설계·견적·SSE 응답 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/hardware_workflow/test_pc_purchases.py",
+      "testType": "module",
+      "reason": "PC 구매 동의 → 중복 제한·소유권·부분 저장 방지 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/interior/test_customer_history.py",
+      "testType": "module",
+      "reason": "가구 구매·상담 이력 → 인증·요청 헤더·입력 검증. 쓰기·롤백 노드는 모듈 카탈로그에서 별도 제외. (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/interior/test_quote_catalog.py",
+      "testType": "module",
+      "reason": "가구 견적 조건 → 판매점 재고·예산·배치 적합 상품 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/interior/test_quote_dialogue.py",
+      "testType": "module",
+      "reason": "가구 견적 대화 → 조건 기억·상품과 금액 응답 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/interior/test_survey_recommendation.py",
+      "testType": "module",
+      "reason": "방 조건·예산·상품 후보 → 추천 결정과 상담 응답 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/admin/test_center.py",
+      "testType": "module",
+      "reason": "결제 시각·기록 → KST 일자·기간별 집계 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/admin/test_interior_views.py",
+      "testType": "module",
+      "reason": "가구 관리자 요청 → 상품·구매 조회와 권한 제한 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/admin/test_issue_intake.py",
+      "testType": "module",
+      "reason": "이슈 수집 → 중복 방지·상태 변경·실패 복구 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/admin/test_policy_rag.py",
+      "testType": "rag",
+      "reason": "정책 RAG 색인·기업별 검색 범위. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/domains/hardware_workflow/test_hardware_rag_sources.py",
+      "testType": "rag",
+      "reason": "하드웨어 RAG 자료·출처. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/domains/interior/test_bge_training.py",
+      "testType": "rag",
+      "reason": "가구 임베딩 학습과 체크포인트. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/domains/interior/test_consultation.py",
+      "testType": "rag",
+      "reason": "가구 RAG 색인·검색·상담 재생. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/domains/interior/test_interior_expanded_corpus.py",
+      "testType": "rag",
+      "reason": "가구 RAG 확장 코퍼스. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/domains/interior/test_interior_index.py",
+      "testType": "rag",
+      "reason": "가구 RAG 색인 생성·호환성. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/rag_agent/test_chunker_and_ingestion.py",
+      "testType": "rag",
+      "reason": "문서 분할·적재. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/rag_agent/test_dual_adapter_dpr.py",
+      "testType": "rag",
+      "reason": "듀얼 어댑터 DPR 평가 경계. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/rag_agent/test_embeddings_and_reranker.py",
+      "testType": "rag",
+      "reason": "임베딩·재순위 처리. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/rag_agent/test_finetune_dataset_and_pipeline.py",
+      "testType": "rag",
+      "reason": "학습 데이터·평가 파이프라인. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/rag_agent/test_korquad.py",
+      "testType": "rag",
+      "reason": "한국어 토크나이저·학습 데이터. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/rag_agent/test_local_dpr.py",
+      "testType": "rag",
+      "reason": "로컬 DPR 학습·체크포인트. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/rag_agent/test_st_finetune.py",
+      "testType": "rag",
+      "reason": "학습 배치·평가 지표. 일반 단위·모듈 ALL에는 추가하지 않고 파일 경로로 별도 pytest 실행."
+    },
+    {
+      "testPath": "backend/tests/domains/companies/test_policy_documents_mysql.py",
+      "testType": "isolated-db",
+      "reason": "폐기 가능한 별도 MySQL 인스턴스가 필요한 문서 저장·복구 검증. 공유 DB용 실행기 제외."
     }
   ]
 }
