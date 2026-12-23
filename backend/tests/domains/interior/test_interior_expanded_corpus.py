@@ -19,7 +19,7 @@ from app.domains.interior.consultation.retrieval import (
 )
 from app.domains.interior.consultation.service import consult
 from app.rag.chunker import estimate_tokens
-from tests.interior.test_consultation import FixtureEmbedder
+from tests.domains.interior.test_consultation import FixtureEmbedder
 
 
 def test_expanded_interior_cards_integrity_and_token_limits():

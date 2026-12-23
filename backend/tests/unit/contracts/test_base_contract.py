@@ -240,3 +240,19 @@ def test_naive_event_datetime_is_normalized_to_utc(
         checks=comparison_items(True, event.occurred_at.tzinfo is UTC, "occurred_at.tzinfo is UTC"),
     )
     assert event.occurred_at.tzinfo is UTC
+
+
+@pytest.mark.parametrize(
+    "name,required",
+    [("BUILDWISE_RAG_MODEL_CACHE", False), ("PLAYWRIGHT_CHANNEL", None)],
+)
+def test_documented_environment_definition(name, required):
+    """기준 파일에 없는 두 항목은 1217 시트의 명시된 조건과 비교한다."""
+    paths = [p for p in discover.source_files(PROJECT_ROOT) if not discover.is_test_file(p)]
+    definitions = discover.discover_environment_contract(PROJECT_ROOT, paths)["variables"]
+    matches = [entry for entry in definitions if entry["name"] == name]
+    assert len(matches) == 1
+    entry = matches[0]
+    assert entry["required"] is required
+    assert entry["annotations"] == []
+    assert entry["declaredInTemplate"] is False

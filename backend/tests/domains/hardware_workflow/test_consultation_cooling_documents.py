@@ -1,10 +1,12 @@
 import pytest
 
+from tests.domains.hardware_workflow.cpu_example import RYZEN_7600
+
 
 @pytest.fixture
 def selected_parts():
     return {
-        "cpu": {"source_key": "amd-ryzen-5-7600", "brand": "AMD", "model_number": "Ryzen 5 7600"},
+        "cpu": RYZEN_7600.copy(),
         "cooler": {
             "source_key": "cooler-thermalright-peerless-assassin-120-se",
             "brand": "Thermalright",
@@ -20,8 +22,17 @@ def test_nominal_cpu_tdp_and_test_rig_capacity_do_not_prove_thermal_performance(
     selected_parts["cpu"]["specs"] = {"socket": "AM5", "tdp_w": 65}
     selected_parts["cooler"]["specs"].update(sockets=["AM5"], test_rig_w=260)
     checks = validate_parts(selected_parts)
-    assert checks["COOLER_SOCKET"]["result"] == "PASS"
-    assert checks["COOLER_POWER"]["result"] == "UNKNOWN"
+    socket = checks["COOLER_SOCKET"]
+    thermal = checks["COOLER_POWER"]
+    assert (socket["check_type"], socket["result"]) == ("COOLER_SOCKET", "PASS")
+    assert (thermal["check_type"], thermal["result"]) == ("COOLER_POWER", "UNKNOWN")
+    assert not thermal.get("sources")
+    assert not thermal.get("compatibility_ids")
+    selected_parts["cooler"]["specs"].pop("test_rig_w")
+    assert validate_parts(selected_parts)["COOLER_POWER"]["result"] == "UNKNOWN"
+    selected_parts["cpu"]["specs"].pop("tdp_w")
+    selected_parts["cooler"]["specs"]["test_rig_w"] = 260
+    assert validate_parts(selected_parts)["COOLER_POWER"]["result"] == "UNKNOWN"
 
 
 @pytest.mark.parametrize(
@@ -38,7 +49,7 @@ def test_sibling_parts_cannot_borrow_thermal_evidence(
 ):
     selected_parts[category].update(changes)
     check = validate_parts(selected_parts)["COOLER_POWER"]
-    assert check["result"] == "UNKNOWN"
+    assert (check["check_type"], check["result"]) == ("COOLER_POWER", "UNKNOWN")
     assert not check.get("sources")
 
 

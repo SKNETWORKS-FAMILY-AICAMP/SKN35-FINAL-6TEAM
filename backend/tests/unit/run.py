@@ -20,13 +20,14 @@ TEST_ROOT = UNIT_ROOT.parent
 COMMON_ROOT = TEST_ROOT / "common"
 REPORT_ROOT = TEST_ROOT / "reports"
 
+sys.path.insert(0, str(UNIT_ROOT))
 sys.path.insert(0, str(TEST_ROOT))
 sys.path.insert(0, str(COMMON_ROOT))
 from config import PROJECT_PATH  # noqa: E402
-from discover import write_inventory  # noqa: E402
+from discover import DEFAULT_BASELINE, load_baseline, write_inventory  # noqa: E402
 from report_excel import export_junit_excel  # noqa: E402
 from reporting import get_repository_branch_name, new_report_identity  # noqa: E402
-from runtime import validate_python_runtime  # noqa: E402
+from runtime import validate_project_layout, validate_python_runtime  # noqa: E402
 
 EXACT_DEPENDENCY_PATTERN = re.compile(r"^\s*([A-Za-z0-9_.-]+)(?:\[[^\]]+\])?==([^;\s]+)\s*$")
 
@@ -320,6 +321,27 @@ def parse_arguments() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def checked_inventory(project: Path, baseline: Path = DEFAULT_BASELINE):
+    """Run only with a complete shared baseline. Updates require explicit discovery."""
+    if not baseline.is_file() or "contracts" not in load_baseline(baseline, project):
+        raise RuntimeError("공유 인벤토리 기준 파일 또는 계약이 없습니다.")
+    return write_inventory(project, baseline_path=baseline)
+
+
+def unit_environment(project: Path) -> dict[str, str]:
+    env = os.environ.copy()
+    for name in ("PYTEST_ADDOPTS", "PYTEST_PLUGINS"):
+        env.pop(name, None)
+    env.update(
+        PYTHONPATH=str(project / "backend"),
+        RUN_MYSQL_TESTS="0",
+        PYTEST_DISABLE_PLUGIN_AUTOLOAD="1",
+        PYTHONHASHSEED="0",
+        PYTHONDONTWRITEBYTECODE="1",
+    )
+    return env
+
+
 def main() -> int:
     arguments = parse_arguments()
     validate_python_runtime()
@@ -333,7 +355,8 @@ def main() -> int:
     if not (backend_project / "pyproject.toml").is_file():
         raise RuntimeError(f"백엔드 프로젝트 설정을 찾을 수 없습니다: {backend_project}")
 
-    inventory = write_inventory(repository_root)
+    validate_project_layout(repository_root, TEST_ROOT)
+    inventory = checked_inventory(repository_root)
     inventory_summary = inventory["summary"]
     print(
         "코드 수집: 심볼 {symbols}개, 단위 테스트 후보 {candidates}개, "
@@ -376,8 +399,7 @@ def main() -> int:
     REPORT_ROOT.mkdir(parents=True, exist_ok=True)
 
     failed_tests: list[str] = []
-    runtime_environment = os.environ.copy()
-    runtime_environment["PYTHONDONTWRITEBYTECODE"] = "1"
+    runtime_environment = unit_environment(repository_root)
     if arguments.test_id:
         selected_definitions = select_definitions(definitions, arguments.test_id)
         for definition in selected_definitions:

@@ -184,7 +184,7 @@ def test_assignee_and_issue_must_be_in_company(db):
     cursor.fetchone.side_effect = ({"status": "working", "assignee_id": None}, None)
     with pytest.raises(ValueError, match="담당자"):
         issues.append_issue_history(
-            COMPANY_ID, ISSUE_ID, ACTOR_ID, idempotency_key=KEY, assignee_id=ASSIGNEE_ID
+            COMPANY_ID, ISSUE_ID, ACTOR_ID, assignee_id=ASSIGNEE_ID, idempotency_key=KEY
         )
 
     cursor.fetchone.side_effect = None
