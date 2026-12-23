@@ -29,8 +29,16 @@ const STATUS: Record<string, string> = {
 
 const when = (value: string) => new Date(value).toLocaleString("ko-KR");
 
-const loadPcPurchases = async (offset: number, limit: number) =>
-  (await getPcPurchases(offset, limit)) as Purchase[];
+const loadPcPurchases = async (offset: number, limit: number) => {
+  try {
+    return (await getPcPurchases(offset, limit)) as Purchase[];
+  } catch (cause) {
+    // 로그인 만료(401)는 그대로 넘기고, 나머지는 화면에 보여도 되는 말로 바꾼다
+    if (cause instanceof CustomerRequestError && cause.status !== 401)
+      throw new Error("구매 내역을 불러오지 못했습니다.", { cause });
+    throw cause;
+  }
+};
 
 function Loaded<T>({
   load,
@@ -217,7 +225,7 @@ export function MyPage({
       ) : storefront === "interior" ? (
         <FurniturePurchaseList load={apiSource.purchases!} onExpired={onExpired} />
       ) : (
-        <PurchaseList load={loadPcPurchases} />
+        <PurchaseList load={loadPcPurchases} onExpired={onExpired} />
       )}
     </Modal>
   );

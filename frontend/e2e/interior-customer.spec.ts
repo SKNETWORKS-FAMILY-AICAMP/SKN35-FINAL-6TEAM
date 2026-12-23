@@ -38,7 +38,7 @@ test("시연 주소에서도 개인 탭에서 판매점을 골라 PC 또는 가�
   await expect(page.getByRole("button", { name: "개인용 시연으로 시작" })).toHaveCount(0);
   await page.getByLabel("아이디").fill("guest1");
   await page.getByLabel("비밀번호", { exact: true }).fill("demo-pass");
-  await page.getByRole("button", { name: /^로그인/ }).click();
+  await page.getByRole("button", { name: "로그인", exact: true }).click();
   await expect(page.getByTestId("test-data-badge")).toContainText("예시 상품 · 저장되지 않음");
 
   await page.getByRole("button", { name: "로그아웃" }).click();
@@ -57,7 +57,7 @@ test("예시 상품으로 방, 가구, 막힌 배치 고치기, 견적까지 간
   await page.goto("/");
   await page.getByRole("button", { name: "개인용", exact: true }).click();
   await page.getByLabel("판매점 선택").selectOption("interior");
-  await page.getByRole("button", { name: /예시 상품으로 가구 상담/ }).click();
+  await page.getByRole("button", { name: /로그인 없이 가구 상담 시작/ }).click();
   await expect(page.getByTestId("test-data-badge")).toContainText("예시 상품 · 저장되지 않음");
   await expect(page.getByRole("button", { name: "가구 고르기" })).toBeDisabled();
 
@@ -104,7 +104,7 @@ test("예시 상품으로 방, 가구, 막힌 배치 고치기, 견적까지 간
   await page.reload();
   await expect(page.getByRole("heading", { name: "견적", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "로그아웃", exact: true }).click();
-  await page.getByRole("button", { name: /예시 상품으로 가구 상담/ }).click();
+  await page.getByRole("button", { name: /로그인 없이 가구 상담 시작/ }).click();
   await expect(page.getByTestId("room-width")).toHaveValue("");
 });
 

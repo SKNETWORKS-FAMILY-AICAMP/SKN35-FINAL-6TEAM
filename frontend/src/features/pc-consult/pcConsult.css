@@ -2099,6 +2099,86 @@
 .pc-modal .pc-actions {
   margin-top: 24px;
 }
+/* 팝업이 열리면 대화 입력줄이 팝업 안으로 옮겨 온다. 대화 칸 밖이라 단추 모양이 따라오지 않아 여기서 입힌다 */
+.pc-modal .screen-command-slot:not(:empty) {
+  margin-top: 20px;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--line-soft);
+  background: transparent;
+}
+.pc-modal .screen-command-slot .chat-form {
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--panel);
+  transition:
+    border-color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out);
+}
+.pc-modal .screen-command-slot .chat-form:focus-within {
+  border-color: var(--accent-300);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.pc-modal .screen-command-slot .chat-form input {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  outline: 0;
+}
+.pc-modal .screen-command-slot .chat-form input:focus-visible {
+  /* 포커스 표시는 바깥 줄이 한 겹으로 맡는다 */
+  box-shadow: none;
+  outline: 0;
+}
+.pc-modal .screen-command-slot .chat-form input::placeholder {
+  color: var(--muted);
+}
+.pc-modal .screen-command-slot .chat-form button {
+  display: grid;
+  flex: 0 0 40px;
+  place-items: center;
+  width: 40px;
+  min-height: 0;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+}
+.pc-modal .screen-command-slot .chat-form button svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* 마이크는 속이 빈 단추, 켜면 채운다 */
+.pc-modal .screen-command-slot .chat-form button[type="button"] {
+  border-color: var(--line);
+  background: var(--surface-2);
+  color: var(--accent);
+}
+.pc-modal .screen-command-slot .chat-form button[type="button"][aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+.pc-modal .screen-command-slot .chat-form button:disabled {
+  border-color: var(--line-soft);
+  background: var(--surface-2);
+  color: var(--muted);
+  opacity: 1;
+}
+.pc-modal .screen-command-slot .chat-form button:not(:disabled):hover {
+  filter: brightness(1.08);
+}
 .pc-confirm-total {
   font-size: 36px;
   color: var(--accent);
