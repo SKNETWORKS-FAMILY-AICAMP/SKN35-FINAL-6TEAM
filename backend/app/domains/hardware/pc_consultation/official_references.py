@@ -150,3 +150,30 @@ def retrieve(question: str) -> list[dict] | None:
     ):
         return [_thinkpad_memory_guide()]
     return sources if recognized else None
+
+
+def verified_answer(question, *, ambiguous_slots=False):
+    """단일 공식 문단만 사용한다. 검색어 확장 결과나 다른 제품의 문단은 섞지 않는다."""
+    if ambiguous_slots and (
+        not re.search(r"슬롯|소켓|so[- ]?dimm", question, re.I)
+        or re.search(r"추천|구매|가격|비교|교체해|선택해|예산|주문", question)
+    ):
+        return None
+    sources = retrieve(question)
+    if not sources or len(sources) != 1 or not sources[0]["chunk_key"].startswith("PCREF:"):
+        return None
+    source = sources[0]
+    fact = source["text"]
+    if ambiguous_slots and not (
+        source["chunk_key"].endswith(":MEMORY")
+        and "슬롯이 없다" in fact
+        and not re.search(r"(?<!lp)ddr[45]", question, re.I)
+    ):
+        return None
+    return {
+        "text": fact,
+        "sources": sources,
+        "intent": "chat",
+        "amount": None,
+        "retrieval_mode": "keyword",
+    }

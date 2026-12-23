@@ -663,6 +663,33 @@ def request_model(key, request):
     return _request_openai(key, request)
 
 
+def _slot_counts(text):
+    numbers = {"한": "1", "두": "2", "세": "3", "네": "4"}
+    counts = re.findall(
+        r"(?:슬롯|SO[- ]?DIMM)[이가은는]?\s*(?:총\s*)?(\d+|[한두세네])\s*개", text, re.I
+    )
+    return {numbers.get(n, n) for n in counts}
+
+
+def _invalid_v12_text(text, cited, sources):
+    if re.search(r"[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\ufffd\x00]|<\||\x60{3}", text):
+        return True
+    sentences = re.split(r"(?<=[.!?])(?:\s+|(?=[가-힣]))|\n+", text.strip())
+    if len(set(sentences)) != len(sentences):
+        return True
+    if not cited:
+        return any(s["chunk_key"].endswith(":MEMORY") for s in sources) and bool(
+            _memory_specs(text) or re.search(r"슬롯|SO[- ]?DIMM", text, re.I)
+        )
+    facts = " ".join(s["text"] for s in cited)
+    if _memory_specs(text) - _memory_specs(facts) or _slot_counts(text) - _slot_counts(facts):
+        return True
+    return bool(
+        re.search(r"SO[- ]?DIMM\s*슬롯\s*\d+\s*개", facts, re.I)
+        and re.search(r"(?:SO[- ]?DIMM|슬롯)[^.!?]{0,22}(?:없|불가|못|안\s*돼|않)", text, re.I)
+    )
+
+
 def _parse_reply(
     response: dict | pc_intent.Generation, sources: list[dict]
 ) -> tuple[_Reply, list[dict]]:
@@ -698,13 +725,19 @@ def _parse_reply(
             raise ValueError
         by_key = {s["chunk_key"]: s for s in sources}
         cited = [by_key[k] for k in dict.fromkeys(reply.citations)]
+        if (
+            isinstance(response, pc_intent.Generation)
+            and response.model == pc_intent.REPLY_V12
+            and _invalid_v12_text(reply.text, cited, sources)
+        ):
+            raise ValueError
         # Validation lists can contain a part number without documenting its specifications.
         if any("Full Validation" in s["text"] for s in sources):
             facts = " ".join(s["text"] for s in cited)
             if _memory_specs(reply.text) - _memory_specs(facts):
                 raise ValueError
     except KeyError, TypeError, ValueError:
-        raise AdvisorError(
+        raise pc_intent.InvalidReply(
             "생성 답변이나 인용 근거를 확인하지 못했습니다. 다시 질문해 주세요."
         ) from None
     return reply, cited
@@ -856,10 +889,19 @@ def advise(question: str, context: dict, history: list[dict]) -> dict:
             }
         },
     }
-    response = request_model(key, request)
+    response = None
     try:
+        response = request_model(key, request)
         reply, cited = _parse_reply(response, sources)
-    except AdvisorError:
+    except pc_intent.InvalidReply:
+        if (
+            key is None
+            and pc_intent.v12_enabled()
+            and policy is None
+            and not seller
+            and (verified := official_references.verified_answer(question))
+        ):
+            return verified
         output = response.get("output") if isinstance(response, dict) else None
         if (
             not isinstance(output, list)
