@@ -833,6 +833,40 @@ def test_unranked_first_page_searches_remaining_candidates_for_a_grounded_pick(s
     assert any(c["code"] == "DESIGN_RANK" and c["sources"] for c in first["validation"]["checks"])
 
 
+def test_local_quote_totals_use_catalog_and_skip_model(shop, monkeypatch):
+    monkeypatch.setenv("BUILDWISE_PC_PROVIDER", intent.LOCAL)
+    monkeypatch.setattr(intent, "_worker", lambda *a, **kw: pytest.fail("GPU 호출"))
+    monkeypatch.setattr(service.advisor, "advise", lambda *a: pytest.fail("생성 모델 호출"))
+    survey = {**SURVEY, "budget": 2_000_000}
+    history = [{"role": "user", "text": "90만 원 남았죠?"}]
+    result = service.chat("남은 예산 얼마예요?", survey, BUILD, history)
+    assert result == {
+        "text": "현재 견적 합계는 1,200,000원이에요. 800,000원이 남아요.",
+        "sources": [],
+    }
+    assert "딱 맞아요" in service.chat("현재 견적 얼마예요?", SURVEY, BUILD, [])["text"]
+    over = service.chat("예산 얼마 남았어?", {**SURVEY, "budget": 1_199_999}, BUILD, [])
+    assert "1원이 부족해요" in over["text"]
+    partial = service.chat("선택한 부품 합계 알려줘", survey, {"gpu": 402}, [])
+    assert "소계는 350,000원" in partial["text"] and "1,650,000원이 남아요" in partial["text"]
+    assert "아직 선택한" in service.chat("잔액은 얼마야?", survey, {}, [])["text"]
+    with pytest.raises(InputError):
+        service.chat("합계 알려줘", survey, {"gpu": 101}, [])
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "총예산 얼마야?",
+        "GPU 바꾸면 얼마 남아?",
+        "견적 합계 알려줘 그리고 CPU 바꿔 줘",
+        "남은 예산으로 GPU 추천해 줘",
+    ],
+)
+def test_local_total_does_not_intercept_other_requests(question):
+    assert not service.quote_answers.only_progress(question)
+
+
 def test_quoted_gpu_upgrade_keeps_configuration_and_checks_remaining_budget(shop):
     survey = {**SURVEY, "budget": 2_000_000}
     selected = dict(BUILD)
@@ -857,7 +891,7 @@ def test_quoted_gpu_upgrade_keeps_configuration_and_checks_remaining_budget(shop
         service.candidates({**request, "selected": {}})
 
 
-def test_upgrade_lookup_preserves_api_draft_until_selection(shop):
+def test_upgrade_lookup_preserves_api_draft_until_selection(shop, monkeypatch):
     from fastapi.testclient import TestClient
 
     from app.main import create_app
@@ -873,6 +907,16 @@ def test_upgrade_lookup_preserves_api_draft_until_selection(shop):
     first = dict(survey=survey, selected=BUILD, version=1)
     draft = client.post(url + "/quotes", json=first).json()
     assert draft["total_amount"] == 1_200_000
+    with monkeypatch.context() as local:
+        local.setenv("BUILDWISE_PC_PROVIDER", intent.LOCAL)
+        local.setattr(intent, "_worker", lambda *a, **kw: pytest.fail("GPU 호출"))
+        reply = client.post(
+            url + "/messages", json={"text": "예산 얼마 남았어?", "selected": BUILD}
+        )
+        assert reply.status_code == 200, reply.text
+        assert "800,000원이 남아요" in reply.json()["messages"][-1]["content"]
+        assert not reply.json().get("action")
+        assert client.post(url + "/quotes", json=first).json() == draft
     query = dict(
         survey=survey,
         selected=BUILD,

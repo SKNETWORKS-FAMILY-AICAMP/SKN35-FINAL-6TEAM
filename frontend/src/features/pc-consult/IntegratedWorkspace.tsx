@@ -8,7 +8,7 @@ import { teamNotesForOffice } from "../office/officeNotes";
 import type { OfficeState } from "../office/officeState";
 import { PcConsult } from "./PcConsult";
 import { designRevision } from "./designRevision";
-import { partRevisit } from "./partRevisit";
+import { demoQuoteAnswer, partRevisit } from "./partRevisit";
 import { ConsultWindow } from "./components/ConsultWindow";
 import type { ConsultDataSource } from "./data/ConsultDataSource";
 import type { PcApi } from "./data/apiSource";
@@ -190,13 +190,19 @@ export function IntegratedWorkspace({
                     consultState.current?.quotes.at(-1)?.status === "DRAFT";
                   const part = editable && !change ? partRevisit(text, inDraft) : null;
                   const move = part && (await revisit(part));
-                  if (part?.plain && move) {
+                  const reply =
+                    part?.plain && move
+                      ? move.reply
+                      : !live && inDraft && !change && !part && consultState.current
+                        ? demoQuoteAnswer(consultState.current, text)
+                        : null;
+                  if (reply) {
                     setScreenTurns((turns) => [
                       ...turns,
                       ...screenTurn(
                         [...baseChat.messages, ...turns],
                         text,
-                        move.reply,
+                        reply,
                         sessionId,
                         new Date().toISOString(),
                       ),
