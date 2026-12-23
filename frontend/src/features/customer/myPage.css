@@ -1,0 +1,638 @@
+/* 마이페이지와 상담 완료 창. 값은 app.css 의 토큰만 쓴다 */
+.pc-modal.my-page {
+  width: min(640px, calc(100vw - 24px));
+  min-height: min(540px, calc(100svh - 48px));
+  padding: 24px 26px 26px;
+}
+.my-page .pc-modal-head {
+  margin-bottom: 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.my-page .pc-modal-head h2 {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.my-page .pc-icon-button {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line-soft);
+  line-height: 1;
+  cursor: pointer;
+  background: var(--surface-2);
+  transition:
+    background var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+.my-page .pc-icon-button:hover {
+  color: var(--accent);
+  background: var(--accent-50);
+}
+.my-page .pc-icon-button:active {
+  transform: scale(0.94);
+}
+.my-page .pc-icon-button:focus-visible {
+  outline: 2px solid var(--accent-400);
+  outline-offset: 2px;
+}
+
+/* 보기 전환. 눌린 칸만 떠 오른다 */
+.my-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 18px;
+  padding: 4px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-3);
+  background: var(--surface-2);
+}
+.my-tabs button {
+  flex: 1 1 0;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--r-2);
+  font: inherit;
+  font-weight: 600;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out);
+}
+.my-tabs button:hover {
+  color: var(--text);
+}
+.my-tabs button[aria-pressed="true"] {
+  font-weight: 800;
+  color: var(--accent);
+  background: var(--panel);
+  box-shadow: var(--elev-1);
+}
+.my-tabs button:focus-visible {
+  outline: 2px solid var(--accent-400);
+  outline-offset: 1px;
+}
+
+/* 상담 이력 */
+.my-list,
+.my-messages {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.my-list > li {
+  overflow: hidden;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-3);
+  background: var(--panel);
+  transition:
+    border-color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out);
+}
+.my-list > li:has(> button[aria-expanded="true"]) {
+  border-color: var(--accent-200);
+  box-shadow: var(--elev-1);
+}
+.my-list > li > button {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px 12px;
+  width: 100%;
+  padding: 14px 44px 14px 16px;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: transparent;
+  cursor: pointer;
+  transition: background var(--dur-2) var(--ease-out);
+}
+.my-list > li > button:hover {
+  background: var(--surface-2);
+}
+.my-list > li > button:focus-visible {
+  outline: 2px solid var(--accent-400);
+  outline-offset: -2px;
+}
+.my-list > li > button::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 18px;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: translateY(-70%) rotate(45deg);
+  transition: transform var(--dur-2) var(--ease-out);
+}
+.my-list > li > button[aria-expanded="true"]::after {
+  transform: translateY(-25%) rotate(225deg);
+}
+.my-list time {
+  font-size: var(--fs-12);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.my-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-12);
+  font-weight: 700;
+  color: var(--st-idle);
+  background: var(--st-idle-bg);
+}
+.my-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.my-status[data-status="active"] {
+  color: var(--st-run);
+  background: color-mix(in srgb, var(--st-run) 11%, #fff);
+}
+.my-status[data-status="quote_confirmed"] {
+  color: var(--accent-700);
+  background: var(--accent-50);
+}
+.my-status[data-status="completed"] {
+  color: var(--st-done);
+  background: var(--st-done-bg);
+}
+.my-first {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  font-size: var(--fs-15);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 지난 대화 */
+.my-messages {
+  gap: 8px;
+  padding: 14px 16px 16px;
+  border-top: 1px solid var(--line-soft);
+  background: var(--surface-2);
+  animation: my-open var(--dur-3) var(--ease-out);
+}
+.my-messages li {
+  max-width: 88%;
+  padding: 9px 13px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-3);
+  border-bottom-left-radius: var(--r-1);
+  background: var(--panel);
+}
+.my-messages li[data-role="user"] {
+  justify-self: end;
+  border-color: var(--accent-100);
+  border-radius: var(--r-3);
+  border-bottom-right-radius: var(--r-1);
+  background: var(--accent-50);
+}
+.my-messages strong {
+  display: block;
+  font-size: var(--fs-12);
+  font-weight: 700;
+  color: var(--muted);
+}
+.my-messages p {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+.my-list .my-state {
+  margin: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+/* 불러오는 중, 실패, 비어 있음 */
+.my-state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 18px 16px;
+  border-radius: var(--r-3);
+  font-size: 14px;
+  color: var(--muted);
+  background: var(--surface-2);
+}
+.my-state.is-loading::before {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--accent-200);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: my-spin 0.8s linear infinite;
+}
+.my-state.is-error {
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 8%, #fff);
+}
+.my-state.is-error button {
+  margin-left: auto;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--bad) 35%, #fff);
+  border-radius: var(--r-pill);
+  font: inherit;
+  font-weight: 700;
+  color: var(--bad);
+  background: var(--panel);
+  cursor: pointer;
+}
+.my-state.is-empty {
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  min-height: 190px;
+  text-align: center;
+}
+.my-state.is-empty::before {
+  content: "";
+  width: 48px;
+  height: 48px;
+  border-radius: var(--r-3);
+  background: var(--accent-50)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234357ad' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z'/%3E%3C/svg%3E")
+    center / 24px no-repeat;
+}
+
+/* 내 정보 */
+.my-profile-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 20px;
+  align-items: center;
+  padding: 22px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-3);
+  background: linear-gradient(180deg, var(--accent-50), var(--panel) 75%);
+}
+.my-avatar {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  font-size: 24px;
+  font-weight: 800;
+  color: #fff;
+  background: var(--accent);
+  box-shadow: var(--elev-1);
+}
+.my-profile {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 12px 22px;
+  margin: 0;
+}
+.my-profile dt {
+  font-size: var(--fs-13);
+  color: var(--muted);
+}
+.my-profile dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 구매 내역 */
+.my-page .pc-panel {
+  margin: 0 0 12px;
+  padding: 18px 20px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-3);
+  box-shadow: none;
+}
+.my-page .pc-panel h3 {
+  margin: 0 0 6px;
+  font-size: var(--fs-15);
+  font-weight: 800;
+}
+.my-page .pc-panel > p,
+.my-page .pc-panel > small {
+  margin: 2px 0;
+  font-size: var(--fs-13);
+  color: var(--muted);
+}
+.my-page .pc-summary-list {
+  margin: 12px 0 0;
+  border-top: 1px solid var(--line-soft);
+}
+.my-page .pc-summary-list li {
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 13px;
+}
+.my-page .pc-summary-list li:last-child {
+  border-bottom: 0;
+}
+.my-page .pc-summary-list strong {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 상담 완료 확인 창 */
+.pc-modal.consult-dialog {
+  width: min(440px, calc(100vw - 32px));
+  padding: 26px 28px 24px;
+}
+.consult-dialog .pc-modal-head {
+  margin-bottom: 14px;
+}
+.consult-dialog .pc-modal-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.consult-dialog .pc-modal-head h2::before {
+  content: "";
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--accent-50)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232d3c7d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 8v5M12 16.5v.01'/%3E%3C/svg%3E")
+    center / 20px no-repeat;
+}
+.consult-dialog.is-done .pc-modal-head h2::before {
+  background-color: var(--st-done-bg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d6b3f' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+}
+.consult-dialog > p {
+  margin-bottom: 0;
+  padding-left: 50px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.consult-dialog > p[role="alert"] {
+  margin-top: 10px;
+  color: var(--bad);
+}
+.consult-dialog .pc-actions {
+  justify-content: flex-end;
+  margin-top: 22px;
+}
+
+@keyframes my-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes my-open {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@media (max-width: 520px) {
+  .pc-modal.my-page {
+    padding: 20px 16px 22px;
+  }
+  .my-profile-card {
+    grid-template-columns: 1fr;
+    justify-items: start;
+    padding: 18px;
+  }
+  .consult-dialog > p {
+    padding-left: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .my-messages,
+  .my-state.is-loading::before {
+    animation: none;
+  }
+}
+
+/* ── 단계 색: 창 머리 띠 ─────────────────────────────────────────
+ * 상담 이력은 상담팀 노랑, 구매 내역은 견적·주문팀 민트, 내 정보는 설계팀 연보라. */
+.pc-modal.my-page,
+.pc-modal.consult-dialog {
+  --ink: #141c45;
+  --field: #ffd24a;
+  --field-soft: #ffe9a3;
+  --field-wash: #fff7dc;
+  --field-deep: #b97a08;
+  --page-word: "이력";
+}
+.pc-modal.my-page.is-purchases,
+.pc-modal.consult-dialog.is-done {
+  --field: #8fe3b5;
+  --field-soft: #cdf3dd;
+  --field-wash: #ebfaf2;
+  --field-deep: #1f8755;
+  --page-word: "구매";
+}
+.pc-modal.my-page.is-profile {
+  --field: #c9b6ff;
+  --field-soft: #e6dcff;
+  --field-wash: #f4efff;
+  --field-deep: #6a4cd1;
+  --page-word: "정보";
+}
+.pc-modal.consult-dialog {
+  --page-word: "확인";
+}
+.pc-modal.consult-dialog.is-done {
+  --page-word: "완료";
+}
+.pc-modal.my-page {
+  padding-top: 0;
+}
+.my-page .pc-modal-head,
+.consult-dialog .pc-modal-head {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-bottom: 0;
+  background: var(--field);
+  color: var(--ink);
+  transition: background var(--dur-4) var(--ease-inout);
+}
+.my-page .pc-modal-head::after,
+.consult-dialog .pc-modal-head::after {
+  content: var(--page-word) / "";
+  position: absolute;
+  z-index: -1;
+  right: 64px;
+  bottom: -38px;
+  color: #ffffff80;
+  font-size: 116px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.my-page .pc-modal-head {
+  margin: 0 -26px 20px;
+  padding: 28px 26px 24px;
+}
+.my-page .pc-modal-head h2,
+.consult-dialog .pc-modal-head h2 {
+  color: var(--ink);
+  font-weight: 900;
+  letter-spacing: -0.05em;
+}
+.my-page .pc-modal-head h2 {
+  font-size: 26px;
+}
+.my-page .pc-icon-button,
+.consult-dialog .pc-icon-button {
+  border-color: transparent;
+  background: #ffffffb3;
+  color: var(--ink);
+}
+.my-page .pc-icon-button:hover,
+.consult-dialog .pc-icon-button:hover {
+  background: #fff;
+  color: var(--ink);
+}
+
+/* 보기 전환: 눌린 칸은 잉크색 알약 */
+.my-tabs {
+  border-radius: var(--r-pill);
+}
+.my-tabs button {
+  border-radius: var(--r-pill);
+}
+.my-tabs button:hover {
+  color: var(--ink);
+  background: var(--field-wash);
+}
+.my-tabs button[aria-pressed="true"],
+.my-tabs button[aria-pressed="true"]:hover {
+  background: var(--ink);
+  color: #fff;
+  box-shadow: var(--elev-1);
+}
+
+/* 목록과 카드 */
+.my-list > li,
+.my-page .pc-panel {
+  border: 0;
+  border-radius: var(--r-4);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent),
+    var(--elev-1);
+}
+.my-list > li:has(> button[aria-expanded="true"]) {
+  box-shadow:
+    0 0 0 2px var(--ink),
+    var(--elev-2);
+}
+.my-list > li > button:hover {
+  background: var(--field-wash);
+}
+.my-first {
+  color: var(--ink);
+  font-weight: 750;
+}
+.my-page .pc-panel h3 {
+  margin-bottom: 8px;
+  color: var(--ink);
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.my-page .pc-panel {
+  background: linear-gradient(180deg, var(--field-wash), var(--panel) 62%);
+}
+.my-page .pc-summary-list strong {
+  color: var(--ink);
+  font-weight: 850;
+}
+.my-profile-card {
+  border: 0;
+  background: linear-gradient(180deg, var(--field-soft), var(--field-wash) 70%);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent),
+    var(--elev-1);
+}
+.my-avatar {
+  width: 68px;
+  height: 68px;
+  background: var(--ink);
+  font-size: 28px;
+  font-weight: 900;
+}
+
+/* 상담 완료 확인 창 */
+.pc-modal.consult-dialog {
+  padding-top: 0;
+}
+.consult-dialog .pc-modal-head {
+  margin: 0 -28px 18px;
+  padding: 26px 28px 22px;
+}
+.consult-dialog .pc-modal-head h2 {
+  font-size: 21px;
+}
+.consult-dialog .pc-modal-head::after {
+  right: 56px;
+  bottom: -28px;
+  font-size: 88px;
+}
+.consult-dialog .pc-modal-head h2::before {
+  background-color: #fff;
+  box-shadow: var(--elev-1);
+}
+.consult-dialog.is-done .pc-modal-head h2::before {
+  background-color: #fff;
+}
+.consult-dialog > p {
+  color: color-mix(in srgb, var(--ink) 78%, transparent);
+}
+.consult-dialog .pc-actions .pc-button {
+  border-radius: var(--r-pill);
+  font-weight: 800;
+}
+@media (max-width: 520px) {
+  .pc-modal.my-page {
+    padding-top: 0;
+  }
+  .my-page .pc-modal-head {
+    margin: 0 -16px 16px;
+    padding: 24px 16px 20px;
+  }
+  .my-page .pc-modal-head h2 {
+    font-size: 24px;
+  }
+  .my-page .pc-modal-head::after {
+    right: 54px;
+    font-size: 92px;
+    bottom: -30px;
+  }
+  .consult-dialog .pc-modal-head::after {
+    display: none;
+  }
+}

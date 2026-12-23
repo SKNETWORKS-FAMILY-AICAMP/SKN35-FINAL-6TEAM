@@ -1,9 +1,22 @@
 import { chooseShown, useScreenCommand, nextStep } from "../../chat/screenCommands";
 import { useMemo, useState, type Dispatch } from "react";
-import { roomInBudget, SORTS, sortCandidates, type Candidate, type Sort } from "../candidates";
+import {
+  costOf,
+  roomInBudget,
+  SORTS,
+  sortCandidates,
+  type Candidate,
+  type Sort,
+} from "../candidates";
 import { colorText, seriesName, typeText, unfolds } from "../productText";
 import { RoleIcon } from "../RoleIcon";
-import { productPlacement, quoteOf, type ConsultAction, type ConsultState } from "../state";
+import {
+  countOf,
+  productPlacement,
+  quoteOf,
+  type ConsultAction,
+  type ConsultState,
+} from "../state";
 import { ROLE_LABELS, sizeText, won, type Product, type Role } from "../types";
 import { StepHeading } from "./fields";
 
@@ -22,7 +35,14 @@ const searchText = (product: Product) =>
     .toLowerCase();
 
 /** 상품 사진. 판매처 주소라 끊기면 종류 그림을 대신 둔다 */
-export function ProductPhoto({ product }: { product: Product }) {
+/** 상품 사진. 없거나 못 불러오면 종류 그림. compact 면 "사진 없음" 글자를 빼고 그림만 */
+export function ProductPhoto({
+  product,
+  compact = false,
+}: {
+  product: Product;
+  compact?: boolean;
+}) {
   const [failed, setFailed] = useState<string | null>(null);
   const src = product.image_url;
   return (
@@ -41,7 +61,7 @@ export function ProductPhoto({ product }: { product: Product }) {
       ) : (
         <>
           <RoleIcon role={product.role} />
-          <small>사진 없음</small>
+          {!compact && <small>사진 없음</small>}
         </>
       )}
     </span>
@@ -73,7 +93,9 @@ function CandidateCard({
   const { product, fit } = candidate;
   const picked = state.picks[product.role]?.sku === product.sku;
   const left = roomInBudget(state, product);
-  const over = left !== null && product.price > left ? product.price - left : 0;
+  const cost = costOf(state, product);
+  const pieces = countOf(state, product.role);
+  const over = left !== null && cost > left ? cost - left : 0;
   const soldOut = product.stock === 0;
   const placement = productPlacement(product);
   const title = `${seriesName(product)} ${typeText(product)}`;
@@ -110,6 +132,11 @@ function CandidateCard({
           {FIT_TEXT[fit]}
         </span>
         <strong>{won(product.price)}</strong>
+        {pieces > 1 && (
+          <small className="ic-times">
+            × {pieces} = {won(cost)}
+          </small>
+        )}
         {over > 0 && <small className="ic-over">예산보다 {won(over)} 많음</small>}
         {soldOut && <small className="ic-over">재고 없음</small>}
         <button
@@ -161,7 +188,7 @@ export function PickStep({
         (candidates ?? []).filter(({ product }) => {
           const left = roomInBudget(state, product);
           return (
-            (!affordable || left === null || product.price <= left) &&
+            (!affordable || left === null || costOf(state, product) <= left) &&
             (!query || searchText(product).includes(query))
           );
         }),
@@ -252,7 +279,9 @@ export function PickStep({
   );
   return (
     <div className="ic-step">
-      <StepHeading title={`${label} 고르기`}>
+      <StepHeading
+        title={`${label} 고르기${countOf(state, role) > 1 ? ` · ${countOf(state, role)}개` : ""}`}
+      >
         <span className="ic-hover-only">
           상품에 마우스를 올리면 방에 실제 크기로 비쳐 보입니다.{" "}
         </span>
@@ -391,7 +420,8 @@ export function PickStep({
 
       <div className="ic-actions ic-sum">
         <p>
-          고른 가구 {quote.lines.length}개 <strong>{won(quote.total)}</strong>
+          고른 가구 {quote.lines.reduce((sum, line) => sum + line.quantity, 0)}개{" "}
+          <strong>{won(quote.total)}</strong>
           {quote.left !== null && quote.lines.length > 0 && (
             <span data-over={quote.left < 0 ? "" : undefined}>
               {quote.left < 0

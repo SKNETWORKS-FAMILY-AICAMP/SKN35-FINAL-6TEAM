@@ -1,5 +1,6 @@
 """Public customer signup and session credentials for a seller storefront."""
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -35,3 +36,22 @@ class CustomerSessionOut(BaseModel):
     company_id: int
     company_name: str
     login_id: str
+
+
+class CustomerProfileOut(BaseModel):
+    login_id: str
+    company_name: str
+    joined_at: datetime
+
+
+class ConsultationOut(BaseModel):
+    session_id: str
+    status: str
+    created_at: datetime
+    first_message: str | None
+
+
+class ConsultationMessageOut(BaseModel):
+    role: str
+    content: str
+    created_at: datetime

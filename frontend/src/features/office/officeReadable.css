@@ -1,0 +1,103 @@
+/*
+ * 고객 화면의 AI 사무실: 글자는 12px 아래로 내려가지 않게 한다.
+ * 방 그림과 배치는 그대로 두고 글자 상자만 키운다. 판매 관리 화면의 사무실은 건드리지 않으려고
+ * 고객 상담 화면(.integrated-workspace) 안에서만 적용한다. office.css 뒤에 불러온다.
+ */
+.integrated-workspace .office-board {
+  --office-min: 12px;
+}
+
+/* 팀 작업 창: 처음부터 12px 아래였던 글자 */
+.integrated-workspace .office-board .office-focus-close span:last-child,
+.integrated-workspace .office-board .office-focus-tabs small,
+.integrated-workspace .office-board .office-workbench-heading > div > span,
+.integrated-workspace .office-board .office-work-status,
+.integrated-workspace .office-board .office-window-caption,
+.integrated-workspace .office-board .office-monitor-top,
+.integrated-workspace .office-board .office-monitor-top small,
+.integrated-workspace .office-board .office-monitor-notice,
+.integrated-workspace .office-board .office-monitor-progress > span,
+.integrated-workspace .office-board .office-printed-receipt p,
+.integrated-workspace .office-board .office-work-facts dt,
+.integrated-workspace .office-board .office-work-facts dd span,
+.integrated-workspace .office-board .office-parallel-work,
+.integrated-workspace .office-board .office-evidence-heading > span,
+.integrated-workspace .office-board .office-evidence-heading p,
+.integrated-workspace .office-board .office-evidence-card > div,
+.integrated-workspace .office-board .office-evidence-empty p,
+.integrated-workspace .office-board .office-focus-history,
+.integrated-workspace .office-board .office-focus-history li > div,
+.integrated-workspace .office-board .office-focus-footer > span,
+.integrated-workspace .office-board .office-focus-footer button {
+  font-size: var(--office-min);
+}
+
+/* 보드가 좁아질 때 줄어들던 머리줄과 팀 방의 글자 */
+@container (max-width: 620px) {
+  .integrated-workspace .office-board .office-header .office-run {
+    height: 26px;
+    font-size: var(--office-min);
+  }
+  .integrated-workspace .office-board .office-done-count {
+    font-size: var(--office-min);
+  }
+  .integrated-workspace .office-board .office-motion-button {
+    height: 30px;
+    font-size: var(--office-min);
+  }
+  .integrated-workspace .office-board .office-room .desk-name {
+    font-size: var(--office-min);
+    font-weight: 800;
+  }
+  .integrated-workspace .office-board .office-room .office-chip {
+    height: 20px;
+    padding: 0 6px 0 4px;
+    gap: 3px;
+    border-radius: 4px;
+    font-size: var(--office-min);
+  }
+  .integrated-workspace .office-board .office-room .office-chip .office-icon {
+    width: 10px;
+    height: 10px;
+  }
+  .integrated-workspace .office-board .office-room-message,
+  .integrated-workspace .office-board .office-room[data-preview="active"] .office-room-message {
+    font-size: var(--office-min);
+    line-height: 1.35;
+  }
+  .integrated-workspace .office-board .office-preview-time,
+  .integrated-workspace .office-board .office-preview-work,
+  .integrated-workspace .office-board .office-request-line {
+    font-size: var(--office-min);
+  }
+}
+@container (max-width: 430px) {
+  .integrated-workspace .office-board .office-quote-note,
+  .integrated-workspace .office-board .office-quote-link {
+    font-size: var(--office-min);
+  }
+}
+
+/* 좁은 화면의 팀 작업 창 */
+@media (max-width: 760px) {
+  .integrated-workspace .office-board .office-focus-header p,
+  .integrated-workspace .office-board .office-focus-eyebrow,
+  .integrated-workspace .office-board .office-focus-tabs button,
+  .integrated-workspace .office-board .office-focus-tabs small,
+  .integrated-workspace .office-board .office-workbench-heading h3,
+  .integrated-workspace .office-board .office-workbench-heading > div > span,
+  .integrated-workspace .office-board .office-work-status,
+  .integrated-workspace .office-board .office-work-facts dt,
+  .integrated-workspace .office-board .office-work-facts .office-time-value {
+    font-size: var(--office-min);
+  }
+  .integrated-workspace .office-board .office-work-status {
+    max-width: 80px;
+  }
+}
+
+/* 서류를 나르는 사람 머리 위의 "상담팀 → 설계·분석팀" 줄은 그림 안에서 4~7px 로 그려져 읽을 수 없다.
+ * 그림 전체가 읽어 주는 쪽에서는 빠져 있고 같은 내용이 팀 작업 기록에 있어서 화면에서만 감춘다 */
+.integrated-workspace .office-board .office-runner-caption {
+  display: none;
+}
