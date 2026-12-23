@@ -1,0 +1,295 @@
+[
+  {
+    "chunk_key": "ASUS:PRIME-B650M-R:SLOTS",
+    "title": "ASUS PRIME B650M-R 메모리·확장·저장 슬롯",
+    "source_url": "https://www.asus.com/motherboards-components/motherboards/prime/prime-b650m-r/techspec/",
+    "document_hash": "4020f444802dab369b0dbef59a0135a659fc9262188498e0b32eb292426e0443",
+    "model": "PRIME B650M-R",
+    "publisher": "ASUS",
+    "topic": "조립 규격",
+    "text": "PRIME B650M-R은 DDR5 DIMM 슬롯 2개와 PCIe x16 슬롯 1개, PCIe M.2 슬롯 두 개와 SATA 6Gb/s 포트 4개를 제공한다. Ryzen 8000 사용 시 x16 슬롯의 전기적 연결은 x8 또는 x4다.",
+    "fit": {
+      "category": "motherboard",
+      "source_key": "verified-motherboard-35d749467cf4dcb9",
+      "raw_name": "Asus PRIME B650M-R",
+      "match_model": "PRIME B650M-R",
+      "specs": {
+        "ram_type": "DDR5",
+        "ram_form_factor": "DIMM",
+        "memory_slots": 2,
+        "pcie_x16_slots": 1,
+        "m2_storage_slots": [
+          {
+            "name": "M.2_1",
+            "pcie": [
+              "2242",
+              "2260",
+              "2280"
+            ]
+          },
+          {
+            "name": "M.2_2",
+            "pcie": [
+              "2242",
+              "2260",
+              "2280"
+            ]
+          }
+        ],
+        "storage_ports": {
+          "sata_6g_ports": 4,
+          "m2_sata": false
+        }
+      }
+    }
+  },
+  {
+    "chunk_key": "MONTECH:APX-650W:ATX",
+    "title": "MONTECH APX 650W 장착 규격과 PCIe 케이블",
+    "source_url": "https://www.montechpc.com/apx-650w",
+    "document_hash": "5f8483614fe6bf63a0447dd1217152c2464288333d7d16b2189e73307f6e4581",
+    "hash_basis": "공식 사양표 발췌 텍스트, 원문 순서, UTF-8 LF, 끝 개행 없음 · Wattage~Total Power, Cables~Molex",
+    "model": "APX 650W",
+    "publisher": "MONTECH",
+    "topic": "전원과 장착",
+    "text": "MONTECH APX 650W는 깊이 140mm인 ATX 파워다. PCIe 6+2핀 단자는 한 케이블에 두 개이며 독립 케이블 두 개가 아니다.",
+    "fit": {
+      "category": "psu",
+      "source_key": "docyx:b47683f9e9c8793111a3cfefdd951b1962ece49c4399c668a9cbd98c464b3772",
+      "raw_name": "Montech APX",
+      "specs": {
+        "wattage_w": 650,
+        "form_factor": "ATX",
+        "length_mm": 140,
+        "pcie_8pin_available": 2,
+        "pcie_cable_count": 1
+      }
+    }
+  },
+  {
+    "chunk_key": "ZOTAC:ZT-A30600E-10M:FIT",
+    "title": "ZOTAC GAMING GeForce RTX 3060 Twin Edge 12GB",
+    "source_url": "https://www.zotac.com/download/mediadrivers/External/GraphicsCard/3060/Brochure/ZT-A30600E-10M-brochure.pdf",
+    "document_hash": "403a444646a341c962c007e29617da993ad19cf6621c866f2eda98697a6e20e0",
+    "hash_basis": "공식 PDF 1쪽 발췌 텍스트, UTF-8 LF, 끝 개행 없음 · SPECIFICATIONS부터 SOFTWARE COMPATIBILITY 마지막 행까지, 이어서 SKU 행",
+    "model": "ZT-A30600E-10M",
+    "publisher": "ZOTAC",
+    "topic": "그래픽카드 장착과 전원",
+    "text": "ZOTAC RTX 3060 Twin Edge 12GB는 부스트 1777MHz, 길이 224.1mm이며 DirectX 12 Ultimate와 NVIDIA Studio 드라이버를 지원한다. 제조사는 600W 파워와 8핀 전원 단자 한 개를 명시한다. 장착 길이는 225mm로 올림해 검사한다.",
+    "fit": {
+      "category": "gpu",
+      "source_key": "docyx:f9039c30cb23d1ae258bd6f637c65e3f72fdac360dcdfe550e47fe5d0805d8b9",
+      "raw_name": "Zotac GAMING Twin Edge",
+      "specs": {
+        "chipset": "GeForce RTX 3060 12GB",
+        "vram_gb": 12,
+        "boost_clock_mhz": 1777,
+        "directx_12_ultimate": true,
+        "installation_length_mm": 225,
+        "recommended_psu_w": 600,
+        "required_pcie_8pin": 1
+      }
+    }
+  },
+  {
+    "chunk_key": "MSI:GT1030-4GD4-LP-OC:DISPLAY",
+    "title": "MSI GeForce GT 1030 4GD4 LP OC 화면 출력",
+    "source_url": "https://us.msi.com/Graphics-Card/GeForce-GT-1030-4GD4-LP-OC/Specification",
+    "document_hash": "3b91a76c608211f474511fa5eddf9aa1796261b5c5096638a8b07c28bc77330f",
+    "hash_basis": "공식 사양표 발췌 텍스트, 원문 순서, UTF-8 LF, 끝 개행 없음 · Boost~카드 크기, 값 행",
+    "model": "GeForce GT 1030 4GD4 LP OC",
+    "publisher": "MSI",
+    "topic": "디스플레이 출력",
+    "text": "MSI GeForce GT 1030 4GD4 LP OC는 DDR4 4GB, HDMI 2.0b 기준 4K 60Hz 출력, DisplayPort 1.4a, 소비전력 20W 및 권장 파워 300W 사양이다. 출력 규격은 게임 프레임 성능과 구분한다.",
+    "fit": {
+      "category": "gpu",
+      "source_key": "docyx:8f8d712931c18dda00859b9a20476344e8018b4d4b968475e5dc9c92b4f86f2a",
+      "raw_name": "MSI D4 LP OC",
+      "specs": {
+        "chipset": "GeForce GT 1030 DDR4",
+        "vram_gb": 4,
+        "boost_clock_mhz": 1430,
+        "recommended_psu_w": 300,
+        "hdmi_4k60": true
+      }
+    }
+  },
+  {
+    "chunk_key": "ASUS:QVL:PRIME-B650M-R:8000",
+    "title": "ASUS PRIME B650M-R · Ryzen 8000 Kingston 메모리 QVL",
+    "source_url": "https://www.asus.com/support/api/product.asmx/GetPDQVLMemory?website=global&model=prime-b650m-r&pdhashedid=ghvbuwl82xdzika9&pdid=24494&PageSize=250&PageIndex=1&Vendors=&Size=&RAMSpeed=&DIMM=&ECCDIMM=&XMPEXPO=&keyword=KF55&CPUSeries=AMD+Ryzen%E2%84%A2+8000+Series+Processors&siteID=www&sitelang=",
+    "document_hash": "0936e6565e0ff4ba3d5e6528844f2aacf7c53deaaf1c8f1a19db716aa7cf6cfd",
+    "model": "PRIME B650M-R",
+    "publisher": "ASUS",
+    "topic": "메모리 QVL",
+    "text": "ASUS PRIME B650M-R의 Ryzen 8000용 QVL에 Kingston KF552C40BB-16, KF552C40BBK2-32, KF556C36BBE-16, KF556C36BBEK2-32 품번이 등재됐다. 키트 한 세트의 물리 구성 기준이며 적용 속도와 BIOS는 별도 확인한다.",
+    "board_key": "verified-motherboard-35d749467cf4dcb9",
+    "cpu_family": "Ryzen 8000",
+    "kits": [
+      {
+        "model_number": "KF552C40BB-16",
+        "modules_per_item": 1,
+        "module_capacity_gb": 16,
+        "speed_mtps": 5200
+      },
+      {
+        "model_number": "KF552C40BBK2-32",
+        "modules_per_item": 2,
+        "module_capacity_gb": 16,
+        "speed_mtps": 5200
+      },
+      {
+        "model_number": "KF556C36BBE-16",
+        "modules_per_item": 1,
+        "module_capacity_gb": 16,
+        "speed_mtps": 5600
+      },
+      {
+        "model_number": "KF556C36BBEK2-32",
+        "modules_per_item": 2,
+        "module_capacity_gb": 16,
+        "speed_mtps": 5600
+      }
+    ]
+  },
+  {
+    "chunk_key": "ASUS:QVL:PRIME-B650M-R:9000",
+    "title": "ASUS PRIME B650M-R · Ryzen 9000 Kingston 메모리 QVL",
+    "source_url": "https://www.asus.com/support/api/product.asmx/GetPDQVLMemory?website=global&model=prime-b650m-r&pdhashedid=ghvbuwl82xdzika9&pdid=24494&PageSize=250&PageIndex=1&Vendors=&Size=&RAMSpeed=&DIMM=&ECCDIMM=&XMPEXPO=&keyword=KF55&CPUSeries=AMD+Ryzen%E2%84%A2+9000+Series+Processors&siteID=www&sitelang=",
+    "document_hash": "c0c9f46b366e44a8e608eeac8c870bb4589b511f23cf580f9852893dd5fe7bee",
+    "model": "PRIME B650M-R",
+    "publisher": "ASUS",
+    "topic": "메모리 QVL",
+    "text": "ASUS PRIME B650M-R의 Ryzen 9000용 QVL에 Kingston KF552C40BB-16, KF552C40BBK2-32 품번이 등재됐다. 키트 한 세트의 물리 구성 기준이며 적용 속도와 BIOS는 별도 확인한다.",
+    "board_key": "verified-motherboard-35d749467cf4dcb9",
+    "cpu_family": "Ryzen 9000",
+    "kits": [
+      {
+        "model_number": "KF552C40BB-16",
+        "modules_per_item": 1,
+        "module_capacity_gb": 16,
+        "speed_mtps": 5200
+      },
+      {
+        "model_number": "KF552C40BBK2-32",
+        "modules_per_item": 2,
+        "module_capacity_gb": 16,
+        "speed_mtps": 5200
+      }
+    ]
+  },
+  {
+    "chunk_key": "ASUS:QVL:TUF-GAMING-B850-PLUS-WIFI:8000",
+    "title": "ASUS TUF GAMING B850-PLUS WIFI · Ryzen 8000 Kingston 메모리 QVL",
+    "source_url": "https://www.asus.com/support/api/product.asmx/GetPDQVLMemory?website=global&model=tuf-gaming-b850-plus-wifi&pdhashedid=w7jxqywwwbwnxzqz&pdid=32438&PageSize=250&PageIndex=1&Vendors=&Size=&RAMSpeed=&DIMM=&ECCDIMM=&XMPEXPO=&keyword=KF55&CPUSeries=AMD+Ryzen%E2%84%A2+8000+Series+Processors&siteID=www&sitelang=",
+    "document_hash": "a3e9b0d06bf6781243cf759f6542d3cd8c4c8b6e1b998f66743c8af5013a51db",
+    "model": "TUF GAMING B850-PLUS WIFI",
+    "publisher": "ASUS",
+    "topic": "메모리 QVL",
+    "text": "ASUS TUF GAMING B850-PLUS WIFI의 Ryzen 8000용 QVL에 Kingston KF552C40BB-16, KF552C40BBK2-32, KF556C36BBE-16, KF556C36BBEK2-32 품번이 등재됐다. 키트 한 세트의 물리 구성 기준이며 적용 속도와 BIOS는 별도 확인한다.",
+    "board_key": "mb-asus-tuf-gaming-b850-plus-wifi",
+    "cpu_family": "Ryzen 8000",
+    "kits": [
+      {
+        "model_number": "KF552C40BB-16",
+        "modules_per_item": 1,
+        "module_capacity_gb": 16,
+        "speed_mtps": 5200
+      },
+      {
+        "model_number": "KF552C40BBK2-32",
+        "modules_per_item": 2,
+        "module_capacity_gb": 16,
+        "speed_mtps": 5200
+      },
+      {
+        "model_number": "KF556C36BBE-16",
+        "modules_per_item": 1,
+        "module_capacity_gb": 16,
+        "speed_mtps": 5600
+      },
+      {
+        "model_number": "KF556C36BBEK2-32",
+        "modules_per_item": 2,
+        "module_capacity_gb": 16,
+        "speed_mtps": 5600
+      }
+    ]
+  },
+  {
+    "chunk_key": "ASUS:QVL:TUF-GAMING-B850-PLUS-WIFI:9000",
+    "title": "ASUS TUF GAMING B850-PLUS WIFI · Ryzen 9000 Kingston 메모리 QVL",
+    "source_url": "https://www.asus.com/support/api/product.asmx/GetPDQVLMemory?website=global&model=tuf-gaming-b850-plus-wifi&pdhashedid=w7jxqywwwbwnxzqz&pdid=32438&PageSize=250&PageIndex=1&Vendors=&Size=&RAMSpeed=&DIMM=&ECCDIMM=&XMPEXPO=&keyword=KF55&CPUSeries=AMD+Ryzen%E2%84%A2+9000+Series+Processors&siteID=www&sitelang=",
+    "document_hash": "1ecdf53a9d7eddc4887a7b8b82046565d93d9dec2c1315de5fa42f27b80f09fd",
+    "model": "TUF GAMING B850-PLUS WIFI",
+    "publisher": "ASUS",
+    "topic": "메모리 QVL",
+    "text": "ASUS TUF GAMING B850-PLUS WIFI의 Ryzen 9000용 QVL에 Kingston KF552C40BB-16, KF552C40BBK2-32, KF556C36BBE-16, KF556C36BBEK2-32 품번이 등재됐다. 키트 한 세트의 물리 구성 기준이며 적용 속도와 BIOS는 별도 확인한다.",
+    "board_key": "mb-asus-tuf-gaming-b850-plus-wifi",
+    "cpu_family": "Ryzen 9000",
+    "kits": [
+      {
+        "model_number": "KF552C40BB-16",
+        "modules_per_item": 1,
+        "module_capacity_gb": 16,
+        "speed_mtps": 5200
+      },
+      {
+        "model_number": "KF552C40BBK2-32",
+        "modules_per_item": 2,
+        "module_capacity_gb": 16,
+        "speed_mtps": 5200
+      },
+      {
+        "model_number": "KF556C36BBE-16",
+        "modules_per_item": 1,
+        "module_capacity_gb": 16,
+        "speed_mtps": 5600
+      },
+      {
+        "model_number": "KF556C36BBEK2-32",
+        "modules_per_item": 2,
+        "module_capacity_gb": 16,
+        "speed_mtps": 5600
+      }
+    ]
+  },
+  {
+    "chunk_key": "ASUS:QVL:TUF-GAMING-B850-PLUS-WIFI:7000",
+    "title": "ASUS TUF GAMING B850-PLUS WIFI · Ryzen 7000 Kingston 메모리 QVL",
+    "source_url": "https://www.asus.com/support/api/product.asmx/GetPDQVLMemory?website=global&model=tuf-gaming-b850-plus-wifi&pdhashedid=w7jxqywwwbwnxzqz&pdid=32438&PageSize=250&PageIndex=1&Vendors=&Size=&RAMSpeed=&DIMM=&ECCDIMM=&XMPEXPO=&keyword=KF55&CPUSeries=AMD+Ryzen%E2%84%A2+7000+Series+Processors&siteID=www&sitelang=",
+    "document_hash": "305f96c7ed16f51a80ef1b9986e2404fc51143534a67032ebf16147d2dc35e11",
+    "model": "TUF GAMING B850-PLUS WIFI",
+    "publisher": "ASUS",
+    "topic": "메모리 QVL",
+    "text": "ASUS TUF GAMING B850-PLUS WIFI의 Ryzen 7000용 QVL에 Kingston KF552C40BB-16, KF552C40BBK2-32, KF556C36BBE-16, KF556C36BBEK2-32 품번이 등재됐다. 키트 한 세트의 물리 구성 기준이며 적용 속도와 BIOS는 별도 확인한다.",
+    "board_key": "mb-asus-tuf-gaming-b850-plus-wifi",
+    "cpu_family": "Ryzen 7000",
+    "kits": [
+      {
+        "model_number": "KF552C40BB-16",
+        "modules_per_item": 1,
+        "module_capacity_gb": 16,
+        "speed_mtps": 5200
+      },
+      {
+        "model_number": "KF552C40BBK2-32",
+        "modules_per_item": 2,
+        "module_capacity_gb": 16,
+        "speed_mtps": 5200
+      },
+      {
+        "model_number": "KF556C36BBE-16",
+        "modules_per_item": 1,
+        "module_capacity_gb": 16,
+        "speed_mtps": 5600
+      },
+      {
+        "model_number": "KF556C36BBEK2-32",
+        "modules_per_item": 2,
+        "module_capacity_gb": 16,
+        "speed_mtps": 5600
+      }
+    ]
+  }
+]

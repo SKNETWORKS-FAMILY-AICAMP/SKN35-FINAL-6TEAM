@@ -3,12 +3,13 @@
 import json
 from contextlib import contextmanager
 from threading import Event
+from unittest.mock import Mock
 from urllib.error import HTTPError
 from uuid import uuid5
 
 import pytest
 
-from app.domains.hardware.pc_consultation import advisor, complete, quote_answers, service
+from app.domains.hardware.pc_consultation import advisor, complete, intent, quote_answers, service
 from app.domains.hardware.pc_consultation.reviewed_documents import document, manufacturer_points
 from app.domains.hardware.quote_graph.adapters import ServiceUnavailable
 from app.rag.dual_adapter_dpr import DualAdapterDPR
@@ -46,6 +47,62 @@ def offline(monkeypatch):
     points = [*build_points(load_corpus()), *manufacturer_points()]
     monkeypatch.setenv("OPENAI_API_KEY", "fixture-key-not-a-credential")
     monkeypatch.setattr(advisor, "_index", lambda: (points, None, None))
+
+
+def test_optional_intent_only_supplements_search_or_asks_a_question(offline, monkeypatch):
+    conn = Mock()
+    monkeypatch.setattr(intent, "HTTPConnection", conn)
+    monkeypatch.setenv("BUILDWISE_PC_INTENT", "off")
+    assert intent.predict("배그용 추천", []) is None
+    conn.assert_not_called()
+    monkeypatch.setenv("BUILDWISE_PC_INTENT", "local-qlora")
+    remote = conn.return_value.getresponse.return_value
+    remote.status = 200
+    hint = dict(intent="recommend", ask=None, query="배틀그라운드 QHD")
+    remote.read.return_value = json.dumps(dict(text=json.dumps(hint))).encode()
+    queries = []
+    monkeypatch.setattr(advisor, "_retrieve", lambda q, ctx: (queries.append(q) or "keyword", []))
+    generate = Mock(return_value=response(intent="chat"))
+    monkeypatch.setattr(advisor, "_request_openai", generate)
+    question = "배그용 추천해 줄래?"
+    history = [
+        {"role": "user", "text": "QHD 게임"},
+        {"role": "assistant", "content": "어떤 게임인가요?"},
+    ]
+    advisor.advise(question, {}, history)
+    conn.assert_called_once_with("127.0.0.1", 18762, timeout=10)
+    method, path, data, _ = conn.return_value.request.call_args.args
+    assert (method, path) == ("POST", "/generate")
+    assert json.loads(data) == {"turns": ["QHD 게임", "어떤 게임인가요?", question]}
+    assert queries == [question, f"QHD 게임 {hint['query']} {question}"]
+    clarify = dict(intent="unclear", ask="reference", query="")
+    remote.read.return_value = json.dumps(dict(text=json.dumps(clarify))).encode()
+    result = advisor.advise("그건 어때요?", {}, [])
+    assert result["text"] == intent.QUESTIONS["reference"]
+    assert result["intent"] == "chat" and result["amount"] is None
+    generate.assert_called_once()
+
+
+def test_invalid_or_missing_local_model_keeps_original_search(offline, monkeypatch):
+    monkeypatch.setenv("BUILDWISE_PC_INTENT", "local-qlora")
+    conn = Mock()
+    monkeypatch.setattr(intent, "HTTPConnection", conn)
+    remote = conn.return_value.getresponse.return_value
+    remote.status = 200
+    unsafe = dict(intent="accept", ask=None, query="금액 변경", budget_krw=1)
+    remote.read.side_effect = [
+        TimeoutError(),
+        b"{",
+        b"x" * 8193,
+        json.dumps(dict(text=json.dumps(unsafe))).encode(),
+    ]
+    queries = []
+    monkeypatch.setattr(advisor, "_retrieve", lambda q, ctx: (queries.append(q) or "keyword", []))
+    monkeypatch.setattr(advisor, "_request_openai", lambda *args: response(intent="chat"))
+    for _ in range(4):
+        assert advisor.advise("게임 추천", {}, [])["intent"] == "chat"
+    assert queries == ["게임 추천"] * 4
+    assert conn.return_value.close.call_count == 4
 
 
 def test_quote_search_uses_verified_source_payloads_when_the_local_index_is_unavailable(
@@ -802,7 +859,7 @@ def test_answered_survey_mode_is_not_requested_again():
 def test_no_api_key_stops_before_attempting_a_call(monkeypatch):
     monkeypatch.setenv("BUILDWISE_CONSULTATION_PROVIDER", "openai")
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    monkeypatch.setattr(advisor, "dotenv_values", lambda *_args, **_kwargs: {})
+    monkeypatch.setattr(advisor.llm, "dotenv_values", lambda *_args, **_kwargs: {})
     with pytest.raises(advisor.AdvisorError, match="OPENAI_API_KEY"):
         advisor.advise("안녕하세요", {}, [])
 

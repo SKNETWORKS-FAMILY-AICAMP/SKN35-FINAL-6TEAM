@@ -1,3 +1,4 @@
+import { recommended } from "../recommendation";
 import { useState } from "react";
 import { won, type Candidate, type CandidateResult, type FanSelection, type Part } from "../types";
 import {
@@ -34,7 +35,8 @@ export function CoolingPicker({
 }) {
   const coolers = result.passed.filter((c) => c.part.specs.cooling_type !== "case_fan");
   const recommendedFan = result.passed.find(
-    (c) => c.part.specs.cooling_type === "case_fan" && c.recommended,
+    (c) =>
+      c.part.specs.cooling_type === "case_fan" && c.recommended && c.validation.status === "PASS",
   );
   const [counts, setCounts] = useState<Record<number, number>>(() =>
     Object.fromEntries((selected?.cooling?.fans ?? []).map((f) => [f.part.part_id, f.quantity])),
@@ -59,7 +61,7 @@ export function CoolingPicker({
               return c.part.name + " 선택";
             },
             "쿨러",
-            (c) => !!c.recommended,
+            recommended,
             true,
           ),
     true,

@@ -44,6 +44,44 @@ const quote: Quote = {
   },
 };
 
+it("검증이 완료된 실제 견적에서만 메모리 기본 설정과 출처를 안내한다", () => {
+  const show = (status: Quote["validation"]["status"]) =>
+    renderToStaticMarkup(
+      createElement(QuoteScreen, {
+        quotes: [
+          {
+            ...quote,
+            items: [{ ...quote.items[0], category: "ram" }],
+            validation: {
+              basis: "api",
+              status,
+              workflow_status: "completed",
+              checks: [
+                {
+                  code: "RAM_QVL",
+                  status: "PASS",
+                  message: "기본 설정 DDR5-4800",
+                  sources: [{ title: "테스트 자료", url: "https://example.org/ram" }],
+                },
+              ],
+            },
+          },
+        ],
+        budget: 150000,
+        error: null,
+        pending: false,
+        onConfirm() {},
+        onEdit() {},
+        onSaved() {},
+      }),
+    );
+  const passed = show("PASS");
+  expect(passed).toContain("기본 설정 DDR5-4800");
+  expect(passed).toContain("메모리 호환 근거 보기");
+  expect(passed).toContain('href="https://example.org/ram"');
+  expect(show("CONDITIONAL")).not.toContain("메모리 호환 근거 보기");
+});
+
 it("shows the budget and blocking reason without listing technical checks on the quote", () => {
   const html = renderToStaticMarkup(
     createElement(QuoteScreen, {
