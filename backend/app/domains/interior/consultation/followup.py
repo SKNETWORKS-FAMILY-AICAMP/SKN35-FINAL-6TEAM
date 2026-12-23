@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from decimal import Decimal
 
-from .quote_dialogue import _BALANCE, _FURNISHING, _PICK, _REFERENCE
+from .quote_dialogue import _BALANCE, _FURNISHING, _LABELS, _PICK, _REFERENCE
 from .requirements import _SIZE, _dimensions
 
 
@@ -16,8 +16,9 @@ class QuoteHistory(list):
         self.snapshot = snapshot
 
 
-_RECALL = re.compile(r"뭐|무엇|어느|어떤|기억|알려|짚어|말해|다시|맞[죠나]")
+_RECALL = re.compile(r"뭐|무엇|어느|어떤|기억|알려|짚어|말해|다시|정리|요약|맞[죠나]")
 _OWN = re.compile(r"보유|그대로\s*(?:쓰|쓸|사용|둘)|남길|이미\s*있는|갖고\s*있는|집에\s*있는")
+_WANTED = re.compile(r"(?:살|사기로\s*한|구매할|구매\s*예정인?|구입할)\s*(?:가구|품목)")
 _LIMIT = re.compile(r"예산|한도")
 _PRICE = re.compile(r"가격|제품\s*값|상품\s*값|물건값|대금|얼마[고예인]|값[은이과]")
 _AFFORD = re.compile(r"살\s*수|살\s*만|구매\s*가능|예산\s*(?:안|내)|한도\s*(?:안|내)")
@@ -41,18 +42,22 @@ def asks_owned(question):
 
 
 def memory_only(question):
-    asks_limit = _LIMIT.search(question) and re.search(r"얼마|기억|뭐|다시|알려", question)
+    asks_limit = _LIMIT.search(question) and re.search(
+        r"얼마|기억|뭐|다시|알려|정리|요약", question
+    )
+    asks_wanted = _WANTED.search(question) and _RECALL.search(question)
     purchase = (
         _PRICE.search(question)
         or _PICK.search(question)
         or _BALANCE.search(question)
         or _AFFORD.search(question)
-        or re.search(r"\d\s*(?:만|천|원)|구매|사면|결제|그\s*제품", question)
+        or re.search(r"\d\s*(?:만|천|원)|구매|사면|결제|그\s*제품", _WANTED.sub("", question))
     )
     return bool(
         (
             asks_owned(question)
             or asks_limit
+            or asks_wanted
             or (_ROOM.search(question) and _RECALL.search(question))
         )
         and not purchase
@@ -67,6 +72,7 @@ def dimensions(text):
         .replace("미터", "m")
         .replace("곱하기", "×")
     )
+    normalized = re.sub(r"[x×*]\s*(?=세로|길이|깊이)", " ", normalized)
     return [size for match in _SIZE.finditer(normalized) if (size := _dimensions(match))]
 
 
@@ -89,6 +95,7 @@ class QuoteFacts:
     kept: tuple = ()
     bare_balance: bool = False
     explain_conditions: bool = True
+    wanted: tuple[str, ...] | None = None
 
     @classmethod
     def for_question(
@@ -105,6 +112,7 @@ class QuoteFacts:
         preference_changed=False,
     ):
         recall = asks_owned(question)
+        recall_wanted = _WANTED.search(question) and memory_only(question)
         recall_room = bool(
             _ROOM.search(question) and _RECALL.search(question) and memory_only(question)
         )
@@ -163,7 +171,14 @@ class QuoteFacts:
             names = list(referenced.values()) or catalog["missing"]
             warning = f"{', '.join(names)}은 현재 조건으로 구매 가능한 상품을 확인할 수 없어요."
         recall_budget = bool(_LIMIT.search(question) and (recall or memory_only(question)))
-        if warning or recall or recall_budget or recall_room or (items and request):
+        if (
+            warning
+            or recall
+            or recall_budget
+            or recall_room
+            or recall_wanted
+            or (items and request)
+        ):
             return cls(
                 items if request and not warning else {},
                 basket.budget,
@@ -174,6 +189,9 @@ class QuoteFacts:
                 total,
                 reason,
                 warning,
+                wanted=tuple(_LABELS[role].split()[0] for role in basket.categories)
+                if recall_wanted
+                else None,
                 require_price=bool(
                     _PRICE.search(question)
                     or len(items) != 1
@@ -276,6 +294,12 @@ class QuoteFacts:
                 if self.owned
                 else "보유 가구는 아직 확인되지 않았어요."
             )
+        if self.wanted is not None:
+            parts.append(
+                f"새로 살 가구는 {', '.join(self.wanted)}입니다."
+                if self.wanted
+                else "새로 살 가구는 아직 정하지 않았어요."
+            )
         if self.state_budget and self.budget is not None:
             parts.append(f"현재 예산은 {self.budget:,}원이에요.")
         elif self.state_budget:
@@ -358,7 +382,29 @@ class QuoteFacts:
                 )
                 if not stated_price:
                     return False
-        if self.owned is not None and (
+        if self.wanted is not None:
+            if self.owned is None and _OWN.search(text):
+                return False
+            # 보유와 구매를 한 목록으로 비교하면 두 역할을 바꿔 말해도 통과한다.
+            kept, buying = set(), set()
+            for clause in re.split(
+                r"[.!?;\n]|(?:있고|이고|이며|하고 있고|입니다),?\s+|,\s*(?=새로|보유)", text
+            ):
+                names = _FURNISHING.findall(clause)
+                if not names:
+                    continue
+                if re.search(r"처분|없|아니|않|말고|사지\s*마", clause):
+                    return False
+                has = bool(re.search(r"보유|이미|기존|있|그대로|갖|쓰고", clause))
+                wants = bool(
+                    re.search(r"구매|구입|새로\s*사|살\s*(?:가구|품목|계획|예정|거)", clause)
+                )
+                if has == wants:
+                    return False
+                (kept if has else buying).update(names)
+            if kept != set(self.owned or ()) or buying != set(self.wanted):
+                return False
+        elif self.owned is not None and (
             set(_FURNISHING.findall(text)) != set(self.owned)
             or not re.search(r"보유|이미|기존|있|쓰|사용|그대로|남길|갖|가[진지]", text)
             or re.search(r"처분|새로\s*사|보유.{0,6}않|아니", text)

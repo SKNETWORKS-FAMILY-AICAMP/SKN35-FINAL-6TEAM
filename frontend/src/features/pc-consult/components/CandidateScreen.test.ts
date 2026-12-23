@@ -40,6 +40,12 @@ const result: CandidateResult = {
   basis: "demo",
 };
 
+it("상향 후보가 없으면 CPU와 GPU 모두 조회 사유를 표시한다", () => {
+  const reason = "기존 부품보다 성능이 높다고 확인된 후보가 없습니다.";
+  for (const role of ["cpu", "gpu"] as const)
+    expect(renderCandidates({ needsReview: [], criteria: [reason] }, role)).toContain(reason);
+});
+
 function renderCandidates(
   overrides: Partial<CandidateResult> = {},
   category: Category = "storage",

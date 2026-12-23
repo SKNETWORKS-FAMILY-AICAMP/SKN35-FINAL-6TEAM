@@ -29,6 +29,8 @@ from app.domains.interior.consultation.layout import check_layout, parse_plan
 from app.domains.interior.consultation.quote_dialogue import (
     QuoteRequest,
     build_quote_reply,
+    cost_hypothesis,
+    hypothetical_total,
     includes_fees,
     update_desk_preferences,
     update_owned,
@@ -213,6 +215,56 @@ def _screen_needs(note: str | None) -> tuple[c.FurnitureMemory, list[str] | None
         return None
 
 
+def _checked_skus(skus, categories):
+    if (
+        not isinstance(skus, dict)
+        or not skus.keys() <= set(categories)
+        or any(not isinstance(sku, str) or not 0 < len(sku) <= 191 for sku in skus.values())
+    ):
+        raise HTTPException(422, "선택한 가구 정보를 다시 확인해 주세요.")
+    return skus
+
+
+def _cost_answer(company_id, state, basket, offered, selected, assumption, history, question):
+    # 미리보기 소계는 0일 수 있다. 추천은 서버 기록으로만 식별하고 현재 판매점에서 다시 조회한다.
+    skus = {r: item["sku"] for r, item in offered.items() if r in basket.categories}
+    skus.update(_checked_skus(selected, basket.categories))
+    items = {}
+    if not skus or set(skus) != set(basket.categories):
+        text = "계산할 상품이 정해지지 않았어요. 먼저 가구를 선택하거나 추천을 받아 주세요."
+    else:
+        try:
+            items = catalog.find_quote_items(
+                company_id, basket.categories, room_mm=state.room_mm, skus=skus
+            )
+        except (MySQLError, OSError, ValueError) as error:
+            raise HTTPException(503, "판매점의 상품이나 추천 근거를 불러올 수 없습니다.") from error
+        if items.keys() != skus.keys():
+            text = "현재 판매점에서 구성 전체의 가격과 재고를 확인할 수 없어요. 상품을 다시 골라 주세요."
+        else:
+            previous_fee = None
+            if "더" in question and len(history) >= 2 and history[-2]["role"] == "user":
+                previous_fee = cost_hypothesis(history[-2]["content"])
+            text = hypothetical_total(items, basket.budget, assumption, previous_fee)
+            if any(
+                offered.get(r, {}).get("sku") == item.sku
+                and offered[r].get("price", item.price) != item.price
+                for r, item in items.items()
+            ):
+                text = "추천 이후 가격이 바뀌어 현재 판매가를 반영했어요. " + text
+    if isinstance(history, QuoteHistory):
+        history.snapshot = {**history.snapshot, "reply_basis": "verified_fields"}
+    return c.FurnitureAnswerOut(
+        kind="consultation",
+        text=text,
+        memory=_memory(state, basket),
+        sources=[
+            c.FurnitureSourceOut(title=i.name, url=i.source_url, text=f"현재 상품가 {i.price:,}원")
+            for i in items.values()
+        ],
+    )
+
+
 def _answer(
     company_id: int,
     body: c.FurnitureMessageIn,
@@ -258,11 +310,30 @@ def _answer(
     if confirmed_room := room_unit_confirmation(question, history):
         state = update_requirements(state, confirmed_room)
     state = update_requirements(state, question)
+    hypothetical = cost_hypothesis(question)
+    recall = memory_only(question)
+    settings = json.loads(body.screen_note) if screen else {}
+    if hypothetical and (isinstance(history, QuoteHistory) or settings.get("selected_skus")):
+        return _cost_answer(
+            company_id,
+            state,
+            basket,
+            snapshot["offered"],
+            settings.get("selected_skus", {}),
+            hypothetical,
+            history,
+            question,
+        )
+    policy = (
+        None if hypothetical else lookup_policy(question, domain="interior", company_id=company_id)
+    )
     if screen:
-        settings = json.loads(body.screen_note)
         mode = settings.get("recommendation")
         if (
             mode == "interpret"
+            and not hypothetical
+            and not recall
+            and not policy
             and settings["step"] in ("pick", "place")
             and state.room_mm
             and basket.budget
@@ -290,20 +361,10 @@ def _answer(
                     memory=_memory(state, basket),
                 )
 
-            locked = settings.get("selected_skus", {})
+            locked = _checked_skus(settings.get("selected_skus", {}), basket.categories)
             if settings.get("recommendation") == "interpret" and mode in ("quote", "price"):
-                offered = settings.get("offered_skus", {})
-                if not isinstance(offered, dict) or not isinstance(locked, dict):
-                    raise HTTPException(422, "선택한 가구 정보를 다시 확인해 주세요.")
+                offered = _checked_skus(settings.get("offered_skus", {}), basket.categories)
                 locked = offered | locked
-            if (
-                not isinstance(locked, dict)
-                or not locked.keys() <= set(basket.categories)
-                or any(
-                    not isinstance(sku, str) or not 0 < len(sku) <= 191 for sku in locked.values()
-                )
-            ):
-                raise HTTPException(422, "선택한 가구 정보를 다시 확인해 주세요.")
             ceiling = settings.get("ceiling_mm")
             if ceiling is not None and (type(ceiling) is not int or ceiling <= 0):
                 raise HTTPException(422, "방의 천장 높이를 확인해 주세요.")
@@ -334,7 +395,8 @@ def _answer(
                     "owned": owned,
                     "desk_preferences": preferences,
                     "offered": {
-                        role: {"sku": item.sku, "name": item.name} for role, item in chosen.items()
+                        role: {"sku": item.sku, "name": item.name, "price": item.price}
+                        for role, item in chosen.items()
                     },
                 }
             if mode == "price":
@@ -373,20 +435,20 @@ def _answer(
     elif plan:
         facts["layout"] = {"status": "stale"}
 
-    policy = lookup_policy(question, domain="interior", company_id=company_id)
     if policy:
         kind = "policy"
         facts["policy"] = policy["status"]
         sources.extend(policy["passages"])
     topics = purchase_topics(question)
     quote = None
-    if (not policy or includes_fees(question)) and not memory_only(question):
+    if not hypothetical and (not policy or includes_fees(question)) and not recall:
         quote = build_quote_reply(
             question,
             basket,
             company_id=company_id,
             room_mm=state.room_mm or (plan.room_mm if plan else None),
             room_updated=state.room_mm != memory.requirements.room_mm,
+            budget_from_screen=screen is not None,
             physical_check=bool(topics),
             offered=snapshot["offered"] if isinstance(history, QuoteHistory) else None,
             desk_preferences=preferences if generation.local_enabled() or preferences else None,
@@ -433,6 +495,17 @@ def _answer(
             preferences=preferences,
             preference_changed=preferences != prior_preferences,
         )
+        if checked and checked.unavailable and not quote:
+            if isinstance(history, QuoteHistory):
+                history.snapshot = {
+                    **snapshot,
+                    "owned": owned,
+                    "desk_preferences": preferences,
+                    "reply_basis": "verified_fields",
+                }
+            return c.FurnitureAnswerOut(
+                kind=kind, text=checked.unavailable, sources=[], memory=memory
+            )
         if checked:
             facts["quote_check"] = {
                 "requested": {
@@ -456,10 +529,12 @@ def _answer(
             }
             if checked.recall_room:
                 facts["quote_check"]["requested"]["room"] = True
+            if checked.wanted is not None:
+                facts["quote_check"]["requested"]["wanted"] = list(checked.wanted)
     query = llm.context_query(question, history)
     cards = []
     try:
-        if kind != "policy":
+        if kind != "policy" and not (recall and checked):
             with _index_lock, (open_index or open_retriever)() as retriever:
                 official = retriever.search_official(question)
                 if official is not None:
@@ -480,19 +555,22 @@ def _answer(
         )
         basis = "model"
         if checked and not checked.accepts(text):
-            try:
-                text, used = generation.compose(
-                    question,
-                    history,
-                    conditions,
-                    [],
-                    facts={**facts, "verify_quote": True},
-                    seller_sources=sources,
-                )
-            except llm.ModelError:
-                text = ""
-            basis = "model_retry"
-            if not checked.accepts(text):
+            valid_retry = False
+            if not recall and not checked.unavailable:
+                try:
+                    text, used = generation.compose(
+                        question,
+                        history,
+                        conditions,
+                        [],
+                        facts={**facts, "verify_quote": True},
+                        seller_sources=sources,
+                    )
+                    valid_retry = checked.accepts(text)
+                except llm.ModelError:
+                    text = ""
+                basis = "model_retry"
+            if not valid_retry:
                 text = " ".join(checked.sentences())
                 used = [{"title": s["title"], "url": s.get("url")} for s in sources]
                 basis = "verified_fields"
@@ -503,7 +581,7 @@ def _answer(
         if quote:
             offered = {role: item for role, item in offered.items() if role in basket.categories}
             named = {
-                role: {"sku": item["sku"], "name": item["name"]}
+                role: {"sku": item["sku"], "name": item["name"], "price": item["price"]}
                 for role, item in quote.facts.get("items", {}).items()
                 if item["name"] in text
             }

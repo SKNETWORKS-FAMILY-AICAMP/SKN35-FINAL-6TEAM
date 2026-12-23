@@ -1,7 +1,10 @@
 import createClient from "openapi-fetch";
 import type { components, paths } from "./pcSchema";
 
-const api = createClient<paths>({ baseUrl: "", credentials: "same-origin", cache: "no-store" });
+const clientOptions = { baseUrl: "", credentials: "same-origin", cache: "no-store" } as const;
+const api = createClient<paths>(clientOptions);
+// 상담 요청을 잠가도 세션 확인과 재로그인은 가능해야 한다.
+export const consultationApi = createClient<paths>(clientOptions);
 const sessionPath = "/api/customers/{storefront}/session" as const;
 const signupPath = "/api/customers/{storefront}/signup" as const;
 const writeHeaders = { "X-Buildwise-Customer-Request": "1" };
@@ -9,6 +12,33 @@ const writeHeaders = { "X-Buildwise-Customer-Request": "1" };
 export type CustomerStorefront =
   paths[typeof sessionPath]["get"]["parameters"]["path"]["storefront"];
 export type CustomerSession = components["schemas"]["CustomerSessionOut"];
+
+export function customerOwner(session: CustomerSession) {
+  return `${session.company_id}:${session.login_id}`;
+}
+
+function customerKey(storefront: CustomerStorefront) {
+  return `buildwise.customer.${storefront}`;
+}
+
+export function customerChannel(storefront: CustomerStorefront) {
+  return typeof BroadcastChannel === "undefined"
+    ? null
+    : new BroadcastChannel(customerKey(storefront));
+}
+
+export function tabOwner(storefront: CustomerStorefront) {
+  return sessionStorage.getItem(customerKey(storefront));
+}
+
+export function rememberTabOwner(storefront: CustomerStorefront, session: CustomerSession | null) {
+  try {
+    if (session) sessionStorage.setItem(customerKey(storefront), customerOwner(session));
+    else sessionStorage.removeItem(customerKey(storefront));
+  } catch {
+    // 탭 저장소를 쓸 수 없어도 직접 로그인할 수 있다. 복원 시 읽기 오류는 로그인 화면에서 안내한다.
+  }
+}
 
 export const CUSTOMER_STOREFRONTS = {
   pc: "PC 판매점",
@@ -55,7 +85,12 @@ export async function authenticateCustomer(
   const response = signup
     ? await api.POST(signupPath, options)
     : await api.POST(sessionPath, options);
-  return requireSession(response);
+  const session = requireSession(response);
+  rememberTabOwner(storefront, session);
+  const channel = customerChannel(storefront);
+  channel?.postMessage({ type: "login", owner: customerOwner(session) });
+  channel?.close();
+  return session;
 }
 
 export async function logoutCustomer(storefront: CustomerStorefront) {

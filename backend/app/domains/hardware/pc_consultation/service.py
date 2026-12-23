@@ -224,6 +224,14 @@ def _affordable_platform(design, ids, available):
     return False
 
 
+def _gpu_limit(survey):
+    if "_conditions" in survey:
+        return survey["_conditions"].get("gpu_krw")
+    return quote_answers.budget_plan(
+        "", survey.get("_history", []), survey["budget"], note=survey.get("problemNote", "")
+    ).get("confirmed_gpu_krw")
+
+
 def plan(survey):
     flow.money(survey.get("budget"))
     owned = flow.owned(survey)
@@ -293,12 +301,7 @@ def plan(survey):
         )
     locked = {}
     if survey["mode"] == "new" and "gpu" in roles:
-        if "_conditions" in survey:
-            amount = survey["_conditions"].get("gpu_krw")
-        else:
-            amount = quote_answers.budget_plan(
-                "", survey.get("_history", []), survey["budget"], note=survey.get("problemNote", "")
-            ).get("confirmed_gpu_krw")
+        amount = _gpu_limit(survey)
         if amount:
             other_minimum = minimum_total - prices["gpu"]
             if amount < prices["gpu"] or amount + other_minimum > survey["budget"]:
@@ -560,6 +563,13 @@ def candidates(
         color, color
     )
     previous = flow.owned(survey).get(role)
+    upgrade = (
+        role in {"gpu", "cpu"} and payload.get("note") == "현재 선택 부품보다 성능이 높은 후보"
+    )
+    if upgrade and role not in selected:
+        raise InputError("성능을 비교할 현재 견적의 부품이 필요합니다.")
+    if upgrade and role == "gpu" and survey["mode"] == "new" and (limit := _gpu_limit(survey)):
+        budget = min(budget, limit)
     if (
         role == "ram"
         and survey["_design"].get("platforms")
@@ -588,7 +598,9 @@ def candidates(
         known[k]["price"] for k in buy if k != role and known[k]["id"] != survey.get("_free_cooler")
     )
     available = min(budget, survey["budget"] - other_cost - cooling.fan_cost(survey))
-    original = next((r for r in snapshot.parts if r["id"] == previous), None)
+    original = (
+        known[role] if upgrade else next((r for r in snapshot.parts if r["id"] == previous), None)
+    )
     passed = []
     reasons = {}
     is_new = survey["mode"] == "new"
@@ -640,7 +652,7 @@ def candidates(
                 bands[band.get(row["price"], 0)].append(row)
             ordered = [row for group in zip_longest(*bands) for row in group if row is not None]
     families = None
-    if role == "gpu" and not standard and (is_new or original):
+    if role == "gpu" and not standard and not upgrade and (is_new or original):
         families = designer.screen_gpu_families(
             survey,
             [
@@ -744,6 +756,8 @@ def candidates(
             if cooling.is_fan(row):
                 continue
             if row["category"] != role or row["id"] == previous or row["price"] > available:
+                continue
+            if upgrade and row["id"] == original["id"]:
                 continue
             if color and color not in str(row["specs"].get("color", "")).lower():
                 continue
@@ -870,6 +884,11 @@ def candidates(
             for (row, validation), (accepted, reason, sources) in zip(
                 batch, decisions, strict=True
             ):
+                if accepted and upgrade and standard:
+                    # 상향 판정과 기존 카탈로그 목표를 모두 통과해야 견적 재검증이 가능하다.
+                    accepted, goal, references = designer.catalog_goal(survey, row)
+                    reason = f"{reason} {goal}" if accepted else goal
+                    sources = [*sources, *references]
                 if not accepted:
                     reject(row, reason)
                     rejected += 1
@@ -1059,7 +1078,14 @@ def candidates(
             criteria.append(
                 f"{LABELS[role]}에 배정된 {available:,}원 안에서 조건에 맞는 상품이 없습니다. 예산이나 선택 조건을 조정해 주세요."
             )
-    if note := payload.get("note"):
+    if upgrade:
+        sort_label = f"현재 {LABELS[role]} 대비 성능 향상 · 예산과 호환성 확인"
+        if not passed:
+            criteria.insert(
+                0,
+                f"현재 {LABELS[role]}보다 성능이 높다고 확인된 호환 후보가 {available:,}원 이내에 없습니다. 기존 견적을 유지합니다.",
+            )
+    elif note := payload.get("note"):
         criteria.append(f"추가 요청 {note} · 자유 입력 조건은 별도 확인이 필요합니다.")
     if explanation is not None:
         checks = passed[0]["validation"]["checks"] if passed else []

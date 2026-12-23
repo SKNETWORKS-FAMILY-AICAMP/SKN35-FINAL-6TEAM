@@ -19,6 +19,7 @@ import {
   type ValidationResult,
 } from "../types";
 import type { CompanyPolicy } from "./companyPolicy";
+import { UPGRADE_NOTE } from "../partRevisit";
 
 /** Company choices are demonstration rules too; the backend must enforce them later. */
 export function validateCompanyPolicy(policy: CompanyPolicy): void {
@@ -704,6 +705,8 @@ export function eligibleParts(
     if (
       !partAllowedByPolicy(part, policy) ||
       part.category !== request.category ||
+      (request.note === UPGRADE_NOTE &&
+        request.selected[part.category]?.source_key === part.source_key) ||
       (part.category === "cpu" &&
         request.cpuBrand &&
         part.brand.toLowerCase() !== request.cpuBrand.toLowerCase()) ||
@@ -795,7 +798,7 @@ export function finishCandidates(
   const ahead = reachable ? passed.filter(reachable) : [];
   const steered = ahead.length > 0;
   if (steered) passed = [...ahead, ...passed.filter((candidate) => !ahead.includes(candidate))];
-  if (passed.length)
+  if (passed.length && request.note !== UPGRADE_NOTE)
     passed[0] = {
       ...passed[0],
       recommended: true,
@@ -823,7 +826,7 @@ export function finishCandidates(
       ...(request.survey.mode === "replacement" && request.survey.owned[request.category]?.part
         ? ["이미 보유한 동일 제품은 교체 후보에서 제외합니다."]
         : []),
-      ...(request.note?.trim()
+      ...(request.note?.trim() && request.note !== UPGRADE_NOTE
         ? [`추가 요청: ${request.note} · 자유 입력 조건은 자동 판정하지 않습니다.`]
         : []),
     ],

@@ -263,7 +263,7 @@ export function CandidateScreen({
               <div className="pc-empty">
                 <PartGlyph category={category} />
                 <h2>지금 조건에 맞는 후보가 없습니다.</h2>
-                {(category === "case" || category === "psu") &&
+                {["case", "psu", "gpu", "cpu"].includes(category) &&
                   result.criteria.map((reason) => <p key={reason}>{reason}</p>)}
                 <div className="pc-actions">
                   {canBudget && (

@@ -314,6 +314,45 @@ def test_mixed_unit_reply_and_manual_survey_edits_reach_the_seller_quote(
     assert facts["subtotal_krw"] == 300000 and facts["remaining_krw"] == 400000
 
 
+@pytest.mark.parametrize(
+    ("question", "budget"),
+    [
+        ("배송비가 3만 원이면 예산 안에 들어?", 500_000),
+        ("설치비가 5만 원 더 붙어도 돼?", 500_000),
+        ("책상 가격이 20만 원이면 얼마 남지?", 500_000),
+        ("예산을 10만 원 줄여줘.", 400_000),
+    ],
+)
+def test_survey_budget_reaches_model_and_memory_once(
+    client, signed_in, monkeypatch, model_requests, question, budget
+):
+    monkeypatch.setattr(api, "lookup_policy", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        "app.domains.interior.consultation.quote_dialogue.find_quote_items",
+        lambda *args, **kwargs: {},
+    )
+    screen = {"step": "pick", "room_mm": [3200, 4000], "budget_krw": budget, "wanted": ["bed"]}
+    if question.endswith("?"):
+        screen["recommendation"] = "interpret"
+    response = client.post(
+        MESSAGES,
+        headers=WRITE,
+        json={
+            "session_id": str(uuid4()),
+            "turn_id": str(uuid4()),
+            "question": question,
+            "memory": {"basket": {"budget": 500_000, "categories": ["bed"]}},
+            "screen_note": json.dumps(screen),
+        },
+    )
+    assert response.status_code == 200, response.text
+    basket = response.json()["memory"]["basket"]
+    assert basket["budget"] == budget
+    assert basket["categories"] == ["bed"]
+    assert response.json()["action"] is None
+    assert model_requests[-1]["conditions"]["basket"] == basket
+
+
 def test_consultation_cards_receive_the_conditions_and_the_plan(
     client, signed_in, monkeypatch, model_requests
 ):
@@ -558,6 +597,110 @@ def test_base_intent_cannot_select_for_a_price_or_deferral(base_server, model_re
     emit({"intent": "show_candidates"})
     assert api.generation.recommendation_intent("침대 추천해 줘", [], ["bed"]) == "preview"
     assert model_requests == []
+
+
+def test_hypothetical_prices_use_the_last_seller_basket_without_mutating_it(
+    monkeypatch, base_server
+):
+    connection, _ = base_server
+    history = api.QuoteHistory([], {"owned": [], "offered": {}})
+    stock = {
+        "bed": QuoteItem("가상 침대", "b1", 240000, 900, 1900, "흰색"),
+        "desk": QuoteItem("가상 책상", "d1", 250000, 1200, 600, "흰색"),
+    }
+    screen = {
+        "step": "pick",
+        "room_mm": [3200, 4000],
+        "budget_krw": 500000,
+        "wanted": ["bed", "desk"],
+        "recommendation": "preview",
+        "subtotal_krw": 1,
+    }
+    monkeypatch.setattr(api.recommendation, "recommend", lambda *a, **kw: stock.copy())
+    monkeypatch.setattr(
+        api,
+        "lookup_policy",
+        lambda *a, **kw: {"status": {"shipping_fee": "unpublished"}, "passages": []},
+    )
+
+    def find(company_id, roles, *, room_mm, skus):
+        assert company_id == 17 and room_mm == (3200, 4000)
+        assert skus == {"bed": "b1", "desk": "d1"}
+        return {r: stock[r] for r in roles if r in stock}
+
+    monkeypatch.setattr(api.catalog, "find_quote_items", find)
+    sid = uuid4()
+    memory = None
+
+    def ask(question):
+        nonlocal memory
+        body = api.c.FurnitureMessageIn(
+            question=question, session_id=sid, turn_id=uuid4(), screen_note=json.dumps(screen)
+        )
+        result = api._answer(17, body, question, history, memory)
+        assert result.action is None
+        assert result.memory.basket.budget == 500000
+        assert result.memory.basket.categories == ("bed", "desk")
+        memory = result.memory
+        history.extend(
+            [{"role": "user", "content": question}, {"role": "assistant", "content": result.text}]
+        )
+        return result.text
+
+    assert "490,000" in ask("침대랑 책상 추천해줘.")
+    screen.update(recommendation="interpret", offered_skus={"desk": "untrusted"})
+    original = json.dumps(history.snapshot["offered"], sort_keys=True)
+    assert history.snapshot["offered"]["desk"]["price"] == 250000
+    shipping = ask("배송비가 3만 원이면 예산 안에 들어?")
+    assert "520,000" in shipping and "20,000" in shipping and "초과" in shipping
+    install = ask("설치비가 5만 원 더 붙어도 돼?")
+    assert "540,000" in install and "570,000" in install and "70,000" in install
+    desk = ask("책상 가격이 20만 원이면 얼마 남지?")
+    assert "440,000" in desk and "60,000" in desk and "남" in desk
+    assert json.dumps(history.snapshot["offered"], sort_keys=True) == original
+    assert "확인되지" in ask("실제 배송비는 얼마예요?")
+    stock["bed"] = QuoteItem("가상 침대", "b1", 300000, 900, 1900, "흰색")
+    updated = ask("책상 가격이 20만 원이면 얼마 남지?")
+    assert "현재 판매가" in updated and "잔액은 0원" in updated
+    del stock["bed"]
+    missing = ask("배송비가 3만 원이면 예산 안에 들어?")
+    assert "확인" in missing and "520,000" not in missing
+    connection.assert_not_called()
+
+
+def test_recall_validates_one_model_response_without_reclassifying_or_retrying(
+    base_server, monkeypatch
+):
+    connection, emit = base_server
+    emit({"text": "예산은 50만 원이고 책상이 집에 있어요.", "citations": []})
+    monkeypatch.setattr(api, "open_retriever", unavailable)
+    question = "지금 방 크기랑 예산, 이미 갖고 있는 가구와 새로 살 가구를 다시 정리해줘."
+    screen = {
+        "step": "pick",
+        "room_mm": [3200, 4000],
+        "budget_krw": 200000,
+        "wanted": ["desk"],
+        "owned_mm": {"bed": {}},
+        "recommendation": "interpret",
+    }
+    body = api.c.FurnitureMessageIn(
+        question=question, session_id=uuid4(), turn_id=uuid4(), screen_note=json.dumps(screen)
+    )
+    history = [{"role": "user", "content": "예산은 50만 원입니다."}]
+    result = api._answer(17, body, question, history)
+    assert connection.call_count == 1
+    payload = json.loads(connection.return_value.request.call_args.args[2])
+    inputs = json.loads(payload["messages"][1]["content"])
+    assert not inputs["history"] and not inputs["documents"]
+    assert inputs["conditions"] == {
+        "방 크기(mm)": [3200, 4000],
+        "현재 예산(원)": 200000,
+        "보유 가구": ["침대"],
+        "새로 살 가구": ["책상"],
+    }
+    assert "200,000" in result.text and "3.2×4" in result.text
+    assert "침대" in result.text and "책상" in result.text and "50만" not in result.text
+    assert not result.sources and result.action is None
 
 
 def test_furniture_adapter_keeps_its_original_protocol(base_server, monkeypatch, model_requests):
