@@ -170,6 +170,8 @@ test.describe("상담 중 고객 세션", () => {
       await signIn(page, store);
       await page.route("**/purchases**", (route) => route.fulfill({ status: 401, json: {} }));
       await page.getByRole("button", { name: "마이페이지" }).click();
+      // 마이페이지는 상담 이력 탭이 먼저 열리므로 구매 내역 탭을 눌러야 구매 요청이 나간다.
+      await page.getByRole("button", { name: "구매 내역" }).click();
       await expect(page.getByRole("form", { name: "개인용 로그인" })).toBeVisible();
     });
   }
