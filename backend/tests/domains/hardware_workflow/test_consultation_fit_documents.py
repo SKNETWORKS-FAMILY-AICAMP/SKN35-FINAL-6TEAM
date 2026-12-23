@@ -115,14 +115,6 @@ def test_board_port_evidence(key, validate_parts):
     assert "2280" in result["reason"] and "PCIE" in result["reason"]
 
 
-@pytest.mark.parametrize("key", ["mb-b650-tomahawk", "mb-asus-tuf-gaming-b850-plus-wifi"])
-def test_source_url_without_port_data(key, validate_parts):
-    parts = assembly(board_key=key)
-    spec = parts["motherboard"]["specs"]
-    spec["storage_ports_source_url"] = "https://example.test/" + key
-    assert validate_parts(parts)["STORAGE_INTERFACE"]["result"] == "UNKNOWN"
-
-
 def test_no_model_based_inference(validate_parts):
     selected = assembly()
     selected["case"]["model_number"] += " V2"

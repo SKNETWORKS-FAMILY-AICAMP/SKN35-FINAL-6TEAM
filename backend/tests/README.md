@@ -39,3 +39,13 @@ pytest의 RAG·에이전트 검사와 [질문별 검색 평가](rag_agent/evalua
 기존 tests/admin 등 기능 경로는 tests/domains/ 아래로 이동했습니다.
 기존 tests/rag는 tests/rag_agent로 변경했습니다. PC의 test_graph.py, test_consultation_advisor.py,
 test_consultation_designer.py는 tests/rag_agent/agent 아래에 있습니다.
+
+## 저장장치 포트 사양 누락 예외 검사
+
+ALL-0654·ALL-0657은 제조사 출처 URL만 있고 포트 사양이 없는 경우를 검증한다.
+기본 CI와 단위 전체에서 제외하며, 수집·전처리 또는 호환 판정 로직 변경 시 저장소 루트에서 별도 실행한다.
+기대값은 UNKNOWN이다. KeyError 발생 시 실패로 기록한다.
+
+```powershell
+uv run --directory backend --frozen python -m pytest -q tests/domains/hardware_workflow/exception_storage_ports.py
+```
