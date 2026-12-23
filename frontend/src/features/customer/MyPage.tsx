@@ -15,6 +15,12 @@ import type { Purchase } from "../pc-consult/types";
 import "./myPage.css";
 
 const TABS = ["상담 이력", "구매 내역", "내 정보"] as const;
+/** 창 머리 색은 보는 쪽을 따라간다: 상담 노랑, 구매 민트, 내 정보 연보라 */
+const TONE = {
+  "상담 이력": "is-history",
+  "구매 내역": "is-purchases",
+  "내 정보": "is-profile",
+} as const;
 const STATUS: Record<string, string> = {
   active: "진행 중",
   completed: "상담 완료",
@@ -62,14 +68,20 @@ function Loaded<T>({
 
   if (failed)
     return (
-      <p role="alert">
+      <p role="alert" className="my-state is-error">
         불러오지 못했습니다.{" "}
         <button type="button" onClick={() => setAttempt((n) => n + 1)}>
           다시 시도
         </button>
       </p>
     );
-  return data ? children(data.value) : <p role="status">불러오는 중입니다.</p>;
+  return data ? (
+    children(data.value)
+  ) : (
+    <p role="status" className="my-state is-loading">
+      불러오는 중입니다.
+    </p>
+  );
 }
 
 function PastMessages({
@@ -98,7 +110,7 @@ function PastMessages({
             ))}
           </ol>
         ) : (
-          <p>남긴 대화가 없습니다.</p>
+          <p className="my-state is-empty">남긴 대화가 없습니다.</p>
         )
       }
     </Loaded>
@@ -127,7 +139,9 @@ function Consultations({
                   onClick={() => setOpen(open === row.session_id ? "" : row.session_id)}
                 >
                   <time dateTime={row.created_at}>{when(row.created_at)}</time>
-                  <span className="my-status">{STATUS[row.status] ?? row.status}</span>
+                  <span className="my-status" data-status={row.status}>
+                    {STATUS[row.status] ?? row.status}
+                  </span>
                   <span className="my-first">{row.first_message ?? "남긴 말이 없는 상담"}</span>
                 </button>
                 {open === row.session_id && (
@@ -141,7 +155,7 @@ function Consultations({
             ))}
           </ul>
         ) : (
-          <p>아직 상담 이력이 없습니다.</p>
+          <p className="my-state is-empty">아직 상담 이력이 없습니다.</p>
         )
       }
     </Loaded>
@@ -159,14 +173,19 @@ function Profile({
   return (
     <Loaded load={load} onExpired={onExpired}>
       {(profile) => (
-        <dl className="my-profile">
-          <dt>아이디</dt>
-          <dd>{profile.login_id}</dd>
-          <dt>판매점</dt>
-          <dd>{profile.company_name}</dd>
-          <dt>가입일</dt>
-          <dd>{new Date(profile.joined_at).toLocaleDateString("ko-KR")}</dd>
-        </dl>
+        <div className="my-profile-card">
+          <span className="my-avatar" aria-hidden="true">
+            {profile.login_id.slice(0, 1).toUpperCase()}
+          </span>
+          <dl className="my-profile">
+            <dt>아이디</dt>
+            <dd>{profile.login_id}</dd>
+            <dt>판매점</dt>
+            <dd>{profile.company_name}</dd>
+            <dt>가입일</dt>
+            <dd>{new Date(profile.joined_at).toLocaleDateString("ko-KR")}</dd>
+          </dl>
+        </div>
       )}
     </Loaded>
   );
@@ -183,7 +202,7 @@ export function MyPage({
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>(TABS[0]);
   return (
-    <Modal title="마이페이지" onClose={onClose} className="my-page">
+    <Modal title="마이페이지" onClose={onClose} className={`my-page ${TONE[tab]}`}>
       <div className="my-tabs" role="group" aria-label="마이페이지 보기">
         {TABS.map((name) => (
           <button key={name} type="button" aria-pressed={tab === name} onClick={() => setTab(name)}>

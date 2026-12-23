@@ -246,7 +246,7 @@
   position: relative;
   min-height: 50px;
   margin-top: 4px;
-  border-radius: var(--r-2);
+  border-radius: var(--r-pill);
   font-size: 14px;
   font-weight: 700;
 }
@@ -318,7 +318,7 @@
   color: var(--accent-700);
   background: transparent;
   border: 1px solid var(--line);
-  border-radius: var(--r-2);
+  border-radius: var(--r-pill);
   font-size: 13px;
   font-weight: 600;
 }
