@@ -70,9 +70,7 @@ function Trend({
             >
               <span className="slplot">
                 <span className="slfill" style={{ height: `${(t[metric] / max) * 100}%` }}>
-                  {t[metric] > 0 && (t[metric] === max || i === trend.length - 1) ? (
-                    <em>{format(t[metric])}</em>
-                  ) : null}
+                  {t[metric] > 0 ? <em>{format(t[metric])}</em> : null}
                 </span>
               </span>
               <span className="slx">{t.label}</span>
@@ -83,7 +81,7 @@ function Trend({
       <p className="slread" aria-live="polite">
         {hover !== null && trend[hover]
           ? tip(trend[hover])
-          : "막대에 마우스를 올리면 값이 나옵니다."}
+          : "막대에 마우스를 올리면 자세한 값이 나옵니다."}
       </p>
     </>
   );
@@ -308,8 +306,8 @@ export function SalesPage({ tick, onError }: PageProps) {
                 <p className="slsub">기록이 없습니다.</p>
               )}
               <p className="slsub">
-                단위가 달라(상담 건 / 판매 개) 막대 길이는 열마다 따로 잽니다. 원한 분야는 상담
-                설문에서 고른 분야를 셉니다.
+                단위가 달라(상담 건 / 판매 개) 막대 길이는 열마다 따로 잽니다. 원한 분야는 상담에서
+                고객이 말한 품목과 보유 부품 설문으로 셉니다.
               </p>
             </section>
             <section className="box slbox">

@@ -14,6 +14,7 @@ from contextlib import closing
 from datetime import UTC, datetime, timedelta
 
 from app.admin import company_policy_rag, events, store
+from app.admin.demand import wanted_categories
 from app.admin.departments import TEAM_CODES, TEAM_DESCRIPTIONS
 from app.admin.intake import issues
 from app.admin.team_tables import CONSULTATION_STATUS_SQL, CUSTOMER_CODE_SQL, CUSTOMER_STATUS_SQL
@@ -613,7 +614,8 @@ def sales_stats(db, staff: dict, period: str = "day") -> dict:
         args = (store.current_company_id(), *bounds)
     consults = store.rows(
         db.execute(
-            f"""SELECT {session_id} AS session_id, c.user_id, c.purpose, c.requirements, c.created_at
+            f"""SELECT {session_id} AS session_id, c.consultation_id, c.user_id, c.purpose,
+                       c.requirements, c.created_at
                 FROM consultations c {join}
                 WHERE c.created_at >= ? AND c.created_at < ? ORDER BY c.created_at""",
             args,
@@ -650,12 +652,24 @@ def sales_stats(db, staff: dict, period: str = "day") -> dict:
         {"category": c, "revenue": v, "ratio": round(v / total_cat, 4)}
         for c, v in by_category.most_common()
     ]
-    # 수요(상담에서 원한 분야) vs 판매(실제 팔린 분야) — 미결제 견적이 없어 상담 요구사항으로 센다(설계 4-4 주석)
+    # 수요(상담에서 원한 분야) vs 판매(실제 팔린 분야) — 고객이 한 말과 보유 부품 설문으로 센다(#180)
+    said = defaultdict(list)
+    for row in db.execute(
+        """SELECT m.consultation_id, m.content FROM messages m
+           JOIN consultations c ON c.consultation_id = m.consultation_id
+           WHERE m.role = 'user' AND c.created_at >= ? AND c.created_at < ?""",
+        bounds,
+    ).fetchall():
+        said[row["consultation_id"]].append(row["content"])
     demand = Counter()
     for consult in consults:
-        req = store.loads(consult["requirements"], {})
-        for category in req.get("categories", []):
-            demand[category] += 1
+        demand.update(
+            wanted_categories(
+                store.current_storefront(),
+                store.loads(consult["requirements"], {}),
+                said[consult["consultation_id"]],
+            )
+        )
     sold_count = Counter()
     for item in items:
         sold_count[item["category"]] += item["quantity"]
@@ -981,8 +995,11 @@ def save_document(
     return document_detail(db, staff, doc_id)
 
 
+POLICY_CATEGORIES = {
+    "pc": ["cpu", "motherboard", "ram", "gpu", "storage", "psu", "case", "cooler"],
+    "interior": ["bed", "desk", "chair", "wardrobe", "sofa", "table"],
+}
 DEFAULT_POLICY = {
-    "categories": ["cpu", "motherboard", "ram", "gpu", "storage", "psu", "case", "cooler"],
     "shipping_fee": 3000,
     "free_shipping_over": 1_000_000,
     "assembly_fee": 30000,
@@ -993,17 +1010,25 @@ DEFAULT_POLICY = {
 _POLICY_KEY = "sales_policy"
 
 
+def _read_policy(raw) -> dict:
+    """취급 분야는 지금 판매점의 것만 돌려준다(#187). 맞는 분야가 없으면 전체를 기본값으로 쓴다."""
+    allowed = POLICY_CATEGORIES[store.current_storefront()]
+    saved = store.loads(raw, {})
+    chosen = [c for c in allowed if c in (saved.get("categories") or [])]
+    return {**DEFAULT_POLICY, **saved, "categories": chosen or list(allowed)}
+
+
 def policy(db, staff: dict) -> dict:
     if store.is_mysql_backend(db):
         raw = db.execute(
             "SELECT value FROM admin_settings WHERE company_id=? AND storefront=? AND setting_key=?",
             (store.current_company_id(), store.current_storefront(), _POLICY_KEY),
         ).fetchone()
-        return {**DEFAULT_POLICY, **store.loads(raw[0] if raw else None, {})}
+        return _read_policy(raw[0] if raw else None)
     raw = db.execute(
         "SELECT value FROM admin_settings WHERE setting_key = ?", (_POLICY_KEY,)
     ).fetchone()
-    return {**DEFAULT_POLICY, **store.loads(raw[0] if raw else None, {})}
+    return _read_policy(raw[0] if raw else None)
 
 
 def update_policy(db, staff: dict, changes: dict) -> dict:
@@ -1027,7 +1052,7 @@ def update_policy(db, staff: dict, changes: dict) -> dict:
                 raise Invalid(f"{key} 값은 {low}~{high} 범위여야 합니다.")
             current[key] = value
     if "categories" in changes:
-        allowed = set(DEFAULT_POLICY["categories"])
+        allowed = POLICY_CATEGORIES[store.current_storefront()]
         chosen = [c for c in changes["categories"] if c in allowed]
         if not chosen:
             raise Invalid("취급 분야를 하나 이상 고르세요.")
@@ -1130,6 +1155,16 @@ def create_invite(db, staff: dict, role: str, department: str, days: int = 7) ->
         raise Invalid("역할은 ADMIN 또는 AGENT 입니다.")
     if not db.execute("SELECT 1 FROM admin_departments WHERE code = ?", (department,)).fetchone():
         raise Invalid("부서를 찾을 수 없습니다.")
+    # 같은 역할·부서에 아직 쓸 수 있는 번호가 있으면 새로 만들지 않고 그 번호를 알려 준다.
+    unused = db.execute(
+        """SELECT code FROM admin_invite_codes
+           WHERE role = ? AND department_code = ? AND used_at IS NULL
+             AND (expires_at IS NULL OR expires_at >= ?)
+           ORDER BY created_at DESC LIMIT 1""",
+        (role, department, store.now()),
+    ).fetchone()
+    if unused:
+        return {**staff_list(db, staff), "reused_code": unused["code"]}
     code = "BW-" + "-".join(secrets.token_hex(2).upper() for _ in range(2))
     expires = _iso(datetime.now(UTC) + timedelta(days=max(1, min(days, 30))))
     db.execute(

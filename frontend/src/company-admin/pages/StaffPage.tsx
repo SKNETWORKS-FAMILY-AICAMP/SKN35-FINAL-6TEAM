@@ -138,7 +138,12 @@ function PeopleTab({
   async function issue(event: FormEvent) {
     event.preventDefault();
     try {
-      setData(await api.post<StaffList>("/api/admin/invite-codes", invite));
+      const next = await api.post<StaffList>("/api/admin/invite-codes", invite);
+      setData(next);
+      if (next.reused_code) {
+        toast(`아직 쓰지 않은 번호가 있습니다: ${next.reused_code}`);
+        return;
+      }
       setLog((list) => [
         `인증번호 발급: ${ROLE_LABEL[invite.role]} · ${DEPT_SHORT[invite.department]} · ${invite.days}일`,
         ...list,

@@ -285,7 +285,7 @@ function Detail({ userId, staff, go, onError, toast, onChanged }: DetailProps) {
                       : "업그레이드"}{" "}
                   · {q.payment_reference}
                 </p>
-                <table className="sltable">
+                <table className="sltable cuitems">
                   <tbody>
                     {q.items.map((item, i) => (
                       <tr key={i}>

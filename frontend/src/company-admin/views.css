@@ -2127,7 +2127,7 @@
   left: 50%;
   transform: translateX(-50%);
   font-style: normal;
-  font-size: 14px;
+  font-size: 12px;
   white-space: nowrap;
 }
 .bw .v2 .slcol:hover .slfill,
@@ -2211,6 +2211,15 @@
   background: #fff8ea;
   color: #5c3200;
   border-top: 1px solid #e3c68b;
+}
+/* 고객 정보의 견적 품목: 긴 제품 이름은 줄바꿈 */
+.bw .v2 .sltable.cuitems td:nth-child(2) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.bw .v2 .sltable.cuitems td {
+  padding: 4px 6px;
+  vertical-align: top;
 }
 @container (max-width:900px) {
   .bw .v2 .sl2 {

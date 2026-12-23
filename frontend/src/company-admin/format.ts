@@ -38,8 +38,7 @@ export const DEPT_SHORT: Record<DeptCode, string> = {
   CLAIM: "상담·클레임",
 };
 
-export const CATEGORY_LABEL: Record<string, string> = {
-  ...ROLE_LABELS,
+const PC_CATEGORY_LABEL: Record<string, string> = {
   cpu: "CPU",
   motherboard: "메인보드",
   ram: "메모리",
@@ -48,6 +47,14 @@ export const CATEGORY_LABEL: Record<string, string> = {
   psu: "파워",
   case: "케이스",
   cooler: "쿨러",
+};
+
+export const CATEGORY_LABEL: Record<string, string> = { ...ROLE_LABELS, ...PC_CATEGORY_LABEL };
+
+// 취급 분야는 지금 보고 있는 판매점의 것만 고르게 한다(#187).
+export const STOREFRONT_CATEGORY_LABEL: Record<"pc" | "interior", Record<string, string>> = {
+  pc: PC_CATEGORY_LABEL,
+  interior: ROLE_LABELS,
 };
 
 export const won = (value: number) => `${Math.round(value).toLocaleString("ko-KR")}원`;

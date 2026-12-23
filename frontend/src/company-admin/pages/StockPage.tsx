@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { StockList } from "../../features/pc-consult/seller/StockWorkspace";
 import type { PageProps } from "../AdminApp";
-import { adminMode } from "../api";
+import { adminMode, adminStorefront } from "../api";
 import { Chip, Seg } from "../components/v2";
 import { CATEGORY_LABEL, when } from "../format";
 import { ledger, levelWidth, orderQty, stockState, type LedgerStock } from "../ledger";
 import { useData } from "../useData";
+import { FurnitureDataPage } from "./FurnitureDataPage";
 
 type Filter = "ALL" | "SHORT" | "WAIT" | "OK";
 const category = (key: string | null) => (key ? (CATEGORY_LABEL[key] ?? key) : "분류 없음");
@@ -140,6 +141,7 @@ export function StockPage(props: PageProps) {
     new URLSearchParams(window.location.search).has("part") ? "ledger" : "parts",
   );
   const showParts = adminMode === "team" && props.staff.role === "ADMIN";
+  const furniture = adminStorefront === "interior";
 
   return (
     <div className="adm-stack is-tight">
@@ -150,19 +152,26 @@ export function StockPage(props: PageProps) {
             <Seg<"parts" | "ledger">
               label="재고 조회 기준"
               options={[
-                ["parts", "부품 재고"],
-                ["ledger", "발주·변동 기록"],
+                ["parts", furniture ? "가구 재고" : "부품 재고"],
+                ["ledger", furniture ? "상품 정보" : "발주·변동 기록"],
               ]}
               value={tab}
               onPick={setTab}
             />
           )}
         </div>
+        {showParts && tab === "parts" && (
+          <p className="stnote">
+            여기서 저장한 수량은 판매점의 실제 재고를 바꿉니다. 고객 상담에도 바로 쓰입니다.
+          </p>
+        )}
       </div>
       {showParts && tab === "parts" ? (
         <div className="stock-workspace">
-          <StockList domain="pc" readOnly disabled={false} onAccessLost={props.onAccessLost} />
+          <StockList domain={adminStorefront} disabled={false} onAccessLost={props.onAccessLost} />
         </div>
+      ) : furniture ? (
+        <FurnitureDataPage kind="catalog" {...props} />
       ) : (
         <StockLedger {...props} />
       )}

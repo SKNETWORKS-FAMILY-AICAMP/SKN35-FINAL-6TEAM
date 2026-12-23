@@ -293,6 +293,8 @@ export interface Policy {
 }
 
 export interface StaffList {
+  /** 새로 만들지 않고 남아 있던 번호를 알려 줄 때 */
+  reused_code?: string;
   members: {
     user_id: number;
     display_name: string;

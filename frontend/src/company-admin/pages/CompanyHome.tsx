@@ -208,7 +208,7 @@ export function CompanyHome({ staff, tick, go, toast, onError, onAccessLost }: P
           {toDecide
             ? `승인할 발주 ${counts.waiting}건, 확인할 일 ${counts.escalated + cards.abuse_open}건`
             : "지금 승인하거나 확인할 일이 없습니다"}
-          {` · 처리 전 이슈 ${cards.open_tickets}건`}
+          {` · 미완료 이슈 ${cards.open_tickets}건`}
           {stock &&
             (pcStock
               ? ` · 발주 기록 기준 부족 ${short}종 · 발주 승인 대기 ${poWaiting}종`
@@ -228,8 +228,8 @@ export function CompanyHome({ staff, tick, go, toast, onError, onAccessLost }: P
           title="상담·클레임"
           onOpen={() => go("issues")}
           rows={[
-            ["진행 중 상담", `${cards.consultations_live}건`],
-            ["처리 전 이슈", `${cards.open_tickets}건`],
+            ["끝나지 않은 상담", `${cards.consultations_live}건`],
+            ["미완료 이슈", `${cards.open_tickets}건`],
             ["비속어 검토", `${cards.abuse_open}건`],
           ]}
         />

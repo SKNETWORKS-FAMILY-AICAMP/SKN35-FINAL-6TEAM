@@ -1,4 +1,3 @@
-import { FurnitureDataPage } from "./pages/FurnitureDataPage";
 import { requestAdmin } from "../features/pc-consult/seller/adminSession";
 // 어드민 입구 (/admin). 설계 5-2 공통 틀: 사이드바 · 위쪽 바 · 본문 · 알림 토스트
 import { useCallback, useEffect, useState } from "react";
@@ -133,7 +132,7 @@ export function AdminApp() {
 
   const onAccessLost = useCallback((status: number) => {
     setTeamAuthError(
-      status === 403 ? "이 기업의 재고를 조회할 권한이 없습니다." : "기업 로그인이 만료되었습니다.",
+      status === 403 ? "이 기업의 재고를 관리할 권한이 없습니다." : "기업 로그인이 만료되었습니다.",
     );
     setStaff(null);
   }, []);
@@ -294,8 +293,6 @@ export function AdminApp() {
               </p>
               <p className="adm-muted">권한은 화면과 API 양쪽에서 막혀 있습니다(API는 403).</p>
             </div>
-          ) : adminStorefront === "interior" && page === "stock" ? (
-            <FurnitureDataPage kind="catalog" {...props} />
           ) : menu.pending ? (
             <PendingPage menu={menu} />
           ) : page === "home" ? (

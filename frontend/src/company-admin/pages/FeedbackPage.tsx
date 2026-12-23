@@ -1,5 +1,5 @@
-// 고객 피드백(시안 v17, 관리자): 상담 기록(목적·원한 분야·결제 여부)과 이슈(유형·요청)에서 셀 수 있는 것만 보여 준다.
-// 별점·만족도 같은 직접 평가는 저장된 곳이 없어 '아직 알 수 없는 것' 표로 따로 적는다. 새 표·API를 만들지 않고 기존 판매 통계·이슈 API를 읽는다.
+// 고객 피드백(시안 v17, 관리자): 상담 기록(원한 분야·결제 여부)과 이슈(유형·요청)에서 셀 수 있는 것만 보여 준다.
+// 별점·만족도 같은 직접 평가는 저장된 곳이 없어 '아직 모으지 않는 정보' 표로 따로 적는다. 새 표·API를 만들지 않고 기존 판매 통계·이슈 API를 읽는다.
 import { useState } from "react";
 import type { PageProps } from "../AdminApp";
 import { api } from "../api";
@@ -196,30 +196,22 @@ export function FeedbackPage({ tick, go, onError }: PageProps) {
                 />
               </section>
             </div>
-            <div className="sl2">
-              <section className="box slbox">
-                <div className="slhead">
-                  <h2>어떤 목적으로 상담했나</h2>
-                </div>
-                <Counts
-                  head={["목적", "상담 건수"]}
-                  unit="건"
-                  rows={stats.purposes.map((p): [string, number] => [p.purpose, p.count])}
-                />
-              </section>
-              <section className="box slbox">
-                <div className="slhead">
-                  <h2>어떤 분야를 원했나</h2>
-                </div>
-                <Counts head={["분야", "원한 상담"]} unit="건" rows={demand} />
-              </section>
-            </div>
+            <section className="box slbox">
+              <div className="slhead">
+                <h2>어떤 분야를 원했나</h2>
+              </div>
+              <Counts head={["분야", "원한 상담"]} unit="건" rows={demand} />
+            </section>
           </>
         )}
         <section className="box slbox">
           <div className="slhead">
-            <h2>아직 알 수 없는 것</h2>
+            <h2>아직 모으지 않는 정보</h2>
           </div>
+          <p className="slread">
+            아래 내용은 지금 저장하지 않아 화면에 보여 줄 수 없습니다. 오른쪽 작업을 하면 볼 수
+            있습니다.
+          </p>
           <table className="sltable fbgap">
             <thead>
               <tr>
@@ -253,8 +245,8 @@ export function FeedbackPage({ tick, go, onError }: PageProps) {
           </table>
         </section>
         <p className="foot">
-          목적·분야·상담 수는 판매 통계 화면과 같은 값입니다 · 이슈 목록은 상담·이슈 화면과 같은
-          값입니다 · 관리자만 볼 수 있습니다
+          분야·상담 수는 판매 통계 화면과 같은 값입니다 · 이슈 목록은 상담·이슈 화면과 같은 값입니다
+          · 관리자만 볼 수 있습니다
         </p>
       </div>
     </div>
