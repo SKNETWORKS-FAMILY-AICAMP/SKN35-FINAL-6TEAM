@@ -36,7 +36,7 @@ function HardwareIllustration({ category }: { category: Category }) {
           height="104"
           rx="5"
           fill="#255f5f"
-          stroke="#6da9a1"
+          stroke="#6d79a9"
           strokeWidth="2"
         />
         {Array.from({ length: 12 }, (_, i) => (
@@ -106,12 +106,12 @@ function HardwareIllustration({ category }: { category: Category }) {
         <path d="M31 78h145v49H31Z" fill="#153c3b" />
         <path d="M30 76h146v41H30Z" fill={dark} stroke="#91a7ad" strokeWidth="1.5" />
         <path d="M33 77h141l15-14H48Z" fill={metal} />
-        <path d="M37 88h21l8 17h33l9-17h59" fill="none" stroke="#72d8c4" strokeWidth="3" />
+        <path d="M37 88h21l8 17h33l9-17h59" fill="none" stroke="#7286d8" strokeWidth="3" />
         {Array.from({ length: 16 }, (_, i) => (
           <rect key={i} x={35 + i * 8.5} y="118" width="5" height="9" fill="#cab774" />
         ))}
-        <path d="M101 119h5v9h-5Z" fill="#edf4f0" />
-        <rect x="49" y="67" width="122" height="3" rx="1" fill="#9df2de" />
+        <path d="M101 119h5v9h-5Z" fill="#edeef4" />
+        <rect x="49" y="67" width="122" height="3" rx="1" fill="#9daef2" />
       </g>
     ),
     gpu: (
@@ -123,21 +123,21 @@ function HardwareIllustration({ category }: { category: Category }) {
         <path d="M62 132v8h72v-8" fill="#c5ad69" />
         {fan(74, 97, 25)}
         {fan(140, 97, 25)}
-        <path d="M40 66h130" stroke="#64d9c1" strokeWidth="3" />
+        <path d="M40 66h130" stroke="#647bd9" strokeWidth="3" />
         <path d="m189 68 6-5v45l-6 5" fill="#21323f" />
       </g>
     ),
     storage: (
       <g transform="rotate(-15 110 95)">
-        <path d="M27 70h165v52H27Z" fill="#28534f" stroke="#70988e" strokeWidth="2" />
+        <path d="M27 70h165v52H27Z" fill="#283153" stroke="#787e90" strokeWidth="2" />
         <path d="M27 70v52h-7v-18h4V88h-4V70Z" fill="#c9b872" />
         <rect x="36" y="75" width="114" height="42" rx="3" fill={dark} />
         <path d="M43 80h99v31H43Z" fill="#b5c7c7" />
         <path d="M51 86h43m-43 7h72m-72 7h62" stroke="#607981" strokeWidth="3" />
         <rect x="157" y="78" width="26" height="34" rx="2" fill="#1f343d" />
         <circle cx="189" cy="96" r="4" fill="#d6ca97" />
-        <circle cx="189" cy="96" r="2" fill="#204941" />
-        <path d="M30 119h150" stroke="#8edac5" />
+        <circle cx="189" cy="96" r="2" fill="#202849" />
+        <path d="M30 119h150" stroke="#8e9dda" />
       </g>
     ),
     cooler: (
@@ -196,7 +196,7 @@ function HardwareIllustration({ category }: { category: Category }) {
         <path d="m64 31 46 19v127l-46-21Z" fill={dark} stroke="#8eaab5" />
         <path d="m110 50 61-14v124l-61 17Z" fill="#273e4a" stroke="#a5bdc4" />
         <path d="m117 58 46-11v105l-46 13Z" fill={glass} />
-        <ellipse cx="141" cy="80" rx="16" ry="18" fill="#203d46" stroke="#6ecab9" strokeWidth="3" />
+        <ellipse cx="141" cy="80" rx="16" ry="18" fill="#203d46" stroke="#6e80ca" strokeWidth="3" />
         <ellipse
           cx="141"
           cy="123"
