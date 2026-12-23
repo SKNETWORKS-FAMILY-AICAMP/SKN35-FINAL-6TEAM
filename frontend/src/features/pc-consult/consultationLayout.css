@@ -34,7 +34,7 @@
   height: 32px;
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 9%, var(--panel));
-  border-radius: 10px;
+  border-radius: var(--r-2);
   font-weight: 800;
 }
 .consultation-presence {
@@ -76,6 +76,32 @@
   grid-row: 2;
   min-width: 0;
 }
+/* 가운데 칸은 위에서부터 쌓는다. 한 장만 있을 때 세로 가운데로 내려앉지 않게 */
+.integrated-workspace .consultation-workspace {
+  justify-content: flex-start;
+}
+/* 왼쪽 칸 제목은 카드 안 왼쪽 위에 둔다. 세 칸의 윗선이 같아진다 */
+@media (min-width: 760px) {
+  .integrated-workspace .workspace-results {
+    position: relative;
+  }
+  .integrated-workspace .results-heading {
+    position: absolute;
+    z-index: 1;
+    top: 20px;
+    left: 22px;
+    margin: 0;
+    padding: 0;
+  }
+  .integrated-workspace .results-heading h2 {
+    font-size: 16px;
+    line-height: 1.3;
+  }
+  /* 뒤에 나오는 칸 안쪽 여백 규칙보다 먼저 이기도록 클래스를 하나 더 붙인다 */
+  .integrated-workspace .workspace-results > .pc-app.pc-embedded {
+    padding-top: 54px;
+  }
+}
 .integrated-workspace .workspace-results[hidden] {
   display: none;
 }
@@ -94,22 +120,35 @@
   padding: 22px;
   background: var(--panel);
   border: 0;
-  border-radius: 22px;
-  box-shadow: 0 8px 32px color-mix(in srgb, var(--text) 4%, transparent);
+  border-radius: var(--r-4);
+  box-shadow: var(--elev-2);
 }
 .integrated-workspace .office-board {
   width: 100%;
   border: 0;
-  border-radius: 22px;
+  border-radius: var(--r-4);
   padding: 6px 10px 12px;
   background: var(--panel);
-  box-shadow: 0 8px 32px color-mix(in srgb, var(--text) 4%, transparent);
+  box-shadow: var(--elev-2);
+}
+.integrated-workspace .office-quote {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.integrated-workspace .office-quote-value {
+  flex: 1 1 calc(100% - 46px);
+  overflow: visible;
+  font-size: 17px;
+  line-height: 1.35;
+  text-overflow: clip;
+  text-wrap: balance;
+  white-space: normal;
 }
 .integrated-workspace .office-board .office-scene {
   width: 100%;
   height: auto;
   aspect-ratio: 1.6;
-  border-radius: 8px;
+  border-radius: var(--r-2);
 }
 .integrated-workspace .office-header {
   gap: 8px;
@@ -126,7 +165,7 @@
 }
 .integrated-workspace .office-motion-button {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 12px;
 }
 .integrated-workspace .office-done-count {
   font-size: 12px;
@@ -135,10 +174,10 @@
   font-size: 12px;
 }
 .integrated-workspace .office-room .desk-status {
-  font-size: 10px;
+  font-size: 12px;
 }
 .integrated-workspace .office-room .desk-hint {
-  font-size: 11px;
+  font-size: 12px;
 }
 .integrated-workspace .office-caption {
   padding-inline: 3px;
@@ -149,8 +188,8 @@
   padding: 24px;
   gap: 16px;
   border: 0;
-  border-radius: 22px;
-  box-shadow: 0 8px 32px color-mix(in srgb, var(--text) 4%, transparent);
+  border-radius: var(--r-4);
+  box-shadow: var(--elev-2);
   background: var(--panel);
 }
 .integrated-workspace .transcript-header h2 {
@@ -163,7 +202,7 @@
   gap: 12px;
   background: var(--surface-soft);
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--r-3);
   padding: 12px;
 }
 .integrated-workspace .voice-console-copy {
@@ -196,12 +235,12 @@
   font-size: 12px;
 }
 .integrated-workspace .voice-mic-button {
-  border-radius: 9px;
+  border-radius: var(--r-2);
   font-size: 12px;
   min-height: 38px;
 }
 .integrated-workspace .voice-privacy summary {
-  font-size: 11px;
+  font-size: 12px;
 }
 .integrated-workspace .transcript-conversation {
   gap: 12px;
@@ -218,7 +257,7 @@
 }
 .integrated-workspace .transcript-conversation .chat-msg {
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--r-3);
   background: var(--bg);
   padding: 12px 14px;
   font-size: 13px;
@@ -265,7 +304,7 @@
   width: 24px;
   height: 24px;
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: 12px;
 }
 .integrated-workspace .pc-type-screen,
 .integrated-workspace .pc-survey,
@@ -303,7 +342,7 @@
   align-items: center;
   padding: 14px 16px;
   border: 1px solid transparent;
-  border-radius: 16px;
+  border-radius: var(--r-3);
   background: var(--team-consultation-bg);
   overflow: hidden;
 }
@@ -312,7 +351,7 @@
 }
 .integrated-workspace .pc-type-card:hover {
   border-color: color-mix(in srgb, var(--accent) 35%, transparent);
-  box-shadow: 0 6px 18px color-mix(in srgb, var(--text) 5%, transparent);
+  box-shadow: var(--elev-2);
 }
 .integrated-workspace .pc-type-card > .pc-part-visual {
   grid-column: 1;
@@ -356,7 +395,7 @@
   grid-column: 2;
   padding: 0;
   background: transparent;
-  font-size: 11px;
+  font-size: 12px;
   margin: 0;
 }
 .integrated-workspace .pc-type-cta {
@@ -397,7 +436,7 @@
   font-size: 17px;
 }
 .integrated-workspace .pc-section-number {
-  border-radius: 6px;
+  border-radius: var(--r-1);
   margin-right: 3px;
 }
 .integrated-workspace .pc-field {
@@ -423,7 +462,7 @@
   padding-left: 44px;
 }
 .integrated-workspace .pc-choice {
-  border-radius: 10px;
+  border-radius: var(--r-2);
   padding: 15px;
 }
 .integrated-workspace .pc-choice strong {
@@ -455,10 +494,10 @@
 .integrated-workspace .pc-button {
   min-height: 42px;
   font-size: 13px;
-  border-radius: 9px;
+  border-radius: var(--r-2);
 }
 .integrated-workspace .pc-primary {
-  box-shadow: 0 4px 10px #20382f0c;
+  box-shadow: var(--elev-1);
 }
 .integrated-workspace .pc-content > .pc-review > .pc-section {
   background: var(--bg);
@@ -474,10 +513,10 @@
   font-size: 17px;
 }
 .integrated-workspace .pc-steps {
-  padding: 10px 6px 12px;
+  padding: 2px 0 4px;
   border: 0;
-  border-radius: 12px;
-  background: var(--surface-soft);
+  border-radius: 0;
+  background: transparent;
 }
 .integrated-workspace .pc-steps button {
   font-size: 12px;
@@ -497,18 +536,18 @@
 }
 .integrated-workspace .pc-team-status {
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--r-2);
   background: var(--accent-soft);
   font-size: 13px;
 }
 .integrated-workspace .pc-demo-label {
-  font-size: 11px;
+  font-size: 12px;
 }
 .integrated-workspace .pc-validation-list li {
   font-size: 12px;
 }
 .integrated-workspace .pc-validation-list .pc-status {
-  font-size: 11px;
+  font-size: 12px;
 }
 .consultation-build-summary {
   width: 100%;
@@ -516,8 +555,8 @@
 .consultation-build-summary .pc-summary-panel {
   padding: 20px;
   border: 0;
-  border-radius: 20px;
-  box-shadow: 0 8px 32px color-mix(in srgb, var(--text) 4%, transparent);
+  border-radius: var(--r-4);
+  box-shadow: var(--elev-2);
   position: static;
 }
 .consultation-build-summary .pc-build-list {
@@ -530,7 +569,7 @@
   font-size: 17px;
 }
 .consultation-build-summary .pc-footnote {
-  font-size: 11px;
+  font-size: 12px;
 }
 .integrated-workspace[data-layout="selection"] .voice-console {
   flex-wrap: wrap;
@@ -545,8 +584,8 @@
 
 /* Product evidence stays visible; the product, price and action form one compact reading row. */
 .integrated-workspace .pc-candidate {
-  border-radius: 16px;
-  box-shadow: 0 3px 12px color-mix(in srgb, var(--text) 3%, transparent);
+  border-radius: var(--r-3);
+  box-shadow: var(--elev-1);
 }
 .integrated-workspace .pc-recommended {
   border-width: 1px;
@@ -556,7 +595,7 @@
   padding: 10px 16px;
   gap: 4px 12px;
   background: var(--accent-soft);
-  font-size: 11px;
+  font-size: 12px;
 }
 .integrated-workspace .pc-candidate-main:has(> .pc-part-visual) {
   grid-template-columns: 104px minmax(0, 1fr) auto;
@@ -571,7 +610,7 @@
 .integrated-workspace .pc-candidate .pc-part-visual-stage,
 .integrated-workspace .pc-quote-product .pc-part-visual-stage {
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--r-3);
   background: var(--surface-soft);
 }
 .integrated-workspace .pc-candidate .pc-product h3 {
@@ -581,7 +620,7 @@
   letter-spacing: -0.035em;
 }
 .integrated-workspace .pc-product .pc-eyebrow {
-  font-size: 11px;
+  font-size: 12px;
 }
 .integrated-workspace .pc-specs {
   gap: 6px 14px;
@@ -591,7 +630,7 @@
 .integrated-workspace .pc-product-meta,
 .integrated-workspace .pc-candidate-price > small,
 .integrated-workspace .pc-source {
-  font-size: 11px;
+  font-size: 12px;
 }
 .integrated-workspace .pc-specs strong {
   color: var(--text);
@@ -626,7 +665,7 @@
 }
 .integrated-workspace .pc-budget-chip {
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--r-3);
   background: var(--surface-soft);
 }
 .integrated-workspace .pc-quote-screen h1 {
@@ -667,12 +706,12 @@
 .integrated-workspace .pc-quote-table .pc-quote-product-copy > small,
 .integrated-workspace .pc-quote-photo-notice,
 .integrated-workspace .pc-quote-document-amount small {
-  font-size: 11px;
+  font-size: 12px;
 }
 .integrated-workspace .pc-quote-checks {
   padding: 20px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--r-3);
   background: var(--surface-soft);
 }
 .integrated-workspace .pc-summary-header {
@@ -687,7 +726,7 @@
 .integrated-workspace .pc-build-category,
 .integrated-workspace .pc-build-list small,
 .integrated-workspace .pc-build-list .pc-muted {
-  font-size: 11px;
+  font-size: 12px;
 }
 .integrated-workspace .pc-totals > div {
   font-size: 13px;
@@ -701,8 +740,8 @@
     padding-top: 16px;
   }
   .integrated-workspace .pc-steps {
-    padding: 10px 4px 12px;
-    margin-bottom: 16px;
+    padding: 2px 0 4px;
+    margin-bottom: 14px;
   }
   .integrated-workspace .pc-selection > .pc-section-heading {
     margin-bottom: 12px;
@@ -802,7 +841,7 @@
     grid-column: 1;
     grid-row: 1;
     align-self: center;
-    font-size: 11px;
+    font-size: 12px;
   }
   .integrated-workspace .pc-quote-table td:nth-child(2) {
     grid-column: 1;
@@ -837,7 +876,7 @@
   .integrated-workspace .pc-quote-table .pc-button {
     min-height: 34px;
     padding: 7px 10px;
-    font-size: 11px;
+    font-size: 12px;
   }
 }
 @container quote-document (max-width: 400px) {
@@ -874,7 +913,7 @@
     flex-direction: column;
     align-items: start;
     white-space: normal;
-    font-size: 11px;
+    font-size: 12px;
   }
   .integrated-workspace .pc-choice-grid,
   .integrated-workspace .pc-form-grid {
@@ -924,7 +963,7 @@
   .integrated-workspace .panel.consultation-transcript,
   .integrated-workspace .workspace-results > .pc-app {
     padding: 18px 14px;
-    border-radius: 16px;
+    border-radius: var(--r-3);
   }
   .integrated-workspace .transcript-header h2 {
     font-size: 15px;
@@ -950,7 +989,7 @@
   .integrated-workspace .pc-journey > div {
     flex-direction: column;
     align-items: center;
-    font-size: 10px;
+    font-size: 12px;
     gap: 6px;
   }
   .integrated-workspace .pc-page-heading h1,
@@ -984,7 +1023,7 @@
     flex-shrink: 0;
   }
   .integrated-workspace .pc-section-heading .pc-required {
-    font-size: 11px;
+    font-size: 12px;
   }
   .integrated-workspace .pc-budget-input input {
     font-size: 24px;
@@ -994,7 +1033,7 @@
     padding-bottom: 0;
   }
   .integrated-workspace .pc-steps button {
-    font-size: 11px;
+    font-size: 12px;
   }
   .integrated-workspace .pc-review .pc-section {
     padding: 18px 14px;

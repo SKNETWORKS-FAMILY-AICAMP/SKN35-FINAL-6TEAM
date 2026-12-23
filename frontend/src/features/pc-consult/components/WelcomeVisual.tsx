@@ -167,8 +167,14 @@ export function WelcomeVisual({
           ry="163"
           fill={paint("halo")}
         />
-        <path d="M0 331 560 190v200H0Z" fill={paint("floor")} opacity=".55" />
         <path
+          className="bw-product-deco"
+          d="M0 331 560 190v200H0Z"
+          fill={paint("floor")}
+          opacity=".55"
+        />
+        <path
+          className="bw-product-deco"
           d="M28 321 292 246 528 313M75 343l219-64 179 45"
           fill="none"
           stroke="#808dbf"
@@ -184,8 +190,16 @@ export function WelcomeVisual({
           opacity={frameless ? ".12" : ".55"}
           filter={paint("glow")}
         />
-        <ellipse cx="292" cy="339" rx="160" ry="31" fill={paint("pedestal")} />
         <ellipse
+          className="bw-product-disc-side"
+          cx="292"
+          cy="339"
+          rx="160"
+          ry="31"
+          fill={paint("pedestal")}
+        />
+        <ellipse
+          className="bw-product-disc-top"
           cx="292"
           cy="332"
           rx="160"
@@ -443,14 +457,21 @@ export function WelcomeVisual({
           />
         </g>
         <path
+          className="bw-product-deco"
           d="M66 150h35m-17-17v34M469 237h22m-11-11v22"
           stroke="#8a99d4"
           strokeWidth=".6"
           opacity=".35"
         />
-        <circle cx="100" cy="274" r="2" fill="#8e9bd1" opacity=".5" />
-        <circle cx="458" cy="139" r="1.5" fill="#b4bee7" opacity=".7" />
-        <path d="M49 349h57m348-285h56" stroke="#b3bbd9" strokeWidth=".6" opacity=".2" />
+        <circle className="bw-product-deco" cx="100" cy="274" r="2" fill="#8e9bd1" opacity=".5" />
+        <circle className="bw-product-deco" cx="458" cy="139" r="1.5" fill="#b4bee7" opacity=".7" />
+        <path
+          className="bw-product-deco"
+          d="M49 349h57m348-285h56"
+          stroke="#b3bbd9"
+          strokeWidth=".6"
+          opacity=".2"
+        />
       </svg>
       {showCaption && <figcaption>PC 구성 예시 일러스트 · 실제 상품 사진이 아닙니다.</figcaption>}
     </figure>
