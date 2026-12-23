@@ -18,12 +18,12 @@ from . import (
     designer,
     flow,
     intent,
+    official_references,
     parts_db,
     quote_answers,
     reviewed_documents,
 )
 from .catalog import CATEGORY_ORDER, LABELS, cooler_checks, validate_selection
-from .complete import inspect_build
 from .flow import InputError
 
 # A slow model call may finish after this interval. Return its verified results
@@ -506,6 +506,9 @@ def _evaluate(survey, rows, buy, snapshot, *, run_graph, scope=None):
         )
     result = _result(raw)
     if run_graph and set(rows) == set(CATEGORY_ORDER):
+        # 단순 상담의 첫 요청에서 완성 견적용 LangGraph를 초기화하지 않는다.
+        from .complete import inspect_build
+
         result.update(inspect_build(survey, list(rows.values()), payable, raw))
         if result["workflow_status"] != "completed":
             if result["status"] != "FAIL":
@@ -1299,21 +1302,38 @@ def _candidate_step(survey, shortlists):
     return latest.get("category") if latest.get("shown") else None
 
 
-def _quote_progress(survey, selected):
+def _quote_progress(survey, selected, *, replacement=None):
     survey = cooling.resolve(survey, selected, _read)
     roles, _ = flow.steps(survey)
     ids, buy = _ids(survey, selected)
     rows = _resolve(_read(part_ids=ids.values()), ids) if ids else {}
-    return quote_answers.progress(
-        survey["budget"],
-        _purchase_items(survey, rows, buy),
-        [role for role in roles if role not in buy],
-    )
+    items = _purchase_items(survey, rows, buy)
+    missing = [role for role in roles if role not in buy]
+    if replacement:
+        if missing:
+            return "아직 선택하지 않은 부품이 있어요. 견적을 완성하면 교체 비용을 계산할 수 있어요."
+        limit = _gpu_limit(survey) if survey["mode"] == "new" else None
+        return quote_answers.replacement_answer(replacement, items, survey["budget"], limit)
+    return quote_answers.progress(survey["budget"], items, missing)
 
 
 def chat(question, survey, selected, history, shortlists=None, *, store_policy=None, previous=None):
     if not isinstance(question, str) or not question.strip():
         raise InputError("상담 질문을 입력해 주세요.")
+    prior = previous if previous is not None else (survey or {}).get("_conditions") or {}
+    local_reply = intent.v12_enabled()
+    if local_reply and store_policy is None and not advisor.seller_topic(question):
+        if answer := official_references.verified_answer(question, ambiguous_slots=True):
+            return answer
+        total = (survey or {}).get("budget") or prior.get("budget_krw")
+        calculation = quote_answers.budget_question(
+            question, total, history, has_selection=bool(selected)
+        )
+        if isinstance(calculation, str):
+            return {"text": calculation, "sources": []}
+        if calculation and survey and not survey.get("_preview"):
+            text = _quote_progress(survey, selected, replacement=calculation)
+            return {"text": text, "sources": []}
     if (
         survey
         and not survey.get("_preview")
@@ -1327,7 +1347,6 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
     if store_policy is None and not advisor.seller_topic(question):
         selecting = _candidate_step(survey, shortlists) is not None
         hint = intent.predict(question, history, selecting=selecting)
-    prior = previous if previous is not None else (survey or {}).get("_conditions", {})
     state = conditions.update(prior, hint, question)
     if (
         hint
@@ -1344,9 +1363,17 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
         and not advisor.seller_topic(question)
         else None
     )
-    answer = _chat(
-        question, survey, selected, history, shortlists, store_policy, hint, state, prior
-    )
+    try:
+        answer = _chat(
+            question, survey, selected, history, shortlists, store_policy, hint, state, prior
+        )
+    except intent.InvalidReply:
+        if not local_reply:
+            raise
+        return {
+            "text": "확인된 정보만으로 답하기 어려워요. 궁금한 제품명과 확인할 항목을 하나씩 알려 주세요.",
+            "sources": [],
+        }
     # 재설계 요청은 아직 새 견적이 아니다. 선택한 제품의 유지 여부는 이후 검증에서 결정된다.
     if (
         revision

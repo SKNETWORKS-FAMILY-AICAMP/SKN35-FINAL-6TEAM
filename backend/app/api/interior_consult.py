@@ -531,10 +531,31 @@ def _answer(
                 facts["quote_check"]["requested"]["room"] = True
             if checked.wanted is not None:
                 facts["quote_check"]["requested"]["wanted"] = list(checked.wanted)
-    query = llm.context_query(question, history)
+    if not (policy or quote or plan or topics or checked) and (
+        advice := generation.window_glare_advice(question)
+    ):
+        text, sources = advice
+        if isinstance(history, QuoteHistory):
+            history.snapshot = {
+                **snapshot,
+                "owned": owned,
+                "desk_preferences": preferences,
+                "reply_basis": "verified_fields",
+            }
+        return c.FurnitureAnswerOut(kind=kind, text=text, sources=sources, memory=memory)
+    direct_quote = (
+        checked
+        and checked.total
+        and checked.balance
+        and checked.remaining is not None
+        and len(checked.items) > 1
+        and not checked.reason
+        and not policy
+    )
     cards = []
     try:
-        if kind != "policy" and not (recall and checked):
+        if not direct_quote and kind != "policy" and not (recall and checked):
+            query = llm.context_query(question, history)
             with _index_lock, (open_index or open_retriever)() as retriever:
                 official = retriever.search_official(question)
                 if official is not None:
@@ -549,33 +570,33 @@ def _answer(
         _LOG.warning("Furniture consultation cards are unavailable (%s)", type(error).__name__)
         if kind == "consultation":
             raise HTTPException(503, "상담 자료를 아직 연결하지 않았습니다.") from error
-    try:
-        text, used = generation.compose(
-            question, history, conditions, cards, facts=facts, seller_sources=sources
-        )
-        basis = "model"
-        if checked and not checked.accepts(text):
-            valid_retry = False
-            if not recall and not checked.unavailable:
-                try:
-                    text, used = generation.compose(
-                        question,
-                        history,
-                        conditions,
-                        [],
-                        facts={**facts, "verify_quote": True},
-                        seller_sources=sources,
-                    )
-                    valid_retry = checked.accepts(text)
-                except llm.ModelError:
-                    text = ""
-                basis = "model_retry"
-            if not valid_retry:
-                text = " ".join(checked.sentences())
-                used = [{"title": s["title"], "url": s.get("url")} for s in sources]
-                basis = "verified_fields"
-    except llm.ModelError as error:
-        raise HTTPException(503, str(error)) from error
+    basis = "verified_fields"
+    if not direct_quote:
+        try:
+            text, used = generation.compose(
+                question, history, conditions, cards, facts=facts, seller_sources=sources
+            )
+        except llm.ModelError as error:
+            raise HTTPException(503, str(error)) from error
+        if not checked or checked.accepts(text):
+            basis = "model"
+        elif not recall and not checked.unavailable:
+            try:
+                text, used = generation.compose(
+                    question,
+                    history,
+                    conditions,
+                    [],
+                    facts={**facts, "verify_quote": True},
+                    seller_sources=sources,
+                )
+                if checked.accepts(text):
+                    basis = "model_retry"
+            except llm.ModelError:
+                _LOG.warning("Furniture quote retry failed, using verified fields")
+    if basis == "verified_fields":
+        text = " ".join(checked.sentences())
+        used = [{"title": s["title"], "url": s.get("url")} for s in sources]
     if isinstance(history, QuoteHistory):
         offered = dict(snapshot["offered"])
         if quote:

@@ -535,6 +535,54 @@ def base_server(monkeypatch):
     return connection, emit
 
 
+def test_window_glare_advice_is_specific_and_cited(client, signed_in, base_server, monkeypatch):
+    connection, _ = base_server
+    monkeypatch.setattr(api, "open_retriever", MagicMock(side_effect=AssertionError))
+    question = (
+        "집에서 모니터로 일할 때 창문에서 들어오는 햇빛이 화면에 반사돼요. "
+        "창문을 기준으로 책상과 모니터를 어느 방향으로 놓는 게 좋을까요?"
+    )
+    result = client.post(MESSAGES, json={"question": question}, headers=WRITE)
+    assert result.is_success, result.text
+    data = result.json()
+    assert "직각" in data["text"] and "평행" not in data["text"]
+    assert data["sources"][0]["url"].startswith("https://www.osha.gov/")
+    connection.assert_not_called()
+
+
+def test_base_quote_total_and_remaining_use_catalog_without_gpu(
+    monkeypatch, base_server, model_requests
+):
+    connection, _ = base_server
+    history = api.QuoteHistory([], {"owned": [], "offered": {}})
+    stock = {
+        "bed": QuoteItem(
+            "가상 침대", "b1", 241_385, 1000, 2000, "흰색", "https://example.test/bed"
+        ),
+        "desk": QuoteItem(
+            "가상 책상", "d1", 69_463, 1000, 500, "흰색", "https://example.test/desk"
+        ),
+    }
+    monkeypatch.setattr(
+        "app.domains.interior.consultation.quote_dialogue.find_quote_items",
+        lambda *args, **kw: stock,
+    )
+    monkeypatch.setattr(api, "open_retriever", MagicMock(side_effect=AssertionError))
+    question = (
+        "가로 320cm, 세로 400cm 방이에요. 예산 50만원 안에서 침대와 책상을 하나씩 "
+        "추천하고 합계와 남는 예산을 알려 주세요."
+    )
+    body = api.c.FurnitureMessageIn(question=question)
+    result = api._answer(17, body, question, history, None)
+    assert result.kind == "quote" and result.action is None
+    assert all(n in result.text for n in ("241,385원", "69,463원", "310,848원", "189,152원"))
+    assert {s.url for s in result.sources} == {i.source_url for i in stock.values()}
+    assert history.snapshot["reply_basis"] == "verified_fields"
+    assert {i["sku"] for i in history.snapshot["offered"].values()} == {"b1", "d1"}
+    connection.assert_not_called()
+    assert model_requests == []
+
+
 def test_base_model_uses_masked_seller_facts_and_cited_cards_only(base_server, model_requests):
     connection, emit = base_server
     emit({"text": "가상 침대와 의자 사이의 폭을 확인하세요.", "citations": [0]})

@@ -143,7 +143,7 @@ def test_serverless_v12_only_writes_consultation_text(serverless, monkeypatch):
 def test_v12_session_preserves_official_reference(serverless, monkeypatch, caplog):
     connection, response = serverless
     monkeypatch.setenv("BUILDWISE_PC_REPLY_RUN", intent.REPLY_V12)
-    question = "ThinkPad T14 Gen 4 인텔 모델 RAM 슬롯은 몇 개예요?"
+    question = "ThinkPad T14 Gen 4 인텔 DDR4 모델 RAM 슬롯은 몇 개예요?"
     calls = []
 
     def complete(*_):
@@ -188,6 +188,157 @@ def test_v12_session_preserves_official_reference(serverless, monkeypatch, caplo
     assert body["text"] == "램 슬롯은 1개입니다."
     assert "Gen_4_Intel" in body["sources"][0]["url"]
     assert body["messages"][-1]["sources"] == body["sources"]
+
+
+def test_v12_deployed_questions_need_no_gpu(serverless, monkeypatch):
+    connection, _ = serverless
+    monkeypatch.setenv("BUILDWISE_PC_REPLY_RUN", intent.REPLY_V12)
+    connection.side_effect = AssertionError("검증된 답변에 GPU를 호출했습니다.")
+    client = TestClient(create_app())
+    root = "/api/pc-consult/sessions"
+
+    def ask(text):
+        session = client.post(root).json()["session_id"]
+        result = client.post(f"{root}/{session}/messages", json={"text": text})
+        assert result.is_success, result.text
+        data = result.json()
+        assert data["action"] is None and data["messages"][-1]["sources"] == data["sources"]
+        return data
+
+    spec = ask("ThinkPad T14 Gen 4 인텔 모델 RAM 슬롯은 몇 개예요?")
+    assert all(term in spec["text"] for term in ("DDR4", "DDR5", "SO-DIMM", "1개", "LPDDR5x", "없"))
+    assert "Gen_4_Intel" in spec["sources"][0]["url"]
+    budget = ask(
+        "게임용 조립 PC 본체 예산은 200만 원이고 QHD에서 배틀그라운드를 해요. "
+        "그래픽카드에 90만 원을 쓰면 다른 부품에는 얼마를 쓸 수 있나요?"
+    )
+    assert "1,100,000원" in budget["text"] and not budget["sources"]
+    connection.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "메모리 슬롯은 1개이고 SO-DIMM은 사용不能해요.",
+        "이 모델은 SO-DIMM을 사용할 수 없어요.",
+        "램 슬롯은 총 두 개예요.",
+        "이 구성에서 최대 128GB를 사용할 수 있어요.",
+        "슬롯은 1개입니다. <|im_end|>",
+        "DDR4 램 슬롯이 3개이고 최대 128GB입니다.",
+        "슬롯은 1개입니다. 슬롯은 1개입니다. 슬롯은 1개입니다.",
+    ],
+)
+def test_v12_bad_slot_claim_uses_verified_source(serverless, monkeypatch, text):
+    monkeypatch.setenv("BUILDWISE_PC_REPLY_RUN", intent.REPLY_V12)
+    question = "ThinkPad T14 Gen 4 인텔 DDR4 모델 RAM 슬롯은 몇 개예요?"
+    (doc,) = advisor.official_references.retrieve(question)
+    answer = dict(
+        text=text, intent="chat", grounding="documents", amount=None, citations=[doc["chunk_key"]]
+    )
+    monkeypatch.setattr(
+        advisor,
+        "request_model",
+        lambda *_: intent.Generation(model=intent.REPLY_V12, text=json.dumps(answer)),
+    )
+    result = advisor.advise(question, {}, [])
+    assert result["text"] != text and "1개" in result["text"] and "SO-DIMM" in result["text"]
+    assert result["sources"] == [doc] and result["intent"] == "chat"
+
+
+def test_v12_rejects_uncited_slot_count_and_keeps_generations_separate(serverless, monkeypatch):
+    monkeypatch.setenv("BUILDWISE_PC_REPLY_RUN", intent.REPLY_V12)
+    question = "ThinkPad T14 Gen 5 Intel 모델 RAM 슬롯은 몇 개예요?"
+    answer = dict(
+        text="슬롯은 1개예요.", intent="chat", grounding="catalog", amount=None, citations=[]
+    )
+    monkeypatch.setattr(
+        advisor,
+        "request_model",
+        lambda *_: intent.Generation(model=intent.REPLY_V12, text=json.dumps(answer)),
+    )
+    result = advisor.advise(question, {}, [])
+    assert "슬롯 2개" in result["text"] and "Gen_5_Intel" in result["sources"][0]["url"]
+    assert (
+        advisor.official_references.verified_answer("ThinkPad T14 Gen 3 인텔 RAM 슬롯은?") is None
+    )
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("전체 예산 2,000,000원 GPU에 90만 원을 쓰면 얼마나 남나요?", "1,100,000원"),
+        ("본체 예산 이백만 원, 글카에 구십만 원 쓰면 얼마 남아?", "1,100,000원"),
+        ("본체 예산 200만, GPU에 90만원 CPU에 30만원 쓰면 얼마 남나요?", "800,000원"),
+        ("총예산 200만 원에서 프로세서에 25.5만원 배정하면 얼마 남죠?", "1,745,000원"),
+        ("총예산 200만원, GPU 200만원이면 나머지는 얼마야?", "금액은 0원"),
+        ("예산 200만 원에 GPU에 250만원 쓰면 얼마 남아?", "500,000원 초과"),
+        ("그래픽카드에 90만 원 쓰면 얼마 남아요?", "전체 예산을 알려"),
+    ],
+)
+def test_v12_allocation_is_read_only(serverless, monkeypatch, question, expected):
+    monkeypatch.setenv("BUILDWISE_PC_REPLY_RUN", intent.REPLY_V12)
+    connection, _ = serverless
+    reply = service.chat(question, None, {}, [])
+    assert expected in reply["text"] and set(reply) == {"text", "sources"}
+    connection.assert_not_called()
+
+
+def test_v12_scenario_is_separate_from_confirmed_budget(serverless, monkeypatch):
+    monkeypatch.setenv("BUILDWISE_PC_REPLY_RUN", intent.REPLY_V12)
+    question = "본체 예산은 200만 원이고 GPU에 90만원을 쓰면 얼마 남아요?"
+    plan = quote_answers.budget_plan(question, [], None)
+    assert plan == {
+        "total_krw": 2_000_000,
+        "hypothetical_gpu_krw": 900_000,
+        "other_parts_krw": 1_100_000,
+    }
+    history = [
+        {"role": "user", "content": "총예산 150만 원, GPU 예산 50만 원으로 확정"},
+        {"role": "assistant", "content": "총예산은 500만 원입니다."},
+    ]
+    followup = "그래픽카드 예산을 65만원으로 바꾸면 얼마가 남나요?"
+    assert "850,000원" in service.chat(followup, None, {}, history)["text"]
+    assert quote_answers.budget_plan(followup, history, None)["confirmed_gpu_krw"] == 500_000
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "GPU에 90만원 더 쓰면 얼마 남아?",
+        "GPU에 90만원 또는 70만원 쓰면 얼마 남아?",
+        "GPU 90만원 혹은 CPU 50만원을 쓰면 얼마가 남아?",
+        "GPU에 -90만원을 쓰면 얼마 남아?",
+        "남은 예산은 90만원인데 GPU에 40만원 쓰면 얼마 남아?",
+        "GPU에 90만원 쓰면 남는 돈으로 CPU도 추천해 줘",
+        "GPU를 90만원으로 바꿔 줘. 얼마 남아?",
+    ],
+)
+def test_v12_ambiguous_amounts_and_actions_are_not_allocations(question):
+    assert quote_answers.budget_question(question, 2_000_000, [], has_selection=False) is None
+
+
+@pytest.mark.parametrize("bad_text", ["", "잘린 JSON", '{"text":"미완성"}'])
+def test_v12_malformed_answer_keeps_state_but_wrong_worker_is_an_error(
+    serverless, monkeypatch, bad_text
+):
+    monkeypatch.setenv("BUILDWISE_PC_REPLY_RUN", intent.REPLY_V12)
+    monkeypatch.setattr(intent, "predict", lambda *a, **kw: None)
+    monkeypatch.setattr(designer, "enabled", lambda: False)
+    monkeypatch.setattr(advisor, "_retrieve", lambda *_: ("none", []))
+    monkeypatch.setattr(
+        intent,
+        "_worker",
+        lambda *a, **kw: json.dumps({"model": intent.REPLY_V12, "text": bad_text}),
+    )
+    prior = {"budget_krw": 2_000_000}
+    result = service.chat("어떤 점을 고려해야 할까요?", None, {}, [], previous=prior)
+    assert result["sources"] == [] and "알려 주세요" in result["text"]
+    assert set(result) == {"text", "sources"} and prior == {"budget_krw": 2_000_000}
+    monkeypatch.setattr(
+        intent, "_worker", lambda *a, **kw: json.dumps({"model": "v5/pc-v5", "text": bad_text})
+    )
+    with pytest.raises(llm.ModelError, match="버전"):
+        service.chat("어떤 점을 고려해야 할까요?", None, {}, [], previous=prior)
 
 
 def test_serverless_rejects_unknown_writer_before_sending(serverless, monkeypatch):
