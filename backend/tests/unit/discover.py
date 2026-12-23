@@ -829,6 +829,36 @@ def normalized_route_path(prefix: str, path: str) -> str:
     return re.sub(r"/+", "/", combined).rstrip("/") or "/"
 
 
+def imported_route_constants(project_root: Path, tree: ast.Module) -> dict[str, str]:
+    """Read literal route constants from local app modules without importing them."""
+    constants = {}
+    backend = (project_root / "backend").resolve()
+    for node in tree.body:
+        if not isinstance(node, ast.ImportFrom) or node.level or not node.module:
+            continue
+        names = {
+            alias.name: alias.asname or alias.name for alias in node.names if alias.name.isupper()
+        }
+        if not names or not node.module.startswith("app."):
+            continue
+        path = backend.joinpath(*node.module.split(".")).with_suffix(".py").resolve()
+        if not path.is_relative_to(backend):
+            continue
+        try:
+            imported = ast.parse(path.read_text(encoding="utf-8"))
+        except OSError, UnicodeDecodeError, SyntaxError:
+            continue
+        for statement in imported.body:
+            if not isinstance(statement, (ast.Assign, ast.AnnAssign)):
+                continue
+            value = ast_string(statement.value)
+            targets = statement.targets if isinstance(statement, ast.Assign) else [statement.target]
+            for target in targets:
+                if value is not None and isinstance(target, ast.Name) and target.id in names:
+                    constants[names[target.id]] = value
+    return constants
+
+
 def discover_declared_routes(
     project_root: Path, production_files: list[Path]
 ) -> list[dict[str, Any]]:
@@ -862,7 +892,8 @@ def discover_declared_routes(
         literals[module] = constants
 
     for module, tree in modules.items():
-        constants = literals[module].copy()
+        constants = imported_route_constants(project_root, tree)
+        constants.update(literals[module])
         for node in tree.body:
             if not isinstance(node, ast.ImportFrom) or not node.module:
                 continue

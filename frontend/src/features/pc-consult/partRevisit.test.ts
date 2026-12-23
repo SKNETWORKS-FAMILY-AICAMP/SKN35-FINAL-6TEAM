@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { appendConsultTransition, initialConsultChatState, screenTurn } from "./consultTranscript";
 import { fixtureParts } from "./fixtures/demoSnapshot.fixture";
-import { partRevisit, revisitMove, UPGRADE_NOTE } from "./partRevisit";
+import { demoQuoteAnswer, partRevisit, revisitMove, UPGRADE_NOTE } from "./partRevisit";
 import { categoryBudget, consultReducer, initialConsultState, type ConsultState } from "./state";
 import { designRevision } from "./designRevision";
 import type { Candidate, Category, ConsultPlan, Part, Quote, SelectionMap } from "./types";
@@ -209,6 +209,48 @@ describe("revisitMove 화면 동작", () => {
     expect(consultReducer(next, { type: "CANCEL_EDIT" }).quotes).toEqual(state.quotes);
     expect(revisitMove({ ...state, savePending: true }, request)).toBeNull();
     expect(revisitMove(base, request)).toBeNull();
+  });
+
+  it("상향 화면에서 다시 물어도 한 부품씩 교체할 수 있는 금액을 알려 준다", () => {
+    const base = selecting(5);
+    for (const role of STEPS)
+      base.selected[role] = {
+        ...base.selected[role]!,
+        current_price: role === "gpu" ? 300_000 : 200_000,
+      };
+    const items = Object.values(base.selected).map((p) => ({
+      category: p.category,
+      part_id: p.part_id,
+      unit_price: p.current_price!,
+      quantity: 1,
+    }));
+    const state: ConsultState = {
+      ...base,
+      screen: "quote",
+      survey: { ...base.survey!, budget: 2_000_000 },
+      quotes: [{ status: "DRAFT", version: 1, total_amount: 1_100_000, items } as Quote],
+    };
+    expect(demoQuoteAnswer(state, "남은 예산 얼마예요?")).toContain("잔액은 ₩900,000");
+    expect(demoQuoteAnswer(state, "그 GPU로 바꾸면 얼마 남아?")).toBeNull();
+    expect(demoQuoteAnswer({ ...state, quotePending: true }, "총액 알려줘")).toBeNull();
+    const single = revisitMove(state, partRevisit("gpu성능을 높이고 싶어")!)!;
+    expect(single.reply).toContain("GPU 최대 ₩1,200,000");
+    expect(single.reply).not.toContain("CPU");
+    const opened = single.events.reduce(consultReducer, state);
+    const both = partRevisit("90만원이 남았으니까 gpu나 cpu성능을 올려보자")!;
+    const again = revisitMove(opened, both)!;
+    expect(again.events).toEqual([]);
+    expect(again.reply).toContain("GPU 최대 ₩1,200,000 또는 CPU 최대 ₩1,100,000");
+    expect(again.reply).toContain("하나만");
+    const limited = revisitMove({ ...state, plan: { ...plan, gpuBudgetLimit: 500_000 } }, both)!;
+    expect(limited.reply).toContain("GPU 최대 ₩500,000 또는 CPU 최대 ₩1,100,000");
+    const changed = revisitMove(
+      { ...state, survey: { ...state.survey!, budget: 2_050_000 } },
+      both,
+    )!;
+    expect(changed.reply).toContain("잔액은 ₩950,000");
+    expect(changed.reply).toContain("GPU 최대 ₩1,250,000 또는 CPU 최대 ₩1,150,000");
+    expect(opened.quotes).toEqual(state.quotes);
   });
 
   it("탭을 누른 것과 같은 상태가 되고 고른 부품은 남는다", () => {

@@ -1,13 +1,16 @@
 """Run the serving protocol and evaluation without CUDA, DB writes or remote requests."""
 
 import json
+import os
 import sys
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, patch
 
 import serve_intent as worker
+import structured
 from run import dumps
 
 with patch.object(
@@ -207,6 +210,102 @@ class LocalServingTests(unittest.TestCase):
                 reply(request)
             with self.assertRaises(ValueError):
                 reply({"task": "unknown"})
+
+    def test_v12_writes_only_chat_and_restores_v5_on_failure(self):
+        runtime, peft, serve = MagicMock(), MagicMock(), MagicMock()
+        runtime.REV = "a" * 40
+        model = peft.PeftModel.from_pretrained.return_value.eval.return_value
+        model.get_model_status.return_value.merged_adapters = []
+        model.active_adapters = ["default"]
+        model.set_adapter.side_effect = lambda name: setattr(
+            model, "active_adapters", [name]
+        )
+
+        @contextmanager
+        def disable():
+            active = model.active_adapters
+            model.active_adapters = []
+            try:
+                yield
+            finally:
+                model.active_adapters = active
+
+        model.disable_adapter.side_effect = disable
+        doc = {
+            "chunk_key": "fixture",
+            "origin": "가상 제조사",
+            "title": "가상 문서",
+            "text": "가상 부품은 DDR5 지원",
+        }
+        env = {
+            "BUILDWISE_PC_REPLY_RUN": worker.REPLY_V12,
+            "BUILDWISE_PC_PROVIDER": "local-qlora",
+            "BUILDWISE_PC_EXPECTED_RUN": "v5/pc-v5",
+        }
+
+        def answer(_, tok, prompt, **options):
+            self.assertEqual(model.active_adapters, ["reply_v12"])
+            self.assertIn(doc["text"], prompt[-1]["content"])
+            self.assertIn("이전 발화", str(prompt))
+            self.assertEqual(options["max_new_tokens"], 128)
+            return "가상 부품은 DDR5를 지원합니다."
+
+        def select(labels):
+            self.assertEqual(model.active_adapters, [])
+            return labels[0]
+
+        runtime.generate.side_effect = answer
+        with (
+            patch.dict(os.environ, env),
+            patch.dict(
+                sys.modules, runtime=runtime, peft=peft, serve=serve, torch=MagicMock()
+            ),
+            patch.object(worker, "verify_reply"),
+            patch.object(bench.advisor, "_retrieve", return_value=("exact", [doc])),
+            patch.object(structured, "TokenStream") as stream,
+        ):
+            stream.return_value.choose.side_effect = select
+            worker.serve_model("v5", Path("pc-v5"), "b" * 64)
+            reply = serve.serve_local.call_args.args[0]
+            body, _ = reply({"task": "identity", "reply_run": worker.REPLY_V12})
+            self.assertEqual(json.loads(body)["model"], worker.REPLY_V12)
+            self.assertEqual(
+                json.loads(reply({"task": "identity"})[0])["model"], "v5/pc-v5"
+            )
+            with patch.object(
+                bench.intent, "_worker", lambda data, **kw: reply(data)[0]
+            ):
+                history = [{"role": "user", "text": "이전 발화"}]
+                got = bench.advisor.advise("가상 부품 메모리는?", {}, history)
+                self.assertEqual(got["text"], "가상 부품은 DDR5를 지원합니다.")
+                self.assertEqual(got["model"], worker.REPLY_V12)
+                self.assertEqual(got["sources"], [doc])
+                self.assertEqual(model.active_adapters, ["default"])
+                runtime.generate.side_effect = ValueError("합성 오류")
+                with self.assertRaises(bench.advisor.AdvisorError):
+                    bench.advisor.advise("가상 부품 메모리는?", {}, history)
+                self.assertEqual(model.active_adapters, ["default"])
+            with self.assertRaises(ValueError):
+                reply(
+                    {
+                        "task": "plan",
+                        "reply_run": worker.REPLY_V12,
+                        "turns": ["가상 질문"],
+                    }
+                )
+            with self.assertRaises(ValueError):
+                reply(
+                    {
+                        "task": "structured",
+                        "reply_run": worker.REPLY_V12,
+                        "input": "{}",
+                        "schema": {"properties": {"steps": {}}},
+                        "instructions": "설계",
+                    }
+                )
+            with patch.object(worker, "infer_plan", return_value={"intent": "spec"}):
+                _, info = reply({"turns": ["가상 질문"]})
+                self.assertEqual(info["active"], ["default"])
 
     def test_development_counts_errors_and_uses_only_questions(self):
         rows = [
