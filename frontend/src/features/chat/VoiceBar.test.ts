@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { createMicLevelStore } from "./micLevel";
 import { VoiceBar } from "./VoiceBar";
 import { VoiceBarContext, type VoiceBarModel } from "./voiceBarContext";
 
@@ -18,6 +19,7 @@ const model: VoiceBarModel = {
   toggleMic: noop,
   stopReading: noop,
   talk: null,
+  level: null,
 };
 
 function render(change: Partial<VoiceBarModel>, placement: "window" | "dock" = "window") {
@@ -64,6 +66,19 @@ describe("얇은 음성 줄", () => {
       },
     });
     expect(working).toContain("업무팀이 받은 작업을 처리하고 있어요");
+  });
+
+  it("듣는 중에 소리 크기를 받으면 점에 그 단계를 싣고, 받지 않으면 싣지 않는다", () => {
+    const level = createMicLevelStore();
+    level.set(3);
+    const listening: VoiceBarModel["status"] = {
+      kind: "listening",
+      label: "듣는 중",
+      detail: "말씀을 마치면 바로 보내요",
+    };
+    const heard = render({ status: listening, micEnabled: true, level });
+    expect(heard).toMatch(/class="voice-bar-dot"[^>]*data-level="3"/);
+    expect(render({})).not.toContain("data-level");
   });
 
   it("읽는 동안에는 마이크 대신 그만 읽기를 둔다", () => {

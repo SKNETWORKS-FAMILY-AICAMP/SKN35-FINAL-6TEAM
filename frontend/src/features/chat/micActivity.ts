@@ -1,5 +1,6 @@
 /**
- * 끼어들기용 사람 소리 감지. 마이크 소리 크기만 브라우저 안에서 보고, 녹음하거나 어디에도 보내지 않습니다.
+ * 끼어들기용 사람 소리 감지와 듣는 중 표시판의 소리 크기(meter).
+ * 마이크 소리 크기만 브라우저 안에서 보고, 녹음하거나 어디에도 보내지 않습니다.
  * 판정(createEnergyGate)은 순수 함수라 합성 신호로 시험하고, 브라우저 연결(createMicActivityDetector)은 얇게 둡니다.
  * ActivityDetector 모양만 지키면 나중에 Silero VAD 로 바꿀 수 있습니다.
  */
@@ -36,6 +37,12 @@ export interface ActivityDetector {
    * 같은 판정기로 말소리로 잡힌 횟수를 셉니다. 소리는 남기지 않습니다.
    */
   measureAmbient?(durationMs: number): AmbientRun;
+  /**
+   * 듣는 중 표시판용 소리 크기. 끼어들기 감지와 따로 마이크를 열어 25ms 마다 크기(dBFS)만 넘기고,
+   * 돌려준 함수로 닫습니다. 마이크를 열지 못하면 failed 를 부릅니다. 소리는 남기지 않습니다.
+   * 휴대폰 브라우저에서는 없습니다.
+   */
+  meter?(onLevel: (at: number, db: number) => void, failed: () => void): () => void;
 }
 
 /**
@@ -602,6 +609,33 @@ export function createMicActivityDetector(): ActivityDetector {
         close();
       };
     },
-    ...(support ? { measureAmbient: (ms: number) => measureAmbientWith(support, ms) } : {}),
+    ...(support
+      ? {
+          measureAmbient: (ms: number) => measureAmbientWith(support, ms),
+          // 휴대폰에서 받아쓰기와 따로 마이크를 여는 조합은 아직 확인하지 못해, 그곳에서는 소리 크기를 재지 않습니다.
+          ...(mobileBrowser()
+            ? {}
+            : {
+                meter: (onLevel: (at: number, db: number) => void, failed: () => void) =>
+                  openMicLevels(support, onLevel, failed),
+              }),
+        }
+      : {}),
   };
+}
+
+interface BrowserIdentity {
+  userAgent: string;
+  maxTouchPoints?: number;
+  userAgentData?: { mobile?: boolean };
+}
+
+/** 휴대폰이나 태블릿 브라우저인지. iPadOS 는 Mac 으로 자기를 알려서 터치 지점 수로 가립니다. */
+export function mobileBrowser(
+  identity: BrowserIdentity | undefined = typeof navigator === "undefined" ? undefined : navigator,
+): boolean {
+  if (!identity) return false;
+  if (identity.userAgentData?.mobile) return true;
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(identity.userAgent)) return true;
+  return /Macintosh/.test(identity.userAgent) && (identity.maxTouchPoints ?? 0) > 1;
 }
