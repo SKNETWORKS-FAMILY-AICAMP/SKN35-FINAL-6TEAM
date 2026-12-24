@@ -15,6 +15,7 @@ import {
   useContext,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -473,10 +474,25 @@ export function ChatPanel({
     setMounted(true);
     const element = consoleRef.current;
     if (!element || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(([entry]) => setConsoleInView(entry.isIntersecting));
+    // 화면이 바쁘면 여러 변화가 한 번에 묶여 옵니다. 마지막 것이 지금 상태라, 첫 것을 쓰면 옛 상태에 머뭅니다.
+    const observer = new IntersectionObserver((entries) => {
+      const latest = entries.at(-1);
+      if (latest) setConsoleInView(latest.isIntersecting);
+    });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  // 첫 화면에서 말로 상담을 시작하면 위쪽 카드가 빠지면서 음성 칸이 따라 올라갑니다.
+  // 휴대폰처럼 본문이 긴 화면에서는 음성 칸이 화면 밖으로 나가므로, 대화가 보이는 자리로 옮깁니다.
+  useLayoutEffect(() => {
+    if (!voiceChat || keepChildren) return;
+    const element = consoleRef.current;
+    if (!element) return;
+    const box = element.getBoundingClientRect();
+    if (box.top >= 0 && box.bottom <= window.innerHeight) return;
+    element.closest(".consultation-transcript")?.scrollIntoView({ block: "start" });
+  }, [voiceChat, keepChildren]);
 
   useEffect(() => {
     setPendingAt(state.pending === null ? null : new Date().toISOString());

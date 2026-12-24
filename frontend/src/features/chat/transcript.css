@@ -7,6 +7,7 @@
   --chat-muted: #5d6c63;
   --chat-accent: #245d46;
   display: flex;
+  scroll-margin-top: 12px;
   flex-direction: column;
   min-width: 0;
   gap: 12px;
@@ -538,7 +539,7 @@
 .voice-bar[data-placement="dock"] {
   position: fixed;
   right: 12px;
-  bottom: calc(70px + env(safe-area-inset-bottom));
+  bottom: calc(12px + env(safe-area-inset-bottom));
   left: 12px;
   z-index: 40;
   background: #ffffff;
@@ -555,7 +556,7 @@ body:has(dialog[open]) .voice-bar[data-placement="dock"] {
 }
 @media (max-width: 759px) {
   body:has(.voice-bar[data-placement="dock"]) main {
-    padding-bottom: calc(132px + env(safe-area-inset-bottom));
+    padding-bottom: calc(74px + env(safe-area-inset-bottom));
   }
 }
 @media (max-width: 599px) {
