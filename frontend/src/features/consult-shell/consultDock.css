@@ -145,6 +145,13 @@
 .consult-dock .voice-core-mark {
   fill: var(--accent-400);
 }
+/* 듣는 중에 켜지는 표시판도 남색으로. 음성 쪽 파일의 초록 테두리와 막대 색만 바꾼다 */
+.consult-dock .voice-console[data-listening] .voice-core-tile {
+  stroke: var(--accent-800);
+}
+.consult-dock .voice-console[data-listening] .voice-core-signal rect {
+  fill: var(--accent-50);
+}
 .consult-dock .voice-controls {
   flex: 1 1 100%;
   justify-content: flex-start;
@@ -185,6 +192,28 @@
   background: var(--accent-50);
 }
 .consult-dock .voice-controls .voice-mic-button[aria-pressed="true"] {
+  border-color: var(--accent-300);
+  color: var(--accent);
+  background: var(--accent-100);
+}
+/* 마이크를 켠 직후 커서가 단추 위에 있어도 '마이크 끄기' 글자가 진한 남색 바탕에 묻히지 않게 한다 */
+.consult-dock .voice-controls .voice-mic-button[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--accent-200);
+}
+/* 음성 칸이 화면 밖일 때 아래에 뜨는 음성 줄은 대화 칸 밖(body)에 그려져 위의 덮어쓰기가 닿지 않는다 */
+.voice-bar[data-placement="dock"] {
+  --chat-accent: var(--accent);
+  --chat-muted: var(--muted);
+  border-color: var(--line);
+  border-radius: var(--r-2);
+  color: var(--text);
+  background: var(--panel);
+  box-shadow: var(--shadow-raised);
+}
+.voice-bar[data-placement="dock"] .voice-bar-button {
+  border-radius: var(--r-1);
+}
+.voice-bar[data-placement="dock"] .voice-bar-button[aria-pressed="true"] {
   border-color: var(--accent-300);
   color: var(--accent);
   background: var(--accent-100);
