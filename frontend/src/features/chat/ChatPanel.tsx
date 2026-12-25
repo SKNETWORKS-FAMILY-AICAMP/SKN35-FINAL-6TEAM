@@ -447,6 +447,7 @@ export function ChatPanel({
   const voiceChat =
     micEnabled ||
     voice.recording ||
+    voice.converting ||
     voice.correcting !== null ||
     (spokenTurn && (phase === "sending" || phase === "speaking"));
   // 첫 화면에서는 기록을 접어 두되, 고객이 한마디라도 하면 펼칩니다. 접힌 채로는 답이 온 것을 알 수 없습니다.
@@ -484,13 +485,17 @@ export function ChatPanel({
   }, []);
 
   // 첫 화면에서 말로 상담을 시작하면 위쪽 카드가 빠지면서 음성 칸이 따라 올라갑니다.
-  // 휴대폰처럼 본문이 긴 화면에서는 음성 칸이 화면 밖으로 나가므로, 대화가 보이는 자리로 옮깁니다.
+  // 휴대폰이나 낮은 노트북 창에서는 음성 칸이 화면이나 대화 칸 밖으로 나가므로, 대화가 보이는 자리로 옮깁니다.
   useLayoutEffect(() => {
     if (!voiceChat || keepChildren) return;
     const element = consoleRef.current;
     if (!element) return;
     const box = element.getBoundingClientRect();
-    if (box.top >= 0 && box.bottom <= window.innerHeight) return;
+    // 넓은 화면에서는 대화 칸이 안에서 따로 스크롤되어, 창 안에 있어도 칸에 가려질 수 있습니다.
+    const frame = element.closest(".consult-dock")?.getBoundingClientRect();
+    const top = Math.max(0, frame?.top ?? 0);
+    const bottom = Math.min(window.innerHeight, frame?.bottom ?? window.innerHeight);
+    if (box.top >= top && box.bottom <= bottom) return;
     element.closest(".consultation-transcript")?.scrollIntoView({ block: "start" });
   }, [voiceChat, keepChildren]);
 
