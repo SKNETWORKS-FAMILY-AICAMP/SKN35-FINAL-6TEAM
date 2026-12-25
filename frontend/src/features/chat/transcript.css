@@ -302,6 +302,10 @@
   color: var(--chat-accent);
   background: #e7f0df;
 }
+/* 마이크를 켠 직후 커서가 버튼 위에 있어도 '마이크 끄기' 글자가 진한 바탕에 묻히지 않게 합니다. */
+.voice-controls .voice-mic-button[aria-pressed="true"]:hover:not(:disabled) {
+  background: #d8e7cd;
+}
 .voice-controls button.voice-stop {
   border-color: #e2c2b2;
   color: #8a4b30;
@@ -356,6 +360,63 @@
 .voice-console[data-status="error"] {
   border-color: #d29c8f;
   box-shadow: none;
+}
+
+/*
+ * 듣는 중: 마이크가 실제로 소리를 받고 고객 말을 기다리거나 받아쓰는 중. 음성 칸에서 가장 또렷한 상태입니다.
+ * 위의 단계 색보다 뒤에 두어, 답을 기다리며 듣다가 고객이 말을 꺼냈을 때도 이 모양이 됩니다.
+ * 표시판은 진한 초록으로 켜지고, 막대는 실제 마이크 소리 크기(data-level)를 따라갑니다.
+ */
+.voice-console[data-listening] {
+  border-color: var(--chat-accent);
+  background: #eef6ea;
+  box-shadow: inset 0 0 0 1px var(--chat-accent);
+}
+.voice-console[data-listening] .voice-core-tile {
+  fill: var(--chat-accent);
+  stroke: #1b4634;
+}
+.voice-console[data-listening] .voice-core-signal rect {
+  fill: #e2f1d9;
+}
+.voice-console[data-listening] .voice-indicator {
+  color: var(--chat-accent);
+}
+.voice-console[data-listening] .voice-indicator::before {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: #2f8a5f;
+  vertical-align: 1px;
+  content: "";
+}
+/* 소리 크기로 움직이는 막대는 정해진 움직임을 쓰지 않습니다. */
+.voice-console[data-meter] .voice-core-signal rect {
+  animation: none;
+}
+/* 켜짐 점은 퍼지듯 깜박이고, 조용할 때(0단계)는 낮은 막대가 천천히 숨 쉽니다. 움직임 줄이기면 멈춥니다. */
+@media (prefers-reduced-motion: no-preference) {
+  .voice-console[data-listening] .voice-indicator::before {
+    animation: voice-live-pulse 1.6s ease-out infinite;
+  }
+  .voice-core[data-level="0"] .voice-core-signal {
+    animation: voice-core-breathe 1.6s ease-in-out infinite;
+  }
+}
+@keyframes voice-live-pulse {
+  from {
+    box-shadow: 0 0 0 0 rgb(47 138 95 / 55%);
+  }
+  to {
+    box-shadow: 0 0 0 7px rgb(47 138 95 / 0%);
+  }
+}
+@keyframes voice-core-breathe {
+  50% {
+    opacity: 0.45;
+  }
 }
 
 /* 얇은 음성 줄: 조건 입력 창 안, 휴대폰에서 음성 칸이 화면 밖일 때 아래쪽. 음성 칸과 같은 상태를 한 줄로 */
@@ -477,7 +538,7 @@
 .voice-bar[data-placement="dock"] {
   position: fixed;
   right: 12px;
-  bottom: calc(70px + env(safe-area-inset-bottom));
+  bottom: calc(12px + env(safe-area-inset-bottom));
   left: 12px;
   z-index: 40;
   background: #ffffff;
@@ -494,7 +555,7 @@ body:has(dialog[open]) .voice-bar[data-placement="dock"] {
 }
 @media (max-width: 759px) {
   body:has(.voice-bar[data-placement="dock"]) main {
-    padding-bottom: calc(132px + env(safe-area-inset-bottom));
+    padding-bottom: calc(74px + env(safe-area-inset-bottom));
   }
 }
 @media (max-width: 599px) {
@@ -513,6 +574,27 @@ body:has(dialog[open]) .voice-bar[data-placement="dock"] {
   50% {
     opacity: 0.35;
   }
+}
+/* 듣는 중에 소리 크기를 받으면 점이 그 크기만큼 커집니다(8px 에서 14px 까지). 소리가 나는 동안은 숨쉬기를 멈춥니다. */
+/* 소리 크기를 받는 동안은 듣는 중이라 상태(음성 중단 뒤 다시 듣기 포함)와 관계없이 초록입니다. */
+.voice-bar-dot[data-level] {
+  background: var(--chat-accent, #245d46);
+  transition: transform 90ms ease-out;
+}
+.voice-bar-dot[data-level="1"] {
+  transform: scale(1.2);
+}
+.voice-bar-dot[data-level="2"] {
+  transform: scale(1.4);
+}
+.voice-bar-dot[data-level="3"] {
+  transform: scale(1.6);
+}
+.voice-bar-dot[data-level="4"] {
+  transform: scale(1.75);
+}
+.voice-bar .voice-bar-dot[data-level]:not([data-level="0"]) {
+  animation: none;
 }
 
 /* 띠 아래 안내 한 줄과 접는 개인정보 안내 */
@@ -709,6 +791,50 @@ body:has(dialog[open]) .voice-bar[data-placement="dock"] {
   margin-left: 3px;
   background: var(--chat-accent);
   vertical-align: middle;
+}
+
+/* 기록 맨 아래 '듣고 있어요' 줄. 다음 고객 말이 나타날 자리(고객 쪽)에 둡니다. 막대는 표시판과 같은 소리 크기입니다. */
+.consultation-transcript .transcript-listening {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  align-self: flex-end;
+  gap: 8px;
+  max-width: 100%;
+  margin-top: 4px;
+  padding: 6px 14px 6px 12px;
+  border: 1px dashed #86a97b;
+  border-radius: 999px;
+  color: var(--chat-accent);
+  background: #f1f7ee;
+  font-size: var(--fs-13);
+  line-height: 1.4;
+}
+.transcript-listening strong {
+  flex: none;
+  font-weight: 700;
+}
+.transcript-listening-detail {
+  overflow: hidden;
+  color: var(--chat-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.transcript-listening-bars {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 18px;
+}
+.transcript-listening-bars span {
+  width: 3px;
+  background: var(--chat-accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .transcript-listening:is([data-level="0"], :not([data-level])) .transcript-listening-bars {
+    animation: voice-core-breathe 1.6s ease-in-out infinite;
+  }
 }
 
 /* 팀 작업 기록: 카드·아바타 없이 왼쪽 3px 팀 띠 한 줄 */

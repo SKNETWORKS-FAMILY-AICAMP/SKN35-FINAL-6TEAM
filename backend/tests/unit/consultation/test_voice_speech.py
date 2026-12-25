@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from fastapi.testclient import TestClient
 
+from app.api.voice import SCREEN_SPEECH_CHARS
 from app.contracts.pc_consult import MessageOut
 from app.domains.hardware.pc_consultation import voice_lexicon
 from app.main import create_app
@@ -70,6 +71,15 @@ def _client(service: SpeechService | None, *, answer: str | None = ANSWER):
     return client, f"/api/pc-consult/sessions/{session_id}/speech", app
 
 
+def _spend(client: TestClient, url: str, chars: int) -> None:
+    """서로 다른 글자로 chars 만큼 읽습니다. 같은 문장은 캐시에서 나와 예산에서 빠지지 않습니다."""
+    letters = iter("가나다라마바사아자차카타파하")
+    while chars > 0:
+        size = min(chars, 500)
+        assert client.post(url, json={"text": next(letters) * size}).status_code == 200
+        chars -= size
+
+
 # --- 경로 ---------------------------------------------------------------------------------------
 
 
@@ -126,18 +136,31 @@ def test_returns_complete_wav_and_reuses_cache_without_budget(tmp_path):
 
 def test_session_budget_is_tied_to_answer_length(tmp_path):
     client, url, _ = _client(_service(tmp_path, FakeProvider()), answer="짧은 답")
-    allowed = len("짧은 답") * 3
-    assert client.post(url, json={"text": "가" * allowed}).status_code == 200
-    response = client.post(url, json={"text": "나"})
+    _spend(client, url, len("짧은 답") * 3 + SCREEN_SPEECH_CHARS)
+    response = client.post(url, json={"text": "끝"})
     assert response.status_code == 429
     assert response.headers["retry-after"] == "30"
 
 
-def test_session_without_answers_can_only_read_acks(tmp_path):
+def test_session_without_answers_reads_acks_and_only_the_screen_allowance(tmp_path):
     client, url, _ = _client(_service(tmp_path, FakeProvider()), answer=None)
     for ack in ("네, 잠시만요.", "네, 확인할게요.", "네, 알겠어요.", "좋아요, 잠시만요."):
         assert client.post(url, json={"text": ack}).status_code == 200
+    # 답 전에도 화면 안내(조건을 채웠다는 말, 결제 확인 질문)는 서버 음성으로 읽고, 정해 둔 글자를 넘으면 막습니다.
+    assert client.post(url, json={"text": "정말 이 견적으로 결제할까요?"}).status_code == 200
+    _spend(client, url, SCREEN_SPEECH_CHARS - len("정말 이 견적으로 결제할까요?"))
     assert client.post(url, json={"text": "안녕하세요"}).status_code == 429
+
+
+def test_screen_allowance_is_per_session_and_adds_to_the_answer_budget():
+    meter = SessionMeter(base_chars=100)
+    meter.charge("a", 0, 100)
+    with pytest.raises(BudgetExceeded):
+        meter.charge("a", 0, 1)
+    meter.charge("a", 10, 30)  # 답 10자가 오면 그 세 배가 더 생깁니다.
+    with pytest.raises(BudgetExceeded):
+        meter.charge("a", 10, 1)
+    meter.charge("b", 0, 100)  # 다른 세션은 따로 받습니다.
 
 
 def test_confirm_question_is_read_before_any_answer(tmp_path, monkeypatch):
@@ -145,7 +168,9 @@ def test_confirm_question_is_read_before_any_answer(tmp_path, monkeypatch):
     monkeypatch.setattr(voice_lexicon, "catalog", lambda company_id: CatalogIndex(families))
     voice_profile.cache_clear()
     try:
-        client, url, _ = _client(_service(tmp_path, FakeProvider()), answer=None)
+        client, url, app = _client(_service(tmp_path, FakeProvider()), answer=None)
+        # 확인 질문 예산(grant)만 보려고 화면 몫(base_chars)이 없는 계량기를 씁니다.
+        app.state.speech_meter = SessionMeter()
         assert client.post(url, json={"text": "RTX 5080 말씀이신가요?"}).status_code == 429
         check = url.replace("/speech", "/transcript-check")
         plain = client.post(check, json={"text": "RTX 5080 있어요"}).json()
@@ -184,7 +209,8 @@ def test_question_budget_is_capped_per_session():
 def test_one_sessions_limit_does_not_block_another_session(tmp_path):
     service = _service(tmp_path, FakeProvider())
     small, small_url, app = _client(service, answer="짧음")
-    response = small.post(small_url, json={"text": "가" * 30})
+    _spend(small, small_url, len("짧음") * 3 + SCREEN_SPEECH_CHARS)
+    response = small.post(small_url, json={"text": "끝"})
     assert response.status_code == 429
     other = TestClient(app)
     other_id = other.post("/api/pc-consult/sessions").json()["session_id"]

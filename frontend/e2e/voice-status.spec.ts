@@ -102,6 +102,8 @@ async function openLive(
   options: {
     messageStatus?: number;
     transcription?: string;
+    /** 서버 받아쓰기의 답을 이만큼 늦춥니다. 말을 글로 바꾸는 동안의 화면을 시험합니다. */
+    transcriptionDelayMs?: number;
     /** 상품 이름 확인(transcript-check)의 답. 없으면 그 요청은 끊겨 받아쓴 글을 그대로 보냅니다. */
     check?: (text: string) => object;
     /** 설계 요청(plan)의 답을 이만큼 늦춥니다. 화면 명령이 설계하는 동안을 시험합니다. */
@@ -120,6 +122,8 @@ async function openLive(
       return route.fulfill({ json: { enabled: false, dictionary: [], transcription: true } });
     if (options.transcription !== undefined && path === "transcription") {
       uploads.push(route.request().headers()["content-type"] ?? "");
+      if (options.transcriptionDelayMs)
+        await new Promise((resolve) => setTimeout(resolve, options.transcriptionDelayMs));
       return route.fulfill({ json: { text: options.transcription } });
     }
     const body = route.request().postDataJSON();
@@ -474,30 +478,155 @@ test("확인 카드의 '직접 고치기'로 채운 글은 입력칸에서 보�
   await expect(page.getByText("입력하는 동안 화면이 바뀌었습니다")).toHaveCount(0);
 });
 
-test("휴대폰 폭에서 음성 칸이 화면 밖이면 아래쪽에 음성 줄이 뜨고, 거기서 마이크를 끈다", async ({
+test("휴대폰 폭에서는 본문을 내리거나 아래 대화 판을 접어도 음성 칸이 보이고, 거기서 마이크를 끈다", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await fakeRecognition(page);
   await openLive(page);
   await startSelection(page);
+  const sheet = page.locator('.consult-dock[data-mode="sheet"]');
+  const voiceConsole = sheet.locator(".voice-console");
+  await page.getByTestId("voice-mic").click();
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+  // 마이크를 켜면 대화 판이 절반 높이로 열려 있습니다.
+  await expect(sheet).toHaveAttribute("data-size", "half");
+
+  // 대화 판은 화면 아래에 붙어 있어, 본문을 내려도 음성 칸이 화면 안에 남습니다.
+  await page.locator("#results").evaluate((element) => element.scrollIntoView());
+  await expect(voiceConsole).toBeInViewport();
+  // 판을 접어도 음성 칸과 마이크 단추는 남습니다.
+  await sheet.locator(".consult-dock-grip").click();
+  await expect(sheet).toHaveAttribute("data-size", "peek");
+  await expect(voiceConsole).toBeInViewport();
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+  // 음성 칸이 보이는 동안에는 따로 음성 줄을 띄우지 않습니다.
+  await expect(page.getByTestId("voice-bar-dock")).toHaveCount(0);
+
+  await page.getByTestId("voice-mic").click();
+  await expect(page.getByTestId("voice-mic")).toHaveAttribute("aria-pressed", "false");
+});
+
+test("휴대폰 폭 시작 화면에서 음성 칸이 화면 밖이면 아래쪽에 음성 줄이 뜨고, 거기서 마이크를 끈다", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fakeRecognition(page);
+  await openLive(page);
   const dock = page.getByTestId("voice-bar-dock");
   await page.getByTestId("voice-mic").click();
   await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+  // 말로 상담을 시작하면 위쪽 카드가 빠집니다. 그래도 음성 칸은 화면 안에 남습니다.
+  await expect(page.locator(".voice-console")).toBeInViewport({ ratio: 1 });
   // 음성 칸이 보이는 동안에는 띄우지 않습니다.
   await expect(dock).toHaveCount(0);
 
-  await page.locator("#results").evaluate((element) => element.scrollIntoView());
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect(dock).toBeVisible();
   await expect(dock).toContainText("듣는 중");
+  // 화면 아래 끝에 붙고 화면 밖으로 나가지 않습니다.
   const box = await dock.boundingBox();
-  const nav = await page.locator(".workspace-nav").boundingBox();
-  // 아래쪽 메뉴 바로 위에 붙고 메뉴를 가리지 않습니다.
-  expect(box && nav && box.y + box.height <= nav.y).toBe(true);
+  const gap = box ? 844 - (box.y + box.height) : -1;
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThanOrEqual(24);
 
   await dock.getByRole("button", { name: "마이크 끄기" }).click();
   await expect(dock).toHaveCount(0);
   await expect(page.getByTestId("voice-mic")).toHaveAttribute("aria-pressed", "false");
+});
+
+test("휴대폰 폭 아래쪽 음성 줄은 이용 제한일 때 테두리 색도 바뀐다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fakeSpeech(page);
+  await openLive(page, { messageStatus: 429 });
+  // 마이크 없이 음성 답만 켜도 음성 칸이 화면 밖이면 음성 줄이 뜹니다.
+  await page.getByTestId("voice-reply").click();
+  const dock = page.getByTestId("voice-bar-dock");
+  // 글로 상담하는 시작 화면은 카드가 위에 있어, 맨 위에서는 음성 칸이 화면 아래로 벗어나 있습니다.
+  const toTop = () => page.evaluate(() => window.scrollTo(0, 0));
+  await toTop();
+  await expect(dock).toBeVisible();
+  const calm = await dock.evaluate((bar) => getComputedStyle(bar).borderTopColor);
+
+  await page.getByTestId("chat-input").fill("안녕하세요");
+  await page.getByTestId("chat-send").click();
+  await expect(page.getByTestId("voice-status")).toHaveText("이용 제한");
+  await toTop();
+  await expect(dock).toHaveAttribute("data-status", "limited");
+  await expect(dock).not.toHaveCSS("border-top-color", calm);
+});
+
+for (const width of [1366, 1024]) {
+  test(`${width}×620 낮은 창의 시작 화면에서 마이크를 켜도 음성 칸이 가려지지 않는다`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 620 });
+    await fakeRecognition(page);
+    await openLive(page);
+    // 이 폭의 시작 화면은 대화 칸이 안에서 따로 스크롤됩니다. 마이크 단추까지 내린 상태에서 켭니다.
+    await page.locator(".consult-dock").evaluate((dock) => {
+      dock.scrollTop = dock.scrollHeight;
+    });
+    await page.getByTestId("voice-mic").click();
+    await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+    await expect(page.locator(".voice-console")).toBeInViewport({ ratio: 1 });
+  });
+}
+
+for (const width of [1440, 1024]) {
+  test(`${width}폭에서 대화 칸을 닫아도 마이크가 켜져 있으면 여는 단추가 알린다`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await fakeRecognition(page);
+    await openLive(page);
+    await startSelection(page);
+    const launcher = page.locator(".consult-launcher");
+    // 1280 미만에서는 대화 칸이 닫힌 채로 시작합니다.
+    if (width < 1280) await launcher.click();
+    await page.getByTestId("voice-mic").click();
+    await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+
+    await page.getByRole("button", { name: "상담 닫기" }).click();
+    await expect(launcher).toContainText("마이크 켜짐");
+    await launcher.click();
+    await expect(page.locator(".consult-dock .voice-console")).toBeInViewport();
+    await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+  });
+}
+
+test("마이크를 켠 직후 커서가 단추 위에 있어도 '마이크 끄기' 글자가 바탕과 구분된다", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await fakeRecognition(page);
+  await openLive(page);
+  await startSelection(page);
+  const mic = page.getByTestId("voice-mic");
+  await mic.click();
+  await expect(mic).toHaveAttribute("aria-pressed", "true");
+  // 누른 뒤에도 커서(휴대폰에서는 마지막으로 누른 자리)가 단추 위에 남습니다.
+  await mic.hover();
+  // 색이 다 바뀐 뒤에 잽니다.
+  await mic.evaluate(async (button) => {
+    const changes = button.getAnimations().filter((motion) => motion instanceof CSSTransition);
+    await Promise.allSettled(changes.map((change) => change.finished));
+  });
+  const contrast = await mic.evaluate((button) => {
+    const channels = (color: string) => (color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+    const light = (color: string) => {
+      const [r, g, b] = channels(color).map((value) => {
+        const unit = value / 255;
+        return unit <= 0.03928 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const style = getComputedStyle(button);
+    const [high, low] = [light(style.color), light(style.backgroundColor)].sort((a, b) => b - a);
+    return (high + 0.05) / (low + 0.05);
+  });
+  // 본문 글자 기준(4.5:1)을 넘어야 합니다.
+  expect(contrast).toBeGreaterThanOrEqual(4.5);
 });
 
 test("상담 서버가 대화 한도로 거절하면 이용 제한과 그 이유를 보인다", async ({ page }) => {
@@ -521,12 +650,12 @@ for (const height of [900, 800]) {
   test(`가구 화면 1440×${height} 첫 화면에서 음성 칸과 입력칸이 잘리지 않는다`, async ({
     page,
   }) => {
-    await page.route(/ikea\.com/, (route) => route.abort());
+    await page.route(/ikea[.]com/, (route) => route.abort());
     await page.setViewportSize({ width: 1440, height });
     await page.goto("/?demo&storefront=interior");
     await expect(page.getByTestId("room-width")).toBeVisible();
     for (const target of [
-      page.locator(".ic-side .voice-console"),
+      page.locator(".consult-dock .voice-console"),
       page.getByTestId("chat-input"),
     ]) {
       const box = await target.boundingBox();
@@ -535,10 +664,8 @@ for (const height of [900, 800]) {
   });
 }
 
-test("가구 화면 휴대폰 폭에서 아래쪽 음성 줄이 합계 띠와 메뉴를 가리지 않는다", async ({
-  page,
-}) => {
-  await page.route(/ikea\.com/, (route) => route.abort());
+test("가구 화면 휴대폰 폭에서 아래 대화 판이 합계 띠를 가리지 않는다", async ({ page }) => {
+  await page.route(/ikea[.]com/, (route) => route.abort());
   await page.setViewportSize({ width: 390, height: 844 });
   await fakeRecognition(page);
   await page.goto("/?demo&storefront=interior");
@@ -552,20 +679,30 @@ test("가구 화면 휴대폰 폭에서 아래쪽 음성 줄이 합계 띠와 �
   await page.getByLabel("가구에 쓸 돈").fill("300000");
   await page.getByRole("button", { name: "가구 고르기" }).click();
   await expect(page.getByRole("heading", { name: "침대 고르기" })).toBeVisible();
+  const sheet = page.locator('.consult-dock[data-mode="sheet"]');
+  const sum = page.locator(".ic-sum");
   await page.getByTestId("voice-mic").click();
-  await page.evaluate(() => window.scrollTo(0, 0));
-  const dock = page.getByTestId("voice-bar-dock");
-  await expect(dock).toBeVisible();
-  const [bar, sum, nav] = await Promise.all([
-    dock.boundingBox(),
-    page.locator(".ic-sum").boundingBox(),
-    page.locator(".app-rail").boundingBox(),
-  ]);
-  expect(bar && sum && nav).toBeTruthy();
-  // 합계 띠(다음 단계 단추) 아래에 음성 줄, 그 아래에 메뉴 띠가 겹치지 않고 놓입니다.
-  expect(sum!.y + sum!.height).toBeLessThanOrEqual(bar!.y);
-  expect(bar!.y + bar!.height).toBeLessThanOrEqual(nav!.y);
-  await expect(page.locator(".ic-sum").getByRole("button")).toBeVisible();
+  // 마이크를 켜면 대화 판이 절반 높이로 커집니다.
+  await expect(sheet).toHaveAttribute("data-size", "half");
+  await expect(sheet.locator(".voice-console")).toBeInViewport();
+
+  // 고르는 목록을 화면 위로 올리면 합계 띠(다음 단계 단추)가 대화 판 바로 위에 붙습니다.
+  await page
+    .getByRole("heading", { name: "침대 고르기" })
+    .evaluate((element) => element.scrollIntoView());
+  await expect
+    .poll(async () => {
+      const [bar, panel] = await Promise.all([sum.boundingBox(), sheet.boundingBox()]);
+      return bar && panel ? panel.y - (bar.y + bar.height) : null;
+    })
+    .toBeGreaterThanOrEqual(-1);
+  // 단추 한가운데를 짚으면 대화 판이 아니라 단추가 잡힙니다.
+  const reachable = await sum.getByRole("button").evaluate((button) => {
+    const box = button.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return hit !== null && button.contains(hit);
+  });
+  expect(reachable).toBe(true);
 });
 
 test.describe("브라우저 음성 인식이 없는 환경", () => {
@@ -604,5 +741,33 @@ test.describe("브라우저 음성 인식이 없는 환경", () => {
       await expect(bar).toHaveAttribute("data-status", "stopped");
     }
     await expect(talk).toBeEnabled();
+  });
+
+  test("휴대폰 폭 시작 화면에서 누르고 말하면 글로 바꾸는 동안에도 대화가 그대로 보인다", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const words = "게임용이면 예산은 얼마 정도 잡아야 해요";
+    await openLive(page, { transcription: words, transcriptionDelayMs: 600 });
+    const panel = page.locator(".consultation-transcript");
+    const voice = page.locator(".voice-console");
+    await voice.getByRole("button", { name: "누르고 말하기" }).click();
+    await expect(panel).toHaveAttribute("data-voice-chat", "true");
+    // 보낸 말이 나타나기 전에 시작 화면 카드로 돌아가면 음성 칸이 밀렸다가 다시 올라옵니다.
+    await panel.evaluate((element) => {
+      const left: number[] = [];
+      Object.assign(window, { leftChat: left });
+      new MutationObserver(() => {
+        const sent = element.querySelector('[data-testid="chat-user"]');
+        if (!sent && !element.hasAttribute("data-voice-chat")) left.push(performance.now());
+      }).observe(element, { attributes: true, attributeFilter: ["data-voice-chat"] });
+    });
+    await page.waitForTimeout(1200);
+    await voice.getByRole("button", { name: "보내기" }).click();
+    await expect(page.getByTestId("chat-user").last()).toContainText(words);
+    const left = await page.evaluate(
+      () => (window as unknown as { leftChat: number[] }).leftChat.length,
+    );
+    expect(left).toBe(0);
   });
 });

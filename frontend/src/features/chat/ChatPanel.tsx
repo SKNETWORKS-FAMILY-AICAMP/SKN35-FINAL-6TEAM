@@ -15,6 +15,7 @@ import {
   useContext,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -45,9 +46,10 @@ import {
 } from "./transcriptDisplay";
 import { conditionTags, formatMessageTime } from "./transcript";
 import { useVoiceConsultation, type VoiceEngineOptions } from "./useVoiceConsultation";
+import { METER_BARS, useMicLevel, type MicLevelStore } from "./micLevel";
 import { MicrophoneIcon, VoiceBar } from "./VoiceBar";
 import { VoiceBarContext, type VoiceBarModel } from "./voiceBarContext";
-import { voiceStatus } from "./voiceStatus";
+import { voiceStatus, type VoiceStatusKind } from "./voiceStatus";
 import { PAGE_VOICE_FLAGS } from "./voiceFlags";
 import { VoiceTimingPanel } from "./VoiceTimingPanel";
 import "./transcript.css";
@@ -96,6 +98,13 @@ const PAGE_ENGINE: VoiceEngineOptions = {
 };
 // 바닥에서 이만큼 안쪽에 있으면 새 기록이 올 때 따라 내려갑니다.
 const FOLLOW_GAP = 48;
+// 마이크가 켜져 고객 말을 기다리거나 받아쓰는 상태. 이때 음성 칸을 가장 또렷하게 보입니다.
+const LISTENING_KINDS: ReadonlySet<VoiceStatusKind> = new Set([
+  "listening",
+  "recognizing",
+  "barge_in",
+  "stopped",
+]);
 
 function EndIcon() {
   return (
@@ -105,10 +114,22 @@ function EndIcon() {
   );
 }
 
-/** 56px 픽셀 표시판. 4 SVG 단위가 한 칸입니다. 움직임은 실제 듣기·읽기 때만 CSS 로 돕니다. */
-function VoiceCore({ display }: { display: ConsoleDisplay }) {
+/**
+ * 56px 픽셀 표시판. 4 SVG 단위가 한 칸입니다. 움직임은 실제 듣기·읽기 때만 돕니다.
+ * 듣는 중에 마이크 소리 크기(level)를 받으면 막대 높이가 그 크기를 따라가고, 받지 못하면 CSS 의 정해진 움직임을 씁니다.
+ */
+function VoiceCore({ display, level }: { display: ConsoleDisplay; level: MicLevelStore | null }) {
+  const step = useMicLevel(level);
   let mark: ReactNode;
-  if (display === "done") {
+  if (level) {
+    mark = (
+      <g className="voice-core-signal">
+        {METER_BARS[step].map((height, bar) => (
+          <rect key={bar} x={10 + bar * 8} y={28 - height / 2} width="4" height={height} />
+        ))}
+      </g>
+    );
+  } else if (display === "done") {
     mark = (
       <path
         className="voice-core-mark"
@@ -131,10 +152,41 @@ function VoiceCore({ display }: { display: ConsoleDisplay }) {
     );
   }
   return (
-    <svg className="voice-core" viewBox="0 0 56 56" shapeRendering="crispEdges" aria-hidden="true">
+    <svg
+      className="voice-core"
+      viewBox="0 0 56 56"
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+      data-testid="voice-core"
+      data-level={level ? step : undefined}
+    >
       <rect className="voice-core-tile" x="2" y="2" width="52" height="52" />
       {mark}
     </svg>
+  );
+}
+
+/**
+ * 기록 맨 아래 '듣고 있어요' 줄. 사람은 다음 말이 나타날 자리를 보므로, 받아쓴 말이 오기 전까지 여기에 보입니다.
+ * 막대는 표시판과 같은 소리 크기 단계를 반 크기로 그립니다. 상태는 음성 칸의 상태 줄이 알리므로 화면 읽기에서는 숨깁니다.
+ */
+function ListeningCue({ level, detail }: { level: MicLevelStore | null; detail: string }) {
+  const step = useMicLevel(level);
+  return (
+    <li
+      className="transcript-listening"
+      data-testid="voice-listening"
+      data-level={level ? step : undefined}
+      aria-hidden="true"
+    >
+      <span className="transcript-listening-bars">
+        {METER_BARS[step].map((height, bar) => (
+          <span key={bar} style={{ height: `${height / 2}px` }} />
+        ))}
+      </span>
+      <strong>듣고 있어요</strong>
+      <span className="transcript-listening-detail">{detail}</span>
+    </li>
   );
 }
 
@@ -359,6 +411,12 @@ export function ChatPanel({
     quietReply: voice.state.awaitingReply && voice.state.silentReply,
     queued: voice.state.queued !== null,
   });
+  // 마이크가 실제로 소리를 받는 중이고(받아쓰기 또는 누르고 말하기) 상태 글자도 듣는 쪽일 때만 켭니다.
+  // 설계 수정이나 화면 명령이 도는 동안에는 받아쓰기를 멈추므로 켜지 않습니다.
+  const listeningLook = (voice.listeningNow || voice.recording) && LISTENING_KINDS.has(status.kind);
+  // 마이크 소리 크기를 받으면 표시판과 아래쪽 표시가 그 크기로 움직입니다.
+  const level = listeningLook && voice.metering ? voice.micLevel : null;
+  const listeningCue = listeningLook && !hasVoiceText && voice.correcting === null;
   const bar: VoiceBarModel = {
     status,
     heard: hearing ? [finalText, interimText].filter(Boolean).join(" ") : "",
@@ -380,6 +438,7 @@ export function ChatPanel({
             run: () => void voice.talk(),
           }
         : null,
+    level,
   };
   const voiceActive = micEnabled || speechEnabled || voice.recording;
   // 말로 상담하는 동안에는 첫 화면 카드·안내 대신 대화를 챗봇처럼 크게 보여 줍니다.
@@ -388,6 +447,7 @@ export function ChatPanel({
   const voiceChat =
     micEnabled ||
     voice.recording ||
+    voice.converting ||
     voice.correcting !== null ||
     (spokenTurn && (phase === "sending" || phase === "speaking"));
   // 첫 화면에서는 기록을 접어 두되, 고객이 한마디라도 하면 펼칩니다. 접힌 채로는 답이 온 것을 알 수 없습니다.
@@ -415,10 +475,29 @@ export function ChatPanel({
     setMounted(true);
     const element = consoleRef.current;
     if (!element || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(([entry]) => setConsoleInView(entry.isIntersecting));
+    // 화면이 바쁘면 여러 변화가 한 번에 묶여 옵니다. 마지막 것이 지금 상태라, 첫 것을 쓰면 옛 상태에 머뭅니다.
+    const observer = new IntersectionObserver((entries) => {
+      const latest = entries.at(-1);
+      if (latest) setConsoleInView(latest.isIntersecting);
+    });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  // 첫 화면에서 말로 상담을 시작하면 위쪽 카드가 빠지면서 음성 칸이 따라 올라갑니다.
+  // 휴대폰이나 낮은 노트북 창에서는 음성 칸이 화면이나 대화 칸 밖으로 나가므로, 대화가 보이는 자리로 옮깁니다.
+  useLayoutEffect(() => {
+    if (!voiceChat || keepChildren) return;
+    const element = consoleRef.current;
+    if (!element) return;
+    const box = element.getBoundingClientRect();
+    // 넓은 화면에서는 대화 칸이 안에서 따로 스크롤되어, 창 안에 있어도 칸에 가려질 수 있습니다.
+    const frame = element.closest(".consult-dock")?.getBoundingClientRect();
+    const top = Math.max(0, frame?.top ?? 0);
+    const bottom = Math.min(window.innerHeight, frame?.bottom ?? window.innerHeight);
+    if (box.top >= top && box.bottom <= bottom) return;
+    element.closest(".consultation-transcript")?.scrollIntoView({ block: "start" });
+  }, [voiceChat, keepChildren]);
 
   useEffect(() => {
     setPendingAt(state.pending === null ? null : new Date().toISOString());
@@ -443,7 +522,15 @@ export function ChatPanel({
     if (!log) return;
     if (following.current) log.scrollTop = log.scrollHeight;
     updateLogPosition();
-  }, [messages.length, lastNoteSeq, state.pending, finalText, interimText, updateLogPosition]);
+  }, [
+    messages.length,
+    lastNoteSeq,
+    state.pending,
+    finalText,
+    interimText,
+    listeningCue,
+    updateLogPosition,
+  ]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -545,8 +632,10 @@ export function ChatPanel({
           data-phase={phase}
           data-display={display}
           data-status={status.kind}
+          data-listening={listeningLook || undefined}
+          data-meter={level ? "on" : undefined}
         >
-          <VoiceCore display={display} />
+          <VoiceCore display={display} level={level} />
           <div className="voice-console-copy">
             <p className="voice-indicator" role="status" data-testid="voice-status">
               {status.label}
@@ -616,6 +705,8 @@ export function ChatPanel({
             <p>
               음성은 Chrome 음성 인식 서비스로 보내 글자로 바꿉니다. 녹음 파일은 만들거나 저장하지
               않습니다. 음성 답은 AI 가 만든 목소리로 읽습니다.
+              {voice.meterSupported &&
+                " 마이크가 켜져 있는 동안 말소리가 들리는지 보여 드리려고 소리 크기만 브라우저 안에서 재고, 녹음하거나 보내지 않습니다."}
               {voice.serverVoice &&
                 " 서버 음성이 켜져 있어 답 글을 음성 합성 서비스로 보내 소리로 바꿉니다."}
               {voice.serverTranscription &&
@@ -829,6 +920,7 @@ export function ChatPanel({
                   </p>
                 </li>
               )}
+              {listeningCue && <ListeningCue level={level} detail={status.detail} />}
             </ol>
           </div>
         </History>

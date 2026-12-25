@@ -22,6 +22,53 @@ with patch.object(
 
 
 class LocalServingTests(unittest.TestCase):
+    def test_invalid_follow_up_reclassifies_only_the_latest_question(self):
+        prompt = worker.messages(
+            {
+                "task": "plan",
+                "turns": ["가상 제품 A 용량은?", "두 개입니다.", "가상 제품 B는?"],
+            }
+        )
+        original = [dict(message) for message in prompt]
+        runtime = MagicMock()
+        valid = {"intent": "spec", "items": ["가상 제품 B"]}
+        with patch.dict(sys.modules, runtime=runtime):
+            for bad in ('{"intent":', '{"intent":"spec","items":["A","A"]}'):
+                runtime.generate.reset_mock()
+                runtime.generate.side_effect = [bad, dumps(valid)]
+                self.assertEqual(
+                    worker.infer_plan(None, None, prompt, selecting=False), valid
+                )
+                self.assertEqual(
+                    [c.args[2] for c in runtime.generate.call_args_list],
+                    [original, [original[0], original[-1]]],
+                )
+                self.assertEqual(prompt, original)
+            runtime.generate.side_effect = ["{}", '{"intent":"accept"}']
+            self.assertEqual(
+                worker.infer_plan(None, None, prompt, selecting=False),
+                {"intent": "unclear"},
+            )
+
+    def test_reclassification_keeps_validation_and_does_not_retry_generation_errors(
+        self,
+    ):
+        prompt = worker.messages(
+            {"task": "plan", "turns": ["가상 질문", "가상 답변", "다음 질문"]}
+        )
+        runtime = MagicMock()
+        with patch.dict(sys.modules, runtime=runtime):
+            for messages, outputs in (
+                (prompt, ["{}", '{"intent":"spec","intent":"change"}']),
+                (prompt[:2], ["{}"]),
+                (prompt, [ValueError("입력 길이 초과")]),
+            ):
+                runtime.generate.reset_mock()
+                runtime.generate.side_effect = outputs
+                with self.assertRaises(ValueError):
+                    worker.infer_plan(None, None, messages, selecting=False)
+                self.assertEqual(runtime.generate.call_count, len(outputs))
+
     def test_selection_uses_the_model_at_each_step_and_keeps_the_last_message(self):
         runtime = MagicMock()
         prompt = [{"role": "user", "content": "가상 발화"}]

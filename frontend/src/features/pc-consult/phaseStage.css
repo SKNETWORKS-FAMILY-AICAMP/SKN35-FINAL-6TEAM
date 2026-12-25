@@ -1,0 +1,1258 @@
+/*
+ * 작업 화면의 단계 색.
+ * 첫 화면에서 팀마다 정한 색을 그대로 가져와, 지금 어느 팀과 일하는지를 화면 색으로 보여 준다.
+ *   상담·설문        상담팀        노랑
+ *   부품 고르기      설계·분석팀   연보라
+ *   견적·승인·결제   견적·주문팀   민트
+ * consultationLayout.css 뒤에 불러오며, 같은 선택자에서 이기도록 .workspace-results 를 한 겹 더 붙인다.
+ */
+.integrated-workspace {
+  --ink: #141c45;
+  --field: #ffd24a;
+  --field-deep: #b97a08;
+  --field-soft: #ffe9a3;
+  --field-wash: #fff7dc;
+  --phase-word: "상담";
+  --card-pad: 22px;
+}
+.integrated-workspace[data-screen="selection"],
+.integrated-workspace[data-screen="budget"] {
+  --field: #c9b6ff;
+  --field-deep: #6a4cd1;
+  --field-soft: #e6dcff;
+  --field-wash: #f4efff;
+  --phase-word: "설계";
+}
+.integrated-workspace[data-screen="quote"],
+.integrated-workspace[data-screen="saved"],
+.integrated-workspace[data-screen="payment"] {
+  --field: #8fe3b5;
+  --field-deep: #1f8755;
+  --field-soft: #cdf3dd;
+  --field-wash: #ebfaf2;
+  --phase-word: "견적";
+}
+@media (max-width: 1199px) {
+  .integrated-workspace {
+    --card-pad: 20px;
+  }
+}
+
+/* ── 왼쪽 칸: 스크롤하는 쪽이 카드다 ──────────────────────────
+ * 안쪽 카드가 아니라 스크롤 창에 모서리와 그림자를 둔다. 아래쪽이 평평하게 잘려 보이지 않는다. */
+@media (min-width: 760px) {
+  .integrated-workspace .workspace-results {
+    border-radius: var(--r-4);
+    background: var(--panel);
+    box-shadow: var(--elev-2);
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--ink) 22%, transparent) transparent;
+  }
+  .integrated-workspace .workspace-results > .pc-app {
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  /* 아래로 이어지는 내용이 칸 끝에서 칼로 자른 듯 보이지 않게, 맨 아래를 흰색으로 흐린다 */
+  .integrated-workspace .workspace-results::after {
+    content: "";
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    display: block;
+    height: 28px;
+    margin-top: -28px;
+    background: linear-gradient(to top, var(--panel), transparent);
+    pointer-events: none;
+  }
+}
+
+/* 단추 모서리는 알약으로 맞춘다. 판매 관리 화면의 단추는 그대로 둔다 */
+.integrated-workspace .pc-button:not(.seller-app .pc-button) {
+  border-radius: var(--r-pill);
+}
+/* 구매 이력 불러오기 단추: 제목에 붙지 않게 작은 알약으로 */
+.integrated-workspace .pc-content > .pc-button.pc-secondary:first-child {
+  min-height: 34px;
+  margin: 0 0 14px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  font-size: 13px;
+  font-weight: 750;
+}
+/* 시작 화면의 상담 칸도 아래가 잘릴 때 칼로 자른 듯 보이지 않게 흐린다 */
+@media (min-width: 760px) {
+  .integrated-workspace .consult-dock[data-mode="inline"]::after {
+    content: "";
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    display: block;
+    height: 28px;
+    margin-top: -28px;
+    background: linear-gradient(to top, var(--panel), transparent);
+    pointer-events: none;
+  }
+}
+
+/* ── 왼쪽 칸 윗면: 팀 색 띠 ───────────────────────────────────── */
+@media (min-width: 760px) {
+  .integrated-workspace .workspace-results .results-heading h2 {
+    color: var(--ink);
+    font-size: 18px;
+    font-weight: 850;
+    letter-spacing: -0.04em;
+  }
+  .integrated-workspace .workspace-results > .pc-app > .pc-journey {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 10px;
+    overflow: hidden;
+    margin: -54px calc(-1 * var(--card-pad)) 0;
+    padding: 56px var(--card-pad) 14px;
+    border: 0;
+    border-radius: var(--r-4) var(--r-4) 0 0;
+    background: var(--field);
+    color: var(--ink);
+    transition: background var(--dur-4) var(--ease-inout);
+  }
+  /* 팀 이름 글자를 띠 뒤에 크게 깔고, 아래쪽을 띠 가장자리에서 자른다 */
+  .integrated-workspace .workspace-results > .pc-app > .pc-journey::after {
+    content: var(--phase-word) / "";
+    display: block;
+    position: absolute;
+    z-index: -1;
+    right: 14px;
+    bottom: -40px;
+    width: auto;
+    height: auto;
+    background: none;
+    color: #ffffff5c;
+    font-size: 132px;
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    pointer-events: none;
+  }
+  .integrated-workspace .workspace-results .pc-journey > div {
+    position: relative;
+    flex: 0 1 auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    padding-top: 14px;
+    color: color-mix(in srgb, var(--ink) 74%, transparent);
+    font-size: 12px;
+    font-weight: 650;
+    white-space: nowrap;
+  }
+  /* 단계 막대: 지난 단계와 지금 단계는 잉크색, 남은 단계는 흰빛 */
+  .integrated-workspace .workspace-results .pc-journey > div::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 5px;
+    border-radius: 3px;
+    background: #ffffff8f;
+    transition: background var(--dur-3) var(--ease-out);
+  }
+  .integrated-workspace .workspace-results .pc-journey > .pc-done::before,
+  .integrated-workspace .workspace-results .pc-journey > .pc-current::before {
+    background: var(--ink);
+  }
+  .integrated-workspace .workspace-results .pc-journey > div > span {
+    width: auto;
+    height: auto;
+    display: inline;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+    font-size: 12px;
+    font-weight: 800;
+  }
+  .integrated-workspace .workspace-results .pc-journey > .pc-done {
+    color: var(--ink);
+  }
+  .integrated-workspace .workspace-results .pc-journey > .pc-done > span {
+    background: none;
+    color: var(--ink);
+  }
+  .integrated-workspace .workspace-results .pc-journey > .pc-current {
+    color: var(--ink);
+    font-weight: 850;
+  }
+  .integrated-workspace .workspace-results .pc-journey > .pc-current > span {
+    padding: 1px 7px;
+    border-radius: var(--r-pill);
+    background: var(--ink);
+    color: #fff;
+  }
+}
+@media (min-width: 760px) and (max-width: 1199px) {
+  /* 칸이 좁아지면 번호를 글자 위로 올린다 */
+  .integrated-workspace .workspace-results .pc-journey > div {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    white-space: normal;
+  }
+}
+
+/* ── 부품 고르기: 머리글과 단계 칩 ───────────────────────────── */
+.integrated-workspace .workspace-results .pc-selection h1 {
+  font-size: 26px;
+  font-weight: 850;
+  letter-spacing: -0.05em;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.integrated-workspace .workspace-results .pc-budget-chip {
+  background: var(--field-soft);
+  color: var(--ink);
+}
+.integrated-workspace .workspace-results .pc-budget-chip strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.integrated-workspace .workspace-results .pc-steps .pc-current {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+.integrated-workspace .workspace-results .pc-steps .pc-current > span {
+  background: #fff;
+  color: var(--ink);
+}
+
+/* ── 후보 카드: 윗면에 색 바탕과 받침, 아래에 정보와 가격 ─────── */
+.integrated-workspace .workspace-results .pc-candidate {
+  position: relative;
+  border: 0;
+  border-radius: var(--r-4);
+  background: var(--panel);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent),
+    var(--elev-1);
+}
+.integrated-workspace .workspace-results .pc-candidate:hover {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--field-deep) 38%, transparent),
+    var(--elev-2);
+  transform: translateY(-3px);
+}
+.integrated-workspace .workspace-results .pc-recommended,
+.integrated-workspace .workspace-results .pc-recommended:hover {
+  border: 0;
+  box-shadow:
+    0 0 0 2px var(--ink),
+    var(--elev-2);
+}
+.integrated-workspace .workspace-results .pc-candidate-main:has(> .pc-part-visual) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  align-items: stretch;
+  padding: 0;
+}
+.integrated-workspace .workspace-results .pc-candidate-main > .pc-part-visual {
+  width: 100%;
+  gap: 0;
+}
+.integrated-workspace .workspace-results .pc-candidate .pc-part-visual-stage {
+  --word-tone: #ffffff8c;
+  --disc-side: color-mix(in srgb, var(--field) 78%, var(--field-soft));
+  display: grid;
+  place-items: end center;
+  aspect-ratio: auto;
+  height: 116px;
+  border: 0;
+  border-radius: 0;
+  background: var(--field-soft);
+  overflow: hidden;
+  isolation: isolate;
+}
+.integrated-workspace .workspace-results .pc-recommended .pc-part-visual-stage {
+  --word-tone: #ffffff99;
+  --disc-side: color-mix(in srgb, var(--field-deep) 34%, var(--field));
+  background: var(--field);
+}
+/* 부품 이름을 크게 깔고, 부품 그림이 그 위에 선다 */
+.integrated-workspace .workspace-results .pc-candidate .pc-part-visual-stage::after {
+  content: var(--part-word) / "";
+  position: absolute;
+  z-index: -2;
+  left: 18px;
+  top: 14px;
+  color: var(--word-tone);
+  font-size: 70px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  pointer-events: none;
+}
+/* 하얀 받침 */
+.integrated-workspace .workspace-results .pc-candidate .pc-part-visual-stage::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  bottom: 11px;
+  width: min(200px, 70%);
+  height: 28px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 8px 0 var(--disc-side),
+    0 20px 22px #141c4524;
+}
+.integrated-workspace .workspace-results .pc-candidate .pc-hardware-art {
+  position: relative;
+  width: auto;
+  height: 96px;
+  max-height: none;
+  margin-bottom: 13px;
+  filter: drop-shadow(0 8px 10px #141c4526);
+}
+.integrated-workspace .workspace-results .pc-candidate .pc-part-photo {
+  inset: 8px 0 20px;
+  height: calc(100% - 28px);
+  padding: 0;
+  background: transparent;
+  mix-blend-mode: multiply;
+}
+/* 화면에는 '분류 예시' 만 보이고, 풀어 쓴 설명은 읽어 주는 쪽에 그대로 남는다 */
+.integrated-workspace .workspace-results .pc-candidate .pc-part-visual figcaption:not(.pc-sr-only) {
+  position: absolute;
+  z-index: 2;
+  right: 12px;
+  top: 12px;
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  background: #ffffffcc;
+  color: color-mix(in srgb, var(--ink) 72%, transparent);
+  font-size: 0;
+  line-height: 1.4;
+}
+.integrated-workspace
+  .workspace-results
+  .pc-candidate
+  .pc-part-visual
+  figcaption:not(.pc-sr-only)::after {
+  content: "분류 예시";
+  font-size: 12px;
+}
+.pc-part-visual[data-category="cpu"] {
+  --part-word: "CPU";
+}
+.pc-part-visual[data-category="motherboard"] {
+  --part-word: "보드";
+}
+.pc-part-visual[data-category="ram"] {
+  --part-word: "RAM";
+}
+.pc-part-visual[data-category="gpu"] {
+  --part-word: "GPU";
+}
+.pc-part-visual[data-category="storage"] {
+  --part-word: "저장";
+}
+.pc-part-visual[data-category="cooler"] {
+  --part-word: "쿨러";
+}
+.pc-part-visual[data-category="psu"] {
+  --part-word: "파워";
+}
+.pc-part-visual[data-category="case"] {
+  --part-word: "케이스";
+}
+/* 추천 표시는 윗면 왼쪽 위의 알약으로 */
+.integrated-workspace .workspace-results .pc-recommendation {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  left: 12px;
+  display: inline-flex;
+  padding: 0;
+  background: none;
+}
+.integrated-workspace .workspace-results .pc-recommendation > span {
+  padding: 4px 11px;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+.integrated-workspace .workspace-results .pc-candidate .pc-product {
+  padding: 14px 20px 2px;
+}
+.integrated-workspace .workspace-results .pc-candidate .pc-product .pc-eyebrow {
+  margin-bottom: 4px !important;
+  color: var(--field-deep);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.integrated-workspace .workspace-results .pc-candidate .pc-product h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 850;
+  line-height: 1.32;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.integrated-workspace .workspace-results .pc-candidate .pc-product > p {
+  margin: 6px 0 0;
+  color: color-mix(in srgb, var(--ink) 72%, transparent);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.integrated-workspace .workspace-results .pc-candidate .pc-specs {
+  gap: 8px;
+  margin-top: 10px;
+}
+.integrated-workspace .workspace-results .pc-candidate .pc-specs > span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: var(--r-pill);
+  background: var(--field-wash);
+}
+.integrated-workspace .workspace-results .pc-candidate .pc-specs small {
+  color: color-mix(in srgb, var(--ink) 62%, transparent);
+  font-size: 12px;
+}
+.integrated-workspace .workspace-results .pc-candidate .pc-specs strong {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.integrated-workspace .workspace-results .pc-candidate .pc-product-meta {
+  gap: 2px 14px;
+  margin-top: 10px;
+}
+/* 가격은 크게, 선택 단추는 같은 줄 오른쪽 */
+.integrated-workspace .workspace-results .pc-candidate-price {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "price action"
+    "note action";
+  align-items: center;
+  gap: 1px 16px;
+  padding: 8px 20px 14px;
+  text-align: left;
+}
+.integrated-workspace .workspace-results .pc-candidate-price > strong {
+  grid-area: price;
+  color: var(--ink);
+  font-size: 28px;
+  font-weight: 850;
+  letter-spacing: -0.055em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.integrated-workspace .workspace-results .pc-candidate-price > small {
+  grid-area: note;
+  font-size: 12px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.integrated-workspace .workspace-results .pc-candidate-price > :not(strong, small) {
+  grid-area: action;
+  align-self: center;
+}
+.integrated-workspace .workspace-results .pc-candidate-price .pc-button {
+  min-height: 46px;
+  margin: 0;
+  padding: 0 20px;
+  border-radius: var(--r-pill);
+  font-size: 14px;
+  font-weight: 800;
+}
+@container consult-content (max-width: 380px) {
+  .integrated-workspace .workspace-results .pc-candidate-price {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "price"
+      "note"
+      "action";
+    gap: 4px;
+  }
+  .integrated-workspace .workspace-results .pc-candidate-price > :not(strong, small) {
+    justify-self: stretch;
+    margin-top: 10px;
+  }
+}
+.integrated-workspace .workspace-results .pc-candidate-validation {
+  padding: 14px 20px 16px;
+  background: var(--field-wash);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .integrated-workspace .workspace-results > .pc-app > .pc-journey,
+  .integrated-workspace .workspace-results .pc-journey > div::before {
+    transition: none;
+  }
+}
+
+/* ── 부품 고르기 머리 영역 압축: 첫 화면에서 추천 카드의 가격과 단추까지 보이게 ─ */
+.integrated-workspace .workspace-results .pc-main {
+  padding-top: 8px;
+}
+.integrated-workspace .workspace-results .pc-steps {
+  margin-bottom: 6px;
+}
+.integrated-workspace .workspace-results .pc-selection > .pc-section-heading {
+  align-items: center;
+  margin-bottom: 4px;
+}
+.integrated-workspace .workspace-results .pc-selection > .pc-section-heading .pc-budget-chip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.integrated-workspace
+  .workspace-results
+  .pc-selection
+  > .pc-section-heading
+  .pc-budget-chip
+  strong {
+  font-size: 14px;
+  font-weight: 850;
+}
+.integrated-workspace .workspace-results .pc-selection > .pc-notice {
+  margin: 0;
+  padding: 3px 0 0;
+  background: none;
+  border: 0;
+  font-size: 12px;
+}
+.integrated-workspace .workspace-results .pc-list-head {
+  margin: 8px 0;
+}
+
+/* ── 첫 선택: 색 바탕 위 받침에 부품이 선 큰 타일 두 장 ────────── */
+.integrated-workspace .pc-type-screen {
+  container: type-screen / inline-size;
+}
+.integrated-workspace .pc-type-screen .pc-page-heading h1 {
+  color: var(--ink);
+  font-size: clamp(28px, 2.4vw, 34px);
+  font-weight: 850;
+  letter-spacing: -0.055em;
+  line-height: 1.2;
+}
+.integrated-workspace .pc-type-screen .pc-page-heading .pc-muted {
+  color: color-mix(in srgb, var(--ink) 70%, transparent);
+  font-size: 15px;
+}
+.integrated-workspace .pc-type-screen .pc-type-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.integrated-workspace .pc-type-screen .pc-type-card {
+  --tile: #ffd24a;
+  --tile-deep: #b97a08;
+  --tile-soft: #ffe9a3;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 160px auto auto auto auto;
+  gap: 0;
+  align-items: start;
+  padding: 0 0 16px;
+  border: 0;
+  border-radius: var(--r-4);
+  background: var(--panel);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent),
+    var(--elev-1);
+  overflow: hidden;
+  text-align: left;
+}
+.integrated-workspace .pc-type-screen .pc-type-card.pc-type-new {
+  --tile: #8fd3ff;
+  --tile-deep: #1b73b4;
+  --tile-soft: #cdeaff;
+  background: var(--panel);
+}
+.integrated-workspace .pc-type-screen .pc-type-card:hover {
+  border: 0;
+  transform: translateY(-4px);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--tile-deep) 40%, transparent),
+    var(--elev-3);
+}
+.integrated-workspace .pc-type-screen .pc-type-card:focus-visible {
+  box-shadow: var(--ring), var(--elev-2);
+}
+/* 색 바탕과 받침 */
+.integrated-workspace .pc-type-screen .pc-type-card::before {
+  content: "";
+  position: absolute;
+  z-index: -3;
+  inset: 0 0 auto 0;
+  height: 160px;
+  background: var(--tile);
+  transition: filter var(--dur-3) var(--ease-out);
+}
+.integrated-workspace .pc-type-screen .pc-type-card:hover::before {
+  filter: saturate(1.12) brightness(1.04);
+}
+.integrated-workspace .pc-type-screen .pc-type-card::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 116px;
+  width: min(196px, 70%);
+  height: 28px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 8px 0 color-mix(in srgb, var(--tile-deep) 34%, var(--tile)),
+    0 20px 22px #141c4524;
+}
+.integrated-workspace .pc-type-screen .pc-type-word {
+  position: absolute;
+  z-index: -2;
+  left: 18px;
+  top: 12px;
+  color: #ffffff9e;
+  font-size: 74px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  pointer-events: none;
+}
+.integrated-workspace .pc-type-screen .pc-type-card > .pc-part-visual {
+  position: relative;
+  z-index: 1;
+  grid-column: 1;
+  grid-row: 1;
+  width: 100%;
+  height: 160px;
+}
+.integrated-workspace .pc-type-screen .pc-type-card .pc-part-visual-stage {
+  display: grid;
+  place-items: end center;
+  height: 160px;
+  padding-bottom: 32px;
+  border: 0;
+  background: transparent;
+}
+.integrated-workspace .pc-type-screen .pc-type-card .pc-hardware-art {
+  height: 112px;
+  filter: drop-shadow(0 8px 10px #141c4526);
+  transition: transform var(--dur-3) var(--ease-out);
+}
+.integrated-workspace .pc-type-screen .pc-type-card:hover .pc-hardware-art {
+  transform: translateY(-6px) rotate(-1.5deg);
+}
+.integrated-workspace .pc-type-screen .pc-type-card > strong {
+  grid-column: 1;
+  grid-row: 2;
+  margin: 14px 20px 0;
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 850;
+  letter-spacing: -0.05em;
+}
+.integrated-workspace .pc-type-screen .pc-type-card > .pc-muted {
+  grid-column: 1;
+  grid-row: 3;
+  margin: 6px 20px 0;
+  color: color-mix(in srgb, var(--ink) 72%, transparent);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.integrated-workspace .pc-type-screen .pc-type-detail {
+  grid-column: 1;
+  grid-row: 4;
+  justify-self: start;
+  margin: 10px 20px 0;
+  padding: 6px 12px;
+  border-radius: var(--r-pill);
+  background: var(--tile-soft);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+.integrated-workspace .pc-type-screen .pc-type-cta {
+  grid-column: 1;
+  grid-row: 5;
+  width: auto;
+  margin: 12px 20px 0;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+}
+/* ↗ 모양 글자는 줄 가운데보다 위에 앉아 보여서 조금 내린다 */
+.integrated-workspace .pc-type-screen .pc-type-cta > span:last-child {
+  position: relative;
+  top: 2px;
+}
+@container type-screen (max-width: 520px) {
+  .integrated-workspace .pc-type-screen .pc-type-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── 승인·결제: 단계 칩은 접고, 금액을 민트 바탕의 가장 큰 글자로.
+      견적 초안에서는 이 칩으로 부품을 다시 고르므로 접지 않는다 ─ */
+.integrated-workspace[data-screen="saved"] .workspace-results .pc-steps,
+.integrated-workspace[data-screen="payment"] .workspace-results .pc-steps {
+  display: none;
+}
+.integrated-workspace .workspace-results .pc-quote-screen h1 {
+  color: var(--ink);
+  font-size: 28px;
+  font-weight: 850;
+}
+.integrated-workspace .workspace-results .pc-quote-document-head {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  overflow: hidden;
+  padding: 22px 22px 24px;
+  border: 0;
+  background: var(--field);
+  color: var(--ink);
+}
+/* 큰 글자는 제목 줄 오른쪽 위에만 둔다. 금액 글자 뒤로는 내려오지 않는다 */
+.integrated-workspace .workspace-results .pc-quote-document-head::after {
+  content: var(--phase-word) / "";
+  position: absolute;
+  z-index: -1;
+  right: 12px;
+  top: -14px;
+  color: #ffffff6b;
+  font-size: 104px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  pointer-events: none;
+}
+.integrated-workspace .workspace-results .pc-quote-document-head .pc-eyebrow {
+  display: inline-block;
+  margin: 0 0 8px !important;
+  padding: 4px 11px;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+  color: #fff;
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.integrated-workspace .workspace-results .pc-quote-document-head h2 {
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 850;
+  letter-spacing: -0.045em;
+}
+.integrated-workspace .workspace-results .pc-quote-document-head .pc-muted {
+  color: color-mix(in srgb, var(--ink) 74%, transparent);
+  font-size: 13px;
+}
+.integrated-workspace .workspace-results .pc-quote-document-amount {
+  gap: 2px;
+  text-align: left;
+}
+.integrated-workspace .workspace-results .pc-quote-document-amount > span {
+  color: color-mix(in srgb, var(--ink) 78%, transparent);
+  font-size: 13px;
+  font-weight: 700;
+}
+.integrated-workspace .workspace-results .pc-quote-document-amount strong {
+  color: var(--ink);
+  font-size: clamp(44px, 4.4vw, 58px);
+  font-weight: 900;
+  letter-spacing: -0.065em;
+  line-height: 1.05;
+}
+.integrated-workspace .workspace-results .pc-quote-document-amount small {
+  color: color-mix(in srgb, var(--ink) 72%, transparent);
+  font-size: 12px;
+}
+.integrated-workspace .workspace-results .pc-quote-product .pc-part-visual-stage {
+  border: 0;
+  background: var(--field-wash);
+}
+
+/* 견적 머리에 이미 큰 글자가 있으니 띠의 글자는 접는다 */
+@media (min-width: 760px) {
+  .integrated-workspace[data-screen="quote"] .workspace-results > .pc-app > .pc-journey::after,
+  .integrated-workspace[data-screen="saved"] .workspace-results > .pc-app > .pc-journey::after {
+    display: none;
+  }
+}
+/* 제목 줄: 제목은 왼쪽, 버전 칩과 인쇄 단추는 같은 줄 오른쪽 */
+.integrated-workspace .workspace-results .pc-quote-screen > .pc-section-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: 0 8px;
+  margin-bottom: 8px;
+}
+.integrated-workspace .workspace-results .pc-quote-screen > .pc-section-heading > div {
+  grid-column: 1;
+  grid-row: 1;
+}
+.integrated-workspace .workspace-results .pc-quote-screen > .pc-section-heading > .pc-version {
+  grid-column: 2;
+  grid-row: 1;
+}
+.integrated-workspace .workspace-results .pc-quote-screen > .pc-section-heading > .pc-button {
+  grid-column: 3;
+  grid-row: 1;
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+/* ── 견적 승인 완료: 민트 바탕 위 하얀 받침에 올린 체크 ─────────── */
+.integrated-workspace .workspace-results .pc-success {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  max-width: none;
+  margin: 8px 0 0;
+  padding: 0 22px 24px;
+  gap: 0;
+  border: 0;
+  border-radius: var(--r-4);
+  background: var(--panel);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent),
+    var(--elev-1);
+}
+.integrated-workspace .workspace-results .pc-success::before {
+  content: "";
+  position: absolute;
+  z-index: -2;
+  inset: 0 0 auto 0;
+  height: 112px;
+  background: var(--field);
+}
+.integrated-workspace .workspace-results .pc-success::after {
+  content: "승인" / "";
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: -22px;
+  transform: translateX(-50%);
+  color: #ffffff6b;
+  font-size: 120px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.integrated-workspace .workspace-results .pc-success-mark {
+  width: 68px;
+  height: 68px;
+  margin-top: 18px;
+  background: #fff;
+  color: var(--field-deep);
+  font-size: 34px;
+  font-weight: 900;
+  box-shadow:
+    0 6px 0 color-mix(in srgb, var(--field-deep) 34%, var(--field)),
+    0 14px 18px #141c4524;
+}
+.integrated-workspace .workspace-results .pc-success > .pc-eyebrow {
+  display: inline-block;
+  margin: 24px 0 6px !important;
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+  color: #fff;
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.integrated-workspace .workspace-results .pc-success h1 {
+  color: var(--ink);
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: -0.055em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.integrated-workspace .workspace-results .pc-success > p:not(.pc-eyebrow):not(.pc-notice) {
+  margin: 8px 0 0;
+  color: color-mix(in srgb, var(--ink) 70%, transparent);
+  font-size: 13px;
+}
+.integrated-workspace .workspace-results .pc-success-parts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  margin-top: 14px;
+}
+.integrated-workspace .workspace-results .pc-success-parts .pc-part-visual {
+  width: 100%;
+  gap: 0;
+}
+.integrated-workspace .workspace-results .pc-success-parts .pc-part-visual-stage {
+  aspect-ratio: 2.1;
+  border: 0;
+  border-radius: var(--r-3);
+  background: var(--field-wash);
+}
+.integrated-workspace .workspace-results .pc-success-parts figcaption:not(.pc-sr-only) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.integrated-workspace .workspace-results .pc-success-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: var(--r-3);
+  background: var(--field-wash);
+  text-align: left;
+}
+.integrated-workspace .workspace-results .pc-success-summary > span {
+  color: color-mix(in srgb, var(--ink) 72%, transparent);
+  font-size: 13px;
+  font-weight: 700;
+}
+.integrated-workspace .workspace-results .pc-success-summary strong {
+  color: var(--ink);
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: -0.06em;
+  font-variant-numeric: tabular-nums;
+}
+.integrated-workspace .workspace-results .pc-success > .pc-notice {
+  margin: 8px 0 0;
+  padding: 0;
+  background: none;
+  font-size: 12px;
+}
+.integrated-workspace .workspace-results .pc-success .pc-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  margin-top: 12px;
+}
+.integrated-workspace .workspace-results .pc-success .pc-actions .pc-button {
+  min-height: 46px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+/* ── 결제: 합계를 민트 바탕의 가장 큰 숫자로 ─────────────────── */
+.integrated-workspace .workspace-results .pc-payment {
+  margin: 0;
+}
+.integrated-workspace .workspace-results .pc-payment > .pc-eyebrow {
+  display: inline-block;
+  margin: 0 0 10px !important;
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+  color: #fff;
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.integrated-workspace .workspace-results .pc-payment > h1 {
+  color: var(--ink);
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: -0.055em;
+  line-height: 1.2;
+}
+.integrated-workspace .workspace-results .pc-payment > .pc-muted {
+  margin: 8px 0 18px;
+  font-size: 13px;
+}
+.integrated-workspace .workspace-results .pc-payment .pc-panel {
+  padding: 18px 18px 18px;
+  border: 0;
+  border-radius: var(--r-4);
+  background: var(--panel);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent),
+    var(--elev-1);
+}
+.integrated-workspace .workspace-results .pc-payment .pc-panel > h2 {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 850;
+}
+.integrated-workspace .workspace-results .pc-order-product .pc-part-visual-stage {
+  border: 0;
+  background: var(--field-wash);
+}
+.integrated-workspace .workspace-results .pc-order-list li strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.integrated-workspace .workspace-results .pc-quote-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 12px 18px;
+  border: 0;
+  border-radius: var(--r-3);
+  background: var(--field);
+  color: var(--ink);
+}
+.integrated-workspace .workspace-results .pc-quote-total > span {
+  color: color-mix(in srgb, var(--ink) 78%, transparent);
+  font-size: 14px;
+  font-weight: 800;
+}
+.integrated-workspace .workspace-results .pc-quote-total > strong {
+  color: var(--ink);
+  font-size: clamp(32px, 3.2vw, 40px);
+  font-weight: 900;
+  letter-spacing: -0.065em;
+  font-variant-numeric: tabular-nums;
+}
+.integrated-workspace .workspace-results .pc-bottom-actions .pc-button {
+  min-height: 46px;
+  padding: 0 20px;
+  border-radius: var(--r-pill);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+/* 낮은 화면(노트북 768 높이): 아래에 붙는 합계와 동작줄이 목록을 다 덮지 않게 줄인다 */
+@media (max-height: 820px) {
+  .integrated-workspace .workspace-results .pc-quote-total {
+    margin-top: 10px;
+    padding: 10px 16px;
+  }
+  .integrated-workspace .workspace-results .pc-quote-total > strong {
+    font-size: 30px;
+  }
+  .integrated-workspace .workspace-results .pc-payment > h1 {
+    font-size: 26px;
+  }
+}
+
+/* 왼쪽 칸이 좁아지면 제목을 한 줄에 두려고 글자를 줄인다 */
+@container consult-content (max-width: 440px) {
+  .integrated-workspace .workspace-results .pc-selection h1 {
+    font-size: 23px;
+  }
+}
+
+/* 휴대폰: 띠 대신 진행 표시 상자에 단계 색을 입힌다 */
+@media (max-width: 759px) {
+  .integrated-workspace .workspace-results .pc-journey {
+    border: 0;
+    border-radius: var(--r-3);
+    background: var(--field);
+    color: var(--ink);
+  }
+  .integrated-workspace .workspace-results .pc-journey > div {
+    color: color-mix(in srgb, var(--ink) 68%, transparent);
+  }
+  .integrated-workspace .workspace-results .pc-journey > div > span {
+    background: #ffffff8f;
+    color: var(--ink);
+  }
+  .integrated-workspace .workspace-results .pc-journey > .pc-done {
+    color: var(--ink);
+  }
+  .integrated-workspace .workspace-results .pc-journey > .pc-done > span {
+    background: #fff;
+    color: var(--ink);
+  }
+  .integrated-workspace .workspace-results .pc-journey > .pc-current {
+    color: var(--ink);
+    font-weight: 850;
+  }
+  .integrated-workspace .workspace-results .pc-journey > .pc-current > span {
+    background: var(--ink);
+    color: #fff;
+  }
+}
+
+/* 합계가 목록 위에 겹쳐 붙을 때 지나가는 행 조각이 비치지 않게 위쪽을 흰색으로 흐린다.
+ * 아래 22px 는 흰색으로 덮어, 합계 위에 글자 윗부분이 잘려 남지 않는다 */
+.integrated-workspace .workspace-results .pc-payment .pc-panel > .pc-quote-total::before {
+  content: "";
+  position: absolute;
+  inset: -58px 0 auto 0;
+  height: 58px;
+  background: linear-gradient(to top, var(--panel) 22px, transparent);
+  pointer-events: none;
+}
+.integrated-workspace .workspace-results .pc-payment .pc-panel > .pc-quote-total {
+  position: sticky;
+}
+
+/* 휴대폰: 주문 목록은 이름이 길어도 가격이 같은 줄 오른쪽 가운데에 선다 */
+@media (max-width: 759px) {
+  .integrated-workspace .workspace-results .pc-order-list li {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 12px;
+  }
+  .integrated-workspace .workspace-results .pc-order-list li > strong {
+    flex-shrink: 0;
+    margin-left: 0;
+    font-size: 14px;
+  }
+}
+
+/* 기다리는 중·비어 있음: 점선 상자 대신 단계 색 바탕 */
+.integrated-workspace .workspace-results .pc-loading,
+.integrated-workspace .workspace-results .pc-empty {
+  border: 0;
+  border-radius: var(--r-4);
+  background: var(--field-wash);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--field-deep) 16%, transparent);
+}
+.integrated-workspace .workspace-results .pc-loading h1 {
+  color: var(--ink);
+  font-size: 21px;
+  font-weight: 850;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.integrated-workspace .workspace-results .pc-spinner {
+  border-color: var(--field);
+  border-top-color: var(--ink);
+}
+
+/* ── 설문·검토 창: 머리가 상담 단계 색 띠, 번호와 선택 표시도 같은 색 ── */
+.integrated-workspace .pc-consult-window .pc-window-header {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 18px 26px 20px;
+  background: var(--field);
+}
+.integrated-workspace .pc-consult-window .pc-window-header::after {
+  content: var(--phase-word) / "";
+  position: absolute;
+  z-index: -1;
+  right: 236px;
+  top: -2px;
+  color: #ffffff6b;
+  font-size: 112px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.integrated-workspace .pc-consult-window .pc-window-heading h2 {
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: -0.05em;
+}
+.integrated-workspace .pc-consult-window .pc-window-heading p {
+  color: color-mix(in srgb, var(--ink) 74%, transparent);
+  font-size: 13px;
+}
+.integrated-workspace .pc-consult-window .pc-window-controls button {
+  padding: 7px 14px;
+  border-radius: var(--r-pill);
+  color: var(--ink);
+  font-weight: 750;
+  box-shadow: 0 1px 0 #141c4514;
+}
+.integrated-workspace .pc-consult-window .pc-window-controls button:hover {
+  border-color: var(--ink);
+  background: #fff;
+}
+.integrated-workspace .pc-consult-window .pc-section-number {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-pill);
+  background: var(--field);
+  color: var(--ink);
+  font-weight: 900;
+}
+.integrated-workspace .pc-consult-window .pc-required {
+  color: color-mix(in srgb, var(--ink) 66%, transparent);
+  font-weight: 700;
+}
+.integrated-workspace .pc-consult-window .pc-choice:hover {
+  border-color: var(--field-deep);
+  background: var(--field-wash);
+}
+.integrated-workspace .pc-consult-window .pc-choice-selected,
+.integrated-workspace .pc-consult-window .pc-choice-selected:hover,
+.integrated-workspace .pc-consult-window .pc-choice:has(input:checked) {
+  border-color: var(--ink);
+  background: var(--field-wash);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.integrated-workspace .pc-consult-window .pc-review .pc-section {
+  border: 0;
+  background: var(--field-wash);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--field-deep) 22%, transparent);
+}
+.integrated-workspace .pc-consult-window .pc-summary-grid dt {
+  color: color-mix(in srgb, var(--ink) 66%, transparent);
+}
+.integrated-workspace .pc-consult-window .pc-summary-grid dd {
+  color: var(--ink);
+}
+.integrated-workspace .pc-consult-window .pc-summary-grid .pc-price {
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 599px) {
+  .integrated-workspace .pc-consult-window .pc-window-header {
+    padding: 14px 16px 16px;
+  }
+  .integrated-workspace .pc-consult-window .pc-window-header::after {
+    display: none;
+  }
+  .integrated-workspace .pc-consult-window .pc-window-heading h2 {
+    font-size: 18px;
+  }
+  .integrated-workspace .pc-consult-window .pc-window-controls button {
+    padding: 5px 9px;
+  }
+}

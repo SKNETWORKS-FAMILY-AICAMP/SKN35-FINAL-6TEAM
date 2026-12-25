@@ -1,16 +1,13 @@
 import { useEffect, useState } from "react";
-import { Modal } from "../../pc-consult/components/ui";
 import { SourceError, type Purchase, type InteriorSource } from "../data/source";
 import { cm, won } from "../types";
 
-export function FurnitureHistory({
+export function FurniturePurchaseList({
   load,
   onExpired,
-  onClose,
 }: {
   load: NonNullable<InteriorSource["purchases"]>;
   onExpired: () => void;
-  onClose: () => void;
 }) {
   const [page, setPage] = useState(0);
   const [attempt, setAttempt] = useState(0);
@@ -34,7 +31,7 @@ export function FurnitureHistory({
     };
   }, [load, onExpired, page, attempt]);
   return (
-    <Modal title="마이페이지 · 구매 내역" onClose={onClose}>
+    <>
       {error ? (
         <p role="alert">
           {error}{" "}
@@ -50,7 +47,7 @@ export function FurnitureHistory({
       {rows?.slice(0, 10).map((r) => (
         <section key={r.quote_id} className="pc-panel">
           <h3>
-            가구 {r.items.length}개 · {won(r.total_amount)}
+            가구 {r.items.reduce((sum, i) => sum + i.quantity, 0)}개 · {won(r.total_amount)}
           </h3>
           <p>
             <time dateTime={r.agreed_at}>{new Date(r.agreed_at).toLocaleString("ko-KR")}</time> · 방{" "}
@@ -60,7 +57,8 @@ export function FurnitureHistory({
           <ul>
             {r.items.map((i) => (
               <li key={i.sku}>
-                {i.name} · {won(i.unit_price)}
+                {i.name} ·{" "}
+                {i.quantity > 1 ? `${won(i.unit_price)} × ${i.quantity}` : won(i.unit_price)}
               </li>
             ))}
           </ul>
@@ -76,6 +74,6 @@ export function FurnitureHistory({
           다음
         </button>
       )}
-    </Modal>
+    </>
   );
 }
