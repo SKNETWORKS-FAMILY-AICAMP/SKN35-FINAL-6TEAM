@@ -28,6 +28,8 @@ from app.voice.usage import BudgetExceeded
 
 OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses"
 MAX_TEXT_CHARS = 500
+# 요청마다 지시문이 함께 나가므로 짧은 글도 이만큼은 셉니다. 한 글자 요청을 되풀이해 한도를 비켜 가지 못하게.
+MIN_CHARGE_CHARS = 200
 # 프론트는 2.8초를 기다리고 원문을 보냅니다. 그보다 짧게 둡니다.
 PROVIDER_TIMEOUT_S = 2.2
 
@@ -218,10 +220,14 @@ class CorrectionService:
         unchanged = CorrectionResult(original, False)
         if self.provider is None or not original:
             return unchanged
+        try:
+            self.meter.hit(session)
+        except BudgetExceeded:
+            return unchanged
         if not self._slots.acquire(timeout=self._slot_wait):
             return unchanged
         try:
-            self.meter.charge(session, len(original))
+            self.meter.charge(session, max(MIN_CHARGE_CHARS, len(original)))
             corrected = self.provider.correct(original, terms)
         except BudgetExceeded, CorrectionFailed:
             return unchanged

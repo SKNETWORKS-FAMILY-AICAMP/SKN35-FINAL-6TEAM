@@ -2,12 +2,13 @@
 
 - 한도는 상담 번호가 아니라 고객 계정마다 셉니다. 가구 상담 번호는 브라우저가 만들어 보내므로, 번호마다 세면
   새 번호를 보낼 때마다 한도가 새로 생깁니다.
-- 읽을 수 있는 글자는 최근 하루에 받은 답에 묶습니다. 답은 상담 기록에서 글자 수만 셉니다.
+- 읽을 수 있는 글자는 그날(한국 시각) 받은 답에 묶고, 고객 한 명이 서버 하루 한도의 3분의 1을 넘지 않습니다.
+  답은 상담 기록에서 글자 수만 셉니다.
 - 소리와 받아쓴 글은 저장하지 않습니다.
 """
 
 from contextlib import closing
-from datetime import datetime
+from datetime import UTC, datetime
 from threading import Lock
 from typing import Annotated
 
@@ -22,6 +23,7 @@ from app.api.voice import (
     check_for,
     correct_for,
     speak_for,
+    speech_service,
     status_for,
     transcribe_for,
     usage_meter,
@@ -53,24 +55,31 @@ _ANSWER_CHARS = (
     " JOIN buildwise_interior.consultation_messages m"
     " ON m.company_id=s.company_id AND m.session_id=s.session_id"
     " WHERE s.company_id=%s AND s.customer_id=%s"
-    " AND m.role='assistant' AND m.created_at>=NOW(6)-INTERVAL 1 DAY"
+    " AND m.role='assistant' AND m.created_at>=%s"
 )
 
 
-def _answer_chars(customer: CustomerIdentity) -> int:
+def _answer_chars(customer: CustomerIdentity, since: datetime) -> int:
     with closing(get_pooled_connection()) as connection, connection.cursor() as cursor:
-        cursor.execute(_ANSWER_CHARS, (customer.company_id, customer.account_id))
+        cursor.execute(_ANSWER_CHARS, (customer.company_id, customer.account_id, since))
         return int(cursor.fetchone()[0])
 
 
 def _caller(request: Request, customer: Buyer) -> VoiceCaller:
-    today = datetime.now(KST).date().isoformat()
+    # 한도 열쇠와 답을 세는 구간을 같은 하루로 맞춥니다. 어긋나면 같은 답으로 자정 앞뒤에 두 번 읽습니다.
+    today = datetime.now(KST).replace(hour=0, minute=0, second=0, microsecond=0)
+    since = today.astimezone(UTC).replace(tzinfo=None)
     return VoiceCaller(
-        key=f"interior:{customer.company_id}:{customer.account_id}:{today}",
+        key=f"interior:{customer.company_id}:{customer.account_id}:{today.date().isoformat()}",
         domain="interior",
         company_id=customer.company_id,
-        answer_chars=lambda: _db(_answer_chars, customer),
-        speech_meter=usage_meter(request, "interior_speech_meter", base_chars=SCREEN_SPEECH_CHARS),
+        answer_chars=lambda: _db(_answer_chars, customer, since),
+        speech_meter=usage_meter(
+            request,
+            "interior_speech_meter",
+            base_chars=SCREEN_SPEECH_CHARS,
+            max_chars=speech_service(request).settings.daily_chars // 3,
+        ),
         check_meter=usage_meter(request, "interior_check_meter", per_minute=CHECKS_PER_MINUTE),
         warming=_warming,
     )

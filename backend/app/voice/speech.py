@@ -277,28 +277,44 @@ def make_provider(settings: SpeechSettings) -> Provider | None:
 
 
 class SpeechCache:
-    """완성된 음성만 담습니다. 같은 글을 동시에 요청하면 진행 중인 합성 하나를 같이 기다립니다."""
+    """완성된 음성만 담습니다. 같은 글을 동시에 요청하면 진행 중인 합성 하나를 같이 기다립니다.
 
-    def __init__(self, *, max_items: int = 32, max_bytes: int = 8_000_000):
+    fixed 에 든 열쇠는 한 번 만들면 밀어내지 않습니다. 개인 한도를 세지 않는 고정 문장이 밀려나면
+    다시 합성할 때마다 모두가 같이 쓰는 하루 한도가 줄어듭니다.
+    """
+
+    def __init__(
+        self,
+        *,
+        max_items: int = 32,
+        max_bytes: int = 8_000_000,
+        fixed: frozenset[str] = frozenset(),
+    ):
         self.max_items = max_items
         self.max_bytes = max_bytes
+        self.fixed = fixed
+        self._fixed_items: dict[str, bytes] = {}
         self._items: OrderedDict[str, bytes] = OrderedDict()
         self._size = 0
         self._pending: dict[str, Future[bytes]] = {}
         self._lock = threading.Lock()
 
+    def _find(self, key: str) -> bytes | None:
+        if key in self.fixed:
+            return self._fixed_items.get(key)
+        data = self._items.get(key)
+        if data is not None:
+            self._items.move_to_end(key)
+        return data
+
     def peek(self, key: str) -> bytes | None:
         with self._lock:
-            data = self._items.get(key)
-            if data is not None:
-                self._items.move_to_end(key)
-            return data
+            return self._find(key)
 
     def get_or_create(self, key: str, create: Callable[[], bytes]) -> bytes:
         with self._lock:
-            data = self._items.get(key)
+            data = self._find(key)
             if data is not None:
-                self._items.move_to_end(key)
                 return data
             future = self._pending.get(key)
             owner = future is None
@@ -324,6 +340,9 @@ class SpeechCache:
         if len(data) > self.max_bytes:
             return
         with self._lock:
+            if key in self.fixed:
+                self._fixed_items[key] = data
+                return
             self._items[key] = data
             self._size += len(data)
             while len(self._items) > self.max_items or self._size > self.max_bytes:
@@ -345,7 +364,7 @@ class SpeechService:
         self.settings = settings
         self.provider = provider
         self.ledger = ledger
-        self.cache = cache or SpeechCache()
+        self.cache = cache or SpeechCache(fixed=frozenset(self.key(text) for text in ACK_TEXTS))
         self._slots = threading.BoundedSemaphore(concurrency)
         self._slot_wait = slot_wait
 
