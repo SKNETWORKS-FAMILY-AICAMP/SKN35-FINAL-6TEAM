@@ -1514,6 +1514,8 @@ export function useVoiceConsultation({
     }
     const enabling = !current.current.micEnabled;
     if (enabling) {
+      // 마이크와 누르고 말하기는 하나만 켭니다. 나중에 누른 쪽이 남고, 하던 말은 보내지 않습니다.
+      if (recording || talkStarting) dropTalk();
       unlock();
       setMicReady(false);
     } else {
@@ -1560,17 +1562,22 @@ export function useVoiceConsultation({
     dispatch({ type: "stop_reading" });
   }
 
-  /** 음성 상담 끝내기: 받아쓰기·녹음·읽기를 모두 멈추고 오디오 장치를 놓습니다. 기다리던 답은 화면에만 옵니다. */
-  function endVoice() {
-    stopRecognition.current();
-    closeHandover();
-    cancelSpeech();
+  /** 누르고 말하기로 하던 말을 보내지 않고 접습니다. */
+  function dropTalk() {
     talkGeneration.current += 1;
     transcriber?.cancel();
     browserTalk?.cancel();
     talking.current = null;
     setRecording(false);
     setTalkStarting(false);
+  }
+
+  /** 음성 상담 끝내기: 받아쓰기·녹음·읽기를 모두 멈추고 오디오 장치를 놓습니다. 기다리던 답은 화면에만 옵니다. */
+  function endVoice() {
+    stopRecognition.current();
+    closeHandover();
+    cancelSpeech();
+    dropTalk();
     setMicReady(false);
     adapter.release?.();
     unlocked.current = false;
