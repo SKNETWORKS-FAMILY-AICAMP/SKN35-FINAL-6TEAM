@@ -3,7 +3,7 @@
 상담 화면에서 말로 묻고 답을 소리로 듣는 기능입니다. 받아쓰기, 말 끝 판정, 상담 답 받기, 말하기용 다듬기, 읽기를 묶은 것입니다.
 상담 판단(근거 검색, 호환성, 견적)은 기존 상담 서버가 하고, 음성 쪽은 그 결과를 빨리, 듣기 좋게 전하는 일만 합니다.
 
-측정 결과와 못 잰 것은 [RESULTS.md](./RESULTS.md), 재는 법은 [EVAL.md](./EVAL.md), 정한 것과 근거는 [DECISIONS.md](./DECISIONS.md), 12-01 감사 기록은 [AUDIT.md](./AUDIT.md)에 있습니다.
+측정 결과와 못 잰 것은 [RESULTS.md](./RESULTS.md), 재는 법은 [EVAL.md](./EVAL.md), 정한 것과 근거는 [DECISIONS.md](./DECISIONS.md), 12-01 감사 기록은 [AUDIT.md](./AUDIT.md), 상담원 목소리를 학습해 본 기록은 [TTS_REVIEW.md](./TTS_REVIEW.md)에 있습니다.
 
 ## 한 턴의 흐름
 
@@ -108,6 +108,16 @@ flowchart LR
 | `BUILDWISE_STT_CORRECTION_MODE` | `gated` | `gated` 는 확인이 필요한 언급이 있을 때만 교정, `always` 는 매번 교정(비교용) |
 
 `openai` 는 저장소 루트 `.env` 의 `OPENAI_API_KEY` 를 씁니다. 키가 없으면 그 기능만 꺼지고 상담은 그대로 됩니다.
+
+지금 쓰는 OpenAI 모델 셋은 종료일이 정해져 있습니다([OpenAI 안내](https://developers.openai.com/api/docs/deprecations), 2026-12-27 확인).
+
+| 모델 | 쓰는 곳 | 종료일 | 바꾸는 법 | 바꾸지 않으면 |
+|---|---|---|---|---|
+| `gpt-4o-mini-tts` | 서버 음성 | 2027-01-06 | `gpt-realtime-2.1-mini`. Realtime API 전용이라 `speech.py` 에 공급자를 더해야 합니다 | 브라우저 음성으로 읽습니다 |
+| `gpt-4.1-mini` | 받아쓴 글 교정 | 2027-01-14 | `BUILDWISE_STT_CORRECTION_MODEL=gpt-6-luna` | 교정 없이 받아쓴 글을 그대로 씁니다 |
+| `gpt-4o-mini-transcribe` | 누르고 말하기 | 2027-02-26 | `BUILDWISE_STT_MODEL=gpt-transcribe` | 받아쓰기가 실패합니다. `BUILDWISE_STT_PROVIDER=none` 으로 두면 브라우저 받아쓰기를 씁니다 |
+
+대체 모델로 불러 본 결과는 RESULTS.md 16절에 있습니다.
 
 주소에 붙이는 표지:
 
@@ -215,6 +225,7 @@ flowchart LR
 
 ## 안 되는 것, 아직 안 한 것
 
+- 서버 음성, 서버 받아쓰기, 상품 이름 확인은 PC 상담에서만 됩니다. 가구 상담은 같은 음성 엔진을 쓰지만 브라우저 받아쓰기와 브라우저 음성만 씁니다. 음성 경로(`backend/app/api/voice.py`)가 PC 상담 세션만 받기 때문입니다.
 - 상담 답은 통째로 온 뒤에 읽기 시작합니다. 모델 응답 스트리밍은 상담 서버 쪽 변경이라 하지 않았습니다.
 - 답 한 턴의 대부분은 상담 서버의 모델 호출 두 번입니다(RESULTS.md). 2026-12-01 부터 두 호출을 동시에 시작합니다. 답 생성 자체의 시간은 줄지 않았습니다. 날에 따라 가운데값이 6~8초입니다.
 - 끼어들기는 기본 꺼짐입니다. 스피커로 들을 때 자기 목소리를 사람 말로 잘못 아는 비율을 아직 재지 않았습니다. 가짜 마이크 시험은 사람 말을 알아채는지만 보고, 스피커 소리가 마이크로 되돌아오는 경우는 보지 못합니다.
