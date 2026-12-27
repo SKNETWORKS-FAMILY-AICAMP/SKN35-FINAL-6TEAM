@@ -9,6 +9,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -203,6 +204,12 @@ class TranscriptionMeter:
                 self._spent.popitem(last=False)
 
 
+def _is_hint(text: str, hint: str) -> bool:
+    """말소리가 없으면 모델이 힌트를 그대로 돌려줍니다. 손님 말이 아니므로 첫 문장으로 알아보고 버립니다."""
+    opening = re.sub(r"\W+", "", hint.split(".")[0])
+    return bool(opening) and re.sub(r"\W+", "", text).startswith(opening)
+
+
 class TranscriptionService:
     def __init__(
         self,
@@ -246,6 +253,7 @@ class TranscriptionService:
         try:
             # 자리를 잡은 뒤에 셉니다. 혼잡(503)은 예산을 쓰지 않습니다.
             self.meter.charge(session, len(audio))
-            return self.provider.transcribe(audio, content_type, hint)
+            text = self.provider.transcribe(audio, content_type, hint)
+            return "" if _is_hint(text, hint) else text
         finally:
             self._slots.release()

@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
+from app.voice.profile import voice_profile
 from app.voice.speech import ACK_TEXTS, SpeechService, SpeechSettings, load_settings
 from app.voice.transcription import (
     MAX_AUDIO_BYTES,
@@ -60,6 +61,18 @@ def test_status_reports_transcription_only_when_enabled():
     assert client.get(base + "/speech").json()["transcription"] is False
     client, base, _ = _client(_service(FakeTranscriber()))
     assert client.get(base + "/speech").json()["transcription"] is True
+
+
+@pytest.mark.parametrize("domain", ["hardware", "interior"])
+def test_silence_that_returns_the_hint_becomes_empty_text(domain):
+    # 말없이 버튼을 눌렀다 떼면 모델이 힌트를 그대로 돌려줍니다(2026-12-27 무음과 잡음 18건 모두).
+    hint = voice_profile(domain).transcription_hint()
+    for heard in (hint, hint.rstrip("."), hint.split(".")[0]):
+        service = _service(FakeTranscriber(text=heard))
+        assert service.transcribe("a", AUDIO, "audio/webm", hint) == ""
+    for spoken in ("RTX 5070 Ti 주세요", "칼락스 선반이요", "PC 부품 상담 받고 싶어요"):
+        service = _service(FakeTranscriber(text=spoken))
+        assert service.transcribe("a", AUDIO, "audio/webm", hint) == spoken
 
 
 def test_transcribes_audio_once_without_keeping_it():

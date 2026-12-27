@@ -103,6 +103,32 @@ def test_round_thousands_and_money_are_not_model_numbers(plain):
     assert norm(plain) == plain
 
 
+# 띄어 받아쓴 수와 소수. 반만 바꾸면 값이 달라집니다("팔백 50W", "백 50만 원").
+@pytest.mark.parametrize(
+    ("heard", "expected"),
+    [
+        ("파워는 팔백 오십 와트요", "파워는 850W요"),
+        ("램 삼십 이 기가", "램 32GB"),
+        ("사 점 오 기가헤르츠", "4.5GHz"),
+        ("오 점 이 오 기가헤르츠", "5.25GHz"),
+        ("예산은 백 오십만 원", "예산은 150만 원"),
+        ("삼백 20만 원", "320만 원"),
+        ("이십만 오천 원", "20만 5000 원"),
+        ("알티엑스 오천 칠십 십육 기가", "RTX 5070 16GB"),
+    ],
+)
+def test_split_numbers_keep_their_value(heard, expected):
+    assert norm(heard) == expected
+
+
+@pytest.mark.parametrize(
+    ("heard", "expected"),
+    [("이십 삼십만 원", "이십 30만 원"), ("사십 오십 인치", "사십 50인치")],
+)
+def test_two_numbers_side_by_side_are_not_joined(heard, expected):
+    assert norm(heard) == expected
+
+
 # 자모 하나가 다르게 적힌 도메인 낱말. 첫 줄은 실제 마이크에서 나온 오류입니다(2026-12-01).
 @pytest.mark.parametrize(
     ("heard", "expected"),
