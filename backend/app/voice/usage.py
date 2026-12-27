@@ -163,6 +163,7 @@ class SessionMeter:
         self._clock = clock
         self._used: OrderedDict[str, int] = OrderedDict()
         self._granted: dict[str, int] = {}
+        self._answered: dict[str, int] = {}
         self._hits: dict[str, deque[float]] = {}
         self._lock = Lock()
 
@@ -188,15 +189,29 @@ class SessionMeter:
             self._granted[session] = min(self.max_granted, granted + chars)
             self._remember(session)
 
-    def charge(self, session: str, answer_chars: int, chars: int) -> None:
-        """한도 확인과 차감을 한 번에 합니다."""
+    def charge(self, session: str, answer_chars: int | Callable[[], int], chars: int) -> None:
+        """한도 확인과 차감을 한 번에 합니다.
+
+        answer_chars 가 함수면 직전에 센 값으로 먼저 보고, 모자랄 때만 불러 다시 셉니다.
+        가구 상담은 답 글자를 DB 에서 세므로 문장마다 부르면 첫소리가 그만큼 늦어집니다.
+        """
+        if callable(answer_chars):
+            if self._take(session, self._answered.get(session, 0), chars):
+                return
+            answer_chars = answer_chars()
+        if not self._take(session, answer_chars, chars):
+            raise BudgetExceeded("이 상담의 음성 합성 한도에 도달했습니다.", 30)
+
+    def _take(self, session: str, answer_chars: int, chars: int) -> bool:
         with self._lock:
+            self._answered[session] = answer_chars
             used = self._used.get(session, 0)
             allowed = (answer_chars + self._granted.get(session, 0)) * self.ratio + self.base_chars
-            if used + chars > allowed:
-                raise BudgetExceeded("이 상담의 음성 합성 한도에 도달했습니다.", 30)
-            self._used[session] = used + chars
+            fits = used + chars <= allowed
+            if fits:
+                self._used[session] = used + chars
             self._remember(session)
+            return fits
 
     def _remember(self, session: str) -> None:
         self._used.setdefault(session, 0)
@@ -205,6 +220,7 @@ class SessionMeter:
             old, _ = self._used.popitem(last=False)
             self._hits.pop(old, None)
             self._granted.pop(old, None)
+            self._answered.pop(old, None)
 
 
 def closing_connection(path: Path) -> closing[sqlite3.Connection]:

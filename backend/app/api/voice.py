@@ -1,4 +1,6 @@
-"""상담 세션의 음성 경로. 상담 세션 쿠키로 확인합니다.
+"""음성 상담이 같이 쓰는 처리와 PC 상담의 음성 경로. PC 경로는 상담 세션 쿠키로 확인합니다.
+
+가구 상담의 경로는 interior_voice.py 에 있습니다. 로그인과 한도만 거기서 정하고 처리는 여기 함수를 씁니다.
 
 - 읽기(`/speech`): 합성량을 그 세션의 답과 확인 질문 글자에 묶습니다. 둘 다 없는 세션은 고정 문장(ACK_TEXTS)만
   읽을 수 있고, 고정 문장은 서버 캐시에서 다시 씁니다. 꺼져 있거나(기본) 실패하면 프론트는 브라우저 음성으로 읽습니다.
@@ -9,6 +11,8 @@
   번호면 보내기 전에 고객에게 물을 질문과 후보를 돌려줍니다. 글은 저장하지 않습니다. 세션마다 분당 20번까지입니다.
 """
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from threading import Lock, Thread
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -48,6 +52,8 @@ _warming = Lock()
 # 상담 답과 상관없이 세션마다 서버 음성으로 읽을 수 있는 글자(화면 안내, 말로 한 결제의 확인 질문 등).
 # 짧은 안내 서른 개 안팎입니다. 하루 한도(BUILDWISE_TTS_DAILY_CHARS)는 따로 지킵니다.
 SCREEN_SPEECH_CHARS = 1_500
+# 받아쓴 글 확인은 세션마다 분당 이만큼까지입니다.
+CHECKS_PER_MINUTE = 20
 
 _ERRORS = {
     404: {"description": "상담 세션이 없거나 만료됨"},
@@ -78,26 +84,32 @@ def speech_service(request: Request) -> SpeechService:
     with _setup:
         if getattr(state, "speech", None) is None:
             state.speech = SpeechService.from_settings(load_settings())
-        if getattr(state, "speech_meter", None) is None:
-            state.speech_meter = SessionMeter(base_chars=SCREEN_SPEECH_CHARS)
     return state.speech
 
 
-# 상담 세션은 지금 하드웨어 매장 하나입니다. 도메인이 늘면 세션의 도메인으로 고릅니다.
-_DOMAIN = "hardware"
-
-
-def _company(request: Request) -> int:
-    sessions: GuestSessions = request.app.state.pc_sessions
-    return sessions.company_id
-
-
-def check_meter(request: Request) -> SessionMeter:
+def usage_meter(request: Request, name: str, **limits: int) -> SessionMeter:
+    """앱에 하나씩 두는 사용량 기록. 없으면 만듭니다."""
     state = request.app.state
     with _setup:
-        if getattr(state, "check_meter", None) is None:
-            state.check_meter = SessionMeter(per_minute=20)
-    return state.check_meter
+        if getattr(state, name, None) is None:
+            setattr(state, name, SessionMeter(**limits))
+        return getattr(state, name)
+
+
+@dataclass(frozen=True)
+class VoiceCaller:
+    """음성을 부른 상담. PC 와 가구 상담에서 다른 것만 담습니다."""
+
+    # 한도를 세는 열쇠. PC 는 상담 세션, 가구는 고객 계정입니다.
+    key: str
+    domain: str
+    company_id: int
+    # 받은 답의 글자 수. 캐시에 없는 문장이 직전에 센 한도를 넘을 때만 부릅니다.
+    answer_chars: Callable[[], int]
+    speech_meter: SessionMeter
+    check_meter: SessionMeter
+    # 카탈로그 색인 미리 읽기의 잠금. 도메인마다 따로 둡니다.
+    warming: Lock
 
 
 def _warm_catalog(profile, company: int, lock: Lock) -> None:
@@ -107,31 +119,19 @@ def _warm_catalog(profile, company: int, lock: Lock) -> None:
         lock.release()
 
 
-def _session(request: Request, session_id: str) -> GuestSession:
-    sessions: GuestSessions = request.app.state.pc_sessions
-    return sessions.read(session_id, request.cookies.get(COOKIE))
-
-
-def _answer_chars(session: GuestSession) -> int:
-    return sum(len(m.content) for m in list(session.messages) if m.role == "assistant")
-
-
 def _too_many(exc: BudgetExceeded) -> HTTPException:
     return HTTPException(429, str(exc), headers={"Retry-After": str(exc.retry_after)})
 
 
-@router.get(
-    "/speech", response_model=SpeechStatusOut, responses={404: _ERRORS[404]}, tags=["음성 읽기"]
-)
-def speech_status(request: Request, session_id: str) -> SpeechStatusOut:
-    _session(request, session_id)
-    profile = voice_profile(_DOMAIN)
+# ── 상담 종류와 상관없이 같은 처리 ─────────────────────────────────
+def status_for(request: Request, caller: VoiceCaller) -> SpeechStatusOut:
+    profile = voice_profile(caller.domain)
     # 음성 화면이 열릴 때 카탈로그 색인을 미리 읽어 둡니다. 첫 확인이 DB 를 기다리지 않게.
-    lock = _warming
+    lock = caller.warming
     if lock.acquire(blocking=False):
         try:
             Thread(
-                target=_warm_catalog, args=(profile, _company(request), lock), daemon=True
+                target=_warm_catalog, args=(profile, caller.company_id, lock), daemon=True
             ).start()
         except BaseException:
             lock.release()
@@ -145,29 +145,17 @@ def speech_status(request: Request, session_id: str) -> SpeechStatusOut:
     )
 
 
-@router.post(
-    "/speech",
-    tags=["음성 읽기"],
-    response_class=Response,
-    responses={
-        200: {"content": {"audio/wav": {}}, "description": "문장 하나의 음성(WAV)"},
-        **_ERRORS,
-    },
-)
-def synthesize_speech(request: Request, session_id: str, body: SpeechIn) -> Response:
-    session = _session(request, session_id)
+def speak_for(request: Request, caller: VoiceCaller, text: str) -> Response:
     service = speech_service(request)
-    meter: SessionMeter = request.app.state.speech_meter
     if not service.enabled:
         raise HTTPException(503, "서버 음성 합성이 꺼져 있습니다.")
-    text = body.text
     try:
-        meter.hit(session_id)
+        caller.speech_meter.hit(caller.key)
         audio = service.cached(text)
         if audio is None:
             # 세션 한도는 공유 합성 밖에서 셉니다. 한 세션의 한도 초과가 같은 문장을 기다리는 다른 세션에 번지지 않게.
             if text not in ACK_TEXTS:
-                meter.charge(session_id, _answer_chars(session), len(text))
+                caller.speech_meter.charge(caller.key, caller.answer_chars, len(text))
             audio = service.synthesize(text)
     except BudgetExceeded as exc:
         raise _too_many(exc) from None
@@ -176,28 +164,7 @@ def synthesize_speech(request: Request, session_id: str, body: SpeechIn) -> Resp
     return Response(audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
 
-_AUDIO_BODY = {
-    "required": True,
-    "content": {kind: {"schema": {"type": "string", "format": "binary"}} for kind in AUDIO_TYPES},
-}
-
-
-@router.post(
-    "/transcription",
-    tags=["음성 받아쓰기"],
-    response_model=TranscriptionOut,
-    openapi_extra={"requestBody": _AUDIO_BODY},
-    responses={
-        404: _ERRORS[404],
-        413: {"description": "소리가 너무 김(30초·2MB 넘음)"},
-        415: {"description": "지원하지 않는 소리 형식"},
-        429: {"description": "세션 요청 빈도·하루 한도. Retry-After 초 뒤 다시"},
-        502: {"description": "받아쓰기 실패"},
-        503: {"description": "서버 받아쓰기 꺼짐 또는 혼잡"},
-    },
-)
-async def transcribe_speech(request: Request, session_id: str) -> TranscriptionOut:
-    _session(request, session_id)
+async def transcribe_for(request: Request, caller: VoiceCaller) -> TranscriptionOut:
     service = transcription_service(request)
     if not service.enabled:
         raise HTTPException(503, "서버 받아쓰기가 꺼져 있습니다.")
@@ -216,10 +183,10 @@ async def transcribe_speech(request: Request, session_id: str) -> TranscriptionO
         chunks.append(chunk)
     if not size:
         raise HTTPException(422, "받은 소리가 없습니다.")
-    hint = voice_profile(_DOMAIN).transcription_hint()
+    hint = voice_profile(caller.domain).transcription_hint()
     try:
         text = await run_in_threadpool(
-            service.transcribe, session_id, b"".join(chunks), content_type, hint
+            service.transcribe, caller.key, b"".join(chunks), content_type, hint
         )
     except BudgetExceeded as exc:
         raise _too_many(exc) from None
@@ -228,18 +195,9 @@ async def transcribe_speech(request: Request, session_id: str) -> TranscriptionO
     return TranscriptionOut(text=text)
 
 
-@router.post(
-    "/transcript-correction",
-    tags=["음성 받아쓰기"],
-    response_model=TranscriptCorrectionOut,
-    responses={404: _ERRORS[404]},
-)
-def correct_transcript(
-    request: Request, session_id: str, body: TranscriptCorrectionIn
-) -> TranscriptCorrectionOut:
-    _session(request, session_id)
-    terms = voice_profile(_DOMAIN).correction_terms()
-    result = correction_service(request).correct(session_id, body.text, terms)
+def correct_for(request: Request, caller: VoiceCaller, text: str) -> TranscriptCorrectionOut:
+    terms = voice_profile(caller.domain).correction_terms()
+    result = correction_service(request).correct(caller.key, text, terms)
     return TranscriptCorrectionOut(text=result.text, corrected=result.corrected)
 
 
@@ -281,6 +239,111 @@ def _check_out(result: CheckResult) -> TranscriptCheckOut:
     )
 
 
+def check_for(request: Request, caller: VoiceCaller, text: str) -> TranscriptCheckOut:
+    try:
+        caller.check_meter.hit(caller.key)
+    except BudgetExceeded as exc:
+        raise _too_many(exc) from None
+    profile = voice_profile(caller.domain)
+    service = correction_service(request)
+    terms = profile.correction_terms()
+
+    def correct(heard: str) -> str | None:
+        result = service.correct(caller.key, heard, terms)
+        return result.text if result.corrected else None
+
+    result = check_transcript(
+        text,
+        profile,
+        caller.company_id,
+        correct=correct if service.enabled else None,
+        mode=service.settings.mode,
+    )
+    if result.confirm:
+        caller.speech_meter.grant(caller.key, len(result.confirm.question))
+    return _check_out(result)
+
+
+# ── PC 상담 ──────────────────────────────────────────────────────
+def _session(request: Request, session_id: str) -> GuestSession:
+    sessions: GuestSessions = request.app.state.pc_sessions
+    return sessions.read(session_id, request.cookies.get(COOKIE))
+
+
+def _answer_chars(session: GuestSession) -> int:
+    return sum(len(m.content) for m in list(session.messages) if m.role == "assistant")
+
+
+def _caller(request: Request, session_id: str) -> VoiceCaller:
+    session = _session(request, session_id)
+    sessions: GuestSessions = request.app.state.pc_sessions
+    return VoiceCaller(
+        key=session_id,
+        domain="hardware",
+        company_id=sessions.company_id,
+        answer_chars=lambda: _answer_chars(session),
+        speech_meter=usage_meter(request, "speech_meter", base_chars=SCREEN_SPEECH_CHARS),
+        check_meter=usage_meter(request, "check_meter", per_minute=CHECKS_PER_MINUTE),
+        warming=_warming,
+    )
+
+
+@router.get(
+    "/speech", response_model=SpeechStatusOut, responses={404: _ERRORS[404]}, tags=["음성 읽기"]
+)
+def speech_status(request: Request, session_id: str) -> SpeechStatusOut:
+    return status_for(request, _caller(request, session_id))
+
+
+@router.post(
+    "/speech",
+    tags=["음성 읽기"],
+    response_class=Response,
+    responses={
+        200: {"content": {"audio/wav": {}}, "description": "문장 하나의 음성(WAV)"},
+        **_ERRORS,
+    },
+)
+def synthesize_speech(request: Request, session_id: str, body: SpeechIn) -> Response:
+    return speak_for(request, _caller(request, session_id), body.text)
+
+
+AUDIO_BODY = {
+    "required": True,
+    "content": {kind: {"schema": {"type": "string", "format": "binary"}} for kind in AUDIO_TYPES},
+}
+
+
+@router.post(
+    "/transcription",
+    tags=["음성 받아쓰기"],
+    response_model=TranscriptionOut,
+    openapi_extra={"requestBody": AUDIO_BODY},
+    responses={
+        404: _ERRORS[404],
+        413: {"description": "소리가 너무 김(30초·2MB 넘음)"},
+        415: {"description": "지원하지 않는 소리 형식"},
+        429: {"description": "세션 요청 빈도·하루 한도. Retry-After 초 뒤 다시"},
+        502: {"description": "받아쓰기 실패"},
+        503: {"description": "서버 받아쓰기 꺼짐 또는 혼잡"},
+    },
+)
+async def transcribe_speech(request: Request, session_id: str) -> TranscriptionOut:
+    return await transcribe_for(request, _caller(request, session_id))
+
+
+@router.post(
+    "/transcript-correction",
+    tags=["음성 받아쓰기"],
+    response_model=TranscriptCorrectionOut,
+    responses={404: _ERRORS[404]},
+)
+def correct_transcript(
+    request: Request, session_id: str, body: TranscriptCorrectionIn
+) -> TranscriptCorrectionOut:
+    return correct_for(request, _caller(request, session_id), body.text)
+
+
 @router.post(
     "/transcript-check",
     tags=["음성 받아쓰기"],
@@ -293,28 +356,4 @@ def _check_out(result: CheckResult) -> TranscriptCheckOut:
 def check_spoken_transcript(
     request: Request, session_id: str, body: TranscriptCorrectionIn
 ) -> TranscriptCheckOut:
-    _session(request, session_id)
-    try:
-        check_meter(request).hit(session_id)
-    except BudgetExceeded as exc:
-        raise _too_many(exc) from None
-    profile = voice_profile(_DOMAIN)
-    service = correction_service(request)
-    terms = profile.correction_terms()
-
-    def correct(text: str) -> str | None:
-        result = service.correct(session_id, text, terms)
-        return result.text if result.corrected else None
-
-    result = check_transcript(
-        body.text,
-        profile,
-        _company(request),
-        correct=correct if service.enabled else None,
-        mode=service.settings.mode,
-    )
-    if result.confirm:
-        speech_service(request)  # 사용량 기록이 없으면 만듭니다.
-        meter: SessionMeter = request.app.state.speech_meter
-        meter.grant(session_id, len(result.confirm.question))
-    return _check_out(result)
+    return check_for(request, _caller(request, session_id), body.text)

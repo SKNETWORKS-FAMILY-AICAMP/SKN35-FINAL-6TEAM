@@ -161,6 +161,13 @@ def test_screen_allowance_is_per_session_and_adds_to_the_answer_budget():
     with pytest.raises(BudgetExceeded):
         meter.charge("a", 10, 1)
     meter.charge("b", 0, 100)  # 다른 세션은 따로 받습니다.
+    # 함수로 주면 직전에 센 값이 모자랄 때만 부릅니다.
+    counted = []
+    meter.charge("c", lambda: counted.append(10) or 10, 100)
+    assert counted == []
+    meter.charge("c", lambda: counted.append(10) or 10, 20)
+    meter.charge("c", lambda: counted.append(10) or 10, 10)
+    assert counted == [10]
 
 
 def test_confirm_question_is_read_before_any_answer(tmp_path, monkeypatch):
