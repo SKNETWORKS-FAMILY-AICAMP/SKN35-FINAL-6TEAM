@@ -50,11 +50,14 @@ interface DetectorLog {
 function loggedDetector(log: DetectorLog): ActivityDetector {
   const real = createMicActivityDetector();
   const measureAmbient = real.measureAmbient;
+  const meter = real.meter;
   return {
     supported: real.supported,
     lastLoudAt: () => real.lastLoudAt?.() ?? null,
     learnVoice: (since) => real.learnVoice?.(since),
     ...(measureAmbient ? { measureAmbient } : {}),
+    // 듣는 중 표시판도 진짜 마이크 소리 크기로 움직입니다(시험이 막대 단계를 봅니다).
+    ...(meter ? { meter } : {}),
     start(listener, context, failed, options) {
       log.startedAt = Date.now();
       const duck = options?.duck;

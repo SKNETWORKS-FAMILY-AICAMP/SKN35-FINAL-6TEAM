@@ -40,6 +40,9 @@ export function TypeScreen({ onChoose }: { onChoose: (mode: ConsultMode) => void
       <div className="pc-type-grid">
         <button type="button" className="pc-type-card" onClick={() => onChoose("replacement")}>
           <PartVisual category="gpu" name="기존 PC 부품 교체" caption={false} />
+          <span className="pc-type-word" aria-hidden="true">
+            교체
+          </span>
           <strong>기존 PC 부품 교체</strong>
           <span className="pc-muted">지금 쓰는 PC에서 필요한 부품만 바꿔요.</span>
           <span className="pc-type-detail">보유 부품 · 현재 문제 · 교체 예산</span>
@@ -49,6 +52,9 @@ export function TypeScreen({ onChoose }: { onChoose: (mode: ConsultMode) => void
         </button>
         <button type="button" className="pc-type-card pc-type-new" onClick={() => onChoose("new")}>
           <PartVisual category="case" name="신규 PC 조립" caption={false} />
+          <span className="pc-type-word" aria-hidden="true">
+            조립
+          </span>
           <strong>신규 PC 조립</strong>
           <span className="pc-muted">예산과 용도에 맞춰 8가지 부품을 골라요.</span>
           <span className="pc-type-detail">전체 예산 · 사용 목적 · 목표 성능</span>

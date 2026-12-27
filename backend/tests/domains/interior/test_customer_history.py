@@ -3,7 +3,7 @@
 import os
 from contextlib import closing
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 from uuid import uuid4
 
 import pytest
@@ -42,6 +42,35 @@ def test_purchase_requires_customer_and_write_marker(monkeypatch):
             ).status_code
             == 422
         )
+
+
+@pytest.mark.parametrize("updated, found, status", [(1, None, 204), (0, (1,), 204), (0, None, 404)])
+def test_complete_closes_only_the_customers_open_consultation(monkeypatch, updated, found, status):
+    connection = MagicMock()
+    cursor = connection.cursor.return_value.__enter__.return_value
+    cursor.rowcount = updated
+    cursor.fetchone.return_value = found
+    monkeypatch.setattr(interior, "get_pooled_connection", lambda: connection)
+    monkeypatch.setattr(
+        interior_consult,
+        "session_from_cookie",
+        lambda *a, **kw: SimpleNamespace(identity=CustomerIdentity(1, 2)),
+    )
+    sid = uuid4()
+    with TestClient(create_app()) as client:
+        path = f"{ROOT}/sessions/{sid}/complete"
+        assert client.post(path).status_code == 403
+        assert client.post(path, headers=WRITE).status_code == status
+    update, params = cursor.execute.call_args_list[0].args
+    assert "status='active'" in update and params == (1, str(sid), 2)
+
+
+def test_completed_consultation_takes_no_more_writes():
+    cursor = MagicMock()
+    cursor.fetchone.return_value = (None, "completed")
+    with pytest.raises(interior_consult.HTTPException) as denied:
+        interior._session(cursor, CustomerIdentity(1, 2), uuid4())
+    assert denied.value.status_code == 409
 
 
 @pytest.mark.skipif(os.getenv("RUN_MYSQL_TESTS") != "1", reason="실제 DB 롤백 검증")

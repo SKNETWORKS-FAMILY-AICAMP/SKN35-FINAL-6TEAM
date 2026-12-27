@@ -35,6 +35,8 @@ export interface InteriorSource {
   confirm?: (input: PurchaseInput) => Promise<string>;
   purchase?: (input: PurchaseInput) => Promise<Purchase>;
   purchases?: (offset: number, limit: number) => Promise<Purchase[]>;
+  /** 열린 상담을 끝낸다. 기록이 없는 상담이면 아무것도 하지 않는다 */
+  complete?: (sessionId: string) => Promise<void>;
   kind: "example" | "live";
   products(role: Role, signal?: AbortSignal): Promise<Product[]>;
   /** 없으면 상담 자료로 답하지 못한다 */

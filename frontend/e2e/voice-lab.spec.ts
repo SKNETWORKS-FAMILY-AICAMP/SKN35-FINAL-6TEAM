@@ -1124,6 +1124,28 @@ test("음성 상담 끝내기는 마이크와 읽기를 끄고 다시 켜면 새
   await expect(spoken(page).last()).toHaveText(MORE_ON_SCREEN, { timeout: 8000 });
 });
 
+test("듣는 동안 음성 칸이 켜지고 기록 맨 아래에 '듣고 있어요'가 보이며, 받아쓴 말이 오면 그 자리를 넘긴다", async ({
+  page,
+}) => {
+  await open(page, 1500);
+  const voiceConsole = page.locator(".voice-console");
+  await expect(voiceConsole).toHaveAttribute("data-listening", "true");
+  // 가짜 감지기는 소리 크기를 주지 않아 표시판은 정해진 움직임을 보입니다.
+  await expect(voiceConsole).not.toHaveAttribute("data-meter");
+  await expect(page.getByTestId("voice-core")).not.toHaveAttribute("data-level");
+  const cue = page.getByTestId("voice-listening");
+  await expect(cue).toContainText("듣고 있어요");
+  // 고객 말로 세지 않습니다.
+  await expect(page.getByTestId("chat-user")).toHaveCount(0);
+  await interim(page, "그래픽카드");
+  await expect(page.getByTestId("voice-transcript")).toContainText("그래픽카드");
+  await expect(cue).toHaveCount(0);
+  await say(page, "그래픽카드 추천해 주세요");
+  await expect(page.getByTestId("voice-status")).toHaveText("말하는 중", { timeout: 10_000 });
+  await expect(voiceConsole).not.toHaveAttribute("data-listening");
+  await expect(cue).toHaveCount(0);
+});
+
 test("받아쓴 글을 고친 뒤 보내고, 말로 상담하는 동안 대화를 크게 보인다", async ({ page }) => {
   await open(page, 1000, "&fake-correction");
   const panel = page.locator("#conversation");

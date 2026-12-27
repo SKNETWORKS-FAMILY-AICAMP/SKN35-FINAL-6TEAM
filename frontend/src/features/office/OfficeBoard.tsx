@@ -13,6 +13,7 @@ import {
   type OfficeState,
 } from "./officeState";
 import "./office.css";
+import "./officeReadable.css";
 
 interface Props {
   state: OfficeState;

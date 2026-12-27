@@ -98,9 +98,19 @@ def infer_plan(model, tokenizer, prompt, *, selecting):
             if selection_request(model, tokenizer, prompt[-1]["content"]):
                 return {"intent": "accept"}
     output = generate(model, tokenizer, prompt, max_new_tokens=MAX_NEW)
-    plan = parse_plan(output)
-    if selecting and plan["intent"] == "accept":
-        # A disagreement must not authorize selection or modify the active survey.
+    allow_accept = not selecting
+    try:
+        plan = parse_plan(output)
+    except ValueError:
+        if len(prompt) <= 2:
+            raise
+        # 이력이 섞여 형식이 깨진 경우에만 같은 작업에서 마지막 질문을 다시 분류한다.
+        # 기존 조건과 답변용 대화 이력은 백엔드가 별도로 보존한다.
+        latest = [prompt[0], prompt[-1]]
+        plan = parse_plan(generate(model, tokenizer, latest, max_new_tokens=MAX_NEW))
+        allow_accept = False
+    if not allow_accept and plan["intent"] == "accept":
+        # 분류 불일치나 축약한 대화만으로는 부품 선택을 승인할 수 없다.
         return {"intent": "unclear"}
     return plan
 

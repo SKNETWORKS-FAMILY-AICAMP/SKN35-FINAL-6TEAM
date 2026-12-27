@@ -1,6 +1,6 @@
 /** 후보 목록: 이 방에 들어가는지 재고, 고르기 쉬운 순서로 늘어놓는다. */
 import { hasSpot, swingsOpen } from "./arrange";
-import { productPlacement, type ConsultState } from "./state";
+import { countOf, productPlacement, type ConsultState } from "./state";
 import type { Product } from "./types";
 
 export type Fit = "fits" | "blocked" | "tall" | "unknown";
@@ -54,12 +54,16 @@ export function sortCandidates(candidates: Candidate[], sort: Sort): Candidate[]
   });
 }
 
-/** 이 종류에 쓸 수 있는 돈. 다른 종류로 고른 가격을 뺀 나머지 */
+/** 이 종류에 쓸 수 있는 돈. 다른 종류로 고른 가격(× 개수)을 뺀 나머지 */
 export function roomInBudget(state: ConsultState, product: Product): number | null {
   if (state.budget === null) return null;
   const others = Object.values(state.picks).reduce(
-    (sum, item) => sum + (item.role === product.role ? 0 : item.price),
+    (sum, item) => sum + (item.role === product.role ? 0 : item.price * countOf(state, item.role)),
     0,
   );
   return state.budget - others;
 }
+
+/** 이 상품을 정한 개수만큼 살 때 드는 돈 */
+export const costOf = (state: ConsultState, product: Product) =>
+  product.price * countOf(state, product.role);

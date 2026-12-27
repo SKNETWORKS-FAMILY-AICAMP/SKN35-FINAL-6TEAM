@@ -2,6 +2,7 @@
  * 방 모형을 보는 각도. 원근 없이 그려서 화면의 길이가 바닥 길이와 늘 같은 비율이고,
  * 끌어 옮긴 만큼이 바닥 위 거리로 정확히 돌아온다.
  */
+import { footprint } from "./arrange";
 import type { Placement, Size, Wall } from "./types";
 
 /** 모형 1mm 를 그리는 px. 화면에서는 줄여 보이므로 넉넉히 크게 그린다 */
@@ -97,9 +98,9 @@ export function clearestCorner(room: Size, items: Placement[], current: number):
   const hiding = (corner: number) =>
     items.reduce((sum, item) => {
       if (item.height < 1200) return sum;
-      const odd = item.turn % 2 === 1;
-      const x = item.x + (odd ? item.depth : item.width) / 2;
-      const y = item.y + (odd ? item.width : item.depth) / 2;
+      const rect = footprint(item);
+      const x = rect.x + rect.width / 2;
+      const y = rect.y + rect.depth / 2;
       const near = project(solidCamera(corner), room, x, y).y;
       return sum + (near / PX) * (item.width / 1000);
     }, 0);

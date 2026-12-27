@@ -1,21 +1,102 @@
 import { useScreenCommand, nextStep } from "../../chat/screenCommands";
-import { useState, type Dispatch } from "react";
+import { useId, useState, type Dispatch } from "react";
 import {
   autoArrange,
   clampTo,
   footprint,
   gapsAround,
-  pairedChair,
+  seatedSet,
   passText,
-  turned,
+  turnedTo,
+  turnOf,
   type Verdict,
 } from "../arrange";
+import { isQuarter, normalAngle } from "../geometry";
 import { RoleIcon } from "../RoleIcon";
+import { ProductPhoto } from "./PickStep";
 import { canOpen, type ConsultAction, type ConsultState } from "../state";
-import { cm, sizeText, ROLE_LABELS } from "../types";
-import { CmField, StepHeading } from "./fields";
+import { cm, sizeText, ROLE_LABELS, type Role, type Turn } from "../types";
+import { CmField, Segments, StepHeading } from "./fields";
 
 const SIDES = { north: "위", east: "오른쪽", south: "아래", west: "왼쪽" } as const;
+
+/** 방향을 묻는 말. 침대는 머리(뒤), 나머지는 앞이 보는 쪽으로 묻는다 */
+const FACING: Record<Role, { label: string; back: boolean }> = {
+  bed: { label: "머리를 두는 쪽", back: true },
+  desk: { label: "앉는 쪽", back: false },
+  chair: { label: "앉는 쪽", back: false },
+  wardrobe: { label: "문을 여는 쪽", back: false },
+  sofa: { label: "앉는 쪽", back: false },
+  table: { label: "앞이 보는 쪽", back: false },
+};
+/** 돌린 횟수마다 앞이 보는 쪽. 0 이면 등이 위쪽 벽을 보고 앞이 아래를 향한다 */
+const FRONT: Record<Turn, string> = { 0: "아래", 1: "왼쪽", 2: "위", 3: "오른쪽" };
+const ORDER = ["위", "오른쪽", "아래", "왼쪽"];
+
+function facingOptions(role: Role) {
+  const turns: Turn[] = [0, 1, 2, 3];
+  return turns
+    .map((turn) => ({
+      value: turn as number,
+      label: FRONT[(FACING[role].back ? (turn + 2) % 4 : turn) as Turn],
+    }))
+    .sort((a, b) => ORDER.indexOf(a.label) - ORDER.indexOf(b.label));
+}
+
+/** 0~359도. 막대로 끌거나 숫자로 적는다 */
+function AngleField({ value, onChange }: { value: number; onChange: (angle: number) => void }) {
+  const id = useId();
+  const [typed, setTyped] = useState<string | null>(null);
+  const [seen, setSeen] = useState(value);
+  // 손잡이나 단추로 돌리면 적던 값을 버리고 실제 각도를 보인다.
+  if (seen !== value) {
+    setSeen(value);
+    if (typed !== null && normalAngle(Number(typed)) !== value) setTyped(null);
+  }
+  const shown = typed ?? String(value);
+  const number = Number(shown);
+  const problem = shown.trim() && !Number.isInteger(number) ? "정수로 적어 주세요." : null;
+  return (
+    <div className="pc-field ic-field ic-angle">
+      <label htmlFor={id}>각도</label>
+      <div className="ic-angle-row">
+        <input
+          type="range"
+          min={0}
+          max={359}
+          step={1}
+          value={value}
+          aria-label="각도 막대"
+          data-testid="angle-range"
+          onChange={(event) => onChange(Number(event.target.value))}
+        />
+        <span className="ic-unit">
+          <input
+            id={id}
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            data-testid="angle-input"
+            value={shown}
+            aria-invalid={problem !== null}
+            aria-describedby={`${id}-note`}
+            onChange={(event) => {
+              const next = event.target.value;
+              setTyped(next);
+              const angle = Number(next);
+              if (next.trim() && Number.isInteger(angle)) onChange(normalAngle(angle));
+            }}
+            onBlur={() => setTyped(null)}
+          />
+          <i aria-hidden="true">도</i>
+        </span>
+      </div>
+      <small id={`${id}-note`} className={problem ? "pc-error" : "ic-hint"}>
+        {problem ?? "위에서 볼 때 시계 방향입니다. 0도면 앞이 아래쪽을 봅니다."}
+      </small>
+    </div>
+  );
+}
 
 export function PlaceStep({
   state,
@@ -34,8 +115,8 @@ export function PlaceStep({
 }) {
   const [notice, setNotice] = useState("");
   const { room, items, rules } = state;
-  const chair = pairedChair(items);
-  const selected = items.find((item) => item.id === selectedId && item !== chair) ?? null;
+  const sitting = seatedSet(items);
+  const selected = items.find((item) => item.id === selectedId && !sitting.has(item)) ?? null;
   const rect = selected && footprint(selected);
   const move = (change: { x?: number; y?: number }) =>
     selected && dispatch({ type: "MOVE", item: clampTo(room, { ...selected, ...change }) });
@@ -59,12 +140,14 @@ export function PlaceStep({
       );
     const target = rotation ?? slide;
     if (target) {
-      const item = items.find((i) => ROLE_LABELS[i.role] === target[1]);
-      if (!item || item === chair) return "방에서 개별로 움직일 수 있는 가구를 말씀해 주세요.";
+      // 같은 종류가 여럿이면 고른 것을, 아니면 첫 번째를 움직인다. 책상 짝 의자는 책상을 따라간다.
+      const named = items.filter((i) => ROLE_LABELS[i.role] === target[1] && !sitting.has(i));
+      const item = named.find((i) => i.id === selectedId) ?? named[0];
+      if (!item) return "방에서 개별로 움직일 수 있는 가구를 말씀해 주세요.";
       const delta = slide ? Number(slide[3]) * 10 : 0;
       const direction = slide?.[2];
       const moved = rotation
-        ? turned(room, item)
+        ? turnedTo(room, item, item.angle + 90)
         : clampTo(room, {
             ...item,
             x: item.x + (direction === "왼쪽" ? -delta : direction === "오른쪽" ? delta : 0),
@@ -90,10 +173,12 @@ export function PlaceStep({
   return (
     <div className="ic-step">
       <StepHeading title="배치 확인">
-        방 그림에서 가구를 끌어 옮기세요.
+        방 그림에서 가구를 끌어 옮기세요. 가구 앞의 각도 손잡이를 잡고 끌면 아무 각도로나
+        돌아갑니다.
         <span className="ic-hover-only">
           {" "}
-          키보드로는 화살표 5cm, Shift와 함께 누르면 1cm, R은 90도 돌리기입니다.
+          키보드로는 화살표 5cm, Shift와 함께 누르면 1cm 옮깁니다. R은 시계 방향으로 15도, Shift+R은
+          반대로 15도 돌립니다.
         </span>
       </StepHeading>
 
@@ -158,12 +243,21 @@ export function PlaceStep({
               <button
                 type="button"
                 aria-pressed={item.id === selectedId}
-                disabled={item === chair}
-                onClick={() => onSelect(item.id === selectedId ? null : item.id)}
+                disabled={sitting.has(item)}
+                onClick={() => onSelect(item.id)}
               >
-                <RoleIcon role={item.role} />
+                {(() => {
+                  const product = state.picks[item.role];
+                  return product && product.sku === item.sku ? (
+                    <span className="ic-thumb">
+                      <ProductPhoto product={product} compact />
+                    </span>
+                  ) : (
+                    <RoleIcon role={item.role} />
+                  );
+                })()}
                 <strong>{item.label}</strong>
-                <span>{item === chair ? "책상 앞에 함께 움직입니다" : sizeText(item)}</span>
+                <span>{sitting.has(item) ? "책상 앞에 함께 움직입니다" : sizeText(item)}</span>
               </button>
               {item === selected && rect && (
                 <div className="ic-position">
@@ -171,23 +265,30 @@ export function PlaceStep({
                     label="왼쪽 벽에서"
                     value={rect.x}
                     min={0}
-                    max={Math.max(0, room.width - rect.width)}
+                    max={Math.max(0, Math.floor(room.width - rect.width))}
                     onChange={(x) => move({ x })}
                   />
                   <CmField
                     label="위쪽 벽에서"
                     value={rect.y}
                     min={0}
-                    max={Math.max(0, room.depth - rect.depth)}
+                    max={Math.max(0, Math.floor(room.depth - rect.depth))}
                     onChange={(y) => move({ y })}
                   />
-                  <button
-                    type="button"
-                    className="pc-button pc-secondary"
-                    onClick={() => dispatch({ type: "MOVE", item: turned(room, item) })}
-                  >
-                    90도 돌리기
-                  </button>
+                  <Segments
+                    label={`방향: ${FACING[item.role].label}`}
+                    value={isQuarter(item.angle) ? turnOf(item.angle) : -1}
+                    options={facingOptions(item.role)}
+                    onChange={(turn) =>
+                      dispatch({ type: "MOVE", item: turnedTo(room, item, turn * 90) })
+                    }
+                  />
+                  <AngleField
+                    value={item.angle}
+                    onChange={(angle) =>
+                      dispatch({ type: "MOVE", item: turnedTo(room, item, angle) })
+                    }
+                  />
                   <dl>
                     {gapsAround(room, items, item).map((gap) => (
                       <div key={gap.side}>

@@ -106,7 +106,26 @@ describe("voiceReducer", () => {
     expect(state.turnId).toBe(1);
   });
 
-  it("does not submit a finalized segment while the customer is still speaking", () => {
+  // 연속 받아쓰기의 Chrome 은 speechstart 를 세션에 한 번 주고, speechend 는 소리 받기를 마칠 때만
+  // 줍니다(DECISIONS 14절). 그래서 아래 시험들은 speechend 없이 말 끝이 정해지는지 봅니다.
+  it("ends the turn from the finalized text without waiting for Chrome's speech end", () => {
+    let state = listening();
+    state = voiceReducer(state, {
+      type: "activity",
+      recognitionId: state.recognitionId,
+      speaking: true,
+      now: 0,
+    });
+    state = result(state, "", "그래픽카드", 200);
+    expect(state.speechActive).toBe(true);
+    expect(state.silenceAt).toBeNull();
+    state = result(state, "그래픽카드 추천해 주세요", "", 900);
+    expect(state.speechActive).toBe(false);
+    expect(silence(state, 1899).request).toBeNull();
+    expect(silence(state, 1900).request?.text).toBe("그래픽카드 추천해 주세요");
+  });
+
+  it("cancels the wait when the customer keeps talking after a finalized segment", () => {
     let state = listening();
     state = voiceReducer(state, {
       type: "activity",
@@ -115,31 +134,25 @@ describe("voiceReducer", () => {
       now: 0,
     });
     state = result(state, "중간 확정", "", 300);
+    expect(state.silenceAt).toBe(1300);
+    state = result(state, "중간 확정", "다음에", 800);
     expect(state.speechActive).toBe(true);
     expect(state.silenceAt).toBeNull();
     expect(silence(state, 5000).request).toBeNull();
     state = result(state, "중간 확정 다음에 계속 말해요", "", 5100);
-    expect(silence(state, 6100).request).toBeNull();
-    state = voiceReducer(state, {
-      type: "activity",
-      recognitionId: state.recognitionId,
-      speaking: false,
-      now: 6300,
-    });
-    expect(state.speechActive).toBe(false);
-    expect(silence(state, 7299).request).toBeNull();
-    expect(silence(state, 7300).request?.text).toBe("중간 확정 다음에 계속 말해요");
+    expect(silence(state, 6099).request).toBeNull();
+    expect(silence(state, 6100).request?.text).toBe("중간 확정 다음에 계속 말해요");
   });
 
-  it("starts the silence window when recognition ends without a speech-end callback", () => {
-    let state = listening();
+  it("starts the silence window when recognition ends while Chrome still reports sound", () => {
+    let state = result(listening(), "확정된 문장", "", 300);
     state = voiceReducer(state, {
       type: "activity",
       recognitionId: state.recognitionId,
       speaking: true,
-      now: 0,
+      now: 500,
     });
-    state = result(state, "확정된 문장", "", 300);
+    expect(state.silenceAt).toBeNull();
     state = voiceReducer(state, {
       type: "recognition_ended",
       recognitionId: state.recognitionId,

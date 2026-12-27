@@ -10,10 +10,10 @@
   padding: 0;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--accent) 12%, var(--line));
-  border-radius: 24px;
+  border-radius: var(--r-4);
   background: var(--panel);
   color: var(--text);
-  box-shadow: 0 28px 100px color-mix(in srgb, var(--text) 22%, transparent);
+  box-shadow: var(--elev-3);
 }
 
 .pc-consult-window[open] {
@@ -52,7 +52,7 @@
   gap: 7px;
   margin-bottom: 7px;
   color: var(--accent);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 750;
   letter-spacing: 0.04em;
 }
@@ -60,7 +60,7 @@
 .pc-window-eyebrow i {
   width: 7px;
   height: 7px;
-  border-radius: 2px;
+  border-radius: var(--r-1);
   background: currentColor;
 }
 
@@ -94,7 +94,7 @@
   min-height: 36px;
   padding: 7px 10px;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--r-2);
   background: var(--panel);
   color: var(--text);
   font-size: 12px;
@@ -130,7 +130,7 @@
   gap: 16px;
   padding: 24px;
   border: 0;
-  border-radius: 18px;
+  border-radius: var(--r-4);
   background: var(--surface-soft);
 }
 
@@ -140,7 +140,7 @@
   width: 50px;
   height: 56px;
   place-items: center;
-  border-radius: 13px;
+  border-radius: var(--r-3);
   background: var(--panel);
   color: var(--accent);
 }
@@ -157,7 +157,7 @@
 
 .pc-window-placeholder-copy > span {
   color: var(--accent);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 750;
 }
 
@@ -184,7 +184,7 @@
   min-height: 42px;
   padding: 10px 14px;
   border: 1px solid var(--accent);
-  border-radius: 10px;
+  border-radius: var(--r-2);
   background: var(--accent);
   color: white;
   font-size: 13px;
@@ -204,7 +204,7 @@
   .pc-consult-window[data-expanded="true"] {
     width: calc(100vw - 16px);
     height: calc(100dvh - 16px);
-    border-radius: 16px;
+    border-radius: var(--r-3);
   }
 
   .pc-window-header {
@@ -242,7 +242,7 @@
   .pc-window-controls button {
     min-height: 32px;
     padding: 5px 7px;
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .pc-window-controls svg {

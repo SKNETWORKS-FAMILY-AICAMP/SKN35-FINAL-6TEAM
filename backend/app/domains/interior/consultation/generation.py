@@ -177,6 +177,28 @@ question이 조건만 덧붙인 말이면 history의 고객이 풀려던 문제�
 customer_screen에 step이 있으면 현재 설문 상태다. 살 가구와 예산, 실측한 방 크기는 화면에 반영된다. 추천 상품은 판매점 목록과 연결되면 '내 방'의 '상담 추천 가구'에 나타나고 치수가 있으면 방에 미리 보인다. 고객은 직접 상품을 고르거나 대화로 추천 구성 선택을 맡길 수 있다. 견적은 가격과 배치 검증을 통과하면 열린다. 장바구니나 '선택 보기'를 안내하지 않는다."""
 
 
+def window_glare_advice(question):
+    if not (
+        _base_enabled()
+        and re.search(r"창문|창가|창쪽|창\s*옆", question)
+        and re.search(r"모니터|화면|디스플레이", question)
+        and re.search(r"반사|눈부|눈이\s*부|빛이\s*비[치쳐]", question)
+        and not re.search(r"가격|사이즈|구매|견적|추천해|예산|통로|간격", question)
+    ):
+        return None
+    return (
+        "앉았을 때 창문이 왼쪽이나 오른쪽에 오도록 책상을 놓고, "
+        "모니터 화면과 창문이 직각을 이루게 해 보세요. "
+        "그래도 화면에 빛이 비치면 블라인드나 커튼으로 햇빛을 조절하세요.",
+        [
+            {
+                "title": "OSHA · 컴퓨터 작업 환경과 화면 반사",
+                "url": "https://www.osha.gov/etools/computer-workstations/workstation-environment",
+            }
+        ],
+    )
+
+
 def _consultation_focus(question):
     """마지막 발화가 좁힌 주제에만 점검 지침을 보탠다."""
     if re.search(

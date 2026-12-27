@@ -1,14 +1,17 @@
 import { useId, useState, type Dispatch } from "react";
 import { wallLength } from "../arrange";
+import { freeStarts, nearestFree, OPENING_SPACING, openingClashes } from "../openings";
 import { ROOM_MAX, ROOM_MIN } from "../parseNeeds";
 import { RoleIcon } from "../RoleIcon";
-import { canOpen, type ConsultAction, type ConsultState } from "../state";
+import { canOpen, countOf, MAX_COUNT, type ConsultAction, type ConsultState } from "../state";
 import {
   cm,
+  FLOOR_FINISHES,
   ROLE_LABELS,
   ROLES,
   WALL_LABELS,
   WALLS,
+  windowSpan,
   won,
   type Opening,
   type Role,
@@ -17,6 +20,13 @@ import {
 import { CmField, Segments, StepHeading } from "./fields";
 
 const WALL_OPTIONS = WALLS.map((wall) => ({ value: wall, label: WALL_LABELS[wall] }));
+const OPENING_NAMES = { door: "문", window: "창" } as const;
+
+/** 이 문·창과 겹치는 다른 문·창 */
+const clashesWith = (room: ConsultState["room"], opening: Opening) =>
+  openingClashes(room).flatMap(([a, b]) =>
+    a.id === opening.id ? [b] : b.id === opening.id ? [a] : [],
+  );
 const PASSAGES = [500, 600, 700, 800, 900];
 
 /** 이미 있는 가구를 켤 때 처음 채워 두는 크기. 고객이 자기 가구를 재서 바꾼다 */
@@ -45,6 +55,12 @@ function OpeningFields({
     dispatch({ type: "OPENING", id: opening.id, change: value });
   const fromLabel =
     opening.wall === "north" || opening.wall === "south" ? "왼쪽 끝에서" : "위쪽 끝에서";
+  const others = clashesWith(room, opening);
+  const ranges = freeStarts(room, opening).map(([a, b]) =>
+    a === b ? `${cm(a)}cm` : `${cm(a)}~${cm(b)}cm`,
+  );
+  const spot = nearestFree(room, opening, OPENING_SPACING) ?? nearestFree(room, opening);
+  const span = windowSpan(opening, room.height);
   return (
     <div className="ic-opening">
       <Segments
@@ -56,6 +72,7 @@ function OpeningFields({
       <div className="ic-fields">
         <CmField
           label={fromLabel}
+          testId={`${opening.id}-offset`}
           value={opening.offset}
           min={0}
           max={Math.max(0, long - opening.width)}
@@ -70,7 +87,46 @@ function OpeningFields({
             change({ width, clear: door && opening.clear ? width : opening.clear })
           }
         />
+        {!door && (
+          <>
+            <CmField
+              label="창 높이"
+              testId="window-height"
+              value={span.height}
+              min={300}
+              max={room.height}
+              onChange={(height) => change({ height })}
+            />
+            <CmField
+              label="바닥에서 창까지"
+              testId="window-sill"
+              value={span.sill}
+              min={0}
+              max={room.height - 300}
+              onChange={(sill) => change({ sill })}
+            />
+          </>
+        )}
       </div>
+      {others.length > 0 && (
+        <div className="ic-clash">
+          <p className="pc-error">
+            {others.map((other) => OPENING_NAMES[other.kind]).join(", ")}과 겹칩니다.{" "}
+            {ranges.length
+              ? `${fromLabel} ${ranges.join(" 또는 ")}로 적으면 겹치지 않습니다.`
+              : "이 벽에는 겹치지 않게 둘 자리가 없습니다. 다른 벽을 고르거나 폭을 줄여 주세요."}
+          </p>
+          {spot !== null && (
+            <button
+              type="button"
+              className="pc-inline-button"
+              onClick={() => change({ offset: spot })}
+            >
+              가까운 빈 자리로 옮기기
+            </button>
+          )}
+        </div>
+      )}
       {door && (
         <Segments
           label="여는 방식"
@@ -83,6 +139,39 @@ function OpeningFields({
         />
       )}
     </div>
+  );
+}
+
+/** 바닥 마감. 방 그림의 바닥 색만 바꾼다 */
+function FloorField({
+  state,
+  dispatch,
+}: {
+  state: ConsultState;
+  dispatch: Dispatch<ConsultAction>;
+}) {
+  const name = useId();
+  const floor = state.room.floor ?? "oak";
+  return (
+    <fieldset className="ic-segments ic-floors">
+      <legend>바닥</legend>
+      <div>
+        {FLOOR_FINISHES.map((option) => (
+          <label key={option.value}>
+            <input
+              type="radio"
+              name={name}
+              checked={option.value === floor}
+              onChange={() => dispatch({ type: "FLOOR", floor: option.value })}
+            />
+            <span>
+              <i className="ic-swatch" data-floor={option.value} aria-hidden="true" />
+              {option.label}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
@@ -156,16 +245,21 @@ export function RoomStep({
       measured: Boolean(next.width && next.depth),
     });
   };
+  const [windowOpen, setWindowOpen] = useState(true);
   const door = room.openings.find((opening) => opening.id === "door");
   const window = room.openings.find((opening) => opening.id === "window");
+  const windowSize = window && windowSpan(window, room.height);
+  const clash = openingClashes(room)[0];
   // 집에 있는 가구만 넣었으면 고를 것이 없어 바로 배치로 간다.
   const next = state.buy.length || !state.items.length ? "pick" : "place";
-  const ready = canOpen(state, next);
+  const ready = canOpen(state, next) && !clash;
   const reason = !measured
     ? "방의 가로와 세로를 적어 주세요."
-    : !state.buy.length && !state.items.length
-      ? "살 가구를 하나 이상 골라 주세요."
-      : null;
+    : clash
+      ? "문과 창이 겹칩니다. 자리를 바꿔 주세요."
+      : !state.buy.length && !state.items.length
+        ? "살 가구를 하나 이상 골라 주세요."
+        : null;
 
   return (
     <div className="ic-step">
@@ -205,6 +299,7 @@ export function RoomStep({
         <p className="pc-fineprint">
           네모난 방만 그릴 수 있습니다. 기둥이나 튀어나온 벽이 있으면 안쪽 네모 크기로 적어 주세요.
         </p>
+        <FloorField state={state} dispatch={dispatch} />
       </section>
 
       <section className="pc-section" aria-labelledby="ic-openings">
@@ -218,10 +313,16 @@ export function RoomStep({
           </summary>
           {door && <OpeningFields opening={door} state={state} dispatch={dispatch} />}
         </details>
-        <details className="ic-details">
+        <details
+          className="ic-details"
+          open={windowOpen}
+          onToggle={(event) => setWindowOpen(event.currentTarget.open)}
+        >
           <summary>
             <strong>창</strong>
-            {window ? `${WALL_LABELS[window.wall]}, 폭 ${cm(window.width)}cm` : "없음"}
+            {window && windowSize
+              ? `${WALL_LABELS[window.wall]}, 폭 ${cm(window.width)}cm, 높이 ${cm(windowSize.height)}cm`
+              : "없음"}
           </summary>
           {window && <OpeningFields opening={window} state={state} dispatch={dispatch} />}
           <label className="ic-check">
@@ -239,6 +340,13 @@ export function RoomStep({
             창이 있어요
           </label>
         </details>
+        <p className="pc-fineprint">방 그림에서 문이나 창 이름표를 끌면 벽을 따라 옮겨집니다.</p>
+        {clash && (
+          <p className="pc-error" role="alert">
+            {OPENING_NAMES[clash[0].kind]}과 {OPENING_NAMES[clash[1].kind]}이{" "}
+            {WALL_LABELS[clash[0].wall]}에서 겹칩니다. 위에서 문이나 창을 펼쳐 자리를 바꿔 주세요.
+          </p>
+        )}
       </section>
 
       <section className="pc-section" aria-labelledby="ic-roles">
@@ -269,6 +377,15 @@ export function RoomStep({
                     집에 있어요
                   </button>
                 </div>
+                {(buying || own) && (
+                  <Stepper
+                    label={`${ROLE_LABELS[role]} 개수`}
+                    testId={`count-${role}`}
+                    value={countOf(state, role)}
+                    max={MAX_COUNT}
+                    onChange={(count) => dispatch({ type: "COUNT", role, count })}
+                  />
+                )}
                 {own && (
                   <div className="ic-own">
                     {(
@@ -331,6 +448,46 @@ export function RoomStep({
           {next === "pick" ? "가구 고르기" : "배치 보기"}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** 같은 가구를 몇 개 놓는가. 1부터 max 까지 */
+function Stepper({
+  label,
+  value,
+  max,
+  testId,
+  onChange,
+}: {
+  label: string;
+  testId: string;
+  value: number;
+  max: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <div className="ic-count" role="group" aria-label={label}>
+      <span>개수</span>
+      <button
+        type="button"
+        aria-label={`${label} 줄이기`}
+        disabled={value <= 1}
+        onClick={() => onChange(value - 1)}
+      >
+        −
+      </button>
+      <output aria-live="polite" data-testid={testId}>
+        {value}
+      </output>
+      <button
+        type="button"
+        aria-label={`${label} 늘리기`}
+        disabled={value >= max}
+        onClick={() => onChange(value + 1)}
+      >
+        +
+      </button>
     </div>
   );
 }

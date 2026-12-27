@@ -251,13 +251,17 @@ export function CandidateScreen({
                 </p>
               </div>
             )}
-            {!onlyReview && toolbar}
-            {result.passed.length > 0 && (
-              <div className="pc-list-title">
-                <h2>
-                  후보 <span>{result.passed.length}</span>
-                </h2>
+            {result.passed.length > 0 ? (
+              <div className="pc-list-head">
+                <div className="pc-list-title">
+                  <h2>
+                    후보 <span>{result.passed.length}</span>
+                  </h2>
+                </div>
+                {!onlyReview && toolbar}
               </div>
+            ) : (
+              !onlyReview && toolbar
             )}
             {result.passed.length === 0 && result.needsReview.length === 0 && (
               <div className="pc-empty">

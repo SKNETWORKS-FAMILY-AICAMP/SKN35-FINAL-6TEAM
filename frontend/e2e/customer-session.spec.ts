@@ -170,6 +170,8 @@ test.describe("상담 중 고객 세션", () => {
       await signIn(page, store);
       await page.route("**/purchases**", (route) => route.fulfill({ status: 401, json: {} }));
       await page.getByRole("button", { name: "마이페이지" }).click();
+      // 마이페이지는 상담 이력 탭이 먼저 열리므로 구매 내역 탭을 눌러야 구매 요청이 나간다.
+      await page.getByRole("button", { name: "구매 내역" }).click();
       await expect(page.getByRole("form", { name: "개인용 로그인" })).toBeVisible();
     });
   }
@@ -283,12 +285,23 @@ test("PC 고객 가입은 확인된 계정으로 상담을 열고 새로고침 �
   await expect(page.getByText(loginId, { exact: true })).toBeVisible();
   await expect.poll(() => consultationModes).toEqual(["required", "required"]);
   expect(reads).toBeGreaterThan(0);
+
+  let completes = 0;
+  await page.route("**/api/pc-consult/sessions/*/complete", (route) => {
+    completes++;
+    return route.fulfill({ status: 204 });
+  });
+  await page.getByRole("button", { name: "상담 완료", exact: true }).click();
+  await page.getByRole("button", { name: "상담 끝내기" }).click();
+  await page.getByRole("button", { name: "새 상담 시작" }).click();
+  await expect.poll(() => consultationModes).toEqual(["required", "required", "required"]);
+  expect(completes).toBe(1);
   await page.getByRole("button", { name: "로그아웃", exact: true }).click();
   await expect(page.getByRole("form", { name: "개인용 로그인" })).toBeVisible();
   expect(logouts).toBe(1);
 
   await page.getByRole("button", { name: "로그인 없이 PC 상담 시작" }).click();
-  await expect.poll(() => consultationModes).toEqual(["required", "required", "guest"]);
+  await expect.poll(() => consultationModes).toEqual(["required", "required", "required", "guest"]);
 });
 
 test("인테리어 고객은 해당 판매점에 로그인하고 가구 상담을 연다", async ({ page }) => {

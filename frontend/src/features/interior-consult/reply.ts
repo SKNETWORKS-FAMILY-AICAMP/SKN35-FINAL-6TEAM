@@ -148,10 +148,11 @@ export function screenContext(state: ConsultState, suggested: Product[] = []) {
     budget_krw: state.budget,
     owned_mm: state.own,
     wanted: state.buy,
-    selected: quote.lines.map(({ role, product }) => ({
+    selected: quote.lines.map(({ role, product, quantity }) => ({
       role,
       name: product.name.slice(0, 48),
       price_krw: product.price,
+      ...(quantity > 1 ? { quantity } : {}),
       size_mm: [product.width_mm, product.depth_mm, product.height_mm],
     })),
     subtotal_krw: quote.total,

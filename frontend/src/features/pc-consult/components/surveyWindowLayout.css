@@ -86,7 +86,7 @@
   background: var(--surface-soft);
   padding: 20px;
   border: 0;
-  border-radius: 16px;
+  border-radius: var(--r-3);
 }
 .integrated-workspace .pc-consult-window .pc-review-body > .pc-notice {
   margin-top: 16px;
@@ -101,7 +101,7 @@
 .integrated-workspace .pc-consult-window .pc-choice {
   padding: 13px 15px;
   border-color: transparent;
-  border-radius: 12px;
+  border-radius: var(--r-3);
   background: var(--surface-soft);
 }
 .integrated-workspace .pc-consult-window .pc-choice:has(input:checked) {
@@ -112,7 +112,7 @@
 .integrated-workspace .pc-consult-window .pc-budget-input input {
   border-color: transparent;
   background: var(--surface-soft);
-  border-radius: 12px;
+  border-radius: var(--r-3);
   padding-block: 12px;
 }
 .integrated-workspace .pc-consult-window .pc-field input:focus,
@@ -121,7 +121,7 @@
   border-color: var(--accent);
 }
 .integrated-workspace .pc-consult-window .pc-owned {
-  border-radius: 12px;
+  border-radius: var(--r-3);
 }
 .integrated-workspace .pc-consult-window .pc-owned[open] {
   border-color: color-mix(in srgb, var(--accent) 40%, var(--line));

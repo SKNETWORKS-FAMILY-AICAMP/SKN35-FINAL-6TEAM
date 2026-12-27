@@ -21,6 +21,7 @@ import {
   type EndpointPolicy,
 } from "./endpointPolicy";
 import { createMicActivityDetector, type ActivityDetector } from "./micActivity";
+import { createLevelMeter, createMicLevelStore } from "./micLevel";
 import { speakable, splitSentences } from "./sentenceSplitter";
 import { createServerSpeech } from "./serverSpeech";
 import {
@@ -406,6 +407,10 @@ export function useVoiceConsultation({
   const talking = useRef<Transcriber | null>(null);
   /** 마이크를 켠 뒤 소리를 받기 시작했는지. 그 전까지 화면에 '연결 중'을 보입니다. */
   const [micReady, setMicReady] = useState(false);
+  /** 듣는 중 표시판의 소리 크기 단계(0~4). 이 값을 쓰는 작은 부품만 다시 그립니다. */
+  const [micLevel] = useState(createMicLevelStore);
+  /** 표시판이 실제 소리 크기를 받는지. 한 번 받으면 켜 두고, 마이크를 열지 못하면 끕니다(그때는 정해진 움직임). */
+  const [metering, setMetering] = useState(false);
   /** 지금 읽기에서 실제로 소리가 난 종류. 답 소리가 나기 전에는 화면에 '답변 준비 중'으로 보입니다. */
   const [audibleKind, setAudibleKind] = useState<SpeakingKind | null>(null);
   /** 상담 서버로 넘긴 마지막 턴. 그 전까지 음성 턴은 '질문 이해 중'입니다. */
@@ -915,6 +920,36 @@ export function useVoiceConsultation({
       stopRecognition.current = noop;
     };
   }, [adapter, dispatch, eotB, listening, state.recognitionId, markSpeechStart]);
+
+  // 받아쓰기로 듣는 동안(답을 기다리며 듣기 포함) 표시판이 실제 소리 크기로 움직입니다.
+  // 받아쓰기가 소리를 받기 시작한 뒤(micReady)에 열어, 마이크 권한을 묻는 사이에 따로 열지 않습니다.
+  // 답을 읽는 동안에는 닫습니다. 그때 표시판은 읽기 움직임을 보입니다.
+  // 누르고 말하기는 녹음이 이미 마이크를 열고 있어, 설정이 다른 스트림을 같은 장치에 하나 더 열지 않습니다.
+  const metered = listening && micReady;
+  useEffect(() => {
+    if (!metered || !detector.meter) return;
+    const meter = createLevelMeter();
+    let receiving = false;
+    let closed = false;
+    const close = detector.meter(
+      (at, db) => {
+        if (closed) return;
+        if (!receiving) {
+          receiving = true;
+          setMetering(true);
+        }
+        micLevel.set(meter.push(at, db));
+      },
+      () => {
+        if (!closed) setMetering(false);
+      },
+    );
+    return () => {
+      closed = true;
+      close();
+      micLevel.set(0);
+    };
+  }, [detector, metered, micLevel]);
 
   useEffect(() => {
     if (!listening || state.silenceAt === null) return;
@@ -1706,6 +1741,14 @@ export function useVoiceConsultation({
     talkStarting,
     /** 마이크를 켠 뒤 아직 소리를 받기 전이면 true(화면의 '연결 중'). 듣기를 다시 시작할 때는 다시 띄우지 않습니다. */
     connecting: listening && !micReady,
+    /** 듣는 중 표시판의 소리 크기 단계 저장소(0~4). 듣지 않을 때는 0입니다. */
+    micLevel,
+    /** 표시판이 실제 소리 크기를 받는지. false 면 표시판은 정해진 움직임을 보입니다. */
+    metering: metered && metering,
+    /** 이 브라우저에서 표시판 소리 크기를 재는지(휴대폰은 재지 않음). 음성 처리 안내에 씁니다. */
+    meterSupported: detector.meter !== undefined,
+    /** 받아쓰기가 지금 실제로 고객 말을 받는지. 설계 수정이나 화면 명령이 도는 동안, 누르고 말하기 중에는 false 입니다. */
+    listeningNow: listening,
     /** 지금 읽는 답의 소리가 나기 시작했는지. 그 전에는 '답변 준비 중'입니다. */
     audible:
       state.phase === "speaking" && state.speakingKind === "content" && audibleKind === "content",

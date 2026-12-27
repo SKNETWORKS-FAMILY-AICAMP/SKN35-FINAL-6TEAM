@@ -11,7 +11,7 @@ _GPU = re.compile(r"gpu|그래픽\s*카드|글카", re.I)
 _TOTAL = re.compile(r"(?:총|전체|본체)\s*예산|예산\s*전체|총액|합계")
 _TARGET = re.compile(
     rf"(?P<gpu>{_GPU.pattern})|(?P<total>{_TOTAL.pattern})|"
-    r"cpu|프로세서|메인보드|램|메모리|ssd|파워|케이스|쿨러|모니터|저장장치",
+    r"(?P<cpu>cpu|프로세서)|메인보드|(?<!프로그)램|메모리|ssd|파워|케이스|쿨러|모니터|저장장치",
     re.I,
 )
 _MONEY = re.compile(
@@ -41,7 +41,7 @@ def hypothetical(text: str, *, include_negative=True) -> bool:
     return bool(_ASSUMPTION.search(text) or negative.search(text))
 
 
-def _amounts(text, implicit_gpu=False, *, implicit_total=False):
+def _amounts(text, implicit_gpu=False, *, implicit_total=False, include_cpu=False):
     # Bind each amount to its own part, even in "총예산 150만, GPU 50만, CPU 30만".
     start = 0
     for match in _MONEY.finditer(text):
@@ -58,7 +58,7 @@ def _amounts(text, implicit_gpu=False, *, implicit_total=False):
             )
         )
         start = match.end()
-        if match["negative"]:
+        if match["negative"] or (target == "cpu" and not include_cpu):
             continue
         if spoken := match["spoken"]:
             digits = "".join(spoken.split())
@@ -162,6 +162,97 @@ def gpu_amounts(question, awaiting):
     return values
 
 
+def budget_question(question, total, history, *, has_selection):
+    """새 부품 배정액은 전체 예산에서 빼고, 기존 견적의 교체는 차액만 반영한다."""
+    text = "".join(question.split())
+    balance = re.search(r"다른부품|나머[지진]|남[아는았나을지죠게]|잔액|초과|부족", text)
+    if not balance and not re.search(r"얼마|한도|최대", text):
+        return None
+    if _NEGATIVE.search(text) or re.search(
+        r"추천|골라|후보|비교|확정|취소|재설계|할인|배송|결제|구매했|추가|시세|성능|"
+        r"더(?:쓰|쓴|주|들|올|배정)|(?:교체해|바꿔|올려|변경해)(?:줘|주세요)|"
+        r"(?:원|만)[이가]?남았|나눠|할부|[~～]|\d+개",
+        text,
+    ):
+        return None
+    roles = [m.lastgroup for m in _TARGET.finditer(question) if m.lastgroup != "total"]
+    if not roles or None in roles or len(roles) != len(set(roles)):
+        return None
+    money = list(_MONEY.finditer(question))
+    amounts = list(_amounts(question, implicit_total=True, include_cpu=True))
+    values = dict(amounts)
+    if len(money) != len(amounts) or len(values) != len(amounts):
+        return None
+    change = re.search(r"교체|바꾸|바꿔|상향|업그레이드", text)
+    alternatives = re.search(r"또는|혹은|(?:GPU|CPU|카드|프로세서)(?:나|든)", text, re.I)
+    if change and has_selection:
+        if "total" in values:
+            return None
+        if len(roles) > 1 and not (alternatives or re.search(r"각각|따로", text)):
+            return None
+        if not values and not re.search(r"한도|최대|얼마까지", text):
+            return None
+        if values and (len(roles) != 1 or set(values) != set(roles)):
+            return None
+        return {role: values.get(role) for role in roles}
+    explicit = values.pop("total", None)
+    if not balance or set(values) != set(roles):
+        return None
+    if alternatives or (change and not ("예산" in text and hypothetical(question))):
+        return None
+    if has_selection and not re.search(r"다른부품|나머지부품", text):
+        return None
+    if explicit:
+        prefix = question[: money[0].start()] if amounts[0][0] == "total" else question
+        if not re.search(r"총|본체|예산|전체", prefix) or re.search(r"남은|잔여|잔액", prefix):
+            return None
+    total = explicit or total or budget_plan(question, history, None).get("total_krw")
+    if not total:
+        return "나머지 부품 예산을 계산하려면 본체 전체 예산을 알려 주세요."
+    allocation = ", ".join(
+        f"{'그래픽카드' if k == 'gpu' else 'CPU'}에 {v:,}원" for k, v in values.items()
+    )
+    gap = total - sum(values.values())
+    return f"본체 예산 {total:,}원에서 {allocation}을 배정하면 " + (
+        f"다른 부품에 쓸 수 있는 금액은 {gap:,}원입니다."
+        if gap >= 0
+        else f"예산을 {-gap:,}원 초과해요."
+    )
+
+
+def replacement_answer(request, items, budget, gpu_limit):
+    prices = {i["category"]: i["unit_price"] for i in items if i["category"] in request}
+    gap = budget - sum(i["unit_price"] * i["quantity"] for i in items)
+    lines = []
+    for role, new in request.items():
+        label = LABELS[role]
+        if role not in prices:
+            lines.append(f"견적에 교체할 {label} 구매 금액이 없어요.")
+            continue
+        old = prices[role]
+        limit = old + gap
+        if role == "gpu" and gpu_limit:
+            limit = min(limit, gpu_limit)
+        if new is None:
+            lines.append(
+                f"{label} 교체 한도는 {limit:,}원입니다."
+                if limit >= 0
+                else f"{label}을 빼도 예산이 {-limit:,}원 부족해요."
+            )
+            continue
+        delta = new - old
+        left = gap - delta
+        lines.append(
+            f"기존 {label} {old:,}원 대신 {new:,}원 제품을 고르면 "
+            + (f"{delta:,}원이 추가돼요. " if delta >= 0 else f"{-delta:,}원이 절약돼요. ")
+            + f"교체 후 합계는 {budget - left:,}원이고 "
+            + (f"{left:,}원이 남아요." if left >= 0 else f"{-left:,}원이 부족해요.")
+        )
+        if role == "gpu" and gpu_limit and new > gpu_limit:
+            lines.append(f"그래픽카드 한도 {gpu_limit:,}원을 넘어가요.")
+    return ("한 부품씩 따로 교체할 때 기준이에요. " if len(request) > 1 else "") + " ".join(lines)
+
+
 def budget_plan(question, history, total, *, note=""):
     """Reconstruct spoken allowances from user turns, never from generated prices."""
     confirmed = scenario = first = None
@@ -170,7 +261,8 @@ def budget_plan(question, history, total, *, note=""):
     turns = [m.get("content", m.get("text", "")) for m in history if m.get("role") == "user"]
     # The first survey can go straight to /plan without a chat turn. Newer chat changes win.
     initial = [line for line in note.splitlines() if _GPU_ALLOWANCE.search(line)]
-    for text in [*initial, *turns, question]:
+    turns = [*initial, *turns, question]
+    for index, text in enumerate(turns):
         scenario_turn = bool(_ASSUMPTION.search(text))
         implicit = follow_up and (scenario_turn or bool(re.search(r"확정|변경|바꿔", text)))
         amounts = list(_amounts(text, implicit))
@@ -180,6 +272,10 @@ def budget_plan(question, history, total, *, note=""):
             continue
         if scenario_turn:
             scenario = gpu[0] if len(gpu) == 1 else None
+            # 같은 질문에 적힌 전체 한도는 이번 가정 계산에만 쓴다.
+            totals = [n for part, n in amounts if part == "total"]
+            if index == len(turns) - 1 and scenario and len(totals) == 1 and not total:
+                total = totals[0]
             continue
         if withdrawn_amount(text, "gpu") and not gpu:
             confirmed = scenario = None
@@ -204,7 +300,7 @@ def budget_plan(question, history, total, *, note=""):
             plan["initial_gpu_krw"] = first
     if scenario is not None:
         plan["hypothetical_gpu_krw"] = scenario
-    if total and (plan or _GPU.search(question)):
+    if total and (plan or _GPU.search(question) or re.search(r"cpu|프로세서", question, re.I)):
         plan["total_krw"] = total
         current = scenario if hypothetical(question) else confirmed
         if current:
@@ -255,8 +351,9 @@ def only_progress(question: str) -> bool:
     """견적 조회 한 가지에만 즉답한다. 가정·부품 변경·복합 요청은 상담으로 보낸다."""
     return bool(
         re.fullmatch(
-            r"(?:지금까지|지금|현재|이번)?(?:선택한부품|고른부품|이구성|이견적)?"
+            r"(?:지금까지|지금|현재|이번)?(?:선택한부품|고른부품|이구성|이?견적)?"
             r"(?:(?:견적(?:금액)?|총액|합계|소계|총금액|잔액|남은예산|잔여예산|예산잔액)"
+            r"(?:(?:와|과|랑|하고|및)(?:잔액|남은예산|잔여예산|예산잔액))?"
             r"[이가은는을를]?(?:총?얼마(?:야|예요|에요|인가요|죠|인지알려줘)?|알려줘|알려주세요|보여줘)"
             r"|(?:예산[이가은는]?)?얼마나?남(?:았어|았나요|았어요|았지|았죠|았을까|아))"
             r"[?？!.]*",

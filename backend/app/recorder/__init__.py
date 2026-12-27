@@ -69,7 +69,7 @@ def attach_customer(
     )
 
     def record(operation, build):
-        if operation in {"session", "messages", "requirements"}:
+        if operation in {"session", "messages", "requirements", "close"}:
             Writer.write_customer_record(operation, log.company_id, log.id, build())
             return True
         if writer:

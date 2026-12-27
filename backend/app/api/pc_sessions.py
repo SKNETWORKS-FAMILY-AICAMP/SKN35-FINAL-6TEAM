@@ -34,6 +34,7 @@ class GuestSession:
     draft: QuoteOut | None = None
     draft_input: QuoteIn | None = None
     approval_run_id: str | None = None
+    closed: bool = False
     messages: list[MessageOut] = field(default_factory=list)
     design: dict = field(default_factory=dict)
     assessments: dict = field(default_factory=dict)

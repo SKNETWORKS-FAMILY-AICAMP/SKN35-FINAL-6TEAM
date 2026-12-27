@@ -7,6 +7,11 @@ from http.client import HTTPException, HTTPSConnection
 from app.consultation import llm
 from app.recorder.privacy import mask_tree
 
+# EC2의 300초 제한 안에 같은 상담 턴의 후속 호출 시간도 남긴다.
+WAIT_MS = 260_000
+EXECUTION_MS = 180_000
+MARGIN_MS = 10_000
+
 
 def infer(target, payload, *, limit):
     settings = llm.settings()
@@ -30,18 +35,22 @@ def infer(target, payload, *, limit):
     body = json.dumps(
         {
             "input": {"target": target, "payload": mask_tree(payload)},
-            "policy": {"executionTimeout": 180000, "ttl": 240000},
+            # TTL은 제출 시점부터 흐른다. 대기 끝에 시작해도 실행과 결과 전송을 보장할 여유를 둔다.
+            "policy": {
+                "executionTimeout": EXECUTION_MS,
+                "ttl": WAIT_MS + EXECUTION_MS + MARGIN_MS,
+            },
         },
         ensure_ascii=False,
     ).encode()
     if len(body) > 512_000:
         raise llm.ModelError("상담 내용을 줄여 다시 시도해 주세요.")
     # A timed-out submission can still be billed. Never resubmit or follow a redirect.
-    conn = HTTPSConnection("api.runpod.ai", timeout=245)
+    conn = HTTPSConnection("api.runpod.ai", timeout=(WAIT_MS + MARGIN_MS) / 1000)
     try:
         conn.request(
             "POST",
-            f"/v2/{endpoint}/runsync?wait=235000",
+            f"/v2/{endpoint}/runsync?wait={WAIT_MS}",
             body,
             {"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         )

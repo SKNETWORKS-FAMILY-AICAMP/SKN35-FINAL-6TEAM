@@ -5,7 +5,68 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import pause_endpoint
 import worker
+
+
+class PauseTests(unittest.TestCase):
+    def setUp(self):
+        self.request = self.enterContext(patch.object(pause_endpoint, "request"))
+        self.sleep = self.enterContext(patch.object(pause_endpoint.time, "sleep"))
+        self.config = json.loads(
+            Path(__file__).with_name("endpoint.example.json").read_bytes()
+        )
+        self.config["id"] = "fixture"
+        self.health = {
+            "jobs": {"inQueue": 0, "inProgress": 0, "completed": 0},
+            "workers": {"running": 0, "initializing": 0, "unhealthy": 0},
+        }
+        self.workers = {
+            "summary": {**self.health["workers"], "total": 1},
+            "workers": [{"status": "IDLE", "isStale": False}],
+        }
+        self.reads = [self.config, self.health, self.workers, self.health, self.workers]
+
+    def test_only_explicit_pause_after_two_idle_checks_changes_the_limit(self):
+        self.request.side_effect = self.reads
+        pause_endpoint.pause_endpoint("fixture-key", "fixture")
+        self.sleep.assert_called_once_with(5)
+        self.assertTrue(all(len(c.args) == 3 for c in self.request.call_args_list))
+        self.request.side_effect = [
+            *self.reads,
+            {"id": "fixture", "workers": {"max": 0}},
+        ]
+        pause_endpoint.pause_endpoint("fixture-key", "fixture", pause=True)
+        self.request.assert_called_with(
+            "fixture-key",
+            "api.runpod.io",
+            "/v2/serverless/fixture",
+            {"workers": {"max": 0}},
+        )
+
+    def test_no_pause_if_job_appears_or_worker_has_not_stopped(self):
+        for field in ("inQueue", "inProgress"):
+            busy = dict(self.health, jobs={**self.health["jobs"], field: 1})
+            self.request.side_effect = [*self.reads[:3], busy]
+            with self.assertRaises(ValueError):
+                pause_endpoint.pause_endpoint("fixture-key", "fixture", pause=True)
+        finished = dict(self.health, jobs={**self.health["jobs"], "completed": 1})
+        self.request.side_effect = [*self.reads[:3], finished, self.workers]
+        with self.assertRaises(ValueError):
+            pause_endpoint.pause_endpoint("fixture-key", "fixture", pause=True)
+        for status, stale in (
+            ("RUNNING", False),
+            ("INITIALIZING", False),
+            ("IDLE", True),
+        ):
+            busy = dict(self.workers, workers=[{"status": status, "isStale": stale}])
+            self.request.side_effect = [*self.reads[:4], busy]
+            with self.assertRaises(ValueError):
+                pause_endpoint.pause_endpoint("fixture-key", "fixture", pause=True)
+        self.request.side_effect = [dict(self.config, name="other")]
+        with self.assertRaises(ValueError):
+            pause_endpoint.pause_endpoint("fixture-key", "fixture", pause=True)
+        self.assertTrue(all(len(c.args) == 3 for c in self.request.call_args_list))
 
 
 class WorkerTests(unittest.TestCase):

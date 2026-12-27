@@ -2,24 +2,31 @@
 import {
   autoArrange,
   clampTo,
+  copyNumber,
   DEFAULT_RULES,
   evaluate,
+  inspect,
   findSpot,
   wallLength,
   type ArrangeRules,
   type Verdict,
 } from "./arrange";
+import { placeOpening, separateOpenings, settleOpening } from "./openings";
 import { ROOM_MAX, ROOM_MIN, type Needs } from "./parseNeeds";
 import type { Answer, SourceNote } from "./data/source";
 import {
   ROLE_LABELS,
   ROLES,
+  type FloorFinish,
   type Opening,
   type Placement,
   type Product,
   type Role,
   type Room,
   type Size,
+  WINDOW_HEIGHT,
+  WINDOW_SILL,
+  windowSpan,
 } from "./types";
 
 export const STEPS = ["room", "pick", "place", "quote"] as const;
@@ -42,6 +49,8 @@ export interface ConsultState {
   buy: Role[];
   /** 이미 있는 가구의 크기 */
   own: Partial<Record<Role, Partial<Size>>>;
+  /** 같은 상품을 몇 개 놓는가. 없으면 1 */
+  count: Partial<Record<Role, number>>;
   recommendedSources: SourceNote[] | null;
   budget: number | null;
   rules: ArrangeRules;
@@ -58,7 +67,16 @@ export const EXAMPLE_ROOM: Room = {
   height: 2300,
   openings: [
     { id: "door", kind: "door", wall: "south", offset: 150, width: 800, clear: 800 },
-    { id: "window", kind: "window", wall: "north", offset: 850, width: 1300, clear: 0 },
+    {
+      id: "window",
+      kind: "window",
+      wall: "north",
+      offset: 850,
+      width: 1300,
+      clear: 0,
+      height: WINDOW_HEIGHT,
+      sill: WINDOW_SILL,
+    },
   ],
 };
 
@@ -86,6 +104,7 @@ export const initialState = (): ConsultState => ({
   measured: false,
   buy: [],
   own: {},
+  count: {},
   recommendedSources: null,
   budget: null,
   rules: DEFAULT_RULES,
@@ -99,8 +118,10 @@ export type ConsultAction =
   | { type: "GO"; step: Step }
   | { type: "ROOM"; size: Partial<Size>; measured?: boolean }
   | { type: "OPENING"; id: string; change: Partial<Opening> | null }
+  | { type: "FLOOR"; floor: FloorFinish }
   | { type: "BUY"; role: Role; on: boolean }
   | { type: "OWN"; role: Role; size: Partial<Size> | null }
+  | { type: "COUNT"; role: Role; count: number }
   | { type: "ANSWER"; answer: Answer; previous: Answer["memory"] | null; sent: ConsultState }
   | { type: "BUDGET"; budget: number | null }
   | { type: "RULES"; change: Partial<ArrangeRules> }
@@ -128,7 +149,7 @@ export function productPlacement(product: Product): Placement | null {
     height: height!,
     x: 0,
     y: 0,
-    turn: 0,
+    angle: 0,
     sku: product.sku,
     color: product.color,
     productType: product.product_type,
@@ -143,19 +164,48 @@ function ownPlacement(role: Role, size: Size): Placement {
     label: `${ROLE_LABELS[role]}(있는 것)`,
     x: 0,
     y: 0,
-    turn: 0,
+    angle: 0,
     sku: null,
     color: "oak",
     productType: null,
   };
 }
 
-/** 같은 종류가 있으면 그 자리에, 없으면 빈 자리를 찾아 놓는다. 빈 자리가 없으면 방 가운데. */
+/** 한 종류에 놓을 수 있는 개수 */
+export const MAX_COUNT = 4;
+
+export const countOf = (state: Pick<ConsultState, "count">, role: Role) => state.count[role] ?? 1;
+
+/** k번째 사본. 첫 개는 id 가 종류 이름 그대로이고, 그다음은 "chair-2" · "의자 2" */
+function copyOf(base: Placement, k: number): Placement {
+  return k === 1 ? base : { ...base, id: `${base.role}-${k}`, label: `${base.label} ${k}` };
+}
+
+/**
+ * 한 종류를 n개 놓는다. 넘치는 번호는 뺀다.
+ * keep 이면 이미 있는 사본은 그대로 두고 새 번호만 빈 자리에 놓는다(개수만 바꿀 때).
+ */
+function placeCopies(
+  state: ConsultState,
+  base: Placement,
+  n: number,
+  { keep = false } = {},
+): Placement[] {
+  let items = state.items.filter((other) => other.role !== base.role || copyNumber(other.id) <= n);
+  for (let k = 1; k <= n; k++) {
+    const copy = copyOf(base, k);
+    if (keep && items.some((other) => other.id === copy.id)) continue;
+    items = place({ ...state, items }, copy);
+  }
+  return items;
+}
+
+/** 같은 가구(id)가 있으면 그 자리에, 없으면 빈 자리를 찾아 놓는다. 빈 자리가 없으면 방 가운데. */
 export function place(state: ConsultState, item: Placement): Placement[] {
-  const before = state.items.find((other) => other.role === item.role);
-  const others = state.items.filter((other) => other.role !== item.role);
+  const before = state.items.find((other) => other.id === item.id);
+  const others = state.items.filter((other) => other.id !== item.id);
   if (before) {
-    const kept = clampTo(state.room, { ...item, x: before.x, y: before.y, turn: before.turn });
+    const kept = clampTo(state.room, { ...item, x: before.x, y: before.y, angle: before.angle });
     if (!evaluate(state.room, [...others, kept], state.rules).blocked)
       return state.items.map((other) => (other === before ? kept : other));
   }
@@ -166,20 +216,42 @@ export function place(state: ConsultState, item: Placement): Placement[] {
       x: (state.room.width - item.width) / 2,
       y: (state.room.depth - item.depth) / 2,
     });
-  const next = [...others, found];
+  // 순서는 지킨다. 사본 번호와 목록 순서가 어긋나지 않게.
+  const next = before
+    ? state.items.map((other) => (other === before ? found : other))
+    : [...others, found];
   // 다른 가구를 옮기면 걸리지 않게 놓을 수 있으면 그렇게 한다. 고객이 자리를 잡은 뒤에는 하지 않는다.
   if (!before && evaluate(state.room, next, state.rules).blocked)
     return autoArrange(state.room, next, state.rules, { nodes: 3000, checks: 30 }) ?? next;
   return next;
 }
 
-function withRoom(state: ConsultState, room: Room): ConsultState {
+/** 창 높이를 바꾸면 바닥에서 창까지를, 그 반대면 창 높이를 줄여 천장 안에 맞춘다 */
+function fitWindow(opening: Opening, change: Partial<Opening>, ceiling: number): Opening {
+  if (opening.kind !== "window") return opening;
+  let { height = WINDOW_HEIGHT, sill = WINDOW_SILL } = opening;
+  if (change.height !== undefined) sill = Math.max(0, Math.min(sill, ceiling - height));
+  else if (change.sill !== undefined) height = Math.min(height, ceiling - sill);
+  return { ...opening, height, sill };
+}
+
+/** tidy 는 문·창을 비켜 놓는 방법. 고객이 위치를 적는 중에는 옮기지 않는다 */
+function withRoom(
+  state: ConsultState,
+  room: Room,
+  tidy: (room: Room) => Room = (same) => same,
+): ConsultState {
   const openings = room.openings.map((opening) => {
     const long = wallLength(opening.wall, room);
     const width = Math.min(opening.width, long);
-    return { ...opening, width, offset: Math.min(Math.max(0, opening.offset), long - width) };
+    const fitted = {
+      ...opening,
+      width,
+      offset: Math.min(Math.max(0, opening.offset), long - width),
+    };
+    return opening.kind === "window" ? { ...fitted, ...windowSpan(opening, room.height) } : fitted;
   });
-  const next = { ...room, openings };
+  const next = tidy({ ...room, openings });
   return {
     ...state,
     room: next,
@@ -198,7 +270,7 @@ export function reducer(state: ConsultState, action: ConsultAction): ConsultStat
       return canOpen(state, action.step) ? { ...state, step: action.step } : state;
     case "ROOM":
       return reopened({
-        ...withRoom(state, { ...state.room, ...action.size }),
+        ...withRoom(state, { ...state.room, ...action.size }, separateOpenings),
         recommendedSources:
           (action.size.width !== undefined && action.size.width !== state.room.width) ||
           (action.size.depth !== undefined && action.size.depth !== state.room.depth) ||
@@ -209,13 +281,17 @@ export function reducer(state: ConsultState, action: ConsultAction): ConsultStat
       });
     case "OPENING": {
       const { openings } = state.room;
-      const exists = openings.some((opening) => opening.id === action.id);
+      const before = openings.find((opening) => opening.id === action.id);
+      const exists = Boolean(before);
+      const change = action.change;
       const next =
-        action.change === null
+        change === null
           ? openings.filter((opening) => opening.id !== action.id)
           : exists
             ? openings.map((opening) =>
-                opening.id === action.id ? { ...opening, ...action.change } : opening,
+                opening.id === action.id
+                  ? fitWindow({ ...opening, ...change }, change, state.room.height)
+                  : opening,
               )
             : [
                 ...openings,
@@ -224,19 +300,31 @@ export function reducer(state: ConsultState, action: ConsultAction): ConsultStat
                   ...action.change,
                 },
               ];
-      return reopened(withRoom(state, { ...state.room, openings: next }));
+      // 새로 달거나 벽을 바꾸면 원래 위치 값이 그 벽에서는 뜻이 없으니, 겹치면 빈 자리로 옮긴다.
+      const tidy = !before
+        ? (room: Room) => placeOpening(room, action.id)
+        : action.change?.wall && action.change.wall !== before.wall
+          ? (room: Room) => settleOpening(room, action.id)
+          : undefined;
+      return reopened(withRoom(state, { ...state.room, openings: next }, tidy));
     }
+    case "FLOOR":
+      // 바닥색은 배치와 견적을 바꾸지 않으니 확정을 풀지 않는다.
+      return { ...state, room: { ...state.room, floor: action.floor } };
     case "BUY": {
       const { role, on } = action;
       if (on === state.buy.includes(role)) return state;
       const own = { ...state.own };
       const picks = { ...state.picks };
+      const count = { ...state.count };
       delete own[role];
       delete picks[role];
+      if (!on) delete count[role];
       return reopened({
         ...state,
         own,
         picks,
+        count,
         recommendedSources: [],
         buy: on
           ? ROLES.filter((item) => item === role || state.buy.includes(item))
@@ -258,18 +346,38 @@ export function reducer(state: ConsultState, action: ConsultAction): ConsultStat
         buy: state.buy.filter((item) => item !== role),
         beforeAuto: null,
       };
-      if (!size?.width || !size.depth || !size.height)
-        return reopened({ ...base, items: state.items.filter((item) => item.role !== role) });
+      // 크기를 다 적기 전에는 방에 놓지 않는다. 개수는 '집에 있어요'를 풀 때만 지운다.
+      if (!size?.width || !size.depth || !size.height) {
+        const count = { ...state.count };
+        if (!size) delete count[role];
+        return reopened({
+          ...base,
+          count,
+          items: state.items.filter((item) => item.role !== role),
+        });
+      }
+      const full = { width: size.width, depth: size.depth, height: size.height };
       return reopened({
         ...base,
-        items: place(
-          state,
-          ownPlacement(role, {
-            width: size.width,
-            depth: size.depth,
-            height: size.height,
-          }),
-        ),
+        items: placeCopies(state, ownPlacement(role, full), countOf(state, role)),
+      });
+    }
+    case "COUNT": {
+      const { role } = action;
+      const count = Math.min(MAX_COUNT, Math.max(1, Math.round(action.count)));
+      if (count === countOf(state, role)) return state;
+      const next = { ...state, count: { ...state.count, [role]: count } };
+      const product = state.picks[role];
+      const own = state.own[role];
+      const base = product
+        ? productPlacement(product)
+        : own?.width && own.depth && own.height
+          ? ownPlacement(role, { width: own.width, depth: own.depth, height: own.height })
+          : null;
+      return reopened({
+        ...next,
+        items: base ? placeCopies(next, base, count, { keep: true }) : state.items,
+        beforeAuto: null,
       });
     }
     case "ANSWER": {
@@ -338,7 +446,9 @@ export function reducer(state: ConsultState, action: ConsultAction): ConsultStat
         ...state,
         buy: ROLES.filter((other) => other === role || state.buy.includes(other)),
         picks: { ...state.picks, [role]: action.product },
-        items: item ? place(state, item) : state.items.filter((other) => other.role !== role),
+        items: item
+          ? placeCopies(state, item, countOf(state, role))
+          : state.items.filter((other) => other.role !== role),
         beforeAuto: null,
       });
     }
@@ -412,14 +522,15 @@ export function canOpen(state: ConsultState, step: Step): boolean {
 export interface QuoteLine {
   role: Role;
   product: Product;
+  quantity: number;
 }
 
 export function quoteOf(state: ConsultState) {
   const lines: QuoteLine[] = state.buy.flatMap((role) => {
     const product = state.picks[role];
-    return product ? [{ role, product }] : [];
+    return product ? [{ role, product, quantity: countOf(state, role) }] : [];
   });
-  const total = lines.reduce((sum, line) => sum + line.product.price, 0);
+  const total = lines.reduce((sum, line) => sum + line.product.price * line.quantity, 0);
   return {
     lines,
     total,
@@ -442,7 +553,7 @@ export function recommendedQuote(
     const products = shelves[index].filter(
       (p) =>
         p.role === role &&
-        (p.stock ?? 0) > 0 &&
+        (p.stock ?? 0) >= countOf(state, role) &&
         p.price > 0 &&
         productPlacement(p) &&
         p.source_url &&
@@ -474,7 +585,7 @@ export function recommendedQuote(
 }
 
 export function judge(state: ConsultState): Verdict {
-  return evaluate(state.room, state.items, state.rules);
+  return inspect(state.room, state.items, state.rules);
 }
 
 /* ── 새로고침해도 남게 ─────────────────────────────────────────────── */
@@ -496,14 +607,42 @@ export function loadDraft(owner: string): ConsultState | null {
       state: ConsultState;
     } | null;
     if (saved?.owner !== owner || !STEPS.includes(saved.state.step)) return null;
-    return {
+    return migrate({
       ...initialState(),
       ...saved.state,
       confirmedAt: saved.state.quoteId ? saved.state.confirmedAt : null,
-    };
+    });
   } catch {
     return null;
   }
+}
+
+/** 예전 초안: 가구는 90도 횟수(turn)로, 창은 높이 없이, 개수 없이 저장했다 */
+export function migrate(state: ConsultState): ConsultState {
+  const upgrade = (item: Placement) => {
+    const old = item as Placement & { turn?: number };
+    if (typeof old.angle === "number") return item;
+    const { turn, ...rest } = old;
+    return { ...rest, angle: ((turn ?? 0) % 4) * 90 };
+  };
+  return {
+    ...state,
+    count: state.count ?? {},
+    room: {
+      ...state.room,
+      openings: state.room.openings.map((opening) =>
+        opening.kind === "window"
+          ? {
+              ...opening,
+              height: opening.height ?? WINDOW_HEIGHT,
+              sill: opening.sill ?? WINDOW_SILL,
+            }
+          : opening,
+      ),
+    },
+    items: state.items.map(upgrade),
+    beforeAuto: state.beforeAuto?.map(upgrade) ?? null,
+  };
 }
 
 export function clearDraft() {
