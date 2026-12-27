@@ -1,0 +1,321 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * QA 기능 테스트 시트의 음성 항목 가운데 '배포 사이트에서 확인 불가'로 남은 것을 시트의 재현 순서대로 돌립니다.
+ * 제목 앞 번호가 시트의 번호입니다. PC 와 가구 상담 화면은 그대로 쓰고, 상담 서버의 답과 브라우저의
+ * 받아쓰기, 읽기만 흉내 냅니다. 마이크 권한 거절(171)은 Chrome 의 권한 설정을 실제로 막고 봅니다.
+ *
+ * 416(빠른 응답 선택지)은 시험이 없습니다. PC 와 가구 상담의 답에는 선택지 단추가 실리지 않습니다.
+ */
+// 소리 크기 표시가 마이크를 엽니다. 실제 마이크 대신 Chrome 의 가짜 장치를 씁니다.
+test.use({ launchOptions: { args: ["--mute-audio", "--use-fake-device-for-media-stream"] } });
+
+/** 시트의 재현 순서에 적힌 말. */
+const SPOKEN = "예산 백오십만원";
+/** 두 문장이라 읽기를 멈췄을 때 다음 문장으로 넘어가지 않는지 볼 수 있습니다. */
+const ANSWER = "주문하신 다음 날부터 준비해요. 자세한 일정은 견적에서 보실 수 있어요.";
+
+declare global {
+  interface Window {
+    qaVoice: {
+      /** 지금 듣는 인식기로 받아쓰기 결과를 보냅니다. */
+      result: (text: string, final: boolean) => void;
+      /** 처음 켠 인식기로 같은 결과를 늦게 한 번 더 보냅니다. */
+      late: (text: string) => void;
+      fail: (code: string) => void;
+      /** 읽기 시작한 문장과, 읽다가 멈춘 문장. */
+      said: string[];
+      cut: string[];
+    };
+  }
+}
+
+/** 브라우저의 받아쓰기와 읽기를 대신합니다. 읽기는 멈출 때까지 끝나지 않아 읽는 중 상태를 볼 수 있습니다. */
+async function fakeVoice(page: Page) {
+  await page.addInitScript(() => {
+    type Listener = {
+      onresult: ((event: { results: unknown[] }) => void) | null;
+      onerror: ((event: { error: string }) => void) | null;
+      onaudiostart: (() => void) | null;
+    };
+    const listeners: Listener[] = [];
+    const send = (listener: Listener | undefined, transcript: string, isFinal: boolean) =>
+      listener?.onresult?.({ results: [{ isFinal, 0: { transcript } }] });
+    class Recognition implements Listener {
+      onresult: Listener["onresult"] = null;
+      onerror: Listener["onerror"] = null;
+      onaudiostart: Listener["onaudiostart"] = null;
+      start() {
+        listeners.push(this);
+        setTimeout(() => this.onaudiostart?.());
+      }
+      stop() {}
+      abort() {}
+    }
+    class Utterance {
+      lang = "";
+      voice: unknown = null;
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(readonly text: string) {}
+    }
+    const said: string[] = [];
+    const cut: string[] = [];
+    let current: Utterance | null = null;
+    const synthesis = {
+      getVoices: () => [{ lang: "ko-KR", name: "ko", localService: true }],
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      cancel: () => {
+        if (current) cut.push(current.text);
+        current = null;
+      },
+      speak: (utterance: Utterance) => {
+        said.push(utterance.text);
+        current = utterance;
+        setTimeout(() => {
+          if (current === utterance) utterance.onstart?.();
+        });
+      },
+    };
+    Object.defineProperty(window, "speechSynthesis", { value: synthesis, configurable: true });
+    Object.assign(window, {
+      SpeechRecognition: Recognition,
+      webkitSpeechRecognition: Recognition,
+      SpeechSynthesisUtterance: Utterance,
+      qaVoice: {
+        result: (text: string, final: boolean) => send(listeners.at(-1), text, final),
+        late: (text: string) => send(listeners[0], text, true),
+        fail: (error: string) => listeners.at(-1)?.onerror?.({ error }),
+        said,
+        cut,
+      },
+    });
+  });
+}
+
+type Row = { id: number; role: string; content: string; created_at: string };
+
+function addTurn(rows: Row[], question: string) {
+  for (const [role, content] of [
+    ["user", question],
+    ["assistant", ANSWER],
+  ])
+    rows.push({ id: rows.length + 1, role, content, created_at: new Date().toISOString() });
+}
+
+/** PC 상담 화면을 손님으로 엽니다. 상담 서버로 간 글을 돌려줍니다. */
+async function openPc(page: Page) {
+  const asked: string[] = [];
+  const messages: Row[] = [];
+  await page.route("**/api/pc-consult/sessions**", async (route) => {
+    const path = new URL(route.request().url()).pathname.split("/").at(-1);
+    if (path === "sessions") return route.fulfill({ json: { session_id: "qa-voice" } });
+    if (path === "stream")
+      return route.fulfill({ contentType: "text/event-stream", body: ": test\n\n" });
+    // 배포 사이트와 같이 서버 음성은 꺼 둡니다.
+    if (path === "speech")
+      return route.fulfill({ json: { enabled: false, dictionary: [], transcription: false } });
+    if (path !== "messages") return route.abort();
+    const body = route.request().postDataJSON();
+    if (!body) return route.fulfill({ json: messages });
+    asked.push(body.text);
+    addTurn(messages, body.text);
+    return route.fulfill({ json: { text: ANSWER, sources: [], messages } });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "개인용", exact: true }).click();
+  await page.getByRole("button", { name: "로그인 없이 PC 상담 시작" }).click();
+  return asked;
+}
+
+/** 가구 상담 화면을 로그인한 고객으로 엽니다. 예시 상품 화면은 답을 하지 않아 읽기를 볼 수 없습니다. */
+async function openFurniture(page: Page) {
+  const asked: string[] = [];
+  const messages: Row[] = [];
+  await page.route("**/api/customers/interior/session", (route) =>
+    route.fulfill({
+      json: { login_id: "qa-voice", company_id: 12, company_name: "시험 가구점" },
+    }),
+  );
+  await page.route("**/api/interior-consult/sessions/*/messages", (route) =>
+    route.fulfill({ json: { messages } }),
+  );
+  await page.route("**/api/interior-consult/messages", (route) => {
+    const { question } = route.request().postDataJSON();
+    asked.push(question);
+    addTurn(messages, question);
+    return route.fulfill({
+      json: {
+        kind: "policy",
+        text: ANSWER,
+        sources: [],
+        memory: { requirements: {}, basket: {} },
+      },
+    });
+  });
+  await page.goto("/?storefront=interior#workspace");
+  await expect(page.getByTestId("room-width")).toBeVisible();
+  return asked;
+}
+
+const mic = (page: Page) => page.getByTestId("voice-mic");
+const status = (page: Page) => page.getByTestId("voice-status");
+const customerLines = (page: Page, text: string) =>
+  page.getByTestId("chat-user").filter({ hasText: text });
+
+async function startListening(page: Page) {
+  await mic(page).click();
+  await expect(status(page)).toHaveText("듣는 중");
+}
+
+/** 음성 답을 켜고 물어, 답의 첫 문장을 읽는 중까지 갑니다. */
+async function untilReading(page: Page, question: string) {
+  const reply = page.getByTestId("voice-reply");
+  if ((await reply.getAttribute("aria-pressed")) !== "true") await reply.click();
+  await startListening(page);
+  await page.evaluate((text) => window.qaVoice.result(text, true), question);
+  await expect(page.getByTestId("voice-reading-mark")).toHaveText("읽는 중");
+  await expect(status(page)).toHaveText("말하는 중");
+}
+
+/** 읽던 문장이 끊겼고 그 뒤로 새로 읽지 않는지 봅니다. */
+async function expectSilence(page: Page) {
+  await expect(page.getByTestId("voice-stop")).toHaveCount(0);
+  await expect(page.getByTestId("voice-reading-mark")).toHaveCount(0);
+  const said = await page.evaluate(() => [...window.qaVoice.said]);
+  expect(await page.evaluate(() => window.qaVoice.cut.at(-1))).toBe(said.at(-1));
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => window.qaVoice.said)).toEqual(said);
+}
+
+const SCREENS = [
+  { name: "PC", open: openPc, question: "주문하면 언제부터 준비해요" },
+  { name: "가구", open: openFurniture, question: "주문하면 언제 받을 수 있어요" },
+];
+
+for (const { name, open, question } of SCREENS) {
+  test.describe(`${name} 상담 화면, 마이크를 허용한 고객`, () => {
+    test.use({ permissions: ["microphone"] });
+
+    test("162, 163 마이크를 켜면 듣는 중이 되고, 끄면 마이크 켜기 단추로 바뀐다", async ({
+      page,
+    }) => {
+      await fakeVoice(page);
+      await open(page);
+      await startListening(page);
+      await expect(mic(page)).toHaveText("마이크 끄기");
+
+      await mic(page).click();
+      await expect(mic(page)).toHaveText("마이크 켜기");
+      await expect(mic(page)).toHaveAttribute("aria-pressed", "false");
+      await expect(status(page)).not.toHaveText("듣는 중");
+    });
+
+    test("164, 165 말하는 동안 받아쓴 글이 기록에 보이고, 말을 마치면 고객 말로 남는다", async ({
+      page,
+    }) => {
+      await fakeVoice(page);
+      await open(page);
+      await startListening(page);
+
+      await page.evaluate((text) => window.qaVoice.result(text, false), SPOKEN);
+      const draft = page.getByTestId("voice-transcript");
+      await expect(draft).toContainText("받아쓰는 중");
+      await expect(draft).toContainText(SPOKEN);
+      await expect(customerLines(page, SPOKEN)).toHaveCount(0);
+
+      await page.evaluate((text) => window.qaVoice.result(text, true), SPOKEN);
+      await expect(customerLines(page, SPOKEN)).toHaveCount(1);
+      await expect(draft).toHaveCount(0);
+    });
+
+    test("166, 167 답을 읽는 중으로 보이고, 그만 읽기를 누르면 읽기가 멈춘다", async ({ page }) => {
+      await fakeVoice(page);
+      await open(page);
+      await untilReading(page, question);
+
+      await page.getByTestId("voice-stop").click();
+      await expectSilence(page);
+    });
+
+    test("412 음성 인식 오류로 꺼진 마이크를 다시 켜면 듣는 중으로 돌아온다", async ({ page }) => {
+      await fakeVoice(page);
+      await open(page);
+      await startListening(page);
+
+      await page.evaluate(() => window.qaVoice.fail("audio-capture"));
+      const notice = page.getByText("사용할 수 있는 마이크를 찾지 못했습니다.").first();
+      await expect(notice).toBeVisible();
+      await expect(mic(page)).toHaveAttribute("aria-pressed", "false");
+
+      await startListening(page);
+      await expect(notice).toHaveCount(0);
+    });
+
+    test("414 읽는 중에 음성 답을 끄면 읽기가 멈춘다", async ({ page }) => {
+      await fakeVoice(page);
+      await open(page);
+      await untilReading(page, question);
+
+      const reply = page.getByTestId("voice-reply");
+      await reply.click();
+      await expect(reply).toHaveAttribute("aria-pressed", "false");
+      await expectSilence(page);
+    });
+
+    test("415 같은 확정 결과가 두 번 와도 고객 말은 한 번만 남고 한 번만 보낸다", async ({
+      page,
+    }) => {
+      await fakeVoice(page);
+      const asked = await open(page);
+      await startListening(page);
+
+      await page.evaluate((text) => {
+        window.qaVoice.result(text, true);
+        window.qaVoice.result(text, true);
+      }, question);
+      await expect.poll(() => asked).toEqual([question]);
+      // 보낸 뒤에 앞 인식기가 같은 결과를 한 번 더 보내는 경우입니다.
+      await page.evaluate((text) => window.qaVoice.late(text), question);
+      await page.waitForTimeout(2500);
+      await expect(customerLines(page, question)).toHaveCount(1);
+      expect(asked).toEqual([question]);
+    });
+
+    test("이슈 206 누르고 말하는 중에 마이크를 켜면 마이크만 켜져 있다", async ({ page }) => {
+      await fakeVoice(page);
+      await open(page);
+      const talk = page.getByTestId("voice-talk");
+      await talk.click();
+      await expect(talk).toHaveText("보내기");
+
+      await startListening(page);
+      await expect(mic(page)).toHaveAttribute("aria-pressed", "true");
+      await expect(talk).toHaveText("누르고 말하기");
+      await expect(talk).toHaveAttribute("aria-pressed", "false");
+    });
+  });
+
+  test(`${name} 상담 화면, 171 마이크 권한을 막아 두면 마이크를 켤 때 허용 방법을 안내한다`, async ({
+    page,
+    context,
+  }) => {
+    // 다른 권한만 허용하면 Chrome 이 마이크를 거절 상태로 둡니다. 받아쓰기는 흉내 내지 않습니다.
+    await context.grantPermissions(["geolocation"]);
+    await open(page);
+    const permission = await page.evaluate(async () => {
+      const state = await navigator.permissions.query({ name: "microphone" as PermissionName });
+      return state.state;
+    });
+    expect(permission).toBe("denied");
+
+    await mic(page).click();
+    await expect(
+      page.getByText("마이크 또는 음성 인식 권한이 허용되지 않았습니다.").first(),
+    ).toBeVisible();
+    await expect(mic(page)).toHaveAttribute("aria-pressed", "false");
+    await expect(status(page)).not.toHaveText("듣는 중");
+  });
+}
