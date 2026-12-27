@@ -466,6 +466,26 @@ test.describe("로그인한 가구 상담의 서버 음성", () => {
     await expect.poll(() => asked).toEqual(["PAX 옷장 있어요"]);
   });
 
+  test("로그인 상태를 확인하지 못한 동안에는 한 말을 음성 주소로도 보내지 않는다", async ({
+    page,
+  }) => {
+    await fakeVoice(page);
+    const { asked, calls } = await openLoggedInFurniture(page, { status: { enabled: true } });
+    await startListening(page);
+    await page.route("**/api/customers/interior/session", (route) =>
+      route.fulfill({ status: 503, json: {} }),
+    );
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(page.getByText("로그인 상태를 확인할 수 없습니다.")).toBeVisible();
+    const before = calls.length;
+    await page.evaluate(() => window.qaVoice.result("침대 하나 골라 줘", true));
+    await expect(
+      page.getByText("대화를 저장하지 못했습니다. 다시 보내 주세요.").first(),
+    ).toBeVisible();
+    expect(asked).toEqual([]);
+    expect(calls.slice(before)).toEqual([]);
+  });
+
   test("예시 상품 화면은 음성 주소를 부르지 않는다", async ({ page }) => {
     await fakeVoice(page);
     const voiceCalls: string[] = [];

@@ -30,7 +30,7 @@ flowchart LR
 ```
 
 그림에서 `...` 으로 줄인 앞부분은 상담마다 다릅니다. PC 상담은 `/api/pc-consult/sessions/{번호}` 이고, 가구 상담의 음성 경로는 `/api/interior-consult/voice` 입니다.
-가구 상담은 로그인한 상담에서만 음성 경로를 부릅니다. 예시 화면은 브라우저 받아쓰기와 브라우저 음성만 씁니다. 상태 한 줄(이벤트)은 PC 상담에만 있습니다.
+가구 상담은 로그인한 상담에서만 음성 경로를 부릅니다. 예시 화면은 브라우저 받아쓰기와 브라우저 음성만 씁니다. 로그인 상태를 확인하는 동안에는 다른 상담 요청과 같이 음성 요청도 보내지 않습니다. 상태 한 줄(이벤트)은 PC 상담에만 있습니다.
 
 - 받아쓴 글은 보내기 전에 확인을 거칩니다(`/transcript-check`).
   - 소리가 비슷해 자모 하나가 다르게 적힌 낱말을 바로잡습니다. 예: 보성능을 고성능으로, 플로드를 클로드로. 낱말 목록으로 하는 규칙이라 LLM 을 부르지 않습니다.
@@ -176,7 +176,7 @@ flowchart LR
 | 음성 엔진 흐름 62건 | `PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-lab.spec.ts` | 개발 서버 |
 | 상태 줄 27건 | `PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-status.spec.ts` | 개발 서버 |
 | 끼어들기 감지기와 주변 소리 재기 9건(가짜 마이크) | `PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-barge-in-mic.spec.ts` | 개발 서버. 다른 말소리를 넣으려면 `FAKE_MIC_SPEECH=<16kHz 모노 16비트 WAV 경로>` |
-| PC 상담과 가구 상담 화면 24건(QA 시트의 순서, 가구 서버 음성) | `PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-qa-cases.spec.ts` | 개발 서버 |
+| PC 상담과 가구 상담 화면 25건(QA 시트의 순서, 가구 서버 음성) | `PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-qa-cases.spec.ts` | 개발 서버 |
 | 실서버 10턴 | `VOICE_LIVE=1 PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-live.spec.ts` | 개발 서버 + 백엔드 + 공용 DB + OpenAI 키(비용 있음) |
 | 백엔드 음성 경로 | `uv run --directory backend --frozen pytest tests/unit/consultation -q` | 없음 |
 

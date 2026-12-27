@@ -5,6 +5,24 @@ const clientOptions = { baseUrl: "", credentials: "same-origin", cache: "no-stor
 const api = createClient<paths>(clientOptions);
 // 상담 요청을 잠가도 세션 확인과 재로그인은 가능해야 한다.
 export const consultationApi = createClient<paths>(clientOptions);
+const consultationChecks = new Set<() => void>();
+const checkConsultation = () => consultationChecks.forEach((check) => check());
+consultationApi.use({ onRequest: checkConsultation });
+
+/** 상담 요청을 보내기 전에 부를 확인을 건다. 오류를 던지면 보내지 않는다. 돌려준 함수로 푼다. */
+export function guardConsultation(check: () => void) {
+  consultationChecks.add(check);
+  return () => {
+    consultationChecks.delete(check);
+  };
+}
+
+/** 상담 요청과 같은 확인을 거치는 fetch. 응답을 그대로 받아야 하는 음성이 쓴다. */
+export const consultationFetch: typeof fetch = async (input, init) => {
+  checkConsultation();
+  return fetch(input, init);
+};
+
 const sessionPath = "/api/customers/{storefront}/session" as const;
 const signupPath = "/api/customers/{storefront}/signup" as const;
 const writeHeaders = { "X-Buildwise-Customer-Request": "1" };

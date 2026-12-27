@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { consultationApi, guardConsultation } from "../../../api/customerSession";
 import { apiSource } from "./apiSource";
 import { snapshotSource } from "./snapshotSource";
 
@@ -23,5 +24,27 @@ describe("가구 상담의 서버 음성", () => {
     expect([url, init?.method, init?.body]).toEqual(["/speech", "POST", "{}"]);
     expect(headers.get("Content-Type")).toBe("application/json");
     expect(headers.get("X-Buildwise-Customer-Request")).toBe("1");
+  });
+
+  it("계정을 확인하는 동안에는 상담 요청과 음성 요청을 모두 보내지 않는다", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ items: [] }));
+    vi.stubGlobal("fetch", fetch);
+    const release = guardConsultation(() => {
+      throw new Error("확인 중");
+    });
+    const products = () =>
+      consultationApi.GET("/api/interior-consult/products", {
+        baseUrl: "http://localhost",
+        params: { query: { role: "bed" } },
+        fetch,
+      });
+    await expect(products()).rejects.toThrow("확인 중");
+    await expect(apiSource.voice?.fetch?.("/speech")).rejects.toThrow("확인 중");
+    expect(fetch).not.toHaveBeenCalled();
+
+    release();
+    await products();
+    await apiSource.voice?.fetch?.("/speech");
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });

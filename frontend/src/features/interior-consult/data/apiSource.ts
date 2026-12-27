@@ -1,5 +1,5 @@
 /** 로그인한 가구점 고객의 상품, 대화와 구매 내역. */
-import { consultationApi as api } from "../../../api/customerSession";
+import { consultationApi as api, consultationFetch } from "../../../api/customerSession";
 import type { components } from "../../../api/pcSchema";
 import { SourceError, type InteriorSource } from "./source";
 
@@ -22,7 +22,7 @@ function answerError(status: number, detail: unknown): string {
 const voiceFetch: typeof fetch = (input, init) => {
   const headers = new Headers(init?.headers);
   headers.set("X-Buildwise-Customer-Request", "1");
-  return fetch(input, { ...init, headers });
+  return consultationFetch(input, { ...init, headers });
 };
 
 export const apiSource: InteriorSource = {
