@@ -1,5 +1,7 @@
 """가구 상담의 음성 경로: 로그인, 고객마다 세는 한도, 가구 사전. 외부 네트워크와 DB 없이 가짜만 씁니다."""
 
+import json
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -18,7 +20,7 @@ from app.voice.normalize import normalize
 from app.voice.profile import voice_profile
 from app.voice.profiles import interior
 from app.voice.speech import ACK_TEXTS, SpeechService, SpeechSettings, check_wav, pcm_to_wav
-from app.voice.transcription import TranscriptionService, TranscriptionSettings
+from app.voice.transcription import Heard, TranscriptionService, TranscriptionSettings
 from app.voice.usage import MemoryLedger, SessionMeter
 
 BASE = "/api/interior-consult/voice"
@@ -48,7 +50,7 @@ class FakeVoice:
 
     def transcribe(self, audio, content_type, hint):
         self.hints.append(hint)
-        return "말름 침대 보여 주세요"
+        return Heard("말름 침대 보여 주세요")
 
     def correct(self, text, terms):
         self.terms.append(terms)
@@ -75,7 +77,7 @@ def shop(monkeypatch):
     answers = {"chars": 0, "asked": 0}
     companies: list[int] = []
 
-    def answer_chars(customer):
+    def answer_chars(customer, since):
         answers["asked"] += 1
         return answers["chars"]
 
@@ -207,6 +209,49 @@ def test_budget_follows_the_customer(shop):
     assert counted == [f"interior:{INTERIOR_COMPANY_ID}:{account}" for account in (21, 22)]
 
 
+def test_one_customer_reads_at_most_a_third_of_the_day(shop):
+    settings = SpeechSettings(provider="openai", daily_chars=1_500)
+    ledger = MemoryLedger(daily_chars=1_500, total_chars=100_000)
+    shop.app.state.speech = SpeechService(settings, shop.fake, ledger)
+    shop.answers["chars"] = 100_000
+    shop.sign_in(account_id=21)
+    assert _read(shop.client, "가" * 500).status_code == 200
+    over = _read(shop.client, "나")
+    assert (over.status_code, over.headers["retry-after"]) == (429, "3600")
+    assert _read(shop.client, sorted(ACK_TEXTS)[0]).status_code == 200
+    shop.sign_in(account_id=22)
+    assert _read(shop.client, "나").status_code == 200
+
+
+def test_limit_and_answers_use_the_same_korean_day(shop, monkeypatch):
+    # 한국 시각 12-28 00:10. 전날 답으로 다시 읽지 못하게 0시부터 셉니다(DB 시각은 UTC).
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 27, 15, 10, tzinfo=UTC).astimezone(tz)
+
+    since = []
+    monkeypatch.setattr(interior_voice, "datetime", Clock)
+    monkeypatch.setattr(interior_voice, "_answer_chars", lambda _, start: since.append(start) or 0)
+    shop.sign_in()
+    _use_up_the_base(shop.client)
+    assert _read(shop.client, "라").status_code == 429
+    assert since == [datetime(2026, 12, 27, 15, 0)]
+    assert [*shop.app.state.interior_speech_meter._used] == [
+        f"interior:{INTERIOR_COMPANY_ID}:21:2026-12-28"
+    ]
+
+
+def test_broken_characters_are_replaced_instead_of_failing(shop):
+    # 짝이 없는 대리 문자는 UTF-8 로 바꾸지 못합니다. 잘린 이모지에서 나올 수 있습니다.
+    shop.sign_in()
+    body = json.dumps({"text": "\ud83d 침대"})
+    for path in ("/speech", "/transcript-correction", "/transcript-check"):
+        headers = {"Content-Type": "application/json"}
+        assert _post(shop.client, path, content=body, headers=headers).status_code == 200
+    assert shop.fake.spoken == ["? 침대"]
+
+
 def test_daily_limit_is_shared_with_the_pc_consultation(shop):
     shop.sign_in()
     shop.app.state.speech = _speech(shop.fake, daily=12)
@@ -220,7 +265,7 @@ def test_daily_limit_is_shared_with_the_pc_consultation(shop):
 def test_unreachable_record_is_503_and_nothing_is_synthesized(shop, monkeypatch):
     shop.sign_in()
 
-    def down(customer):
+    def down(customer, since):
         raise OperationalError("연결 실패")
 
     monkeypatch.setattr(interior_voice, "_answer_chars", down)
@@ -232,17 +277,18 @@ def test_unreachable_record_is_503_and_nothing_is_synthesized(shop, monkeypatch)
     assert len(shop.fake.spoken) == made
 
 
-def test_answers_are_counted_for_one_customer_over_the_last_day(monkeypatch):
+def test_answers_are_counted_for_one_customer_since_a_moment(monkeypatch):
     cursor = MagicMock()
     cursor.__enter__.return_value = cursor
     cursor.fetchone.return_value = (120,)
     connection = MagicMock()
     connection.cursor.return_value = cursor
     monkeypatch.setattr(interior_voice, "get_pooled_connection", lambda: connection)
-    assert interior_voice._answer_chars(CustomerIdentity(7, 21)) == 120
+    since = datetime(2026, 12, 27, 15, 0)
+    assert interior_voice._answer_chars(CustomerIdentity(7, 21), since) == 120
     query, values = cursor.execute.call_args.args
-    assert query.startswith("SELECT ") and values == (7, 21)
-    for part in ("s.customer_id=%s", "m.role='assistant'", "INTERVAL 1 DAY"):
+    assert query.startswith("SELECT ") and values == (7, 21, since)
+    for part in ("s.customer_id=%s", "m.role='assistant'", "m.created_at>=%s"):
         assert part in query
     connection.close.assert_called_once()
 

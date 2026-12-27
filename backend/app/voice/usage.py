@@ -140,6 +140,7 @@ class SessionMeter:
     서버가 만든 확인 질문은 답처럼 예산에 더합니다(grant). 첫 말부터 질문이 나와도 서버 음성으로 읽게.
     질문은 답 없이도 만들 수 있으므로 세션마다 max_granted 글자(질문 서너 개)까지만 더합니다.
     즉시 반응(고정 문장)은 여기서 세지 않습니다. 서버 캐시에 한 번 만들어 두고 다시 씁니다.
+    max_chars 를 주면 답을 아무리 많이 받아도 그만큼까지만 읽습니다. 하루 한도를 한 사람이 다 쓰지 못하게.
     base_chars 는 답과 상관없이 세션마다 주는 글자입니다. 화면이 스스로 하는 말(조건을 채웠다는 안내,
     말로 한 결제를 다시 묻는 말 등)은 상담 답이 아니라서 답 글자에 묶으면 상담 초반에 예산이 바닥나고,
     그 뒤 문장이 브라우저 음성으로 바뀌어 한 대화에 목소리 둘이 섞입니다. 하루 한도(UsageLedger)는 그대로입니다.
@@ -153,6 +154,7 @@ class SessionMeter:
         max_sessions: int = 512,
         max_granted: int = 200,
         base_chars: int = 0,
+        max_chars: int | None = None,
         clock: Callable[[], float] = monotonic,
     ):
         self.ratio = ratio
@@ -160,6 +162,7 @@ class SessionMeter:
         self.max_sessions = max_sessions
         self.max_granted = max_granted
         self.base_chars = base_chars
+        self.max_chars = max_chars
         self._clock = clock
         self._used: OrderedDict[str, int] = OrderedDict()
         self._granted: dict[str, int] = {}
@@ -204,8 +207,13 @@ class SessionMeter:
 
     def _take(self, session: str, answer_chars: int, chars: int) -> bool:
         with self._lock:
-            self._answered[session] = answer_chars
             used = self._used.get(session, 0)
+            if self.max_chars is not None and used + chars > self.max_chars:
+                raise BudgetExceeded(
+                    "오늘 서버 음성으로 읽을 수 있는 글자를 다 썼습니다. 브라우저 음성으로 읽습니다.",
+                    3600,
+                )
+            self._answered[session] = answer_chars
             allowed = (answer_chars + self._granted.get(session, 0)) * self.ratio + self.base_chars
             fits = used + chars <= allowed
             if fits:

@@ -1,10 +1,18 @@
 """음성 읽기(TTS) 경로의 주고받는 모양."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
 MAX_SPEECH_CHARS = 500
+
+
+def _readable(value: object) -> object:
+    """짝이 없는 대리 문자(잘린 이모지)는 물음표로 바꿉니다. UTF-8 로 바꾸지 못해 오류 응답도 만들지 못합니다."""
+    return value.encode("utf-8", "replace").decode() if isinstance(value, str) else value
+
+
+VoiceText = Annotated[str, BeforeValidator(_readable)]
 
 
 class ReadingEntry(BaseModel):
@@ -38,7 +46,7 @@ class SpeechStatusOut(BaseModel):
 class SpeechIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    text: str = Field(
+    text: VoiceText = Field(
         min_length=1, max_length=MAX_SPEECH_CHARS, description="읽기용으로 바꾼 문장 하나"
     )
 
@@ -58,7 +66,7 @@ class TranscriptionOut(BaseModel):
 class TranscriptCorrectionIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    text: str = Field(min_length=1, max_length=MAX_SPEECH_CHARS, description="받아쓴 글")
+    text: VoiceText = Field(min_length=1, max_length=MAX_SPEECH_CHARS, description="받아쓴 글")
 
     @field_validator("text")
     @classmethod
