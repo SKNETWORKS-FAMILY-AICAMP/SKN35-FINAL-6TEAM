@@ -201,7 +201,7 @@ export function BudgetScreen({
       )}
       {!proposal && (
         <div className="pc-actions pc-bottom-actions">
-          <button className="pc-button pc-ghost" onClick={onCancel} disabled={busy}>
+          <button className="pc-button pc-secondary" onClick={onCancel} disabled={busy}>
             ← 후보로 돌아가기
           </button>
         </div>

@@ -15,6 +15,7 @@ import { isQuarter, normalAngle } from "../geometry";
 import { RoleIcon } from "../RoleIcon";
 import { ProductPhoto } from "./PickStep";
 import { canOpen, type ConsultAction, type ConsultState } from "../state";
+import { BackStepButton } from "../StepNav";
 import { cm, sizeText, ROLE_LABELS, type Role, type Turn } from "../types";
 import { CmField, Segments, StepHeading } from "./fields";
 
@@ -338,6 +339,7 @@ export function PlaceStep({
       )}
 
       <div className="ic-actions">
+        <BackStepButton state={state} dispatch={dispatch} />
         {verdict.blocked && <p>걸리는 곳은 견적에도 적어 둡니다.</p>}
         {canOpen(state, "quote") ? (
           <button

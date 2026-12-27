@@ -6,6 +6,7 @@ import { passText, type Verdict } from "../arrange";
 import { PlanSketch } from "../PlanSketch";
 import { colorText, seriesName, typeText, unfolds } from "../productText";
 import { newId, quoteOf, type ConsultAction, type ConsultState } from "../state";
+import { BackStepButton } from "../StepNav";
 import { cm, ROLE_LABELS, ROLES, sizeText, won } from "../types";
 import { StepHeading } from "./fields";
 import { ProductPhoto } from "./PickStep";
@@ -258,6 +259,7 @@ export function QuoteStep({
             {example && " 예시 상품이라 저장도 되지 않습니다."}
           </p>
         )}
+        <BackStepButton state={state} dispatch={dispatch} />
         <button
           type="button"
           className="pc-button pc-primary no-print"

@@ -46,11 +46,10 @@ import {
   recommendedQuote,
   reducer,
   saveDraft,
-  STEP_LABELS,
-  STEPS,
   type ConsultState,
   type ConsultAction,
 } from "./state";
+import { StepNav } from "./StepNav";
 import { seriesName, typeText } from "./productText";
 import { PickStep, ProductPhoto, type Shelf } from "./steps/PickStep";
 import { PlaceStep } from "./steps/PlaceStep";
@@ -650,23 +649,7 @@ export function InteriorConsult({
           ref={work}
           aria-label="가구 상담"
         >
-          <nav className="ic-journey" aria-label="상담 단계">
-            <ol>
-              {STEPS.map((item, index) => (
-                <li key={item}>
-                  <button
-                    type="button"
-                    aria-current={item === step ? "step" : undefined}
-                    disabled={!canOpen(state, item)}
-                    onClick={() => dispatch({ type: "GO", step: item })}
-                  >
-                    <span>{index + 1}</span>
-                    {STEP_LABELS[item]}
-                  </button>
-                </li>
-              ))}
-            </ol>
-          </nav>
+          <StepNav state={state} dispatch={dispatch} />
           {(step === "pick" || step === "place") && Object.keys(state.picks).length > 0 && (
             <p className="ic-hint" role="status">
               선택한 가구 ·{" "}
