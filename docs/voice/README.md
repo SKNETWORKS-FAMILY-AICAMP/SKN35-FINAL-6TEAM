@@ -99,6 +99,7 @@ flowchart LR
 ## 켜는 법
 
 기본 설정에서는 브라우저 받아쓰기와 브라우저 읽기만 씁니다. 서버 음성과 서버 받아쓰기는 환경변수로 켭니다. 켜면 PC 상담과 로그인한 가구 상담에 같이 켜집니다.
+받아쓴 글 확인(규칙)과 읽기 사전은 이 설정과 상관없이 늘 씁니다. OpenAI 를 부르지 않습니다.
 
 | 환경변수 | 기본 | 뜻 |
 |---|---|---|
@@ -175,7 +176,7 @@ flowchart LR
 | 음성 엔진 흐름 62건 | `PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-lab.spec.ts` | 개발 서버 |
 | 상태 줄 27건 | `PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-status.spec.ts` | 개발 서버 |
 | 끼어들기 감지기와 주변 소리 재기 9건(가짜 마이크) | `PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-barge-in-mic.spec.ts` | 개발 서버. 다른 말소리를 넣으려면 `FAKE_MIC_SPEECH=<16kHz 모노 16비트 WAV 경로>` |
-| PC 상담과 가구 상담 화면 23건(QA 시트의 순서) | `PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-qa-cases.spec.ts` | 개발 서버 |
+| PC 상담과 가구 상담 화면 24건(QA 시트의 순서, 가구 서버 음성) | `PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-qa-cases.spec.ts` | 개발 서버 |
 | 실서버 10턴 | `VOICE_LIVE=1 PLAYWRIGHT_CHANNEL=chrome npx playwright test e2e/voice-live.spec.ts` | 개발 서버 + 백엔드 + 공용 DB + OpenAI 키(비용 있음) |
 | 백엔드 음성 경로 | `uv run --directory backend --frozen pytest tests/unit/consultation -q` | 없음 |
 

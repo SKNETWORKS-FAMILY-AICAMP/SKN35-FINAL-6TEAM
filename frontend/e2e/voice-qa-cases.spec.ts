@@ -363,7 +363,7 @@ for (const { name, open, question } of SCREENS) {
   });
 }
 
-test.describe("가구 상담 화면, 서버 음성을 켠 매장", () => {
+test.describe("로그인한 가구 상담의 서버 음성", () => {
   test.use({ permissions: ["microphone"] });
 
   /** 음성 답을 켜고 말로 묻습니다. */
@@ -406,6 +406,26 @@ test.describe("가구 상담 화면, 서버 음성을 켠 매장", () => {
       await expect.poll(() => browserSaid(page)).toEqual([ANSWER.split(". ")[0] + "."]);
       await expect(page.getByTestId("voice-reading-mark")).toHaveText("읽는 중");
     });
+
+  // 배포 서버에서 서버 음성 설정을 켜기 전이 이 상태입니다. 확인과 읽기 사전은 설정과 상관없이 씁니다.
+  test("서버 음성이 꺼져 있어도 말로 한 치수가 방 크기로 들어가고, 답은 브라우저가 한글 이름으로 읽는다", async ({
+    page,
+  }) => {
+    await fakeVoice(page);
+    const { asked, calls } = await openLoggedInFurniture(
+      page,
+      {
+        status: { dictionary: [{ text: "MALM", spoken: "말름" }] },
+        check: () => ({ text: "방은 가로 3.2m 세로 4m예요", confirm: null, mentions: [] }),
+      },
+      "MALM 침대는 폭이 160cm예요.",
+    );
+    await askAloud(page, "방은 가로 삼 미터 이십 세로 사 미터예요");
+    await expect.poll(() => asked).toEqual(["방은 가로 3.2m 세로 4m예요"]);
+    await expect(page.getByTestId("room-width")).toHaveValue("320");
+    await expect.poll(() => browserSaid(page)).toEqual(["말름 침대는 폭이 백육십 센티예요."]);
+    expect(calls.map((call) => call.path)).toEqual(["transcript-check"]);
+  });
 
   test("누르고 말한 소리는 서버가 받아쓰고, 확인을 거쳐 보낸다", async ({ page }) => {
     const words = "주문하면 언제 받을 수 있어요";
