@@ -596,12 +596,13 @@ export function InteriorConsult({
         officeRunStatus={office.runStatus}
         compactWelcome={chat.messages.length < 2}
         inputPlaceholder="예: 방 300×400, 침대랑 책상 80만 원 안에서"
+        voiceServer={source.voice}
         keepChildren
       >
         {formNotice && <p role="status">{formNotice}</p>}
       </ChatPanel>
     ),
-    [state.sessionId, chat, send, notes, office.runStatus, ready, formNotice],
+    [state.sessionId, chat, send, notes, office.runStatus, ready, formNotice, source.voice],
   );
   const status = !state.measured
     ? "예시 크기 방입니다. 방 크기를 적어 주세요."

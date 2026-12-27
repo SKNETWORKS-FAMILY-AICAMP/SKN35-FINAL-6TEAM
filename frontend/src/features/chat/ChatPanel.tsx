@@ -44,6 +44,7 @@ import {
   workingTeam,
   type ConsoleDisplay,
 } from "./transcriptDisplay";
+import type { VoiceServer } from "./serverSpeech";
 import { conditionTags, formatMessageTime } from "./transcript";
 import { useVoiceConsultation, type VoiceEngineOptions } from "./useVoiceConsultation";
 import { METER_BARS, useMicLevel, type MicLevelStore } from "./micLevel";
@@ -82,6 +83,8 @@ interface Props {
   /** 실제 상담 세션 id. 있으면 서버 음성(켜져 있을 때)과 상품 이름 읽기 사전을 씁니다.
    * 처음 값으로 읽기 경로를 정하므로, 세션이 바뀌면 key 로 다시 마운트해야 합니다. */
   speechSession?: string;
+  /** PC 상담 세션이 아닌 상담의 서버 음성. speechSession 처럼 처음 값만 씁니다. */
+  voiceServer?: VoiceServer;
 }
 
 const PLACEHOLDER = "예: 노트북 추천, 예산 300만 원";
@@ -237,6 +240,7 @@ export function ChatPanel({
   voiceEngine = PAGE_ENGINE,
   showTimings = PAGE_VOICE_FLAGS.debug,
   speechSession,
+  voiceServer,
 }: Props) {
   const [text, setText] = useState("");
   const [draftAt, setDraftAt] = useState<string | null>(null);
@@ -343,6 +347,9 @@ export function ChatPanel({
       setExecuting(false);
     }
   }
+  const voiceBase =
+    voiceServer?.base ??
+    (speechSession ? `/api/pc-consult/sessions/${encodeURIComponent(speechSession)}` : undefined);
   const voice = useVoiceConsultation({
     chat: state,
     onSend: send,
@@ -352,18 +359,12 @@ export function ChatPanel({
     // 설계 수정 중과 화면 명령이 도는 동안에는 듣지 않습니다. 그사이 한 말은 바뀐 화면에서 막히기 때문입니다.
     paused: paused || executing,
     engine: voiceEngine,
-    speechEndpoint: speechSession
-      ? `/api/pc-consult/sessions/${encodeURIComponent(speechSession)}/speech`
-      : undefined,
-    transcriptionEndpoint: speechSession
-      ? `/api/pc-consult/sessions/${encodeURIComponent(speechSession)}/transcription`
-      : undefined,
-    correctionEndpoint: speechSession
-      ? `/api/pc-consult/sessions/${encodeURIComponent(speechSession)}/transcript-correction`
-      : undefined,
-    checkEndpoint: speechSession
-      ? `/api/pc-consult/sessions/${encodeURIComponent(speechSession)}/transcript-check`
-      : undefined,
+    speechEndpoint: voiceBase && `${voiceBase}/speech`,
+    transcriptionEndpoint: voiceBase && `${voiceBase}/transcription`,
+    correctionEndpoint: voiceBase && `${voiceBase}/transcript-correction`,
+    checkEndpoint: voiceBase && `${voiceBase}/transcript-check`,
+    request: voiceServer?.fetch,
+    koreanNames: voiceServer?.koreanNames,
   });
   const { micEnabled, speechEnabled, finalText, interimText, speakingKind } = voice.state;
   // 즉시 반응을 읽는 동안은 아직 답을 기다리는 중이라 표시판은 보내는 중 모양으로 둡니다(문구는 voiceStatus).

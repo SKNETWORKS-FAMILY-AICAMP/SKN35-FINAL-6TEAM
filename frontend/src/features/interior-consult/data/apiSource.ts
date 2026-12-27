@@ -19,8 +19,15 @@ function answerError(status: number, detail: unknown): string {
   return "상담 모델, 자료 또는 대화 저장소에 연결할 수 없습니다. 다시 시도해 주세요.";
 }
 
+const voiceFetch: typeof fetch = (input, init) => {
+  const headers = new Headers(init?.headers);
+  headers.set("X-Buildwise-Customer-Request", "1");
+  return fetch(input, { ...init, headers });
+};
+
 export const apiSource: InteriorSource = {
   kind: "live",
+  voice: { base: "/api/interior-consult/voice", fetch: voiceFetch, koreanNames: true },
   async transcript(sessionId) {
     const { data, response } = await api.GET(
       "/api/interior-consult/sessions/{session_id}/messages",

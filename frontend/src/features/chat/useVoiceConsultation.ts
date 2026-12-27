@@ -139,6 +139,10 @@ interface Options {
   correctionEndpoint?: string;
   /** 받아쓴 글 확인 경로. 있으면 음성 턴마다 상품 이름을 확인하고, 교정도 서버가 필요할 때 거칩니다. */
   checkEndpoint?: string;
+  /** 위 네 경로를 부르는 함수. 없으면 fetch 를 그대로 씁니다. */
+  request?: typeof fetch;
+  /** 서버 음성에도 영문 이름을 한글로 바꿔 보냅니다. */
+  koreanNames?: boolean;
 }
 
 /** 확인이 이보다 오래 걸릴 때만 '다듬는 중' 말풍선을 띄웁니다(보통 수십 ms 라 깜빡이지 않게). */
@@ -245,6 +249,8 @@ export function useVoiceConsultation({
   transcriptionEndpoint,
   correctionEndpoint,
   checkEndpoint,
+  request,
+  koreanNames,
 }: Options) {
   const [adapter] = useState<SpeechAdapter>(() => {
     if (engine?.speech) return engine.speech;
@@ -254,13 +260,17 @@ export function useVoiceConsultation({
     return createServerSpeech({
       endpoint: speechEndpoint,
       fallback: browser,
+      fetch: request,
+      koreanNames,
       forceBrowser: engine?.tts === "browser",
     });
   });
   const [transcriber] = useState<Transcriber | null>(
     () =>
       engine?.transcriber ??
-      (transcriptionEndpoint ? createServerTranscriber({ endpoint: transcriptionEndpoint }) : null),
+      (transcriptionEndpoint
+        ? createServerTranscriber({ endpoint: transcriptionEndpoint, fetch: request })
+        : null),
   );
   /**
    * 서버 받아쓰기가 꺼져 있을 때의 누르고 말하기(브라우저 받아쓰기). 시끄러운 곳에서 말 끝을 사람이 정합니다.
@@ -272,7 +282,9 @@ export function useVoiceConsultation({
   const [corrector] = useState<TranscriptCorrector | null>(
     () =>
       engine?.corrector ??
-      (correctionEndpoint ? createTranscriptCorrector({ endpoint: correctionEndpoint }) : null),
+      (correctionEndpoint
+        ? createTranscriptCorrector({ endpoint: correctionEndpoint, fetch: request })
+        : null),
   );
   /** 교정을 쓸지. 서버가 켜 두었거나 시험이 교정기를 넣었을 때만 켭니다. */
   const correctionOn = useRef(engine?.corrector !== undefined);
@@ -282,7 +294,7 @@ export function useVoiceConsultation({
   const [checker] = useState<TranscriptChecker | null>(
     () =>
       engine?.checker ??
-      (checkEndpoint ? createTranscriptChecker({ endpoint: checkEndpoint }) : null),
+      (checkEndpoint ? createTranscriptChecker({ endpoint: checkEndpoint, fetch: request }) : null),
   );
   /** 보내기 전에 고객에게 확인 중인 상품 이름. 다음 음성 턴은 이 질문의 답으로 받습니다. */
   const confirmRef = useRef<PendingConfirm | null>(null);

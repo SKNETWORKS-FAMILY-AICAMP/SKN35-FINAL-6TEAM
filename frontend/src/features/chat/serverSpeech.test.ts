@@ -148,7 +148,14 @@ function events() {
   return { log, infos, callbacks };
 }
 
-async function setup(options: { enabled?: boolean; forceBrowser?: boolean; gain?: boolean } = {}) {
+async function setup(
+  options: {
+    enabled?: boolean;
+    forceBrowser?: boolean;
+    gain?: boolean;
+    koreanNames?: boolean;
+  } = {},
+) {
   const context = options.gain ? new FakeGainContext() : new FakeContext();
   const network = fakeFetch({ enabled: options.enabled ?? true });
   const browser = fakeBrowser();
@@ -160,6 +167,7 @@ async function setup(options: { enabled?: boolean; forceBrowser?: boolean; gain?
     createContext: () => context,
     now: () => clock,
     forceBrowser: options.forceBrowser,
+    koreanNames: options.koreanNames,
   });
   const status = await speech.load?.();
   const advance = async (ms: number) => {
@@ -419,9 +427,9 @@ describe("createServerSpeech", () => {
     expect(browser.spoken).toHaveLength(1);
   });
 
-  it("영문 이름을 원문대로 받는 것은 서버 음성을 쓸 때뿐이다", async () => {
+  it("영문 이름을 원문대로 받는 것은 한글 이름을 청하지 않은 서버 음성뿐이다", async () => {
     expect((await setup()).speech.keepsNames?.()).toBe(true);
-    for (const options of [{ enabled: false }, { forceBrowser: true }]) {
+    for (const options of [{ enabled: false }, { forceBrowser: true }, { koreanNames: true }]) {
       expect((await setup(options)).speech.keepsNames?.()).toBe(false);
     }
   });

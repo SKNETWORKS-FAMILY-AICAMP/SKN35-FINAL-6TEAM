@@ -42,9 +42,21 @@ export interface AudioContextLike {
   close?(): Promise<void>;
 }
 
+/** 상담이 쓰는 서버 음성. PC 상담은 상담 세션 아래, 가구 상담은 로그인한 고객 아래에 주소가 있습니다. */
+export interface VoiceServer {
+  /** `/speech`, `/transcription`, `/transcript-correction`, `/transcript-check` 앞에 붙는 주소. */
+  base: string;
+  /** 요청마다 더할 것이 있을 때(가구 상담의 확인 헤더). 없으면 fetch 를 그대로 씁니다. */
+  fetch?: typeof fetch;
+  /** 영문 이름을 사전의 한글 이름으로 바꿔 보냅니다. 가구 시리즈 이름은 원문대로 보내면 영어로 읽습니다. */
+  koreanNames?: boolean;
+}
+
 export interface ServerSpeechOptions {
   /** `/api/pc-consult/sessions/{id}/speech` */
   endpoint: string;
+  /** 켜면 영문 이름도 말로 바꾼 글을 받습니다(VoiceServer.koreanNames). */
+  koreanNames?: boolean;
   /** 받아쓰기와 대체 읽기. 보통 브라우저 음성입니다. */
   fallback: SpeechAdapter;
   fetch?: typeof fetch;
@@ -494,6 +506,6 @@ export function createServerSpeech(options: ServerSpeechOptions): SpeechAdapter 
       }
     },
     usingServer: () => available(),
-    keepsNames: () => available(),
+    keepsNames: () => !options.koreanNames && available(),
   };
 }

@@ -1,6 +1,7 @@
 import type { Client, MethodResponse } from "openapi-fetch";
 import type { components, paths } from "../../../api/pcSchema";
 /** 가구 화면이 상품과 상담 답을 얻는 곳. 예시 상품과 상담 서버가 같은 모양을 따른다. */
+import type { VoiceServer } from "../../chat/serverSpeech";
 import type { BedroomPlan } from "../layout";
 import type { Product, Role } from "../types";
 
@@ -41,6 +42,8 @@ export interface InteriorSource {
   products(role: Role, signal?: AbortSignal): Promise<Product[]>;
   /** 없으면 상담 자료로 답하지 못한다 */
   ask: ((input: Ask) => Promise<Answer>) | null;
+  /** 답을 읽고 고객 말을 받아쓰는 서버 음성. 없으면 브라우저 음성만 쓴다 */
+  voice?: VoiceServer;
 }
 
 export class SourceError extends Error {

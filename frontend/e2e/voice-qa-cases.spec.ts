@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { sineWav } from "./sineWav";
 
 /**
  * QA 기능 테스트 시트의 음성 항목 가운데 '배포 사이트에서 확인 불가'로 남은 것을 시트의 재현 순서대로 돌립니다.
@@ -6,6 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
  * 받아쓰기, 읽기만 흉내 냅니다. 마이크 권한 거절(171)은 Chrome 의 권한 설정을 실제로 막고 봅니다.
  *
  * 416(빠른 응답 선택지)은 시험이 없습니다. PC 와 가구 상담의 답에는 선택지 단추가 실리지 않습니다.
+ * 시트의 항목은 배포 사이트처럼 서버 음성을 끈 채로 봅니다. 가구 상담의 서버 음성은 맨 아래에서 따로 봅니다.
  */
 // 소리 크기 표시가 마이크를 엽니다. 실제 마이크 대신 Chrome 의 가짜 장치를 씁니다.
 test.use({ launchOptions: { args: ["--mute-audio", "--use-fake-device-for-media-stream"] } });
@@ -97,10 +99,10 @@ async function fakeVoice(page: Page) {
 
 type Row = { id: number; role: string; content: string; created_at: string };
 
-function addTurn(rows: Row[], question: string) {
+function addTurn(rows: Row[], question: string, answer = ANSWER) {
   for (const [role, content] of [
     ["user", question],
-    ["assistant", ANSWER],
+    ["assistant", answer],
   ])
     rows.push({ id: rows.length + 1, role, content, created_at: new Date().toISOString() });
 }
@@ -130,8 +132,47 @@ async function openPc(page: Page) {
   return asked;
 }
 
+interface FurnitureVoice {
+  /** GET /speech 의 답. 기본은 모두 꺼짐입니다. */
+  status?: { enabled?: boolean; dictionary?: object[]; transcription?: boolean };
+  /** 답 문장의 합성 결과. 200 이 아니면 그 상태를 돌려줍니다. 고정 문장("네, 잠시만요.")은 늘 소리를 줍니다. */
+  speech?: number;
+  transcription?: string;
+  check?: (text: string) => object;
+}
+
+/** 가구 상담의 음성 주소를 대신합니다. 받은 요청을 순서대로 돌려줍니다. */
+async function fakeFurnitureVoice(page: Page, voice: FurnitureVoice, answer: string) {
+  const calls: { path: string; text?: string; type?: string }[] = [];
+  await page.route("**/api/interior-consult/voice/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.split("/").at(-1)!;
+    if (request.method() === "GET")
+      return route.fulfill({
+        json: { enabled: false, dictionary: [], transcription: false, ...voice.status },
+      });
+    // 서버와 같이 확인 헤더가 없는 쓰기 요청은 거절합니다.
+    if (request.headers()["x-buildwise-customer-request"] !== "1")
+      return route.fulfill({ status: 403, json: { detail: "확인 헤더가 없습니다." } });
+    if (path === "transcription") {
+      calls.push({ path, type: request.headers()["content-type"] });
+      return route.fulfill({ json: { text: voice.transcription } });
+    }
+    const { text } = request.postDataJSON() as { text: string };
+    calls.push({ path, text });
+    if (path === "transcript-check")
+      return route.fulfill({ json: voice.check?.(text) ?? { text, confirm: null, mentions: [] } });
+    if (path !== "speech") return route.abort();
+    if (voice.speech && voice.speech !== 200 && answer.includes(text))
+      return route.fulfill({ status: voice.speech, json: { detail: "읽지 못했습니다." } });
+    return route.fulfill({ contentType: "audio/wav", body: sineWav(0.6) });
+  });
+  return calls;
+}
+
 /** 가구 상담 화면을 로그인한 고객으로 엽니다. 예시 상품 화면은 답을 하지 않아 읽기를 볼 수 없습니다. */
-async function openFurniture(page: Page) {
+async function openLoggedInFurniture(page: Page, voice: FurnitureVoice = {}, answer = ANSWER) {
+  const calls = await fakeFurnitureVoice(page, voice, answer);
   const asked: string[] = [];
   const messages: Row[] = [];
   await page.route("**/api/customers/interior/session", (route) =>
@@ -145,11 +186,11 @@ async function openFurniture(page: Page) {
   await page.route("**/api/interior-consult/messages", (route) => {
     const { question } = route.request().postDataJSON();
     asked.push(question);
-    addTurn(messages, question);
+    addTurn(messages, question, answer);
     return route.fulfill({
       json: {
         kind: "policy",
-        text: ANSWER,
+        text: answer,
         sources: [],
         memory: { requirements: {}, basket: {} },
       },
@@ -157,8 +198,10 @@ async function openFurniture(page: Page) {
   });
   await page.goto("/?storefront=interior#workspace");
   await expect(page.getByTestId("room-width")).toBeVisible();
-  return asked;
+  return { asked, calls };
 }
+
+const openFurniture = async (page: Page) => (await openLoggedInFurniture(page)).asked;
 
 const mic = (page: Page) => page.getByTestId("voice-mic");
 const status = (page: Page) => page.getByTestId("voice-status");
@@ -319,3 +362,103 @@ for (const { name, open, question } of SCREENS) {
     await expect(status(page)).not.toHaveText("듣는 중");
   });
 }
+
+test.describe("가구 상담 화면, 서버 음성을 켠 매장", () => {
+  test.use({ permissions: ["microphone"] });
+
+  /** 음성 답을 켜고 말로 묻습니다. */
+  async function askAloud(page: Page, question: string) {
+    const reply = page.getByTestId("voice-reply");
+    if ((await reply.getAttribute("aria-pressed")) !== "true") await reply.click();
+    await startListening(page);
+    await page.evaluate((text) => window.qaVoice.result(text, true), question);
+  }
+
+  const browserSaid = (page: Page) => page.evaluate(() => window.qaVoice.said);
+
+  test("답을 서버 음성으로 읽고, 시리즈 이름은 한글로 바꿔 보낸다", async ({ page }) => {
+    await fakeVoice(page);
+    const { asked, calls } = await openLoggedInFurniture(
+      page,
+      { status: { enabled: true, dictionary: [{ text: "MALM", spoken: "말름" }] } },
+      "MALM 침대는 폭이 160cm예요.",
+    );
+    await askAloud(page, "침대 하나 골라 줘");
+    await expect
+      .poll(() => calls.filter((call) => call.path === "speech").map((call) => call.text))
+      .toContain("말름 침대는 폭이 백육십 센티예요.");
+    expect(asked).toEqual(["침대 하나 골라 줘"]);
+    await expect(page.getByTestId("chat-assistant").last()).toContainText("MALM 침대");
+    // 다 읽고 다시 듣습니다. 그동안 브라우저 음성은 한 번도 쓰지 않습니다.
+    await expect(status(page)).toHaveText("듣는 중");
+    expect(await browserSaid(page)).toEqual([]);
+  });
+
+  for (const [reason, code] of [
+    ["합성 실패", 503],
+    ["한도 초과", 429],
+    ["로그인 만료", 401],
+  ] as const)
+    test(`${reason}(${code})면 그 문장을 브라우저가 읽는다`, async ({ page }) => {
+      await fakeVoice(page);
+      await openLoggedInFurniture(page, { status: { enabled: true }, speech: code });
+      await askAloud(page, "주문하면 언제 받을 수 있어요");
+      await expect.poll(() => browserSaid(page)).toEqual([ANSWER.split(". ")[0] + "."]);
+      await expect(page.getByTestId("voice-reading-mark")).toHaveText("읽는 중");
+    });
+
+  test("누르고 말한 소리는 서버가 받아쓰고, 확인을 거쳐 보낸다", async ({ page }) => {
+    const words = "주문하면 언제 받을 수 있어요";
+    await fakeVoice(page);
+    const { asked, calls } = await openLoggedInFurniture(page, {
+      status: { transcription: true },
+      transcription: words,
+    });
+    const talk = page.getByTestId("voice-talk");
+    await talk.click();
+    await expect(talk).toHaveText("보내기");
+    await page.waitForTimeout(1200);
+    await talk.click();
+    await expect.poll(() => asked).toEqual([words]);
+    expect(calls.map((call) => call.path)).toEqual(["transcription", "transcript-check"]);
+    expect(calls[0].type).toMatch(/^audio\//);
+  });
+
+  test("헷갈리는 시리즈 이름은 보내기 전에 묻고, 고른 이름으로 보낸다", async ({ page }) => {
+    await fakeVoice(page);
+    const { asked } = await openLoggedInFurniture(page, {
+      check: (text) => ({
+        text,
+        confirm: {
+          heard: "팩스",
+          question: "PAX 말씀이신가요?",
+          options: [{ label: "PAX", text: "PAX 옷장 있어요" }],
+        },
+        mentions: [],
+      }),
+    });
+    await startListening(page);
+    await page.evaluate(() => window.qaVoice.result("팩스 옷장 있어요", true));
+    await expect(page.getByTestId("voice-confirm")).toContainText("PAX 말씀이신가요?");
+    expect(asked).toEqual([]);
+
+    await page.getByTestId("voice-confirm-option").click();
+    await expect.poll(() => asked).toEqual(["PAX 옷장 있어요"]);
+  });
+
+  test("예시 상품 화면은 음성 주소를 부르지 않는다", async ({ page }) => {
+    await fakeVoice(page);
+    const voiceCalls: string[] = [];
+    page.on("request", (request) => {
+      const { pathname } = new URL(request.url());
+      if (/\/(speech|transcription|transcript-(check|correction))$/.test(pathname))
+        voiceCalls.push(pathname);
+    });
+    await page.goto("/?storefront=interior&example#workspace");
+    await expect(page.getByTestId("room-width")).toBeVisible();
+    await askAloud(page, "침대 하나 골라 줘");
+    // 말을 화면이 받은 뒤에는 상태 조회와 상품 이름 확인이 있었다면 이미 나갔습니다. 이 화면은 답을 하지 않습니다.
+    await expect(customerLines(page, "침대 하나 골라 줘")).toHaveCount(1);
+    expect(voiceCalls).toEqual([]);
+  });
+});

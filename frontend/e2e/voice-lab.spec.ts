@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import { sineWav } from "./sineWav";
 
 /**
  * 음성 엔진 실험 화면(개발 서버 전용 ?voice-lab)에서 가짜 받아쓰기·읽기·감지기로 흐름을 확인합니다.
@@ -888,30 +889,6 @@ const ACK_TEXTS = new Set([
   "네, 이어서 볼게요.",
   "천만에요. 더 궁금한 게 있으면 말씀해 주세요.",
 ]);
-
-/** 24kHz 모노 16비트 사인파 WAV. */
-function sineWav(seconds: number): Buffer {
-  const rate = 24_000;
-  const frames = Math.round(rate * seconds);
-  const data = Buffer.alloc(frames * 2);
-  for (let index = 0; index < frames; index++) {
-    data.writeInt16LE(Math.round(Math.sin((index / rate) * 2 * Math.PI * 440) * 3000), index * 2);
-  }
-  const header = Buffer.alloc(44);
-  header.write("RIFF", 0);
-  header.writeUInt32LE(36 + data.length, 4);
-  header.write("WAVEfmt ", 8);
-  header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(1, 20);
-  header.writeUInt16LE(1, 22);
-  header.writeUInt32LE(rate, 24);
-  header.writeUInt32LE(rate * 2, 28);
-  header.writeUInt16LE(2, 32);
-  header.writeUInt16LE(16, 34);
-  header.write("data", 36);
-  header.writeUInt32LE(data.length, 40);
-  return Buffer.concat([header, data]);
-}
 
 interface SpeechServer {
   requests: { text: string; at: number }[];
