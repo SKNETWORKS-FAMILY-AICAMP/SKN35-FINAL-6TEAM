@@ -15,6 +15,13 @@ describe("글에서 조건 읽기", () => {
     ["침대 90x200 들어갈 방 300x400", { width: 3000, depth: 4000 }],
     ["침대 놓을 건데 300x400", { width: 3000, depth: 4000 }],
     ["300x400에 침대 놓으려고요", { width: 3000, depth: 4000 }],
+    ["가로 3m 세로 4.5m", { width: 3000, depth: 4500 }],
+    ["가로 3m, 세로 4.5m 입니다", { width: 3000, depth: 4500 }],
+    ["가로 3미터 세로 4.5미터", { width: 3000, depth: 4500 }],
+    ["가로는 3m, 세로는 4.5m예요", { width: 3000, depth: 4500 }],
+    ["가로 300cm 세로 450cm", { width: 3000, depth: 4500 }],
+    ["세로 4.5m 가로 3m", { width: 3000, depth: 4500 }],
+    ["세로는 450 가로는 300", { width: 3000, depth: 4500 }],
   ])("방 크기: %s", (text, room) => expect(parseNeeds(text).room).toEqual(room));
 
   it.each([
@@ -36,6 +43,21 @@ describe("글에서 조건 읽기", () => {
       depth: 4000,
     });
   });
+
+  it.each(["가로 3m 세로 4.5m", "가로는 3m, 세로는 4.5m예요", "세로 4.5m 가로 3m"])(
+    "이미 잰 방도 가로와 세로를 짚어 말하면 바꾼다: %s",
+    (text) => expect(parseNeeds(text, true).room).toEqual({ width: 3000, depth: 4500 }),
+  );
+
+  it.each([
+    "소파 가로 3m 세로 2.5m",
+    "침대 크기는 가로 160 세로 200",
+    "침대 가로 2m 세로 2.2m",
+    "가로 3m 세로 2.5m 소파 들어가나요",
+    "책상 가로 120 세로 60",
+  ])("이미 잰 방은 가구 크기를 말할 때 바꾸지 않는다: %s", (text) =>
+    expect(parseNeeds(text, true).room).toBeNull(),
+  );
 
   it.each([
     ["침대랑 책상 80만원 안에서", 800_000],
