@@ -1,0 +1,192 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="760" height="480" viewBox="0 0 760 480" lang="ko" aria-labelledby="title desc"
+     style="max-width:100%;height:auto">
+  <title id="title">판매 후 발주 수량을 정하는 법</title>
+  <desc id="desc">같은 견적의 판매 차감은 한 번만 반영합니다. 안전재고 10개에서 현재고 3개를 뺀 부족분 7개가 기본 발주량 5개보다 커서 7개를 제안합니다. 중복 초안을 제외한 뒤 관리자가 승인 또는 반려합니다. 원본에서 아래 단계 이름을 선택하면 해당 단계가 강조됩니다.</desc>
+  <defs>
+    <linearGradient id="night" x2=".85" y2="1">
+      <stop stop-color="#132641"/><stop offset="1" stop-color="#091423"/>
+    </linearGradient>
+    <pattern id="dots" width="19" height="19" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r="1" fill="#8badcf" opacity=".15"/>
+    </pattern>
+    <style>
+      /* 12초 동안 네 단계를 3초씩 강조합니다. 직접 단계를 고르면 자동 진행을 멈춥니다. */
+      svg { --ink: #ffc47d; --wash: #403340; color: var(--ink) }
+      text { font: 500 22px "Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif; fill: #f3f7ff }
+      .heading { font-size: 30px; font-weight: 750 }
+      .strong { font-size: 26px; font-weight: 700 }
+      .sub { font-size: 21px; fill: #c4d5e9 }
+      .handle, .number { font: 600 18px ui-monospace,Consolas,monospace; fill: #a9bed8 }
+      .step { font-size: 22px; font-weight: 650 }
+      .ink, .number { fill: var(--ink) }
+      .panel { fill: #152840; stroke: #38516f; stroke-width: 1.5 }
+      .line, .arrow, .wire, .travel { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round }
+      .wire, .arrow { stroke: #7994b5 }
+      .pulse { fill: var(--wash); stroke: var(--ink); stroke-width: 2; opacity: 0; animation: focus 12s linear infinite }
+      .travel { stroke-width: 4; stroke-dasharray: 14 106; opacity: 0; animation: run 12s ease-in-out infinite }
+      .s2 { animation-delay: -9s }
+      .s3 { animation-delay: -6s }
+      .s4 { animation-delay: -3s }
+      @keyframes focus { 0%,21% { opacity: 1 } 25%,96% { opacity: 0 } 100% { opacity: 1 } }
+      @keyframes run {
+        0%,8% { opacity: 0; stroke-dashoffset: 14 }
+        10%,23% { opacity: 1 }
+        25%,100% { opacity: 0; stroke-dashoffset: -100 }
+      }
+      a { cursor: pointer; text-decoration: none }
+      .tab { fill: #162942; fill-opacity: .65 }
+      a:hover .tab, a:focus .tab { stroke: white; stroke-width: 2.5 }
+      .controls, .play { display: none }
+      svg:hover .controls, svg:focus-within .controls, .pick:target ~ g .controls, #pause:target ~ g .controls { display: inline }
+      svg:hover .handle, svg:focus-within .handle, .pick:target ~ g .handle, #pause:target ~ g .handle { display: none }
+      #pause:target ~ g * { animation-play-state: paused }
+      .pick:target ~ g *, #still:target ~ g * { animation: none !important }
+      #still:target ~ g .controls { display: none }
+      #still:target ~ g .handle { display: inline }
+      #step1:target ~ g .s1, #step2:target ~ g .s2,
+      #step3:target ~ g .s3, #step4:target ~ g .s4 { opacity: 1; stroke-dasharray: none }
+      :target:not(#play) ~ g .play { display: inline }
+      :target:not(#play) ~ g .pause { display: none }
+      .gap { animation: count 12s ease-out infinite; fill: #ffba70; opacity: .13 }
+      @keyframes count {
+        0%,49%,100% { opacity: .13 }
+        53%,80% { opacity: .55 }
+        85% { opacity: .13 }
+      }
+      #step3:target ~ g .gap { opacity: .55 }
+      @media (prefers-reduced-motion: reduce) {
+        * { animation: none !important }
+        .controls { display: none !important }
+        .handle { display: inline !important }
+      }
+    </style>
+    <g id="box">
+      <path d="M1 8 18 0 35 8v20l-17 9-17-9zM1 8l17 9 17-9M18 17v20M10 4l17 9v8" class="line" stroke-width="2"/>
+    </g>
+  </defs>
+
+  <rect width="760" height="480" rx="23" fill="url(#night)"/>
+  <rect width="760" height="480" rx="23" fill="url(#dots)"/>
+  <path stroke="#324965" d="M27 74H733M27 390H733"/>
+  <g id="play"/><g id="pause"/><g id="still"/>
+  <g id="step1" class="pick"/><g id="step2" class="pick"/><g id="step3" class="pick"/><g id="step4" class="pick"/>
+  <g>
+    <path class="ink" d="M29 30l15-8 15 8-15 8zM29 36l15 8 15-8v8l-15 8-15-8z"/>
+    <text class="heading" x="74" y="48">판매 후 발주 수량을 정하는 법</text>
+    <text class="handle" x="730" y="45" text-anchor="end">@SKN35shimsungwook</text>
+    <g class="controls">
+      <a class="pause" xlink:href="#pause" aria-label="일시 정지">
+        <rect class="tab" x="588" y="14" width="146" height="46" rx="12"/>
+        <path class="line" d="M607 29v16m7-16v16"/>
+        <text class="step" x="629" y="45">일시 정지</text>
+      </a>
+      <a class="play" xlink:href="#play" aria-label="자동 재생">
+        <rect class="tab" x="588" y="14" width="146" height="46" rx="12"/>
+        <path class="ink" d="M606 27l15 10-15 10z"/>
+        <text class="step" x="629" y="45">자동 재생</text>
+      </a>
+    </g>
+  </g>
+
+  <g>
+    <rect class="panel" x="28" y="96" width="307" height="94" rx="16"/>
+    <rect class="pulse s1" x="28" y="96" width="307" height="94" rx="16"/>
+    <g class="line" transform="translate(47 121)">
+      <rect width="57" height="41" rx="6"/>
+      <path d="M0 12h57M10 29h12m13-2 5 5 9-10"/>
+    </g>
+    <text x="127" y="135" text-anchor="start" class="strong">결제와 견적</text>
+    <text x="127" y="166" text-anchor="start" class="sub">품목별 합계 대조</text>
+    <path class="wire" d="M345 143H415"/>
+    <path class="travel s1" pathLength="100" d="M345 143H415"/>
+    <path class="arrow" d="m407 135 8 8-8 8"/>
+    <rect class="panel" x="425" y="96" width="307" height="94" rx="16"/>
+    <rect class="pulse s2" x="425" y="96" width="307" height="94" rx="16"/>
+    <g class="line" transform="translate(450 119)">
+      <rect x="1" y="18" width="39" height="31" rx="5"/>
+      <path d="M9 18V11a11.5 11.5 0 0 1 23 0v7M15 33l4 5 10-11"/>
+    </g>
+    <text x="513" y="135" text-anchor="start" class="strong">중복 차감 방지</text>
+    <text x="513" y="166" text-anchor="start" class="sub">견적 ID로 확인</text>
+    <path class="wire" d="M579 200V209Q579 219 569 219H248Q238 219 238 229V236"/>
+    <path class="travel s2" pathLength="100" d="M579 200V209Q579 219 569 219H248Q238 219 238 229V236"/>
+    <path class="arrow" d="m231 229 7 7 7-7"/>
+    <rect class="panel" x="28" y="246" width="426" height="127" rx="16"/>
+    <rect class="pulse s3" x="28" y="246" width="426" height="127" rx="16"/>
+    <text x="49" y="279" text-anchor="start" class="strong">현재고 3개</text>
+    <text x="433" y="279" text-anchor="end" class="sub">안전재고 10개</text>
+    <g transform="translate(46 294)">
+      <g color="#61e3c9">
+        <use xlink:href="#box"/><use xlink:href="#box" x="39"/><use xlink:href="#box" x="78"/>
+      </g>
+      <g transform="translate(117 0)">
+        <path class="gap" style="animation-delay:-11.99s" d="M1 8 18 0 35 8v20l-17 9-17-9z"/>
+        <use xlink:href="#box" stroke-dasharray="3 4"/>
+      </g>
+      <g transform="translate(156 0)">
+        <path class="gap" style="animation-delay:-11.71s" d="M1 8 18 0 35 8v20l-17 9-17-9z"/>
+        <use xlink:href="#box" stroke-dasharray="3 4"/>
+      </g>
+      <g transform="translate(195 0)">
+        <path class="gap" style="animation-delay:-11.44s" d="M1 8 18 0 35 8v20l-17 9-17-9z"/>
+        <use xlink:href="#box" stroke-dasharray="3 4"/>
+      </g>
+      <g transform="translate(234 0)">
+        <path class="gap" style="animation-delay:-11.17s" d="M1 8 18 0 35 8v20l-17 9-17-9z"/>
+        <use xlink:href="#box" stroke-dasharray="3 4"/>
+      </g>
+      <g transform="translate(273 0)">
+        <path class="gap" style="animation-delay:-10.89s" d="M1 8 18 0 35 8v20l-17 9-17-9z"/>
+        <use xlink:href="#box" stroke-dasharray="3 4"/>
+      </g>
+      <g transform="translate(312 0)">
+        <path class="gap" style="animation-delay:-10.62s" d="M1 8 18 0 35 8v20l-17 9-17-9z"/>
+        <use xlink:href="#box" stroke-dasharray="3 4"/>
+      </g>
+      <g transform="translate(351 0)">
+        <path class="gap" style="animation-delay:-10.34s" d="M1 8 18 0 35 8v20l-17 9-17-9z"/>
+        <use xlink:href="#box" stroke-dasharray="3 4"/>
+      </g>
+    </g>
+    <text x="242" y="360" text-anchor="middle" class="sub">부족 7개  >  기본 발주 5개</text>
+    <path class="wire" d="M464 309H504"/>
+    <path class="travel s3" pathLength="100" d="M464 309H504"/>
+    <path class="arrow" d="m496 301 8 8-8 8"/>
+    <rect class="panel" x="514" y="246" width="218" height="127" rx="16"/>
+    <rect class="pulse s4" x="514" y="246" width="218" height="127" rx="16"/>
+    <text x="623" y="280" text-anchor="middle" class="sub">발주 초안</text>
+    <text x="623" y="318" text-anchor="middle" class="heading ink">7개 제안</text>
+    <text x="623" y="354" text-anchor="middle" class="sub">관리자 승인 대기</text>
+  </g>
+
+  <g>
+    <a xlink:href="#step1" transform="translate(19 408)" aria-label="1단계 결제 대조 강조">
+      <rect class="tab" width="170" height="52" rx="13"/>
+      <rect class="pulse s1" width="170" height="52" rx="13"/>
+      <text x="13" y="33" class="number">01</text>
+      <text x="46" y="34" class="step">결제 대조</text>
+    </a>
+    <path class="arrow" d="M192 428l6 6-6 6"/>
+    <a xlink:href="#step2" transform="translate(201 408)" aria-label="2단계 재고 차감 강조">
+      <rect class="tab" width="170" height="52" rx="13"/>
+      <rect class="pulse s2" width="170" height="52" rx="13"/>
+      <text x="13" y="33" class="number">02</text>
+      <text x="46" y="34" class="step">재고 차감</text>
+    </a>
+    <path class="arrow" d="M374 428l6 6-6 6"/>
+    <a xlink:href="#step3" transform="translate(383 408)" aria-label="3단계 부족 계산 강조">
+      <rect class="tab" width="170" height="52" rx="13"/>
+      <rect class="pulse s3" width="170" height="52" rx="13"/>
+      <text x="13" y="33" class="number">03</text>
+      <text x="46" y="34" class="step">부족 계산</text>
+    </a>
+    <path class="arrow" d="M556 428l6 6-6 6"/>
+    <a xlink:href="#step4" transform="translate(565 408)" aria-label="4단계 승인 대기 강조">
+      <rect class="tab" width="170" height="52" rx="13"/>
+      <rect class="pulse s4" width="170" height="52" rx="13"/>
+      <text x="13" y="33" class="number">04</text>
+      <text x="46" y="34" class="step">승인 대기</text>
+    </a>
+  </g>
+</svg>
