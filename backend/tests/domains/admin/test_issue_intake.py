@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from mysql.connector import OperationalError
 
 from app.admin import service, store
-from app.admin.intake import issues, poller
+from app.admin.intake import issues, poller, purchases
 from app.admin.security import current_staff, get_db
 from app.admin.server import build
 from app.db.connection import get_connection
@@ -34,6 +34,9 @@ def intake(request, tmp_path, monkeypatch):
         )
     ]
     monkeypatch.setattr(snapshot, "sync", lambda *_: {})
+    # 이 시험은 이슈 수집만 본다. 구매 수집은 팀 부품 DB 를 직접 열기 때문에
+    # .env 가 없는 CI 에서 터진다. 구매 수집은 test_purchase_intake.py 가 본다.
+    monkeypatch.setattr(purchases, "sync", lambda *_: {})
     monkeypatch.setattr(source, "sessions", lambda _: [])
     monkeypatch.setattr(source, "issues", lambda _: records)
     with closing(store.connect(tmp_path / "team.sqlite3")) as db:
