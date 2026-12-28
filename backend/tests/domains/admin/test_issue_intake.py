@@ -39,7 +39,10 @@ def intake(request, tmp_path, monkeypatch):
     with closing(store.connect(tmp_path / "team.sqlite3")) as db:
         store.init_schema(db)
         db.execute("INSERT INTO users VALUES (21,'시험 고객',?)", (store.now(),))
-        db.execute("INSERT INTO consultations VALUES (7,21,'시험','{}',?)", (store.now(),))
+        db.execute(
+            "INSERT INTO consultations(consultation_id,user_id,purpose,requirements,created_at) VALUES (7,21,'시험','{}',?)",
+            (store.now(),),
+        )
         db.execute(
             "CREATE TABLE admin_team_session_map(company_id INT,session_id TEXT,consultation_id INT)"
         )
@@ -99,24 +102,21 @@ def test_ticket_update_rolls_back_on_bad_scope_conflict_or_outage(intake, monkey
     key = ticket["ticket_id"]
     app = build()
     app.dependency_overrides[get_db] = lambda: db
-    actor = dict(STAFF, role="AGENT")
-    app.dependency_overrides[current_staff] = lambda: actor
+    app.dependency_overrides[current_staff] = lambda: STAFF
     client = TestClient(app)
 
     def patch(status):
         return client.patch(f"/api/admin/tickets/{key}", json={"status": status, "memo": "시험"})
 
-    assert patch("DONE").status_code == 403
-    actor["role"] = "ADMIN"
+    def unavailable():
+        raise OperationalError("시험 장애")
+
+    # 앞의 검사가 하나라도 빠져도 실제 팀 DB로 나가지 않게 처음부터 연결을 막는다
+    monkeypatch.setattr(issues, "get_pooled_connection", unavailable)
     assert patch("NEW").status_code == 409
     db.execute("UPDATE admin_intake_issues SET company_id=company_id+1")
     assert patch("DONE").status_code == 409
     db.execute("UPDATE admin_intake_issues SET company_id=company_id-1")
-
-    def unavailable():
-        raise OperationalError("시험 장애")
-
-    monkeypatch.setattr(issues, "get_pooled_connection", unavailable)
     assert patch("DONE").status_code == 503
     assert service.ticket_detail(db, STAFF, key)["logs"] == []
     assert db.execute("SELECT COUNT(*) FROM admin_events").fetchone()[0] == 1

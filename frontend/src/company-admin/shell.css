@@ -401,6 +401,7 @@
 @media (max-width: 760px) {
   .bw .shell {
     grid-template-columns: minmax(0, 1fr);
+    align-content: start; /* 내용이 짧아도 메뉴 줄이 늘어나지 않게 */
   }
   .bw .shell > aside {
     display: block;
@@ -623,18 +624,6 @@
 .bw .bhead p {
   color: #4e5968;
 }
-.bw .bbtns {
-  display: flex;
-  gap: 8px;
-}
-.bw .bbtns button,
-.bw .todo button {
-  border: 1px solid #c3c9d3;
-  border-radius: 2px;
-  padding: 6px 16px;
-  font-weight: 700;
-  white-space: nowrap;
-}
 .bw #brief .bgo {
   background: #1f2633;
   border-color: #1f2633;
@@ -649,30 +638,6 @@
   max-width: 1180px;
   margin: 0 auto;
   flex: 1;
-}
-.bw .loopwrap {
-  container-type: inline-size;
-  min-width: 0;
-}
-.bw .loop {
-  position: relative;
-  width: 100%;
-  max-width: min(760px, calc((100vh - 190px) * 1.5));
-  min-width: 0;
-  aspect-ratio: 3/2;
-  margin: 0 auto;
-}
-.bw .loop svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-.bw .track {
-  fill: none;
-  stroke: #eef0f4;
-  stroke-width: 26;
 }
 .bw .chev {
   fill: none;
@@ -711,18 +676,7 @@
     opacity: 0.18;
   }
 }
-.bw .wlabel {
-  font-size: 15px;
-  font-weight: 800;
-  text-anchor: middle;
-  opacity: 0;
-  transition: opacity 0.3s;
-}
-.bw .wlabel.lit {
-  opacity: 1;
-}
-.bw .who,
-.bw .core {
+.bw .who {
   position: absolute;
   transform: translate(-50%, -50%);
   text-align: center;
@@ -778,107 +732,6 @@
 .bw .who.cur.red {
   background: #ffe5e7;
 }
-.bw .core {
-  left: 44%;
-  top: 46%;
-  width: 19%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: #1f2633;
-  color: #fff;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-}
-.bw .core b {
-  font-size: 16px;
-}
-.bw .core span {
-  display: flex;
-  flex-direction: column;
-}
-.bw .core strong {
-  font-size: 22px;
-  line-height: 1.2;
-}
-.bw .core.on {
-  background: #16803c;
-}
-.bw .bside {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.bw .story {
-  list-style: none;
-  border: 1px solid #d3d7de;
-}
-.bw .story li + li {
-  border-top: 1px solid #e5e8eb;
-}
-.bw .story button {
-  display: flex;
-  gap: 10px;
-  width: 100%;
-  text-align: left;
-  padding: 6px 12px;
-  align-items: flex-start;
-}
-.bw .story i {
-  flex: none;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #c3c9d3;
-  margin-top: 6px;
-}
-.bw .story small {
-  display: block;
-  font-size: 14px;
-  color: #4e5968;
-}
-.bw .story .past i {
-  background: #34435c;
-}
-.bw .story .cur {
-  background: #eef5ff;
-}
-.bw .story .cur i {
-  background: #1b64da;
-  box-shadow: 0 0 0 4px #cfe0ff;
-}
-.bw .story .cur span {
-  font-weight: 700;
-}
-.bw .story .next {
-  opacity: 0.38;
-}
-.bw .todo {
-  background: #fff8ea;
-  border: 1px solid #e3c68b;
-  padding: 10px 12px;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0 10px;
-  align-items: center;
-}
-.bw .todo p {
-  font-size: 16px;
-}
-.bw .todo p b {
-  color: #8a4a00;
-}
-.bw .todo small {
-  grid-column: 1;
-  font-size: 14px;
-  color: #4e5968;
-}
-.bw .todo button {
-  grid-column: 2;
-  grid-row: 1/3;
-}
 .bw .bfoot {
   font-size: 14px;
   color: #4e5968;
@@ -893,9 +746,6 @@
   .bw .bbody {
     grid-template-columns: minmax(0, 1fr);
   }
-  .bw .loop {
-    max-width: 640px;
-  }
 }
 @media (max-width: 520px) {
   .bw .who {
@@ -904,13 +754,6 @@
   }
   .bw .who b,
   .bw .who span {
-    font-size: 14px;
-  }
-  .bw .core {
-    width: 22%;
-  }
-  .bw .core b,
-  .bw .core strong {
     font-size: 14px;
   }
 }
@@ -930,13 +773,6 @@
   }
   .bw .bhead h2 {
     font-size: 19px;
-  }
-  .bw .story button {
-    padding: 2px 10px;
-    line-height: 1.35;
-  }
-  .bw .todo {
-    padding: 6px 12px;
   }
 }
 .bw #brief {
@@ -962,31 +798,14 @@
 .bw #brief .bhead p {
   font-size: 14px;
 }
-.bw #brief .bbtns button {
-  padding: 3px 12px;
-  font-weight: 400;
-}
 .bw #brief .bbody {
   max-width: none;
   grid-template-columns: minmax(0, 1fr) 300px;
   gap: 14px;
   flex: none;
 }
-.bw #brief .loop {
-  max-width: min(720px, max(470px, calc((100vh - 540px) * 1.5)));
-}
 .bw #brief .bfoot {
   max-width: none;
-}
-.bw #brief #story button {
-  padding: 3px 10px;
-  line-height: 1.4;
-}
-.bw #brief .todo {
-  padding: 6px 10px;
-}
-.bw #brief .todo p {
-  font-size: 15px;
 }
 @container (max-width:900px) {
   .bw #brief .bbody {
@@ -999,12 +818,6 @@
   .bw .who b {
     font-size: 14px;
   }
-  .bw .core {
-    width: 21%;
-  }
-  .bw .core strong {
-    font-size: 18px;
-  }
 }
 @container (max-width:660px) {
   .bw #brief .bbody {
@@ -1012,9 +825,6 @@
   }
 }
 @container (max-width:520px) {
-  .bw #brief .loop {
-    max-width: 100%;
-  }
   .bw .who b,
   .bw .who span {
     font-size: 14px;
@@ -1061,6 +871,7 @@
   font-size: 14px;
   line-height: 1.5;
   word-break: keep-all;
+  overflow-wrap: break-word;
 }
 :where(.bw > header, .bw .shell > aside, .bw .v17) :where(*) {
   margin: 0;
@@ -1200,17 +1011,6 @@
   color: #4e5968;
   font-size: 14px;
 }
-.bw .v17 .bempty {
-  padding: 10px 12px;
-  color: #4e5968;
-}
-.bw .v17 .bplay {
-  border: 1px solid #c3c9d3;
-  border-radius: 2px;
-  padding: 3px 14px;
-  background: #fff;
-  margin: 6px 12px;
-}
 .bw .v17 .pending {
   padding: 0 0 10px;
 }
@@ -1301,18 +1101,10 @@
   border-radius: 2px;
 }
 
-/* 센터장 화면과 원형 테이블 새 배치 (2026-12-03) */
-.bw .boss-line {
-  stroke: #9aa4b2;
-  stroke-width: 3;
-  stroke-dasharray: 6 6;
-}
+/* 센터장 화면 배치 (2026-12-03) */
 .bw .who.boss {
   border: 2px solid #1f2633;
   background: #f4f6f9;
-}
-.bw .core.cur {
-  box-shadow: 0 0 0 6px #cfe0ff;
 }
 .bw .center .ctop {
   display: grid;
@@ -1335,7 +1127,8 @@
   min-height: 0;
 }
 .bw .center .msgs {
-  height: 300px;
+  flex: 1 1 0;
+  min-height: 420px;
   overflow-y: auto;
   padding: 12px;
   display: flex;
@@ -1476,4 +1269,1058 @@
   .bw .center .ctop {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* 기업 홈 배치: 센터장 칸(가로 전체) + 업무 박스 2×2. 색·글자·박스 모양은 위 공통 스타일 그대로 쓴다. */
+.bw .home .works,
+.bw .home .cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.bw .home .works {
+  gap: 8px;
+}
+.bw .home .cols > div + div {
+  border-left: 1px solid #eef0f3;
+}
+.bw .home .box > h2 {
+  font-size: 16px;
+  padding: 8px 12px;
+}
+.bw .home .cols h3 {
+  font-size: 14px;
+  padding: 8px 12px 2px;
+}
+.bw .home .hname,
+.bw .home .hlinks {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bw .home .hlinks {
+  gap: 14px;
+}
+.bw .home .ico {
+  width: 22px;
+  height: 22px;
+  border-radius: 2px;
+}
+.bw .home .ico svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.2;
+}
+.bw .home .figs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #eef0f3;
+}
+.bw .home .figs p {
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+}
+.bw .home .figs b {
+  color: #1b64da;
+  font-size: 18px;
+}
+.bw .home .rows li {
+  padding: 7px 12px;
+  gap: 8px;
+}
+.bw .home .rows .t,
+.bw .home .rows .t .textlink {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.bw .home .note {
+  border-top: 0;
+}
+@container (max-width:760px) {
+  .bw .home .works,
+  .bw .home .cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bw .home .cols > div + div {
+    border-left: 0;
+    border-top: 1px solid #eef0f3;
+  }
+  .bw .home .figs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 센터장 처리 현황 조직도 (2026-12-23). 칸·색·화살표 모양은 위 .who/.chev 를 그대로 쓴다. */
+.bw .org {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+.bw .org .who {
+  position: relative;
+  transform: none;
+  width: 100%;
+  min-width: 0;
+}
+.bw .bossrow {
+  position: relative;
+  width: 100%;
+  border: 1px solid #c3c9d3;
+  border-radius: 3px;
+  padding: 10px;
+}
+.bw .bossrow::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  height: 16px;
+  border-left: 2px solid #9aa4b2;
+}
+.bw .org .who.boss {
+  width: 200px;
+  margin: 0 auto 10px;
+}
+.bw .tasks {
+  list-style: none;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.bw .tasks li {
+  border-top: 3px solid #d3d7de;
+  padding-top: 6px;
+}
+.bw .tasks li.done {
+  border-color: #16803c;
+}
+.bw .tasks li.now {
+  border-color: #1b64da;
+}
+.bw .tasks b,
+.bw .tasks span {
+  display: block;
+  font-size: 14px;
+}
+.bw .tasks span {
+  color: #4e5968;
+}
+.bw .tasks li.now span {
+  color: #1b64da;
+  font-weight: 700;
+}
+.bw .branch .node {
+  position: relative;
+}
+.bw .deptnote {
+  padding: 8px 4px 0;
+  font-size: 14px;
+}
+.bw .deptnote ul {
+  list-style: none;
+  margin-top: 4px;
+  color: #4e5968;
+}
+.bw .branches {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 56px;
+  width: 100%;
+  margin-top: 16px;
+}
+.bw .branch {
+  position: relative;
+  min-width: 0;
+}
+.bw .branch::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -28px;
+  right: -28px;
+  border-top: 2px solid #9aa4b2;
+}
+.bw .branch:first-child::before {
+  left: 50%;
+}
+.bw .branch:last-child::before {
+  right: 50%;
+}
+.bw .lanes {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px 0 6px;
+}
+.bw .org .way {
+  display: block;
+  width: 24px;
+  height: 54px;
+}
+.bw .branch .side {
+  position: absolute;
+  left: 100%;
+  bottom: 14px;
+  width: 56px;
+  padding: 0 3px;
+}
+.bw .branch .side .way {
+  width: 50px;
+  height: 24px;
+}
+.bw .orgkey {
+  margin-top: 12px;
+  font-size: 14px;
+  color: #4e5968;
+}
+.bw .check {
+  background: #fff8ea;
+  border: 1px solid #e3c68b;
+  padding: 10px 12px;
+}
+.bw .check h3 {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 15px;
+  color: #8a4a00;
+}
+.bw .check h3 span {
+  font-size: 14px;
+  font-weight: 400;
+  color: #4e5968;
+}
+.bw .check .why,
+.bw .check small {
+  font-size: 14px;
+  color: #4e5968;
+}
+.bw .check ol {
+  list-style: none;
+  margin: 6px 0;
+}
+.bw .check li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-top: 1px solid #eedfbd;
+}
+.bw .check li.cur {
+  background: #fff;
+}
+.bw .check li > i {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 1px solid #b06000;
+  border-radius: 3px;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-style: normal;
+}
+.bw .check li.fin > i {
+  background: #16803c;
+  border-color: #16803c;
+  color: #fff;
+}
+.bw .check li.fin b {
+  font-weight: 400;
+  text-decoration: line-through;
+}
+.bw .check .what {
+  flex: 1;
+  min-width: 0;
+}
+.bw .check .what small {
+  display: block;
+}
+.bw .center .nextone {
+  margin-top: 4px;
+}
+/* 승인 건을 채팅에서 처리하는 동안은 내용이 보이게 칸을 키운다 */
+.bw .center .msgs:has(.inchat) {
+  min-height: 520px;
+}
+.bw .center .msg.card {
+  max-width: 100%;
+  align-self: stretch;
+}
+.bw .center .inchat {
+  background: #fff;
+  border: 1px solid #d3d7de;
+  border-radius: 2px;
+  margin-top: 4px;
+}
+/* 부서 형광펜: 브리핑, 부서별 이슈, 처리한 일이 같은 색을 쓴다 */
+.bw :is(.center, .brieftext) mark {
+  color: inherit;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 2px;
+}
+.bw :is(.center, .brieftext) mark.cs {
+  background: #fff0a6;
+}
+.bw :is(.center, .brieftext) mark.sales {
+  background: #cfe3ff;
+}
+.bw :is(.center, .brieftext) mark.stock {
+  background: #cdeed5;
+}
+.bw :is(.center, .brieftext) mark.doc {
+  background: #e6dcf8;
+}
+.bw .center .msg:has(.first) {
+  max-width: 100%;
+}
+.bw :is(.center, .brieftext) .deptline {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 4px 0;
+}
+.bw :is(.center, .brieftext) .deptline > mark {
+  justify-self: start;
+}
+.bw :is(.center, .brieftext) .plainline {
+  display: block;
+}
+.bw .center .first {
+  white-space: normal;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #e1e4ea;
+}
+.bw .center .donebox ul {
+  list-style: none;
+}
+.bw .center .donebox li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 14px;
+}
+.bw .center .first > b {
+  flex: none;
+}
+.bw .center .first .chip,
+.bw .center .first button,
+.bw .center .donebox mark,
+.bw .center .donebox small {
+  flex: none;
+}
+.bw .center .donebox small {
+  font-size: 13px;
+  color: #4e5968;
+}
+.bw .center .first .what,
+.bw .center .donebox .what {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bw .center .cright {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.bw .center .donebox {
+  flex: 1;
+}
+.bw .center .donebox ul {
+  padding: 6px 12px;
+}
+.bw .center .donebox > button {
+  margin: 0 12px 10px;
+}
+.bw .center .casetext {
+  white-space: pre-line;
+}
+.bw .center .msg {
+  flex: none;
+}
+.bw .center .msg.card {
+  min-height: 420px;
+}
+.bw .center .inchat .decide {
+  position: static;
+}
+.bw .center .toflow {
+  margin: 0 12px 10px;
+}
+.bw #brief .bbody.solo {
+  grid-template-columns: minmax(0, 1fr);
+}
+.bw .nowline {
+  margin-top: 10px;
+  text-align: center;
+}
+.bw .check {
+  margin: 8px 0;
+}
+.bw .check .no {
+  flex: none;
+  min-width: 34px;
+}
+.bw .check li > .chip {
+  flex: none;
+}
+@container (max-width:660px) {
+  .bw .branches {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .bw .branch::before {
+    display: none;
+  }
+  .bw .branch .side {
+    display: none;
+  }
+  .bw .tasks {
+    grid-auto-flow: row;
+  }
+  .bw .check li {
+    flex-wrap: wrap;
+  }
+  .bw .check .what {
+    flex-basis: 60%;
+  }
+}
+
+/* 처리 이력: 배치만 정한다. 색·글자·버튼은 업무 화면 공통 스타일을 쓴다 */
+.bw .v2 #view-history h1 {
+  font-size: 22px;
+}
+.bw .v2 .hcards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.bw .v2 .hcard {
+  display: grid;
+  gap: 2px;
+  padding: 12px 16px;
+  text-align: left;
+}
+.bw .v2 .hcard b {
+  font-size: 24px;
+  line-height: 1.3;
+}
+.bw .v2 .hcard small {
+  font-size: 14px;
+  color: #4e5968;
+}
+.bw .v2 .hcard.bad b {
+  color: #c92a2a;
+}
+.bw .v2 .hcard[aria-pressed="true"] {
+  outline: 2px solid #34435c;
+  outline-offset: -2px;
+}
+.bw .v2 .hfilter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  align-items: center;
+  padding: 12px 16px 0;
+}
+.bw .v2 .hfilter .flabel {
+  font-weight: 700;
+  font-size: 14px;
+}
+.bw .v2 .hrange {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 14px;
+}
+.bw .v2 .hrange + .flabel,
+.bw .v2 .hfilter .seg + .flabel,
+.bw .v2 .hfilter input + .flabel {
+  margin-left: 10px;
+}
+.bw .v2 .hfilter input,
+.bw .v2 .hsend input {
+  border: 1px solid #c3c9d3;
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 14px;
+  background: #fff;
+}
+.bw .v2 .hfilter input[type="search"] {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.bw .v2 .honly {
+  padding: 10px 16px;
+}
+.bw .v2 .htable td {
+  vertical-align: middle;
+}
+.bw .v2 .htable td small {
+  margin-left: 4px;
+  color: #4e5968;
+}
+.bw .v2 .htable input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+}
+.bw .v2 .hday th {
+  background: #f9fafb;
+  font-size: 15px;
+}
+.bw .v2 .hwhat {
+  width: 100%;
+  min-width: 220px;
+}
+.bw .v2 .hwhat button {
+  text-align: left;
+}
+.bw .v2 .hwhat button:hover {
+  text-decoration: underline;
+}
+.bw .v2 .hdetail {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.bw .v2 .hmore {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 16px;
+}
+.bw .v2 .hbasket {
+  position: sticky;
+  bottom: 0;
+  margin-top: 12px;
+  padding: 12px 16px;
+  box-shadow: 0 -4px 12px rgb(25 31 40 / 12%);
+}
+.bw .v2 #view-history .hbasket > h2 {
+  font-size: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.bw .v2 .hbasket ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+  max-height: 96px;
+  overflow-y: auto;
+}
+.bw .v2 .hbasket li {
+  display: flex;
+  gap: 6px;
+  max-width: 100%;
+  border: 1px solid #c3c9d3;
+  padding: 1px 4px 1px 10px;
+  font-size: 14px;
+}
+.bw .v2 .hbasket li button {
+  padding: 0 6px;
+}
+.bw .v2 .hsend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bw .v2 .hsend input {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.bw .center .records {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+  width: 100%;
+}
+.bw .center .records li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+  border: 1px solid #e5e8eb;
+  background: #fff;
+  padding: 8px 12px;
+}
+.bw .center .records .req {
+  display: block;
+  color: #333d4b;
+}
+.bw .center .records ol {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+}
+.bw .center .records ol li {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) auto;
+  gap: 8px;
+  border: 0;
+  padding: 0;
+}
+.bw .center .records mark {
+  justify-self: start;
+}
+.bw .center .records small {
+  color: #4e5968;
+  white-space: nowrap;
+}
+.bw .center mark.center,
+.bw .center mark.person {
+  background: #e5e8eb;
+}
+.bw .center .quick .about {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 700;
+  font-size: 14px;
+}
+@media (max-width: 700px) {
+  .bw .v2 .hcards {
+    grid-template-columns: 1fr;
+  }
+  .bw .center .records li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 센터장 화면의 오늘 할 일: 처리 이력의 담은 기록처럼 아래에 따라온다 */
+.bw .center .check {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: 12px 0 0;
+  box-shadow: 0 -4px 12px rgb(25 31 40 / 12%);
+}
+.bw .center .check .chead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+}
+.bw .center .check .chead h3 {
+  margin: 0;
+}
+.bw .center .check .chead span {
+  color: #4e5968;
+}
+.bw .center .check .more {
+  margin-left: auto;
+  border: 1px solid #c3c9d3;
+  background: #fff;
+  padding: 4px 14px;
+  font-weight: 700;
+}
+.bw .center .check .clist {
+  max-height: 50vh;
+  margin-top: 8px;
+  overflow-y: auto;
+}
+
+/* 따라오는 막대가 있는 화면은 맨 끝에서도 바닥에 붙는다 */
+.adm-root.bw main.adm-content:has(.check, .hbasket) {
+  padding-bottom: 0 !important; /* admin.css의 120px !important를 이긴다 */
+}
+
+/* 브리핑 하기와 지난 브리핑 */
+.bw .center .briefbtns {
+  display: inline-flex;
+  gap: 6px;
+  float: right;
+}
+.bw .center .briefbtns button {
+  border: 1px solid #c3c9d3;
+  background: #fff;
+  padding: 2px 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.bw .brieftext {
+  font-size: 15px;
+  line-height: 1.6;
+}
+.bw .home .brieftext {
+  padding: 10px 12px;
+  border-bottom: 1px solid #eef0f3;
+}
+.bw .home .hname small {
+  font-size: 13px;
+  font-weight: 400;
+  color: #4e5968;
+}
+.bw .pastbriefs h3 {
+  margin: 14px 0 6px;
+  font-size: 15px;
+}
+.bw .pastbriefs section:first-child h3 {
+  margin-top: 0;
+}
+.bw .pastbriefs details {
+  border: 1px solid #e1e4ea;
+  margin-bottom: 6px;
+}
+.bw .pastbriefs summary {
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.bw .pastbriefs summary > * {
+  margin-right: 8px;
+}
+.bw .pastbriefs small {
+  margin-left: 8px;
+  color: #4e5968;
+}
+.bw .pastbriefs .brieftext {
+  padding: 4px 12px 12px;
+}
+
+/* 아래에 따라오는 할 일 막대가 채팅 입력칸을 가리지 않게, 위 칸을 화면 높이에 맞춘다 */
+@media (min-width: 901px) {
+  .bw .center .ctop {
+    height: calc(100vh - 122px);
+    min-height: 460px;
+  }
+  .bw .center .ctop > .chat .msgs {
+    min-height: 0;
+  }
+  .bw .center .cright {
+    overflow-y: auto;
+  }
+}
+.bw .center .chat > h2 small {
+  margin-right: auto;
+}
+@media (max-width: 900px) {
+  .bw .home .box > h2 {
+    flex-wrap: wrap;
+  }
+}
+
+/* 오늘 할 일 진행률: 막대 윗변의 얇은 선과 숫자. 40% 전은 빨강, 80% 전은 주황, 그 뒤는 초록 */
+.bw .center .dayline {
+  --c: #16803c;
+  display: block;
+  height: 6px;
+  background: #e5e8eb;
+}
+.bw .center .dayline.red,
+.bw .center .pct.red {
+  --c: #c92a2a;
+}
+.bw .center .dayline.amber,
+.bw .center .pct.amber {
+  --c: #b06000;
+}
+.bw .center .pct.green {
+  --c: #16803c;
+}
+.bw .center .pct {
+  color: var(--c);
+  font-size: 17px;
+}
+.bw .center .dayline i {
+  display: block;
+  height: 100%;
+  background: var(--c);
+}
+.bw .center .check > .dayline {
+  position: absolute;
+  inset: -1px -1px auto;
+}
+.bw .center .prio {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 6px 14px;
+  margin-bottom: 8px;
+}
+.bw .center .prio li {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  border: 0;
+  padding: 0;
+  font-size: 14px;
+}
+.bw .center .check li > .chip {
+  min-width: 76px;
+  text-align: center;
+}
+@media (max-width: 900px) {
+  .bw .center .check .lefts {
+    display: none;
+  }
+}
+
+/* 브리핑 맨 위의 센터장 판단 */
+.bw :is(.center, .brieftext) .judgement {
+  display: block;
+  margin-bottom: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #e5e8eb;
+}
+.bw :is(.center, .brieftext) .judgement b {
+  display: block;
+}
+
+/* 글 읽기: 어드민 모든 화면. 단어 중간에서 끊지 않고, 한 줄이 너무 길어지지 않게 한다 */
+.bw :is(p, li, dd, .note, .slsub, .why, .bubble) {
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+.bw :is(p, .note, .slsub, .why) {
+  max-width: 72ch;
+}
+.bw .fact {
+  display: inline-block;
+  margin-right: 4px;
+}
+.bw .center .plainline {
+  display: block;
+}
+.bw .center .plainline + .plainline {
+  margin-top: 4px;
+}
+.bw .center .plainline.item {
+  position: relative;
+  padding-left: 14px;
+}
+.bw .center .plainline.item::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.75em;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #6b7684;
+}
+.bw .center .judgement > b {
+  display: none; /* 대화에는 이미 "센터장" 이름표가 있다 */
+}
+
+/* 오늘 할 일: 체크해서 고른다 */
+.bw .check .pickbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 6px 8px;
+}
+.bw .check .pickbar span {
+  color: #4e5968;
+}
+.bw .check .pickbar label,
+.bw .check li > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.bw .check li > label {
+  flex: 1;
+  min-width: 0;
+}
+.bw .check label input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  accent-color: #16803c;
+}
+.bw .center .check li > label > .chip {
+  flex: none;
+  min-width: 76px;
+  text-align: center;
+}
+.bw .check .bgo {
+  margin-left: auto;
+  border: 1px solid #1f2633;
+  border-radius: 2px;
+  padding: 6px 16px;
+  background: #1f2633;
+  color: #fff;
+  font-weight: 700;
+}
+.bw .check .bgo:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+@media (max-width: 660px) {
+  .bw .check li > label {
+    flex-wrap: wrap;
+  }
+}
+.bw .center .queuebar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #fff8ea;
+}
+.bw .center .queuebar button {
+  border: 1px solid #c3c9d3;
+  background: #fff;
+  padding: 4px 12px;
+}
+
+/* 멈춘 견적: 재고에 없는 상품 등록 */
+.bw .regstock {
+  margin-bottom: 12px;
+}
+.bw .regstock small {
+  display: block;
+  color: #4e5968;
+}
+.bw .regstock .fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+.bw .regstock label {
+  display: grid;
+  gap: 2px;
+}
+.bw .regstock input {
+  width: 130px;
+  border: 1px solid #c3c9d3;
+  padding: 6px 8px;
+}
+.bw .process {
+  margin-top: 8px;
+}
+.bw .process summary {
+  cursor: pointer;
+}
+.bw .suggestion ol {
+  margin: 4px 0;
+  padding-left: 1.4em;
+  list-style: decimal;
+}
+.bw .suggestion small {
+  display: block;
+  color: #4e5968;
+}
+.bw .suggestion + .textlink {
+  margin-top: 8px;
+}
+
+/* 화면 틀: 넓은 화면에서는 창 높이에 딱 맞춘다. 위 막대와 왼쪽 메뉴는 그대로 있고 내용만 움직인다 */
+.bw .tablewrap,
+.bw .scroll {
+  position: relative; /* 화면 낭독용 숨은 글자가 표 밖으로 나가 페이지 폭을 넓히지 않게 */
+}
+@media (min-width: 761px) {
+  .adm-root.bw {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .bw .shell {
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .bw .shell > aside {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding-bottom: 0;
+  }
+  .bw .shell > aside #menu {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #6b7a94 transparent;
+  }
+  .adm-root.bw main.adm-content {
+    overflow-y: auto;
+  }
+}
+/* 낮은 창: 메뉴 간격을 줄여 한 번에 더 보이게 */
+@media (min-width: 761px) and (max-height: 760px) {
+  .bw .me {
+    padding: 8px 14px;
+  }
+  .bw #menu .navlink,
+  .bw #menu .g > button {
+    padding-top: 3px;
+    padding-bottom: 3px;
+  }
+}
+.bw .v17 {
+  max-width: 1800px;
+}
+
+/* 기업 홈: 첫 화면이 브리핑 상자 하나로 깔끔하게 끝나고, 다음 상자는 다음 화면에서 시작한다 */
+.bw .home .rows .t {
+  overflow: visible;
+  white-space: normal;
+}
+@container (min-width: 900px) {
+  .bw .home .brieftext:has(.judgement) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 24px;
+    align-content: start;
+  }
+  .bw .home .brieftext .judgement {
+    grid-row: 1 / span 20;
+    margin: 0;
+    padding: 0 24px 0 0;
+    border-bottom: 0;
+    border-right: 1px solid #e5e8eb;
+  }
+  .bw .home .brieftext .deptline {
+    align-self: start;
+  }
+}
+@media (min-width: 1100px) and (min-height: 600px) {
+  .bw .home > .box:first-of-type {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - 46px - 16px);
+  }
+  .bw .home > .box:first-of-type .cols {
+    flex: 1;
+  }
+}
+/* 높은 창에서는 부서 상자 한 줄까지 첫 화면에 넣는다 */
+@media (min-width: 1100px) and (min-height: 885px) {
+  .bw .home > .box:first-of-type {
+    min-height: calc(100dvh - 46px - 16px - 311px);
+  }
+}
+.bw .home .rows .t .textlink,
+.bw .center .dept li,
+.bw .center :is(.first, .donebox) .what {
+  overflow: visible;
+  white-space: normal;
 }

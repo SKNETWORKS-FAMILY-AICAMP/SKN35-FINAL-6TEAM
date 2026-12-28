@@ -55,6 +55,57 @@ CREATE TABLE IF NOT EXISTS admin_consultation_status (
   updated_at       VARCHAR(30) NOT NULL
 );
 
+-- 상담 하나를 두고 직원이 남기는 것 (2026-12-28).
+-- 센터장 화면은 승인·반려·차단 같은 결재를 맡고, 상담 관리는 상담 하나를 깊게 본다.
+
+-- 언제 다시 연락할지. 상담 하나에 한 줄.
+CREATE TABLE IF NOT EXISTS admin_consultation_followup (
+  consultation_id  INTEGER PRIMARY KEY,              -- 팀 consultations.consultation_id
+  due_on           VARCHAR(10) NOT NULL,             -- 'YYYY-MM-DD'
+  reason           TEXT NOT NULL DEFAULT '',         -- 왜 다시 연락하는지
+  done_at          VARCHAR(30),                      -- 연락을 마친 시각. 비어 있으면 아직 남은 것
+  updated_by       VARCHAR(50) NOT NULL DEFAULT '',
+  updated_at       VARCHAR(30) NOT NULL
+);
+
+-- 처리 메모를 덮어쓰지 않고 쌓는다. 누가 언제 적었는지 남는다.
+CREATE TABLE IF NOT EXISTS admin_consultation_notes (
+  note_id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  consultation_id  INTEGER NOT NULL,                 -- 팀 consultations.consultation_id
+  body             TEXT NOT NULL,
+  written_by       VARCHAR(50) NOT NULL DEFAULT '',
+  written_at       VARCHAR(30) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_notes_consultation
+  ON admin_consultation_notes (consultation_id, note_id);
+CREATE INDEX IF NOT EXISTS idx_admin_followup_due
+  ON admin_consultation_followup (due_on);
+
+-- 상담 하나를 두고 직원과 AI 가 주고받은 말 (2026-12-28).
+-- 직원이 보내기를 누를 때마다 한 번 부른다. 그 말과 답이 여기 쌓인다.
+CREATE TABLE IF NOT EXISTS admin_consultation_chat (
+  chat_id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  consultation_id  INTEGER NOT NULL,                 -- 팀 consultations.consultation_id
+  role             VARCHAR(10) NOT NULL CHECK (role IN ('staff', 'ai')),
+  body             TEXT NOT NULL,
+  said_by          VARCHAR(50) NOT NULL DEFAULT '',  -- 직원 이름, AI 면 모델 이름
+  said_at          VARCHAR(30) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_admin_chat_consultation
+  ON admin_consultation_chat (consultation_id, chat_id);
+
+-- 상담 하나를 AI 로 분석한 결과 (2026-12-28).
+-- 한 번 분석한 것은 여기 남겨, 같은 상담을 다시 부르지 않는다(요금이 든다).
+CREATE TABLE IF NOT EXISTS admin_consultation_analysis (
+  consultation_id  INTEGER PRIMARY KEY,              -- 팀 consultations.consultation_id
+  verdict          TEXT NOT NULL,                    -- 한 줄 결론
+  reasons          TEXT NOT NULL,                    -- JSON 배열: 그렇게 본 근거
+  next_steps       TEXT NOT NULL,                    -- JSON 배열: 다음에 할 일
+  model            VARCHAR(80) NOT NULL DEFAULT '',  -- 어떤 모델이 냈는지
+  made_at          VARCHAR(30) NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS admin_handoffs (
   handoff_id        INTEGER PRIMARY KEY AUTOINCREMENT,
   consultation_id   INTEGER NOT NULL,                -- 팀 consultations.consultation_id
@@ -122,6 +173,8 @@ CREATE TABLE IF NOT EXISTS admin_user_blocks (
   reason        TEXT NOT NULL,
   blocked_by    INTEGER NOT NULL REFERENCES admin_staff(staff_id),
   blocked_at    VARCHAR(30) NOT NULL,
+  -- 언제까지 제한할지 (2026-12-28 사용자 요청). 비어 있으면 풀 때까지다.
+  blocked_until VARCHAR(30),
   unblocked_by  INTEGER REFERENCES admin_staff(staff_id),
   unblocked_at  VARCHAR(30)
 );
@@ -158,3 +211,52 @@ CREATE TABLE IF NOT EXISTS admin_events (
   message          TEXT NOT NULL,
   occurred_at      VARCHAR(30) NOT NULL
 );
+
+-- 고객 한 사람에 대한 쪽지 (2026-12-28 사용자 요청).
+-- 다음 상담 때 바로 보이도록, 상담이 아니라 고객에 붙인다.
+CREATE TABLE IF NOT EXISTS admin_customer_notes (
+  note_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     INTEGER NOT NULL,                      -- 팀 users.user_id
+  body        TEXT NOT NULL,
+  written_by  VARCHAR(50) NOT NULL DEFAULT '',
+  written_at  VARCHAR(30) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_cunotes_user
+  ON admin_customer_notes (user_id, note_id);
+
+-- 중점 관리 품목 (2026-12-28 사용자 요청).
+-- 에이전트가 추천하고 관리자가 확정한 것만 여기 들어온다. 추천 자체는 저장하지 않는다.
+CREATE TABLE IF NOT EXISTS admin_focus_parts (
+  focus_id    INTEGER PRIMARY KEY AUTOINCREMENT,
+  part_id     INTEGER NOT NULL,                     -- 팀 parts.part_id
+  reason      VARCHAR(200) NOT NULL DEFAULT '',     -- 왜 중점 관리인가
+  plan        VARCHAR(50) NOT NULL DEFAULT '',      -- 무엇을 할 것인가: 재고 늘림/줄임/값 내림/취급 중단
+  added_by    VARCHAR(50) NOT NULL DEFAULT '',
+  added_at    VARCHAR(30) NOT NULL,
+  removed_at  VARCHAR(30)
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_focus_part
+  ON admin_focus_parts (part_id, focus_id);
+
+-- 고객을 다른 자리로 넘긴 기록 (2026-12-28 사용자 요청).
+-- 판매 관리·센터장에 "이 고객들 봐 주세요" 하고 넘길 때 한 줄이 쌓인다.
+-- 넘긴 쪽에서 처리하면 done_at 이 찍힌다.
+CREATE TABLE IF NOT EXISTS admin_customer_handoffs (
+  handoff_id  INTEGER PRIMARY KEY AUTOINCREMENT,
+  target      VARCHAR(20) NOT NULL,                 -- SALES(판매 관리) | CENTER(센터장)
+  group_key   VARCHAR(20) NOT NULL DEFAULT '',      -- 어느 명단인지 (vip·warm·watch…)
+  title       VARCHAR(120) NOT NULL,
+  note        TEXT NOT NULL DEFAULT '',
+  user_ids    TEXT NOT NULL DEFAULT '[]',           -- 넘긴 고객 번호 묶음
+  how_many    INTEGER NOT NULL DEFAULT 0,
+  sent_by     VARCHAR(50) NOT NULL DEFAULT '',
+  sent_at     VARCHAR(30) NOT NULL,
+  done_by     VARCHAR(50),
+  done_at     VARCHAR(30),
+  done_note   TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_cuhandoff_sent
+  ON admin_customer_handoffs (target, handoff_id);

@@ -23,12 +23,6 @@ def test_every_work_route_needs_login(client):
     assert client.post(f"{BASE}/demo-stock", json={"quote_id": 1}).status_code == 401
 
 
-def test_agent_cannot_decide_or_make_demo_stock(client):
-    login(client, "tech_bw")
-    assert client.post(f"{BASE}/runs/1/decision", json={"approve": True}).status_code == 403
-    assert client.post(f"{BASE}/demo-stock", json={"quote_id": 1}).status_code == 403
-
-
 def test_demo_stock_then_s1_leaves_evidence(client):
     login(client, "admin_bw")
     quote_id = quote_ids()[0]
@@ -90,3 +84,49 @@ def test_demo_stock_records_who_added_it(client):
         assert (step["kind"], step["approved_by"]) == ("ACTION", me["user_id"])
     finally:
         connection.close()
+
+
+def test_register_missing_stock_then_reprocess(client):
+    login(client, "admin_bw")
+    connection = store.connect()
+    try:
+        part_id, name = connection.execute(
+            "SELECT part_id, name FROM parts ORDER BY part_id LIMIT 1"
+        ).fetchone()
+        when = store.now()
+        quote_id = connection.execute(
+            """INSERT INTO quotes (user_id, consultation_type, payment_reference, paid_at,
+                                   total_amount, performance_goal_snapshot, created_at)
+               SELECT user_id, 'NEW_BUILD', 'register-stock', ?, 1000, '{}', ? FROM users LIMIT 1""",
+            (when, when),
+        ).lastrowid
+        connection.execute(
+            """INSERT INTO quote_items (quote_id, part_id, part_name_snapshot, quantity, unit_price,
+                                        configuration, selection_basis)
+               VALUES (?, ?, ?, 1, 1000, '{}', '{}')""",
+            (quote_id, part_id, name),
+        )
+        connection.execute("DELETE FROM admin_stock_moves WHERE part_id = ?", (part_id,))
+        connection.execute("DELETE FROM admin_stock_items WHERE part_id = ?", (part_id,))
+    finally:
+        connection.close()
+    run = client.post(f"{BASE}/s1", json={"quote_id": quote_id}).json()
+    assert run["status"] == "ESCALATED"
+    detail = client.get(f"{BASE}/runs/{run['run_id']}").json()
+    missing = {part["part_id"]: part["name"] for part in detail["unregistered"]}
+    assert missing[part_id] == name
+    # 멈춘 이유에는 부품 번호 대신 상품 이름이 나온다
+    assert any(n in (step["reason"] or "") for step in detail["steps"] for n in missing.values())
+
+    for missing_id in missing:
+        body = {"part_id": missing_id, "initial": 50, "safety_stock": 1, "order_qty": 5}
+        assert client.post(f"{BASE}/stock/register", json=body).status_code == 201
+        assert client.post(f"{BASE}/stock/register", json=body).status_code == 409
+    assert client.post(f"{BASE}/s1", json={"quote_id": quote_id}).json()["status"] != "ESCALATED"
+
+
+def test_register_stock_checks_part_and_numbers(client):
+    body = {"part_id": 999999, "initial": 1, "safety_stock": 1, "order_qty": 1}
+    login(client, "admin_bw")
+    assert client.post(f"{BASE}/stock/register", json=body).status_code == 404
+    assert client.post(f"{BASE}/stock/register", json=body | {"initial": -1}).status_code == 422

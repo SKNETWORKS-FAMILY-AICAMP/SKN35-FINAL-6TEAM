@@ -1,8 +1,10 @@
 // AI 에이전트(5역할 실행기 연결): 승인 대기 · 역할별 질문 · 시연 사건 · 고객 정지 상태
 // 서버: /api/admin/agent (backend/app/admin/agent_api.py). 외부 AI 호출은 없다.
+import { Say } from "../ui";
 import { useState, type FormEvent } from "react";
 import type { PageProps } from "../AdminApp";
 import { api } from "../api";
+import { untilText } from "../clock";
 import { Chip } from "../components/v2";
 import { when } from "../format";
 import { useData } from "../useData";
@@ -59,10 +61,10 @@ const ACTION_LABEL: Record<string, string> = {
 
 const ROLE_LABEL: Record<string, string> = {
   center: "센터장",
-  consult: "상담·클레임",
-  sales: "판매·고객관리",
-  stock: "재고",
-  docs: "서류·경영",
+  consult: "고객 관리",
+  sales: "판매 관리",
+  stock: "재고 관리",
+  docs: "운영 관리",
 };
 
 // 역할별로 지금 물을 수 있는 질문(bots.SellerBots.ask). 값은 한 칸만 받는다.
@@ -90,7 +92,7 @@ function lastWeek(): Record<string, string> {
   return { from_at: from.toISOString(), to_at: to.toISOString() };
 }
 
-export function AgentPage({ staff, tick, toast, onError, refresh }: PageProps) {
+export function AgentPage({ tick, toast, onError, refresh }: PageProps) {
   const [version, setVersion] = useState(0);
   const { data } = useData(
     () => api.get<Overview>("/api/admin/agent/overview"),
@@ -182,7 +184,6 @@ export function AgentPage({ staff, tick, toast, onError, refresh }: PageProps) {
   }
 
   const q = QUESTIONS[askIndex];
-  const admin = staff.role === "ADMIN";
   return (
     <div className="v17 v2">
       <div className="cshead">
@@ -194,8 +195,10 @@ export function AgentPage({ staff, tick, toast, onError, refresh }: PageProps) {
         )}
       </div>
       <p className="stnote">
-        5역할 실행기가 만든 승인 대기를 처리합니다. 이용 정지는 관리자가 시간을 정해 승인할 때만
-        걸립니다(자동·영구 정지 없음). 외부 AI는 부르지 않습니다.
+        <Say>
+          5역할 실행기가 만든 승인 대기를 처리합니다. 이용 정지는 관리자가 시간을 정해 승인할 때만
+          걸립니다(자동·영구 정지 없음). 외부 AI는 부르지 않습니다.
+        </Say>
       </p>
 
       <section className="box slbox">
@@ -232,38 +235,28 @@ export function AgentPage({ staff, tick, toast, onError, refresh }: PageProps) {
                     </td>
                     <td>{when(item.created_at)}</td>
                     <td>
-                      {admin ? (
-                        <>
-                          {item.action === "TEMPORARY_SUSPENSION" && (
-                            <input
-                              type="number"
-                              min={1}
-                              placeholder="분"
-                              aria-label={`${item.approval_id}번 정지 시간(분)`}
-                              style={{ width: 72 }}
-                              value={minutes[item.approval_id] ?? ""}
-                              onChange={(e) =>
-                                setMinutes({
-                                  ...minutes,
-                                  [item.approval_id]: Number(e.target.value),
-                                })
-                              }
-                            />
-                          )}{" "}
-                          <button
-                            type="button"
-                            className="act go"
-                            onClick={() => decide(item, true)}
-                          >
-                            승인
-                          </button>{" "}
-                          <button type="button" className="act" onClick={() => decide(item, false)}>
-                            반려
-                          </button>
-                        </>
-                      ) : (
-                        "관리자만"
-                      )}
+                      {item.action === "TEMPORARY_SUSPENSION" && (
+                        <input
+                          type="number"
+                          min={1}
+                          placeholder="분"
+                          aria-label={`${item.approval_id}번 정지 시간(분)`}
+                          style={{ width: 72 }}
+                          value={minutes[item.approval_id] ?? ""}
+                          onChange={(e) =>
+                            setMinutes({
+                              ...minutes,
+                              [item.approval_id]: Number(e.target.value),
+                            })
+                          }
+                        />
+                      )}{" "}
+                      <button type="button" className="act go" onClick={() => decide(item, true)}>
+                        승인
+                      </button>{" "}
+                      <button type="button" className="act" onClick={() => decide(item, false)}>
+                        반려
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -314,8 +307,10 @@ export function AgentPage({ staff, tick, toast, onError, refresh }: PageProps) {
             </table>
           </div>
           <p className="slsub">
-            어드민의 결제 견적과 끝난 상담을 1분에 한 번 읽어 역할에 넘깁니다(같은 건은 한 번만).
-            재고는 바꾸지 않습니다.
+            <Say>
+              어드민의 결제 견적과 끝난 상담을 1분에 한 번 읽어 역할에 넘깁니다(같은 건은 한 번만).
+              재고는 바꾸지 않습니다.
+            </Say>
           </p>
         </section>
       )}
@@ -351,7 +346,9 @@ export function AgentPage({ staff, tick, toast, onError, refresh }: PageProps) {
               {answer}
             </pre>
           ) : (
-            <p className="slsub">읽기 전용 답만 보여 줍니다. 실행하지 않습니다.</p>
+            <p className="slsub">
+              <Say>읽기 전용 답만 보여 줍니다. 실행하지 않습니다.</Say>
+            </p>
           )}
         </section>
 
@@ -382,10 +379,10 @@ export function AgentPage({ staff, tick, toast, onError, refresh }: PageProps) {
                   <Chip tone="green">이용 가능</Chip>
                 )}{" "}
                 {customer.restriction.until_at &&
-                  `${new Date(customer.restriction.until_at).toLocaleString("ko-KR")}까지 · `}
+                  `${untilText.format(new Date(customer.restriction.until_at))}까지 · `}
                 이번 회차 욕설 종료 상담 {customer.sanction?.warnings ?? 0}건 · 정지{" "}
                 {customer.sanction?.temporary_count ?? 0}회{" "}
-                {admin && customer.restriction.blocked && (
+                {customer.restriction.blocked && (
                   <button type="button" className="lnk" onClick={revert}>
                     정지 되돌리기
                   </button>

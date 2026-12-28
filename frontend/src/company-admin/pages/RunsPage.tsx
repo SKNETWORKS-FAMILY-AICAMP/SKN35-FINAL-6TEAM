@@ -1,9 +1,11 @@
 // 실행 기록(시안 v17): 실행 목록 · 요약(멈춘 이유)과 단계·담당 요청·조회 근거·만든 서류. 보기 전용.
+import { now } from "../clock";
+import { Say } from "../ui";
 import { useState, type ReactNode } from "react";
 import type { PageProps } from "../AdminApp";
 import { api } from "../api";
 import { Chip, Seg } from "../components/v2";
-import { when } from "../format";
+import { deptText, when } from "../format";
 import { kstDay, type WorkRun } from "../homeData";
 import {
   FORM_NAME,
@@ -109,7 +111,7 @@ function RunView({ id, tick, onError }: { id: number } & Pick<PageProps, "tick" 
           {steps.map((s) => (
             <tr key={s.step_id}>
               <td>{s.seq}</td>
-              <td>{s.role}</td>
+              <td>{deptText(s.role)}</td>
               <td>{STEP_KIND[s.kind] ?? s.kind}</td>
               <td>{statusChip(STEP_RESULT, s.status)}</td>
               <td className="wrap">
@@ -130,10 +132,10 @@ function RunView({ id, tick, onError }: { id: number } & Pick<PageProps, "tick" 
         >
           {requests.map((r) => (
             <tr key={r.request_id}>
-              <td>{r.to_role}</td>
+              <td>{deptText(r.to_role)}</td>
               <td className="wrap">
                 {FORM_NAME[r.form_id] ?? r.form_id}
-                <small> {r.from_role}의 요청</small>
+                <small> {deptText(r.from_role)}의 요청</small>
               </td>
               <td>{statusChip(STEP_RESULT, r.status)}</td>
               <td className="wrap">
@@ -196,7 +198,7 @@ export function RunsPage({ tick, onError }: PageProps) {
   const [status, setStatus] = useState("ALL");
   const [selected, setSelected] = useState<number | null>(null);
   const { data } = useData(() => api.get<WorkRun[]>("/api/admin/work/runs"), [tick], onError);
-  const today = kstDay(new Date());
+  const today = kstDay(now());
   const scope = (data ?? []).filter(
     (r) => (day === "all" || kstDay(r.created_at) === today) && matchRun(r, query),
   );
@@ -238,8 +240,10 @@ export function RunsPage({ tick, onError }: PageProps) {
         />
       </div>
       <p className="stnote">
-        <b>결제 견적 처리 같은 업무 실행만 남습니다. 보기 전용입니다.</b> 지금은 결제만으로 실행이
-        시작되지 않고 실행 API를 불러야 생깁니다. 목록은 최근 50건입니다.
+        <Say>
+          <b>결제 견적 처리 같은 업무 실행만 남습니다. 보기 전용입니다.</b> 지금은 결제만으로 실행이
+          시작되지 않고 실행 API를 불러야 생깁니다. 목록은 최근 50건입니다.
+        </Say>
       </p>
       <div className="rngrid">
         <section className="box slbox">

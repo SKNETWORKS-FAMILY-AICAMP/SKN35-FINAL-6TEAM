@@ -1,25 +1,107 @@
-%% 어드민 확장 ERD ("추가만" 방식, 2026-11-24)
+%% 어드민 확장 ERD ("추가만" 방식, 2026-11-24 작성, 2026-12-23 실제 표 정의에 맞춰 갱신)
+%% 원본: migrations/020_admin_schema.sql(표 25개, VIEW 6개)과 021_dev_database_admin_agent_runtime.sql(표 11개, 팀 DB 미적용).
+%% 가구 DB buildwise_interior의 009, 010도 표와 칸이 같다.
 %% 팀 ERD(docs/database/erd/schema.mmd)는 그대로 두고, 어드민 테이블(admin_)만 더한다.
-%% 팀 테이블은 칼럼을 바꾸지 않고 ID로만 참조한다(점선 = 외래키 제약 없음).
+%% 팀 테이블은 칼럼을 바꾸지 않고 ID로만 참조한다.
+%% 실선 = 어드민 표 정의에 연결(REFERENCES)이 적힌 것, 점선 = 번호로만 잇는 것.
+%% 주의: MySQL 8.4는 칸 옆에 적은 REFERENCES를 지키지 않는다. DB가 실제로 막아 주는 연결은 이름에 (FK)가 붙은 것뿐이다.
+%% 2026-12-23 변경(브리핑 보관, 업무 시각, 감지 해제 날짜, 재고 등록)은 새 표와 새 칸 없이 기존 표에 저장한다.
 erDiagram
     users {
-        bigint user_id PK "팀 테이블 (읽기만)"
+        bigint user_id PK "팀 테이블 (읽기만, VIEW admin_team_users)"
     }
     consultations {
-        bigint consultation_id PK "팀 테이블 (읽기만)"
+        bigint consultation_id PK "팀 테이블 (읽기만, VIEW admin_team_consultations)"
     }
     messages {
-        bigint message_id PK "팀 테이블 (읽기만)"
+        bigint message_id PK "팀 테이블 (읽기만, VIEW admin_team_messages)"
+    }
+    parts {
+        bigint part_id PK "팀 테이블 (읽기만, VIEW admin_team_parts)"
     }
     quotes {
-        bigint quote_id PK "팀 테이블 (읽기만)"
+        bigint quote_id PK "팀 테이블 (읽기만, VIEW admin_team_quotes)"
     }
+    quote_items {
+        bigint quote_item_id PK "팀 테이블 (읽기만, VIEW admin_team_quote_items)"
+    }
+
+    %% 어드민 기본 표 25개
     admin_departments {
-        varchar code PK
+        varchar code PK "INTAKE, HANDOFF, SUPPORT, TECH, AS, CLAIM, SALES"
         varchar name
         varchar parent_code
-        varchar agent_name
-        int sort_order
+        varchar agent_name "이 부서에서 일하는 AI 에이전트"
+        bigint sort_order
+    }
+    admin_consultation_status {
+        bigint consultation_id PK "팀 consultations.consultation_id"
+        varchar status "IN_PROGRESS / COMPLETED / HANDED_OFF"
+        varchar ended_at
+        varchar updated_at
+    }
+    admin_handoffs {
+        bigint handoff_id PK
+        bigint consultation_id "팀 consultations.consultation_id"
+        bigint user_id "팀 users.user_id (손님)"
+        text summary
+        text customer_request
+        text result_snapshot "JSON: 결제 견적·감정·사람 연결 필요 여부"
+        text check_points "JSON 배열: 사람이 확인할 점"
+        varchar created_by_agent "'openai:gpt-5-mini…' / 'local-rules'"
+        varchar created_at
+    }
+    admin_events {
+        bigint seq PK
+        varchar type "center.briefing, abuse.dismissed 등 (12-23 두 가지 추가)"
+        varchar actor
+        varchar department_code "2D 오피스 방"
+        varchar ref_kind "브리핑이면 morning / evening / request"
+        bigint ref_id "브리핑이면 본 사람 staff_id, 감지 해제면 flag_id"
+        text message "브리핑이면 글 전체"
+        varchar occurred_at
+    }
+    admin_work_runs {
+        bigint run_id PK
+        bigint company_id
+        varchar procedure "S1(결제 견적), STOCK_REGISTER(재고 등록, 12-23 추가) 등"
+        varchar entry "EVENT / CUSTOMER"
+        varchar source_ref "quote:번호, part:번호"
+        varchar status
+        bigint parent_run_id FK
+        varchar created_at
+        varchar updated_at
+    }
+    admin_stock_items {
+        bigint part_id PK "팀 parts.part_id"
+        bigint safety_stock
+        bigint order_qty
+    }
+    admin_intake_events {
+        varchar storefront PK
+        bigint company_id PK
+        char session_id PK
+        bigint seq PK
+        json payload
+        datetime created_at
+    }
+    admin_intake_cursor {
+        bigint company_id PK
+        varchar storefront PK "pc / interior"
+        json last_seen
+        datetime created_at
+    }
+    admin_team_session_map {
+        bigint company_id PK
+        char session_id PK
+        bigint consultation_id
+    }
+    admin_interior_records {
+        bigint company_id PK
+        varchar storefront
+        varchar kind PK
+        varchar source_id PK
+        json payload
     }
     admin_staff {
         bigint staff_id PK
@@ -28,107 +110,316 @@ erDiagram
         varchar display_name
         varchar role "ADMIN / AGENT"
         varchar department_code FK
-        varchar status
-        datetime created_at
+        varchar status "ACTIVE / INACTIVE"
+        varchar created_at
+    }
+    admin_tool_runs {
+        bigint tool_run_id PK
+        bigint run_id FK
+        varchar tool
+        text params
+        bigint ok
+        text result
+        text error
+        varchar created_at
+    }
+    admin_team_requests {
+        bigint request_id PK
+        bigint run_id FK
+        varchar from_role
+        varchar to_role
+        varchar form_id
+        bigint form_version
+        text request
+        text response
+        varchar status "OK / REJECTED / ERROR"
+        bigint attempt
+        varchar created_at
+    }
+    admin_outputs {
+        bigint output_id PK
+        bigint run_id FK
+        varchar kind
+        text path
+        bigint version
+        varchar status "DRAFT / CONFIRMED / REJECTED"
+        text lines
+        varchar created_at
     }
     admin_invite_codes {
         varchar code PK
-        varchar role
+        varchar role "ADMIN / AGENT"
         varchar department_code FK
         bigint created_by FK
         bigint used_by FK
-        datetime used_at
-        datetime expires_at
+        varchar used_at
+        varchar expires_at
+        varchar created_at
     }
     admin_sessions {
-        varchar token_hash PK
+        varchar token_hash PK "쿠키 토큰의 SHA-256 (원문은 저장하지 않음)"
         bigint staff_id FK
-        datetime expires_at
-    }
-    admin_consultation_status {
-        bigint consultation_id PK "팀 consultations ID"
-        varchar status "IN_PROGRESS / COMPLETED / HANDED_OFF"
-        datetime ended_at
-    }
-    admin_handoffs {
-        bigint handoff_id PK
-        bigint consultation_id "팀 ID"
-        bigint user_id "팀 ID"
-        text summary
-        text customer_request
-        json result_snapshot
-        json check_points
-        varchar created_by_agent
+        varchar created_at
+        varchar expires_at
     }
     admin_tickets {
         bigint ticket_id PK
         bigint handoff_id FK
-        bigint consultation_id "팀 ID"
-        bigint user_id "팀 ID"
-        varchar type
-        varchar status
-        varchar priority
+        bigint consultation_id "팀 consultations.consultation_id"
+        bigint user_id "팀 users.user_id (손님)"
+        varchar type "INQUIRY / ISSUE / CLAIM / ERROR / SALES"
+        varchar status "NEW / CLASSIFIED / IN_PROGRESS / DONE"
+        varchar priority "LOW / NORMAL / HIGH / URGENT"
         varchar department_code FK
         bigint assignee_staff_id FK
-        json evidence
+        varchar title
+        text suggestion "업무 보조 에이전트 처리 제안"
+        text evidence "JSON: RAG 근거"
         varchar classified_by
-    }
-    admin_ticket_logs {
-        bigint log_id PK
-        bigint ticket_id FK
-        varchar actor_type
-        varchar action
-        text memo
+        varchar created_at
+        varchar closed_at
     }
     admin_abuse_flags {
         bigint flag_id PK
-        bigint user_id "팀 ID"
-        bigint consultation_id "팀 ID"
-        bigint message_id "팀 ID"
-        varchar kind
+        bigint user_id "팀 users.user_id (손님)"
+        bigint consultation_id "팀 consultations.consultation_id"
+        bigint message_id "팀 messages.message_id (원문은 팀 테이블에만)"
+        varchar kind "PROFANITY / MANUAL"
+        text matched_text "가림 처리된 문장만 저장"
         double score
-        varchar status
+        varchar status "OPEN / REQUESTED / BLOCKED / DISMISSED"
+        bigint requested_by FK
+        bigint reviewed_by FK
+        varchar created_at
     }
     admin_user_blocks {
         bigint block_id PK
-        bigint user_id "팀 ID"
+        bigint user_id "팀 users.user_id (손님)"
         text reason
         bigint blocked_by FK
-        datetime blocked_at
-        datetime unblocked_at
+        varchar blocked_at
+        bigint unblocked_by FK
+        varchar unblocked_at
     }
     admin_documents {
         bigint doc_id PK
         varchar title
-        varchar kind
+        varchar kind "MANUAL / POLICY / FAQ"
         text content
-        int version
-        int chunk_count
+        bigint version
+        varchar status "UPLOADED / INDEXED / FAILED"
+        bigint chunk_count
+        bigint uploaded_by FK
+        varchar updated_at
+    }
+    admin_work_steps {
+        bigint step_id PK
+        bigint run_id FK
+        bigint seq
+        varchar role
+        varchar kind "COLLECT / DRAFT / REVIEW / ACTION / APPROVAL"
+        varchar status "OK / REJECTED / ERROR / WAITING"
+        bigint attempt
+        text input
+        text output
+        text check_result
+        varchar reason
+        varchar rule_version
+        varchar model_version
+        varchar prompt_version
+        bigint approval_required
+        bigint approved_by FK
+        varchar created_at
+    }
+    admin_stock_moves {
+        bigint move_id PK
+        bigint part_id FK
+        bigint delta
+        varchar reason
+        varchar source_ref "처음 수량은 seed:init"
+        bigint approved_by FK
+        bigint run_id FK
+        varchar created_at
     }
     admin_settings {
-        varchar setting_key PK
+        bigint company_id PK
+        varchar storefront PK "pc / interior"
+        varchar setting_key PK "policy, work_time:직원번호 (업무 시각은 사람마다 따로)"
         json value
+        bigint updated_by FK
+        datetime updated_at
     }
-    admin_events {
-        bigint seq PK
-        varchar type
-        varchar department_code
-        varchar ref_kind
-        bigint ref_id
-        datetime occurred_at
+    admin_ticket_logs {
+        bigint log_id PK
+        bigint ticket_id FK
+        varchar actor_type "AGENT / STAFF / SYSTEM"
+        bigint actor_id "직원이면 admin_staff.staff_id"
+        varchar actor_name
+        varchar action
+        text memo
+        varchar created_at
+    }
+    admin_intake_issues {
+        varchar storefront PK
+        bigint company_id PK
+        bigint issue_id PK
+        bigint ticket_id FK
     }
 
-    admin_departments ||--o{ admin_staff : "소속"
-    admin_departments ||--o{ admin_tickets : "배정"
-    admin_staff ||--o{ admin_sessions : "로그인"
-    admin_staff ||--o{ admin_invite_codes : "발급"
-    admin_staff |o--o{ admin_tickets : "담당"
-    admin_handoffs ||--o{ admin_tickets : "이슈 생성"
-    admin_tickets ||--o{ admin_ticket_logs : "처리 기록"
-    admin_staff ||--o{ admin_user_blocks : "차단"
-    consultations ||..o| admin_consultation_status : "상태 (ID 참조)"
-    consultations ||..o{ admin_handoffs : "전달 요약 (ID 참조)"
-    users ||..o{ admin_abuse_flags : "욕설 표시 (ID 참조)"
-    messages ||..o{ admin_abuse_flags : "문제 메시지 (ID 참조)"
-    users ||..o{ admin_user_blocks : "차단 이력 (ID 참조)"
-    quotes ||..o{ admin_handoffs : "결제 스냅샷 (30일 창 매칭)"
+    %% 5역할 실행기 표 11개 (021, 팀 DB 미적용)
+    admin_agent_processed_events {
+        varchar storefront PK
+        bigint company_id PK
+        varchar event_id PK
+        varchar kind
+        char payload_hash
+        json result_json
+        varchar processed_at
+    }
+    admin_agent_tasks {
+        bigint task_id PK
+        varchar storefront
+        bigint company_id
+        varchar source_event_id
+        varchar role "center / consult / sales / stock / docs"
+        varchar kind
+        varchar status
+        json payload_json
+        varchar created_at
+    }
+    admin_agent_approvals {
+        bigint approval_id PK
+        varchar storefront
+        bigint company_id
+        bigint task_id FK
+        varchar action
+        varchar status "PENDING / APPROVED / REJECTED / CANCELLED"
+        varchar decision_by "'staff:' + admin_staff.staff_id"
+        varchar decided_at
+    }
+    admin_consult_pauses {
+        varchar storefront PK
+        bigint company_id PK
+        varchar customer_ref "팀 users.user_id 문자열"
+        varchar session_ref PK "고객 도메인 상담 번호(원본 번호)"
+        varchar event_id
+        int revision
+        tinyint active
+        int cycle "이용 정지 승인 때마다 +1 (횟수 0부터)"
+    }
+    admin_customer_suspensions {
+        varchar storefront PK
+        bigint company_id PK
+        varchar customer_ref PK
+        int warnings "이번 주기의 상담 일시정지 수"
+        int temporary_count "지금까지 이용 정지 승인 수"
+        int long_count "폐기(12-11), 칸 순서 맞춤용"
+        varchar current_level "NONE / TEMPORARY"
+        varchar until_at "관리자가 정한 기간이 끝나는 시각"
+        varchar appeal "고객 재심 요청 글(최대 1000자)"
+        int cycle "이용 정지 승인 때마다 +1 (횟수 0부터)"
+    }
+    admin_suspension_history {
+        bigint history_id PK
+        varchar storefront
+        bigint company_id
+        varchar customer_ref
+        varchar action "TEMPORARY_SUSPENSION_APPROVED 등"
+        varchar actor "'staff:' + staff_id"
+        json detail_json "duration_minutes, until_at, approval_id"
+        varchar at
+    }
+    admin_agent_intake_progress {
+        varchar storefront PK
+        bigint company_id PK
+        char session_id PK
+        bigint seq PK
+        varchar status "DONE / SKIPPED / FAILED"
+        int attempts
+        varchar error_code
+        varchar updated_at
+    }
+    admin_agent_sales_requests {
+        varchar storefront PK
+        bigint company_id PK
+        varchar order_ref PK "구매 요청 원본 번호(재고 불변)"
+        varchar customer_ref
+        varchar product_ref PK
+        int quantity
+        bigint amount
+        varchar occurred_at
+    }
+    admin_agent_new_products {
+        varchar storefront PK
+        bigint company_id PK
+        varchar product_ref PK
+        varchar launched_at
+        int target_quantity
+        bigint target_approval_id
+    }
+    admin_agent_documents {
+        varchar storefront PK
+        bigint company_id PK
+        varchar doc_id PK
+        varchar title
+        mediumtext body
+        varchar source_url
+        varchar source_page
+        varchar effective_at
+        tinyint reviewed "DOCUMENT_REVIEW 승인 뒤에만 1"
+        varchar created_at
+    }
+    admin_agent_document_chunks {
+        varchar storefront PK
+        bigint company_id PK
+        varchar doc_id PK, FK
+        int chunk_index PK
+        text content
+    }
+
+    admin_work_runs ||--o{ admin_work_runs : "parent_run_id"
+    admin_departments ||--o{ admin_staff : "department_code"
+    admin_work_runs ||--o{ admin_tool_runs : "run_id"
+    admin_work_runs ||--o{ admin_team_requests : "run_id"
+    admin_work_runs ||--o{ admin_outputs : "run_id"
+    admin_departments ||--o{ admin_invite_codes : "department_code"
+    admin_staff ||--o{ admin_invite_codes : "created_by"
+    admin_staff ||--o{ admin_invite_codes : "used_by"
+    admin_staff ||--o{ admin_sessions : "staff_id"
+    admin_handoffs ||--o{ admin_tickets : "handoff_id"
+    admin_departments ||--o{ admin_tickets : "department_code"
+    admin_staff ||--o{ admin_tickets : "assignee_staff_id"
+    admin_staff ||--o{ admin_abuse_flags : "requested_by"
+    admin_staff ||--o{ admin_abuse_flags : "reviewed_by"
+    admin_staff ||--o{ admin_user_blocks : "blocked_by"
+    admin_staff ||--o{ admin_user_blocks : "unblocked_by"
+    admin_staff ||--o{ admin_documents : "uploaded_by"
+    admin_work_runs ||--o{ admin_work_steps : "run_id"
+    admin_staff ||--o{ admin_work_steps : "approved_by"
+    admin_stock_items ||--o{ admin_stock_moves : "part_id"
+    admin_staff ||--o{ admin_stock_moves : "approved_by"
+    admin_work_runs ||--o{ admin_stock_moves : "run_id"
+    admin_staff ||--o{ admin_settings : "updated_by (FK)"
+    admin_tickets ||--o{ admin_ticket_logs : "ticket_id"
+    admin_tickets ||--o{ admin_intake_issues : "ticket_id (FK)"
+    admin_agent_tasks ||--o{ admin_agent_approvals : "task_id (FK)"
+    admin_agent_documents ||--o{ admin_agent_document_chunks : "doc_id (FK)"
+    users ||..o{ admin_handoffs : "user_id"
+    users ||..o{ admin_tickets : "user_id"
+    users ||..o{ admin_abuse_flags : "user_id"
+    users ||..o{ admin_user_blocks : "user_id"
+    consultations ||..o| admin_consultation_status : "consultation_id"
+    consultations ||..o{ admin_handoffs : "consultation_id"
+    consultations ||..o{ admin_tickets : "consultation_id"
+    consultations ||..o{ admin_abuse_flags : "consultation_id"
+    consultations ||..o| admin_team_session_map : "상담 번호 대응"
+    messages ||..o{ admin_abuse_flags : "message_id"
+    parts ||..o| admin_stock_items : "part_id"
+    quotes ||..o{ quote_items : "quote_id"
+    parts ||..o{ quote_items : "part_id"
+    quotes ||..o{ admin_work_runs : "source_ref quote:번호"
+    admin_staff ||..o{ admin_events : "ref_id (브리핑 주인)"
+    admin_abuse_flags ||..o{ admin_events : "ref_id (감지 해제)"
+    users ||..o| admin_customer_suspensions : "customer_ref"
+    users ||..o{ admin_consult_pauses : "customer_ref"
+    admin_customer_suspensions ||..o{ admin_suspension_history : "customer_ref"

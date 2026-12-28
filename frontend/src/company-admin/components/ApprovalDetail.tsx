@@ -1,97 +1,32 @@
-// 승인함(시안 v17): 사람이 결정해야 하는 일(발주 승인 · 합계 불일치 보류 · 고객 차단 확인)을 한 목록으로.
-// 목록은 읽기 API, 결정은 기존 API(발주 승인·반려 / 재처리 / 차단·감지 해제)를 그대로 부른다.
+// 센터장 채팅에서 사람이 결정하는 일 한 건(발주 승인 · 보류 견적 · 고객 차단 확인 · 이용 정지)의 내용과 버튼.
+// 결정은 기존 API(발주 승인·반려 / 재처리 / 차단·감지 해제)를 그대로 부른다.
+import { Say } from "../ui";
 import { useState } from "react";
 import type { PageProps } from "../AdminApp";
 import { api } from "../api";
-import { Chip, Seg } from "../components/v2";
-import { when, won } from "../format";
+import { Chip } from "./v2";
+import { deptText, won } from "../format";
 import {
+  AGENT_ACTION,
   ledger,
   orderQty,
   PO_STATUS,
   type ApprovalItem,
-  type ApprovalKind,
   type LedgerStock,
 } from "../ledger";
-import { readable, runSummary, STEP_RESULT, type RunDetail, type Tone } from "../runData";
+import { readable, STEP_RESULT, type RunDetail } from "../runData";
 import type { Message } from "../types";
 import { useData } from "../useData";
 
-type Tab = "open" | "done";
-type Kind = "all" | ApprovalKind;
-interface Tag {
-  text: string;
-  tone: Tone;
-}
-
-function tagOf(item: ApprovalItem): Tag {
-  if (item.kind === "po") {
-    const [text, tone] = PO_STATUS[item.status] ?? [item.status, "gray" as const];
-    return { text, tone };
-  }
-  if (item.kind === "hold")
-    return { text: item.status === "FAILED" ? "실패" : "사람 확인", tone: "red" };
-  if (item.kind === "agent") {
-    if (item.open) return { text: "승인 대기", tone: "red" };
-    if (item.status === "APPROVED")
-      return { text: item.action === "TEMPORARY_SUSPENSION" ? "정지함" : "승인", tone: "red" };
-    if (item.status === "REJECTED") return { text: "반려함", tone: "gray" };
-    return { text: "취소됨", tone: "gray" };
-  }
-  if (item.open)
-    return { text: item.status === "REQUESTED" ? "차단 요청" : "사람 확인", tone: "red" };
-  return item.status === "BLOCKED"
-    ? { text: "차단함", tone: "red" }
-    : { text: "감지 해제", tone: "gray" };
-}
-
-function titleOf(item: ApprovalItem): string {
-  if (item.kind === "po") {
-    const lines = item.lines ?? [];
-    return lines.length === 1
-      ? `${lines[0].name} ${lines[0].quantity}개 발주`
-      : `부품 ${lines.length}종 발주`;
-  }
-  if (item.kind === "hold") return `견적 ${item.quote_id ?? "?"}번 처리 멈춤`;
-  if (item.kind === "agent")
-    return item.action === "TEMPORARY_SUSPENSION"
-      ? `고객 ${item.customer ?? "?"} 이용 정지 여부`
-      : `${AGENT_ACTION[item.action ?? ""] ?? item.action} 확인`;
-  return `${item.customer} 차단 여부`;
-}
-
-// 5역할 에이전트가 승인함에 올리는 일의 이름(agent_runtime 승인 종류)
-const AGENT_ACTION: Record<string, string> = {
-  TEMPORARY_SUSPENSION: "고객 이용 정지",
-  APPEAL_REVIEW: "정지 재검토",
-  PURCHASE_ORDER: "발주 초안",
-  PAPER_VALUES: "서류 값",
-  DOCUMENT_REVIEW: "문서",
-  CLAIM_DECISION: "환불·반품",
-  NEW_PRODUCT_TARGET: "신상품 목표",
-};
-
 const AGENT_ROLE: Record<string, string> = {
   center: "센터장",
-  consult: "상담·클레임",
-  sales: "판매·고객관리",
-  stock: "재고",
-  docs: "서류·경영",
+  consult: "고객 관리",
+  sales: "판매 관리",
+  stock: "재고 관리",
+  docs: "운영 관리",
 };
 
-function metaOf(item: ApprovalItem): string {
-  const who =
-    item.kind === "po"
-      ? "재고 담당"
-      : item.kind === "hold"
-        ? "경영 담당"
-        : item.kind === "agent"
-          ? "AI 에이전트"
-          : "상담 담당";
-  return `${who}${item.quote_id ? ` · 견적 ${item.quote_id}번` : ""} · ${when(item.at)}`;
-}
-
-function Steps({ steps }: { steps: RunDetail["steps"] }) {
+export function Steps({ steps }: { steps: RunDetail["steps"] }) {
   const shown = steps.filter((s) => s.reason);
   if (!shown.length) return <p className="slsub">기록된 단계가 없습니다.</p>;
   return (
@@ -100,7 +35,7 @@ function Steps({ steps }: { steps: RunDetail["steps"] }) {
         const [text, tone] = STEP_RESULT[s.status] ?? [s.status, "gray" as const];
         return (
           <li key={s.step_id}>
-            <b>{s.role}</b>
+            <b>{deptText(s.role)}</b>
             <span>{readable(s.reason)}</span>
             <Chip tone={tone}>{text}</Chip>
           </li>
@@ -116,11 +51,12 @@ interface Action {
   ask: string;
   needNote?: boolean;
   run: (note: string) => Promise<unknown>;
+  /** 끝났을 때 문구. 실제 결과가 돌아오면 run이 그 문구를 돌려준다 */
   done: string;
 }
 
 // 결정 영역: 메모 → 버튼 → 확정 한 번 더. 시안과 같은 순서.
-function Decide({
+export function Decide({
   noteLabel,
   actions,
   onDone,
@@ -150,8 +86,8 @@ function Decide({
     if (!asking) return;
     setBusy(true);
     try {
-      await asking.run(note.trim());
-      onDone(asking.done);
+      const outcome = await asking.run(note.trim());
+      onDone(typeof outcome === "string" ? outcome : asking.done);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "처리하지 못했습니다.");
       onError(failure);
@@ -189,7 +125,9 @@ function Decide({
       {asking && (
         <div className="confirm">
           <b>{asking.label}</b>
-          <p>{asking.ask}</p>
+          <p>
+            <Say>{asking.ask}</Say>
+          </p>
           <div className="acts">
             <button
               type="button"
@@ -290,11 +228,13 @@ function PoDetail({
         <details>
           <summary>수량을 정한 방법</summary>
           <p>
-            발주 단위와 부족분(안전재고 − 판매 차감 뒤 재고) 중 큰 값입니다. 발주 단위·안전재고는
-            시연용 설정값입니다.
-            {lines.length === 1 && byPart.has(lines[0].part_id)
-              ? ` 지금 값으로 다시 계산하면 ${orderQty(byPart.get(lines[0].part_id)!)}개입니다.`
-              : ""}
+            <Say>
+              발주 단위와 부족분(안전재고 − 판매 차감 뒤 재고) 중 큰 값입니다. 발주 단위·안전재고는
+              시연용 설정값입니다.
+              {lines.length === 1 && byPart.has(lines[0].part_id)
+                ? ` 지금 값으로 다시 계산하면 ${orderQty(byPart.get(lines[0].part_id)!)}개입니다.`
+                : ""}
+            </Say>
           </p>
         </details>
         <div className="acts">
@@ -308,8 +248,10 @@ function PoDetail({
         <details>
           <summary>센터장 검토와 조회 근거</summary>
           <p>
-            센터장은 각 담당이 낸 값을 저장된 조회 결과로 다시 계산해 비교합니다. AI 판단이나 사람
-            승인이 아닌 규칙 검사입니다. 조회 근거는 실행 기록에서 볼 수 있습니다.
+            <Say>
+              센터장은 각 담당이 낸 값을 저장된 조회 결과로 다시 계산해 비교합니다. AI 판단이나 사람
+              승인이 아닌 규칙 검사입니다. 조회 근거는 실행 기록에서 볼 수 있습니다.
+            </Say>
           </p>
         </details>
         {!item.open && (
@@ -337,10 +279,81 @@ function PoDetail({
           </div>
         ) : (
           <div className="body">
-            <p className="slsub">발주 승인·반려는 관리자만 할 수 있습니다.</p>
+            <p className="slsub">이 계정으로는 발주를 승인하거나 반려할 수 없습니다.</p>
           </div>
         ))}
     </>
+  );
+}
+
+const RETRY_RESULT: Record<string, string> = {
+  COMPLETED: "다시 처리해 재고 반영까지 마쳤습니다.",
+  WAITING_APPROVAL: "다시 처리했고, 부족한 부품의 발주 승인이 필요합니다.",
+  ESCALATED: "다시 처리했지만 같은 단계에서 또 멈췄습니다.",
+  FAILED: "다시 처리했지만 실행에 실패했습니다.",
+};
+
+/** 재고에 없는 상품을 그 자리에서 등록한다. 수량은 실제로 센 값을 사람이 적는다 */
+function RegisterStock({
+  part,
+  onDone,
+  onError,
+}: {
+  part: RunDetail["unregistered"][number];
+  onDone: () => void;
+  onError: (error: unknown) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const FIELDS = [
+    ["initial", "지금 있는 수량", 0],
+    ["safety_stock", "부족하다고 볼 기준", 0],
+    ["order_qty", "한 번에 발주할 수량", 1],
+  ] as const;
+  return (
+    <form
+      className="regstock"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const form = new FormData(e.currentTarget);
+        const value = (name: string) => Number(form.get(name));
+        setBusy(true);
+        setError("");
+        try {
+          await ledger.registerStock({
+            part_id: part.part_id,
+            initial: value("initial"),
+            safety_stock: value("safety_stock"),
+            order_qty: value("order_qty"),
+          });
+          onDone();
+        } catch (failure) {
+          setError(failure instanceof Error ? failure.message : "등록하지 못했습니다.");
+          onError(failure);
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <b>{part.name}</b>
+      <small>이 견적에 {part.quantity}개가 필요합니다.</small>
+      <div className="fields">
+        {FIELDS.map(([name, label, min]) => (
+          <label key={name}>
+            {label}
+            <input name={name} type="number" min={min} max={100000} step={1} required />
+          </label>
+        ))}
+        <button type="submit" className="act go" disabled={busy}>
+          재고에 등록
+        </button>
+      </div>
+      {error && (
+        <p className="err" role="alert">
+          {error}
+        </p>
+      )}
+    </form>
   );
 }
 
@@ -366,20 +379,38 @@ function HoldDetail({
     [item.quote_id, tick],
     onError,
   );
+  const [added, setAdded] = useState(false);
+  const missing = (isAdmin && run.data?.unregistered) || [];
   const diff = quote.data ? quote.data.total_amount - quote.data.items_total : 0;
   const retry: Action = {
     label: "다시 처리",
     cls: "go",
     ask: "처음부터 다시 검사합니다. 원인이 그대로면 다시 보류됩니다.",
-    run: () => ledger.reprocess(item.quote_id!),
+    run: async () => {
+      const { status } = await ledger.reprocess(item.quote_id!);
+      return RETRY_RESULT[status];
+    },
     done: "다시 처리를 요청했습니다.",
   };
   return (
     <>
       <div className="body">
-        <p className="why bad">
-          {run.data ? runSummary(run.data.run.status, run.data.steps) : "불러오는 중…"}
-        </p>
+        {missing.map((part) => (
+          <RegisterStock
+            key={part.part_id}
+            part={part}
+            onError={onError}
+            onDone={() => {
+              setAdded(true);
+              void run.reload();
+            }}
+          />
+        ))}
+        {added && !missing.length && (
+          <p className="why">
+            <Say>재고 등록을 마쳤습니다. 이제 아래에서 다시 처리하시면 됩니다.</Say>
+          </p>
+        )}
         {quote.data && quote.data.total_amount !== quote.data.items_total && (
           <>
             <h3>비교</h3>
@@ -405,13 +436,10 @@ function HoldDetail({
             </div>
           </>
         )}
-        <h3>처리 과정</h3>
-        {run.data ? <Steps steps={run.data.steps} /> : <p className="slsub">불러오는 중…</p>}
-        <h3>할 수 있는 일</h3>
-        <p>
-          원인을 확인해 바로잡은 뒤 다시 처리합니다. 이 화면에서 견적을 고치거나 보류 건을 종료하는
-          기능은 아직 없습니다.
-        </p>
+        <details className="process">
+          <summary>처리 과정 보기</summary>
+          {run.data ? <Steps steps={run.data.steps} /> : <p className="slsub">불러오는 중…</p>}
+        </details>
         <div className="acts">
           {item.quote_id && (
             <button
@@ -445,7 +473,7 @@ function HoldDetail({
         </div>
       ) : (
         <div className="body">
-          <p className="slsub">다시 처리는 관리자만 할 수 있습니다.</p>
+          <p className="slsub">이 계정으로는 다시 처리할 수 없습니다.</p>
         </div>
       )}
     </>
@@ -478,7 +506,7 @@ function BlockDetail({
           label: "고객 차단",
           cls: "danger",
           needNote: true,
-          ask: "이 고객을 차단합니다. 관리자만 할 수 있고, 나중에 고객 정보 화면에서 해제할 수 있습니다.",
+          ask: "이 고객을 차단합니다. 나중에 고객 정보 화면에서 해제할 수 있습니다.",
           run: (why) => ledger.block(userId, why),
           done: "고객을 차단했습니다.",
         },
@@ -507,7 +535,7 @@ function BlockDetail({
       <div className="body">
         <p className="why bad">
           상담에서{" "}
-          {item.flag_kind === "MANUAL" ? "상담원이 차단을 요청했습니다" : "비속어가 감지됐습니다"}.
+          {item.flag_kind === "MANUAL" ? "사용자가 차단을 요청했습니다" : "비속어가 감지됐습니다"}.
           차단할지는 사람이 정합니다.
         </p>
         <h3>감지된 내용</h3>
@@ -536,7 +564,7 @@ function BlockDetail({
               </tr>
               {item.requested_by_name && (
                 <tr>
-                  <th>요청한 직원</th>
+                  <th>요청한 사용자</th>
                   <td>{item.requested_by_name}</td>
                 </tr>
               )}
@@ -582,7 +610,9 @@ function BlockDetail({
           </div>
         ) : (
           <div className="body">
-            <p className="slsub">이미 차단 요청이 접수됐습니다. 결정은 관리자가 합니다.</p>
+            <p className="slsub">
+              <Say>이미 차단 요청이 접수됐습니다. 결정은 관리자가 합니다.</Say>
+            </p>
           </div>
         ))}
     </>
@@ -635,15 +665,17 @@ function AgentDetail({
         <h3>무슨 일인가요</h3>
         {suspension ? (
           <p>
-            고객 <b>{item.customer}</b>의 상담이 욕설로 {item.terminated_consultations ?? "?"}번
-            멈췄습니다. 정지할지, 얼마나 정지할지는 관리자가 정합니다.
+            <Say>
+              고객 <b>{item.customer}</b>의 상담이 욕설로 {item.terminated_consultations ?? "?"}번
+              멈췄습니다. 정지할지, 얼마나 정지할지는 관리자가 정합니다.
+            </Say>
           </p>
         ) : (
           <p>{AGENT_ACTION[item.action ?? ""] ?? item.action} 건입니다.</p>
         )}
         <p className="slsub">
-          올린 역할: {AGENT_ROLE[item.role ?? ""] ?? item.role} · 처리 기록은 AI 에이전트 화면의
-          고객 정지 상태에서 볼 수 있습니다.
+          올린 역할: {AGENT_ROLE[item.role ?? ""] ?? item.role} · 정지한 뒤에는 처리 이력에서 되돌릴
+          수 있습니다.
         </p>
       </div>
       {item.open &&
@@ -682,153 +714,15 @@ function AgentDetail({
   );
 }
 
-export function ApprovePage({ staff, tick, go, toast, onError, refresh }: PageProps) {
-  const [tab, setTab] = useState<Tab>("open");
-  const [kind, setKind] = useState<Kind>("all");
-  const [selected, setSelected] = useState<string | null>(() =>
-    new URLSearchParams(window.location.search).get("key"),
-  );
-  const { data } = useData(() => ledger.approvals(), [tick], onError);
-  const all = data ?? [];
-  const isAdmin = staff.role === "ADMIN";
-  // 주소(?key=po:3)로 특정 항목을 열면, 목록이 도착했을 때 한 번만 그 항목이 있는 탭으로 간다
-  const [fromUrl, setFromUrl] = useState<string | null>(selected);
-  const linked = fromUrl ? all.find((i) => i.key === fromUrl) : undefined;
-  if (fromUrl && linked) {
-    setFromUrl(null);
-    setTab(linked.open ? "open" : "done");
-    setKind("all");
-  }
-  const inTab = all.filter((i) => i.open === (tab === "open"));
-  const rows = inTab.filter((i) => kind === "all" || i.kind === kind);
-  const current = rows.find((i) => i.key === selected) ?? rows[0] ?? null;
-  const count = (k: Kind) => inTab.filter((i) => k === "all" || i.kind === k).length;
-
-  return (
-    <div className="v17 v2">
-      <div id="view-approve" className="view">
-        <div className="title">
-          <h1>승인함</h1>
-          <span>사람이 결정해야 하는 일만 모읍니다.</span>
-        </div>
-        <div className="split">
-          <section className="box" aria-label="처리 목록">
-            <div className="bar">
-              <Seg<Tab>
-                label="처리 상태"
-                value={tab}
-                onPick={setTab}
-                options={[
-                  ["open", `처리할 일 ${all.filter((i) => i.open).length}`],
-                  ["done", `처리한 일 ${all.filter((i) => !i.open).length}`],
-                ]}
-              />
-            </div>
-            <div className="bar">
-              <Seg<Kind>
-                label="종류"
-                value={kind}
-                onPick={setKind}
-                options={[
-                  ["all", `전체 ${count("all")}`],
-                  ["po", `발주 ${count("po")}`],
-                  ["hold", `보류 ${count("hold")}`],
-                  ["block", `고객 차단 ${count("block")}`],
-                  ["agent", `이용 정지 ${count("agent")}`],
-                ]}
-              />
-            </div>
-            <div>
-              {rows.map((i) => {
-                const tag = tagOf(i);
-                return (
-                  <button
-                    key={i.key}
-                    type="button"
-                    className="pickrow"
-                    aria-current={i.key === current?.key}
-                    onClick={() => setSelected(i.key)}
-                  >
-                    <Chip tone={tag.tone}>{tag.text}</Chip>
-                    <b>{titleOf(i)}</b>
-                    <small>{metaOf(i)}</small>
-                  </button>
-                );
-              })}
-              {!rows.length && (
-                <p className="empty">
-                  {data
-                    ? tab === "open"
-                      ? "처리할 일이 없습니다."
-                      : "처리한 일이 없습니다."
-                    : "불러오는 중…"}
-                </p>
-              )}
-            </div>
-          </section>
-          <section className="box" id="detail" aria-live="polite">
-            {current ? (
-              <>
-                <h2>
-                  {titleOf(current)}
-                  <Chip tone={tagOf(current).tone}>{tagOf(current).text}</Chip>
-                </h2>
-                {current.kind === "po" && (
-                  <PoDetail
-                    key={current.key}
-                    item={current}
-                    isAdmin={isAdmin}
-                    tick={tick}
-                    refresh={refresh}
-                    toast={toast}
-                    onError={onError}
-                  />
-                )}
-                {current.kind === "hold" && (
-                  <HoldDetail
-                    key={current.key}
-                    item={current}
-                    isAdmin={isAdmin}
-                    go={go}
-                    tick={tick}
-                    refresh={refresh}
-                    toast={toast}
-                    onError={onError}
-                  />
-                )}
-                {current.kind === "agent" && (
-                  <AgentDetail
-                    key={current.key}
-                    item={current}
-                    isAdmin={isAdmin}
-                    refresh={refresh}
-                    toast={toast}
-                    onError={onError}
-                  />
-                )}
-                {current.kind === "block" && (
-                  <BlockDetail
-                    key={current.key}
-                    item={current}
-                    isAdmin={isAdmin}
-                    go={go}
-                    refresh={refresh}
-                    toast={toast}
-                    onError={onError}
-                  />
-                )}
-              </>
-            ) : (
-              <p className="empty">왼쪽에서 볼 항목이 없습니다.</p>
-            )}
-          </section>
-        </div>
-        <p className="foot">
-          발주·보류는 업무 실행 기록에서, 고객 차단은 예전 비속어 감지 기록에서, 이용 정지는 AI
-          에이전트에서 가져옵니다 · 처리한 일은 발주 확정·반려, 차단·감지 해제, 이용 정지
-          승인·반려만 남습니다(보류는 원인이 풀려 다시 처리되면 목록에서 빠집니다)
-        </p>
-      </div>
-    </div>
-  );
+/** 승인 건 하나의 내용과 결정 버튼. 센터장 채팅에서 쓴다. */
+export function ApprovalDetail(
+  props: { item: ApprovalItem; isAdmin: boolean } & Pick<
+    PageProps,
+    "go" | "tick" | "refresh" | "toast" | "onError"
+  >,
+) {
+  if (props.item.kind === "po") return <PoDetail {...props} />;
+  if (props.item.kind === "hold") return <HoldDetail {...props} />;
+  if (props.item.kind === "agent") return <AgentDetail {...props} />;
+  return <BlockDetail {...props} />;
 }

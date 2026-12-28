@@ -1,6 +1,7 @@
 // 표시용 이름·숫자·시간 형식 (컴포넌트 파일과 분리해 React Fast Refresh 규칙을 지킨다)
 import type { DeptCode, Priority, TicketStatus, TicketType } from "./types";
 import { ROLE_LABELS } from "../features/interior-consult/types";
+import { kst, nowMs } from "./clock";
 
 export const TYPE_LABEL: Record<TicketType, string> = {
   INQUIRY: "문의",
@@ -26,16 +27,16 @@ export const PRIORITY_LABEL: Record<Priority, string> = {
 
 export const DEPT_SHORT: Record<DeptCode, string> = {
   CENTER: "센터장",
-  CONSULT: "상담·클레임",
-  SALES: "판매·고객관리",
-  STOCK: "재고",
-  DOCS: "서류·경영",
-  INTAKE: "상담·클레임",
-  HANDOFF: "상담·클레임",
-  SUPPORT: "상담·클레임",
-  TECH: "상담·클레임",
-  AS: "상담·클레임",
-  CLAIM: "상담·클레임",
+  CONSULT: "고객 관리",
+  SALES: "판매 관리",
+  STOCK: "재고 관리",
+  DOCS: "운영 관리",
+  INTAKE: "고객 관리",
+  HANDOFF: "고객 관리",
+  SUPPORT: "고객 관리",
+  TECH: "고객 관리",
+  AS: "고객 관리",
+  CLAIM: "고객 관리",
 };
 
 const PC_CATEGORY_LABEL: Record<string, string> = {
@@ -67,24 +68,32 @@ export const shortWon = (value: number) => {
 
 export const percent = (ratio: number) => `${(ratio * 100).toFixed(1)}%`;
 
+/** 지난 날짜는 한국 시간으로 적는다. PC 시간대를 바꿔도 같은 값이 나온다 (이슈 #199) */
+const whenPast = kst({ month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
 export function when(iso: string | null | undefined) {
   if (!iso) return "-";
   const date = new Date(iso);
-  const diff = (Date.now() - date.getTime()) / 1000;
+  // "지금"은 서버 시계 기준이라 PC 시계를 바꿔도 흔들리지 않는다 (이슈 #199)
+  const diff = (nowMs() - date.getTime()) / 1000;
   if (diff < 60) return "방금";
   if (diff < 3600) return `${Math.floor(diff / 60)}분 전`;
   if (diff < 86400) return `${Math.floor(diff / 3600)}시간 전`;
-  return date.toLocaleDateString("ko-KR", {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return whenPast.format(date);
 }
+
+/** 저장된 기록에는 부서의 옛 이름이 들어 있다. 저장값은 그대로 두고 보여 줄 때만 지금 이름으로 바꾼다 */
+export const deptText = (text: string) =>
+  text
+    .replace(/상담·클레임 (?=요약|분류)/g, "상담 ")
+    .replaceAll("상담·클레임", "고객 관리")
+    .replaceAll("판매·고객관리", "판매 관리")
+    .replaceAll("서류·경영", "운영 관리")
+    .replace(/^재고(?=: |$)/gm, "재고 관리");
 
 export function agentLabel(by: string | null | undefined) {
   if (!by) return "-";
   if (by.startsWith("openai:")) return `AI (${by.slice(7)})`;
   if (by === "local-rules") return "로컬 규칙";
-  return by;
+  return deptText(by);
 }

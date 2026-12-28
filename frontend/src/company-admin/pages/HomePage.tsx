@@ -4,7 +4,7 @@ import type { PageProps } from "../AdminApp";
 import { api } from "../api";
 import { agentLabel, CATEGORY_LABEL, DEPT_SHORT, when, won } from "../format";
 import type { Dashboard } from "../types";
-import { Badge, Empty, Kpi, Panel, PriorityBadge, TypeBadge } from "../ui";
+import { Badge, Empty, Kpi, Panel, PriorityBadge, TypeBadge, Say } from "../ui";
 import { useData } from "../useData";
 import { TicketModal } from "./IssuesPage";
 
@@ -42,18 +42,15 @@ export function HomePage({ tick, go, toast, onError, staff }: PageProps) {
     <div className="adm-stack">
       <section className="adm-hero">
         <div>
-          <p className="adm-muted">
-            {staff.company_name} ·{" "}
-            {staff.role === "ADMIN"
-              ? "관리자"
-              : `상담원${staff.department_name ? ` · ${staff.department_name}` : ""}`}
-          </p>
+          <p className="adm-muted">{staff.company_name}</p>
           <h1>
             {name}님, 오늘 확인할 일이 <b>{data.todo.length}건</b> 있어요.
           </h1>
           <p className="adm-muted">
-            상담은 AI가 받고, 사람의 판단이 필요한 건만 여기로 올라옵니다. 오른쪽 아래{" "}
-            <b>시연 패널</b>로 가상 손님을 흘려 보세요.
+            <Say>
+              상담은 AI가 받고, 사람의 판단이 필요한 건만 여기로 올라옵니다. 오른쪽 아래{" "}
+              <b>시연 패널</b>로 가상 손님을 흘려 보세요.
+            </Say>
           </p>
         </div>
         <div className="adm-hero-actions">
@@ -112,7 +109,9 @@ export function HomePage({ tick, go, toast, onError, staff }: PageProps) {
             ))}
           </ol>
         ) : (
-          <Empty>지금은 확인할 일이 없습니다. 시연 패널에서 가상 상담을 흘려 보세요.</Empty>
+          <Empty>
+            <Say>지금은 확인할 일이 없습니다. 시연 패널에서 가상 상담을 흘려 보세요.</Say>
+          </Empty>
         )}
       </Panel>
 
@@ -120,7 +119,7 @@ export function HomePage({ tick, go, toast, onError, staff }: PageProps) {
         <Kpi
           label="오늘 상담"
           value={c.consultations_today}
-          hint={`지금 진행 중 ${c.consultations_live}건`}
+          hint={`안 끝난 상담 ${c.consultations_live}건`}
           onClick={() => go("office")}
         />
         <Kpi
@@ -135,7 +134,7 @@ export function HomePage({ tick, go, toast, onError, staff }: PageProps) {
           value={won(c.sales_today)}
           hint={`결제 ${c.orders_today}건`}
           tone="ok"
-          onClick={staff.role === "ADMIN" ? () => go("sales") : undefined}
+          onClick={() => go("sales")}
         />
         <Kpi
           label="욕설 감지"
@@ -219,7 +218,6 @@ export function HomePage({ tick, go, toast, onError, staff }: PageProps) {
       {ticket && (
         <TicketModal
           id={ticket}
-          staff={staff}
           onClose={() => setTicket(null)}
           onError={onError}
           toast={toast}

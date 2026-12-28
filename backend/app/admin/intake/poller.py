@@ -7,7 +7,7 @@ from threading import Lock
 
 from app.admin import departments, store
 from app.admin import events as admin_events
-from app.admin.intake import interior_snapshot, issues, pc_snapshot
+from app.admin.intake import interior_snapshot, issues, pc_snapshot, purchases
 from app.admin.intake.sources import interior, pc
 from app.domains.hardware.pc_consultation.parts_db import SHOP_COMPANY_ID
 from app.domains.interior.admin_inventory import INTERIOR_COMPANY_ID
@@ -23,6 +23,8 @@ def poll(connection, domain, company_id, plain):
         source = interior if domain == "interior" else pc
         reader = interior_snapshot if domain == "interior" else pc_snapshot
         counts = reader.sync(connection, company_id, plain)
+        # 상담을 먼저 맞춘 뒤에 구매 확정을 가져온다(구매는 상담에 딸려 있다).
+        counts |= purchases.sync(connection, domain, company_id, plain)
         departments.seed_departments(connection)
         cursor_sql = (
             "SELECT company_id,last_seen FROM admin_intake_cursor WHERE company_id=? AND storefront=?"

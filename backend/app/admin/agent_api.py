@@ -1,6 +1,6 @@
 """5역할 에이전트 실행기(agent_runtime)를 어드민 서버에 붙이는 API. 주소는 /api/admin/agent.
 
-- 로그인·범위는 팀 어드민 것을 그대로 쓴다: current_staff·require_admin, current_storefront·
+- 로그인·범위는 팀 어드민 것을 그대로 쓴다: current_staff, current_storefront·
   current_company_id. 요청 본문으로 회사·도메인을 받지 않는다.
 - SQLite(시연·로컬): backend/.admin_data/ 아래 도메인별 파일(git 무시 폴더).
 - MySQL(팀 모드): MySQLStore + MySQLTeamStock(팀 재고 읽기만). migration 021(PC)·010(가구)
@@ -32,7 +32,7 @@ from app.admin.agent_runtime import (
     revert_as,
 )
 from app.admin.agent_runtime.common import KST
-from app.admin.security import current_staff, get_db, require_admin
+from app.admin.security import current_staff, get_db
 
 router = APIRouter(prefix="/api/admin/agent")
 
@@ -164,6 +164,9 @@ def inbox_items() -> list[dict]:
                 "open": row["status"] == "PENDING",
                 "status": row["status"],
                 "at": _utc_text(row["decided_at"] or row["created_at"]),
+                "created_at": _utc_text(row["created_at"]),
+                "decided_at": _utc_text(row["decided_at"]) if row["decided_at"] else None,
+                "decision_by": row["decision_by"],
                 "approval_id": row["approval_id"],
                 "action": row["action"],
                 "role": row["role"],
@@ -198,7 +201,7 @@ class AgentDecisionIn(BaseModel):
 
 
 @router.post("/approvals/{approval_id}")
-def decide(approval_id: int, body: AgentDecisionIn, staff=Depends(require_admin)):
+def decide(approval_id: int, body: AgentDecisionIn, staff=Depends(current_staff)):
     scope = _scope(staff)
     with _runtime() as runtime:
         return decide_as(
@@ -246,7 +249,7 @@ def customer(customer_ref: str, staff=Depends(current_staff)):
 
 
 @router.post("/customers/{customer_ref}/revert")
-def revert(customer_ref: str, staff=Depends(require_admin)):
+def revert(customer_ref: str, staff=Depends(current_staff)):
     scope = _scope(staff)
     ref = _customer_ref(customer_ref)
     with _runtime() as runtime:

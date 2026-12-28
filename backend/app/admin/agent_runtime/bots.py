@@ -51,7 +51,7 @@ class SellerScope:
             or not isinstance(user_id, int)
             or user_id <= 0
         ):
-            raise RuntimeErrorCode("로그인한 활성 직원 정보가 필요합니다.")
+            raise RuntimeErrorCode("로그인한 활성 사용자 정보가 필요합니다.")
         scope = cls(storefront, company_id, f"staff:{user_id}", str(staff.get("role", "")))
         _ISSUED[id(scope)] = scope
         return scope
@@ -68,7 +68,7 @@ class SellerScope:
 def _admin(scope: SellerScope) -> None:
     scope.check()
     if not scope.can_approve:
-        raise RuntimeErrorCode("관리자만 할 수 있습니다.")
+        raise RuntimeErrorCode("이 계정으로는 할 수 없습니다.")
 
 
 def decide_as(

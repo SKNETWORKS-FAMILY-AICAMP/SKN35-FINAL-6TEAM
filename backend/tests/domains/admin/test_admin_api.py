@@ -66,29 +66,20 @@ def test_admin_sees_every_menu(client):
         assert client.get(path).status_code == 200, path
 
 
-def test_agent_is_blocked_from_admin_menus(client):
-    login(client, "tech_bw")
+def test_every_account_has_the_same_rights(client):
+    """역할은 하나다. 옛 AGENT 계정도 같은 메뉴와 같은 일을 할 수 있다."""
+    assert login(client, "tech_bw")["role"] == "ADMIN"
     for path in (
         "/api/admin/stats/sales",
         "/api/admin/documents",
         "/api/admin/policy",
         "/api/admin/staff",
     ):
-        assert client.get(path).status_code == 403, path
-    customers = client.get("/api/admin/customers").json()
-    assert (
-        client.post(
-            f"/api/admin/customers/{customers[0]['user_id']}/block", json={"reason": "test"}
-        ).status_code
-        == 403
-    )
-    assert (
-        client.post(
-            f"/api/admin/customers/{customers[0]['user_id']}/block-request",
-            json={"reason": "욕설 반복"},
-        ).status_code
-        == 200
-    )
+        assert client.get(path).status_code == 200, path
+    target = client.get("/api/admin/customers?status=ACTIVE").json()[0]["user_id"]
+    url = f"/api/admin/customers/{target}"
+    assert client.post(f"{url}/block", json={"reason": "시험"}).status_code == 200
+    assert client.post(f"{url}/unblock", json={"reason": ""}).status_code == 200
 
 
 def test_missing_records_return_404(client):
@@ -107,35 +98,17 @@ def test_customer_detail_reads_team_tables(client):
     assert detail["quotes"] and detail["quotes"][0]["items"][0]["category"]
 
 
-def test_agent_can_only_touch_own_or_unassigned_tickets(client):
+def test_any_account_can_change_a_ticket_assigned_to_someone_else(client):
     me = login(client, "tech_bw")
-    tickets = client.get("/api/admin/tickets").json()
-    others = [
+    ticket = next(
         t
-        for t in tickets
+        for t in client.get("/api/admin/tickets").json()
         if t["assignee_id"] not in (None, me["user_id"]) and t["status"] != "DONE"
-    ]
-    free = [t for t in tickets if t["assignee_id"] is None]
-    if others:
-        assert (
-            client.patch(
-                f"/api/admin/tickets/{others[0]['ticket_id']}", json={"status": "DONE"}
-            ).status_code
-            == 403
-        )
-    if free:
-        claimed = client.patch(
-            f"/api/admin/tickets/{free[0]['ticket_id']}",
-            json={"assignee_id": me["user_id"], "status": "IN_PROGRESS"},
-        )
-        assert claimed.status_code == 200
-        assert claimed.json()["ticket"]["assignee_id"] == me["user_id"]
-        assert (
-            client.patch(
-                f"/api/admin/tickets/{free[0]['ticket_id']}", json={"department": "AS"}
-            ).status_code
-            == 403
-        )
+    )
+    url = f"/api/admin/tickets/{ticket['ticket_id']}"
+    changed = client.patch(url, json={"department": "SALES", "assignee_id": me["user_id"]})
+    assert changed.status_code == 200
+    assert changed.json()["ticket"]["assignee_id"] == me["user_id"]
 
 
 def test_block_and_unblock_records_history(client):
@@ -171,7 +144,7 @@ def test_signup_with_invite_code_once(client):
     first = client.post("/api/auth/signup/staff", json=body)
     assert (
         first.status_code == 201
-        and first.json()["role"] == "AGENT"
+        and first.json()["role"] == "ADMIN"
         and first.json()["department_code"] == "CONSULT"
     )
     client.cookies.clear()
@@ -212,7 +185,7 @@ def test_one_click_demo_login_and_home_todo(client):
     home = client.get("/api/admin/dashboard").json()
     assert "unassigned" in home["cards"] and isinstance(home["todo"], list)
     agent = client.post("/api/auth/demo", json={"role": "AGENT"}).json()
-    assert agent["role"] == "AGENT" and agent["login_id"] == "tech_bw"
+    assert agent["role"] == "ADMIN" and agent["login_id"] == "tech_bw"
 
 
 def test_search_finds_customers_by_name_and_number(client):

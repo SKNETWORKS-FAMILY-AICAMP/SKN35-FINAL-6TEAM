@@ -98,6 +98,47 @@ export interface CustomerRow {
   spent: number;
   flags: number;
   last_seen: string | null;
+  /** 마지막으로 산 날 (2026-12-28). */
+  last_buy: string | null;
+  /** 구매 기록으로 매긴 관리 등급 (2026-12-28). 팀 DB 에 등급 칸이 없다. */
+  grade: "vip" | "buyer" | "talker" | "blocked";
+}
+
+/** 고객 관리 화면 위 숫자 (2026-12-28). */
+export interface CustomerCounts {
+  all: number;
+  vip: number;
+  buyer: number;
+  watch: number;
+  blocked: number;
+  /** 가입한 지 이레가 안 된 고객 (2026-12-28). */
+  fresh: number;
+}
+
+/** 고객을 다른 자리로 넘긴 기록 (2026-12-28). */
+export interface HandoffRow {
+  handoff_id: number;
+  target: "SALES" | "CENTER";
+  target_name: string;
+  group_key: string;
+  title: string;
+  note: string;
+  user_ids: number[];
+  how_many: number;
+  sent_by: string;
+  sent_at: string;
+  done_by: string | null;
+  done_at: string | null;
+  done_note: string;
+}
+
+/** 고객 관리 에이전트와 주고받은 말 (2026-12-28). */
+export interface ChatLine {
+  chat_id: number;
+  role: "staff" | "ai";
+  body: string;
+  said_by: string;
+  said_at: string;
 }
 
 export interface QuoteItem {
@@ -165,6 +206,58 @@ export interface CustomerDetail {
   quotes: Quote[];
   flags: FlagRow[];
   blocks: BlockRow[];
+  /** 고객에게 붙인 쪽지 (2026-12-28). */
+  notes: CustomerNote[];
+}
+
+/** 고객 쪽지 (2026-12-28). */
+export interface CustomerNote {
+  note_id: number;
+  body: string;
+  written_by: string;
+  written_at: string;
+}
+
+/** 이용 제한 내역 한 줄 (2026-12-28). */
+export interface BlockHistoryRow {
+  block_id: number;
+  /** 언제까지 제한인지. 비면 풀 때까지다 (2026-12-28). */
+  blocked_until: string | null;
+  user_id: number;
+  customer: string;
+  reason: string;
+  blocked_at: string;
+  unblocked_at: string | null;
+  blocked_by_name: string;
+  unblocked_by_name: string | null;
+}
+
+/** 고객 관리 에이전트가 짚어 주는 명단 (2026-12-28). */
+export interface InsightRow {
+  user_id: number;
+  customer: string;
+  login_id: string | null;
+  grade: CustomerRow["grade"];
+  orders: number;
+  spent: number;
+  consultations: number;
+  flags: number;
+  last_seen: string | null;
+}
+
+export interface InsightGroup {
+  key: string;
+  title: string;
+  why: string;
+  total: number;
+  sum_spent: number;
+  rows: InsightRow[];
+}
+
+export interface CustomerInsight {
+  as_of: string;
+  quiet_days: number;
+  groups: InsightGroup[];
 }
 
 export interface Message {
@@ -189,7 +282,40 @@ export interface SalesStats {
   top10: { name: string; category: string; sold: number; revenue: number }[];
   category_share: { category: string; revenue: number; ratio: number }[];
   demand_vs_sales: { category: string; demand: number; sold: number }[];
-  purposes: { purpose: string; count: number }[];
+  /** PC는 용도, 가구는 놓을 공간 */
+  uses: { label: string; count: number }[];
+  budgets: { label: string; count: number }[];
+}
+
+/** 일별 구매 달력과 고른 날 하루의 구매 목록 (2026-12-28). */
+export interface SalesCalendar {
+  month: string;
+  today: string;
+  date: string;
+  days: { date: string; orders: number; revenue: number }[];
+  month_total: { orders: number; revenue: number };
+  rows: {
+    quote_id: number;
+    reference: string;
+    customer: string;
+    summary: string;
+    amount: number;
+    paid_at: string;
+  }[];
+}
+
+/** 판매 통계 맨 위 '오늘 현황' 줄 (2026-12-28). 기간 선택과 상관없이 늘 오늘 치다. */
+export interface TodayBoard {
+  date: string;
+  revenue: number;
+  orders: number;
+  revenue_before: number;
+  orders_before: number;
+  consultations: number;
+  issues: number;
+  joined: number;
+  customers: number;
+  handoffs: number;
 }
 
 export interface Evidence {
@@ -337,4 +463,76 @@ export interface OfficeState {
   }[];
   events: AdminEvent[];
   last_seq: number;
+}
+
+/** 마케팅 화면 (2026-12-28). 용어는 유통·MD 실무어를 쓴다. */
+export interface PartCard {
+  part_id: number;
+  category: string;
+  brand: string | null;
+  name: string;
+  model_number: string | null;
+  price: number;
+  stock: number;
+  image_url: string | null;
+  sold: number;
+  revenue: number;
+  focus: {
+    focus_id: number;
+    reason: string;
+    plan: string;
+    added_by: string;
+    added_at: string;
+  } | null;
+}
+
+export interface SkewRow {
+  category: string;
+  kinds: number;
+  used: number;
+  sold: number;
+  top2_share: number;
+  skewed: boolean;
+}
+
+/** 품목군마다 판매와 재고를 나란히 (2026-12-28) */
+export interface MerchCategory {
+  category: string;
+  kinds: number;
+  sold: number;
+  revenue: number;
+  stock: number;
+  stock_value: number;
+  short: number;
+  /** 재고 자산 ÷ 판매 금액. 클수록 돈이 오래 묶여 있다 */
+  cover: number | null;
+}
+
+/** 지금 손 쓸 일. 백엔드가 숫자만 보고 규칙으로 뽑는다 (2026-12-28) */
+export interface MerchAdvice {
+  level: "danger" | "warn" | "info";
+  head: string;
+  title: string;
+  detail: string;
+  /** 누르면 에이전트에게 넘길 질문 */
+  ask: string;
+}
+
+export interface Merchandising {
+  as_of: string;
+  /** 어느 기간으로 센 값인지 (2026-12-28) */
+  period: "7d" | "30d" | "90d" | "all";
+  by_category: MerchCategory[];
+  advice: MerchAdvice[];
+  low_stock_line: number;
+  summary: {
+    kinds: number;
+    used: number;
+    idle: number;
+    low: number;
+    focus: number;
+    tied_up: number;
+  };
+  skew: SkewRow[];
+  groups: { key: string; title: string; cards: PartCard[] }[];
 }

@@ -1,6 +1,8 @@
+import { Say } from "../ui";
 import { useState } from "react";
 import { StockList } from "../../features/pc-consult/seller/StockWorkspace";
 import type { PageProps } from "../AdminApp";
+import { decideInCenter } from "../history";
 import { adminMode, adminStorefront } from "../api";
 import { Chip, Seg } from "../components/v2";
 import { CATEGORY_LABEL, when } from "../format";
@@ -53,13 +55,15 @@ function Detail({
             <b>발주 {orderQty(item)}개</b> = 발주 단위 {item.order_qty}개와 부족분 {gap}개 중 큰 값
             <br />
             <small>
-              {item.po_status === "DRAFT"
-                ? "관리자의 승인을 기다립니다. 같은 부품의 발주 초안은 겹쳐 만들지 않습니다."
-                : item.po_status === "CONFIRMED"
-                  ? "발주를 확정했습니다. 외부 발송과 입고 처리 기능이 없어 재고는 그대로입니다."
-                  : item.po_status === "REJECTED"
-                    ? "초안을 반려했습니다. 이미 반영한 판매 차감은 그대로입니다."
-                    : "이 부품의 발주서는 아직 없습니다. 결제 견적 처리에서 부족이 확인되면 초안이 만들어집니다."}
+              <Say>
+                {item.po_status === "DRAFT"
+                  ? "관리자의 승인을 기다립니다. 같은 부품의 발주 초안은 겹쳐 만들지 않습니다."
+                  : item.po_status === "CONFIRMED"
+                    ? "발주를 확정했습니다. 외부 발송과 입고 처리 기능이 없어 재고는 그대로입니다."
+                    : item.po_status === "REJECTED"
+                      ? "초안을 반려했습니다. 이미 반영한 판매 차감은 그대로입니다."
+                      : "이 부품의 발주서는 아직 없습니다. 결제 견적 처리에서 부족이 확인되면 초안이 만들어집니다."}
+              </Say>
             </small>
           </p>
           {order && (
@@ -67,9 +71,13 @@ function Detail({
               <button
                 type="button"
                 className="act"
-                onClick={() => go("approve", `?key=po:${order.run_id}`)}
+                onClick={() =>
+                  order.status === "DRAFT"
+                    ? decideInCenter(go, `po:${order.run_id}`)
+                    : go("approve", `?key=po:${order.run_id}`)
+                }
               >
-                승인함에서 {order.status === "DRAFT" ? "결정하기" : "보기"}
+                {order.status === "DRAFT" ? "센터장에서 결정하기" : "처리 이력에서 보기"}
               </button>
               <button
                 type="button"
@@ -140,7 +148,7 @@ export function StockPage(props: PageProps) {
   const [tab, setTab] = useState<"parts" | "ledger">(() =>
     new URLSearchParams(window.location.search).has("part") ? "ledger" : "parts",
   );
-  const showParts = adminMode === "team" && props.staff.role === "ADMIN";
+  const showParts = adminMode === "team";
   const furniture = adminStorefront === "interior";
 
   return (
@@ -162,7 +170,9 @@ export function StockPage(props: PageProps) {
         </div>
         {showParts && tab === "parts" && (
           <p className="stnote">
-            여기서 저장한 수량은 판매점의 실제 재고를 바꿉니다. 고객 상담에도 바로 쓰입니다.
+            <Say>
+              여기서 저장한 수량은 판매점의 실제 재고를 바꿉니다. 고객 상담에도 바로 쓰입니다.
+            </Say>
           </p>
         )}
       </div>
@@ -236,7 +246,9 @@ function StockLedger({ tick, go, onError }: PageProps) {
           />
         </div>
         <p className="stnote">
-          어드민에서 처리한 재고 변동을 합산한 수량입니다. 부품 DB의 재고와 다를 수 있습니다.
+          <Say>
+            어드민에서 처리한 재고 변동을 합산한 수량입니다. 부품 DB의 재고와 다를 수 있습니다.
+          </Say>
         </p>
         <div className="st">
           <section className="box">

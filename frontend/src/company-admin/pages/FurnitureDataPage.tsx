@@ -1,3 +1,4 @@
+import { Say } from "../ui";
 import { adminMode, api } from "../api";
 import { useData } from "../useData";
 import type { PageProps } from "../AdminApp";
@@ -33,8 +34,10 @@ export function FurnitureDataPage({
         {kind === "purchases" ? "가구 구매 요청" : showStock ? "가구 상품·재고" : "가구 상품 정보"}
       </h2>
       <p>
-        가구 도메인에서 기록한 자료입니다.
-        {kind === "purchases" && " 구매 요청 상태이며 결제 완료를 뜻하지 않습니다."}
+        <Say>
+          가구 도메인에서 기록한 자료입니다.
+          {kind === "purchases" && " 구매 요청 상태이며 결제 완료를 뜻하지 않습니다."}
+        </Say>
       </p>
       {data === null ? (
         <p>불러오는 중…</p>

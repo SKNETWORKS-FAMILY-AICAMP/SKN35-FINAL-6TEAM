@@ -28,8 +28,8 @@ TARGETS = {
             "consultation_sessions",
             "consultation_messages",
             "parts",
-            "quotes",
-            "quote_items",
+            "reference_quotes",
+            "reference_quote_items",
         ),
     ),
     "interior": (
@@ -41,7 +41,14 @@ TARGETS = {
         / "mysql"
         / "rollback"
         / "009_buildwise_interior_admin_rollback.sql",
-        ("accounts", "consultation_sessions", "consultation_messages"),
+        (
+            "accounts",
+            "consultation_sessions",
+            "consultation_messages",
+            "reference_quotes",
+            "reference_quote_items",
+            "catalog_items",
+        ),
     ),
 }
 

@@ -19,6 +19,8 @@ export interface RunStep {
 export interface RunDetail {
   run: WorkRun & { entry: string };
   steps: RunStep[];
+  /** 멈춘 견적에서 아직 재고에 없는 상품 */
+  unregistered: { part_id: number; name: string; quantity: number }[];
   requests: {
     request_id: number;
     from_role: string;
@@ -90,15 +92,17 @@ export const runTitle = (procedure: string) =>
     ? "결제 견적 처리"
     : procedure === "DEMO_STOCK"
       ? "시연용 재고 등록"
-      : procedure;
+      : procedure === "STOCK_REGISTER"
+        ? "재고 등록"
+        : procedure;
 export const quoteNo = (sourceRef: string) => /^quote:(\d+)$/.exec(sourceRef)?.[1] ?? null;
 
 /** 단계 사유에 들어 있는 폼 이름(QUOTE_CHECK 등)을 사람이 읽는 이름으로 바꾼다 */
 export const readable = (reason: string) =>
-  reason.replace(
-    /QUOTE_CHECK|STOCK_CHANGE|STOCK_CHECK|PURCHASE_ORDER/g,
-    (id) => FORM_NAME[id] ?? id,
-  );
+  // "unregistered: 재고에 …"처럼 앞에 붙은 규칙 코드는 뺀다
+  reason
+    .replace(/^[a-z_]+: (?=[가-힣])/, "")
+    .replace(/QUOTE_CHECK|STOCK_CHANGE|STOCK_CHECK|PURCHASE_ORDER/g, (id) => FORM_NAME[id] ?? id);
 
 /** '12', '#12', '견적 76번', '실행 8' 처럼 적은 번호를 실행 번호나 견적 번호로 찾는다 */
 export function matchRun(run: WorkRun, query: string): boolean {
@@ -108,10 +112,12 @@ export function matchRun(run: WorkRun, query: string): boolean {
 
 export function runSummary(status: string, steps: Pick<RunStep, "status" | "reason">[]): string {
   const bad = [...steps].reverse().find((s) => s.status === "REJECTED" || s.status === "ERROR");
-  if (status === "ESCALATED") return `멈춘 이유: ${bad?.reason || "단계 기록에서 확인해 주세요."}`;
-  if (status === "FAILED") return `실패한 이유: ${bad?.reason || "단계 기록에서 확인해 주세요."}`;
+  if (status === "ESCALATED")
+    return `멈춘 이유: ${readable(bad?.reason || "단계 기록에서 확인해 주세요.")}`;
+  if (status === "FAILED")
+    return `실패한 이유: ${readable(bad?.reason || "단계 기록에서 확인해 주세요.")}`;
   if (status === "WAITING_APPROVAL") return "발주 초안을 만들고 관리자의 승인을 기다립니다.";
   if (status === "REJECTED") return "관리자가 반려했습니다.";
   const last = [...steps].reverse().find((s) => s.reason);
-  return last ? `마지막 기록: ${last.reason}` : "처리를 마쳤습니다.";
+  return last ? `마지막 기록: ${readable(last.reason)}` : "처리를 마쳤습니다.";
 }

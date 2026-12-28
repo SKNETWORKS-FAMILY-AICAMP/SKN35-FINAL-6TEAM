@@ -1,28 +1,32 @@
+import { now } from "./clock";
 import { requestAdmin } from "../features/pc-consult/seller/adminSession";
 // 어드민 입구 (/admin). 설계 5-2 공통 틀: 사이드바 · 위쪽 바 · 본문 · 알림 토스트
 import { useCallback, useEffect, useState } from "react";
 import { adminStorefront, adminMode, api, ApiError } from "./api";
-import { countRuns, type WorkRun } from "./homeData";
+import { isNumbered } from "./centerCases";
 import { DEPT_SHORT } from "./format";
-import type { AdminEvent, Dashboard, Staff } from "./types";
+import { stateOf } from "./history";
+import { kstDay } from "./homeData";
+import { ledger } from "./ledger";
+import type { AdminEvent, Staff } from "./types";
 import { useAdminEvents } from "./useAdminEvents";
 import { LoginPage } from "./pages/LoginPage";
 import { CenterPage } from "./pages/CenterPage";
 import { CompanyHome } from "./pages/CompanyHome";
 import { PendingPage } from "./pages/PendingPage";
-import { ApprovePage } from "./pages/ApprovePage";
+import { HistoryPage } from "./pages/HistoryPage";
 import { AgentPage } from "./pages/AgentPage";
 import { PurchasesPage } from "./pages/PurchasesPage";
 import { StockPage } from "./pages/StockPage";
 import { OrdersPage } from "./pages/OrdersPage";
-import { FeedbackPage } from "./pages/FeedbackPage";
 import { RunsPage } from "./pages/RunsPage";
 import { CustomersPage } from "./pages/CustomersPage";
 import { SalesPage } from "./pages/SalesPage";
+import { MarketingPage } from "./pages/MarketingPage";
 import { IssuesPage } from "./pages/IssuesPage";
 import { DepartmentsPage } from "./pages/DepartmentsPage";
 import { DocumentsPage } from "./pages/DocumentsPage";
-import { StaffPage } from "./pages/StaffPage";
+import { WorkTimePage } from "./pages/WorkTimePage";
 import { OfficePage } from "./pages/OfficePage";
 import { TicketModal } from "./pages/IssuesPage";
 import { TopSearch } from "./TopSearch";
@@ -51,10 +55,11 @@ export function AdminApp() {
   const [dots, setDots] = useState<Partial<Record<PageKey, boolean>>>({});
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [openGroups, setOpenGroups] = useState<string[]>(() =>
-    MENU_GROUPS.filter((g) => g.open).map((g) => g.title),
+    // 지금 연 화면이 든 묶음은 새로 고쳐도 펼쳐 둔다
+    MENU_GROUPS.filter((g) => g.open || g.items.some((m) => m.key === page)).map((g) => g.title),
   );
   const [navKey, setNavKey] = useState(0);
-  const [inbox, setInbox] = useState(0);
+  const [counts, setCounts] = useState<Partial<Record<PageKey, number>>>({});
   const [openTicket, setOpenTicket] = useState<number | null>(null);
 
   useEffect(() => {
@@ -146,18 +151,24 @@ export function AdminApp() {
     [toast],
   );
 
-  // 승인함 옆 숫자: 사람이 정해야 하는 것(발주 승인 · 견적 확인 · 비속어 검토 · 에이전트 이용 정지)
+  // 메뉴 옆 숫자: 센터장 = 체크리스트에 남은 일, 처리 이력 = 어제까지 들어와 누락된 일
   useEffect(() => {
     if (!staff) return;
-    Promise.all([
-      api.get<Dashboard>("/api/admin/dashboard"),
-      api.get<WorkRun[]>("/api/admin/work/runs"),
-      // 에이전트 승인 대기(이용 정지 후보 등). 에이전트 표가 없으면 0으로 본다.
-      api.get<{ pending: unknown[] }>("/api/admin/agent/overview").catch(() => ({ pending: [] })),
-    ])
-      .then(([d, runs, agent]) => {
-        const c = countRuns(runs);
-        setInbox(c.waiting + c.escalated + d.cards.abuse_open + agent.pending.length);
+    ledger
+      .history()
+      .then((items) => {
+        const today = kstDay(now());
+        setCounts({
+          center: items.filter(
+            (i) =>
+              i.open &&
+              (i.kind !== "ticket" ||
+                i.priority === "URGENT" ||
+                i.priority === "HIGH" ||
+                isNumbered(i.key)),
+          ).length,
+          approve: items.filter((i) => stateOf(i, today) === "missed").length,
+        });
       })
       .catch(() => undefined);
   }, [staff, tick]);
@@ -166,7 +177,7 @@ export function AdminApp() {
     setLoggingOut(true);
     setLogoutError("");
     try {
-      // 기업 세션이 먼저 종료되어야 직원 세션을 다시 발급하지 않는다.
+      // 기업 세션이 먼저 종료되어야 사용자 세션을 다시 발급하지 않는다.
       if (isTeamMode) await requestAdmin(adminStorefront, "/session", { method: "DELETE" });
       await api.post("/api/auth/logout");
     } catch {
@@ -211,9 +222,7 @@ export function AdminApp() {
   }
   if (!staff) return <LoginPage onLogin={setStaff} />;
 
-  const isAdmin = staff.role === "ADMIN";
   const menu = findMenu(page);
-  const locked = menu.adminOnly && !isAdmin;
   const refresh = () => setTick((t) => t + 1);
   const props = { staff, tick, go, toast, onError, refresh, onAccessLost };
   const link = (m: MenuItem) => (
@@ -224,11 +233,12 @@ export function AdminApp() {
       onClick={() => go(m.key)}
       aria-current={page === m.key ? "page" : undefined}
     >
-      <span>
-        {m.label}
-        {m.adminOnly && !isAdmin ? " 🔒" : ""}
-      </span>
-      {m.key === "approve" && inbox > 0 && <span className="n">{inbox}</span>}
+      <span>{m.label}</span>
+      {!!counts[m.key] && (
+        <span className="n" title={m.key === "approve" ? "누락된 일" : "남은 일"}>
+          {counts[m.key]}
+        </span>
+      )}
       {dots[m.key] && <span className="newdot" aria-label="새 알림" />}
     </button>
   );
@@ -243,9 +253,7 @@ export function AdminApp() {
           {stream === "live" ? "실시간 연결" : stream === "connecting" ? "연결 중" : "다시 연결 중"}
         </span>
         <div className="right">
-          <span>
-            {staff.display_name} · {isAdmin ? "관리자" : "상담원"}
-          </span>
+          <span>{staff.display_name}</span>
           {logoutError && <span role="alert">{logoutError}</span>}
           <button type="button" className="soft" onClick={logout} disabled={loggingOut}>
             {loggingOut ? "로그아웃 중" : "로그아웃"}
@@ -289,14 +297,7 @@ export function AdminApp() {
         </aside>
 
         <main className="adm-content" key={navKey}>
-          {locked ? (
-            <div className="adm-locked">
-              <p>
-                🔒 <b>{menu.label}</b>은(는) 관리자만 볼 수 있습니다.
-              </p>
-              <p className="adm-muted">권한은 화면과 API 양쪽에서 막혀 있습니다(API는 403).</p>
-            </div>
-          ) : menu.pending ? (
+          {menu.pending ? (
             <PendingPage menu={menu} />
           ) : page === "home" ? (
             <CompanyHome {...props} />
@@ -304,16 +305,16 @@ export function AdminApp() {
             <CenterPage {...props} />
           ) : page === "agent" ? (
             <AgentPage {...props} />
+          ) : page === "worktime" ? (
+            <WorkTimePage {...props} />
           ) : page === "approve" ? (
-            <ApprovePage {...props} />
+            <HistoryPage {...props} />
           ) : page === "quotes" ? (
             <PurchasesPage {...props} />
           ) : page === "stock" ? (
             <StockPage {...props} />
           ) : page === "orders" ? (
             <OrdersPage {...props} />
-          ) : page === "feedback" ? (
-            <FeedbackPage {...props} />
           ) : page === "customers" ? (
             <CustomersPage {...props} />
           ) : page === "issues" ? (
@@ -324,12 +325,12 @@ export function AdminApp() {
             <OfficePage {...props} />
           ) : page === "sales" ? (
             <SalesPage {...props} />
+          ) : page === "marketing" ? (
+            <MarketingPage {...props} />
           ) : page === "documents" ? (
             <DocumentsPage {...props} />
-          ) : page === "runs" ? (
-            <RunsPage {...props} />
           ) : (
-            <StaffPage {...props} />
+            <RunsPage {...props} />
           )}
         </main>
       </div>
@@ -363,6 +364,6 @@ export interface PageProps {
   toast: (text: string, tone?: "info" | "warn" | "bad") => void;
   onError: (error: unknown) => void;
   onAccessLost: (status: number) => void;
-  /** 결정·재처리 뒤에 목록과 승인함 숫자를 다시 불러온다 */
+  /** 결정·재처리 뒤에 목록과 메뉴 옆 숫자를 다시 불러온다 */
   refresh: () => void;
 }
