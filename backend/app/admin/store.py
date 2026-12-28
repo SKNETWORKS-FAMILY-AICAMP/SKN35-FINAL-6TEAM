@@ -13,6 +13,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 
 from dotenv import dotenv_values
@@ -49,6 +50,10 @@ class _MySQLRow(dict):
             return tuple(self.values())[key]
         return super().__getitem__(key)
 
+    def __iter__(self):
+        # `status, at = row`처럼 풀 때 sqlite3.Row와 같이 칸 이름이 아니라 값을 준다
+        return iter(self.values())
+
 
 _STORED_UTC = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d{1,6})?")
 
@@ -62,6 +67,9 @@ class _MySQLCursor:
 
     @staticmethod
     def _value(value):
+        # MySQL은 SUM과 금액 칸을 Decimal로 준다. SQLite처럼 보통 숫자로 바꿔야 계산과 JSON 저장이 된다.
+        if isinstance(value, Decimal):
+            return int(value) if value == value.to_integral_value() else float(value)
         if isinstance(value, datetime):
             # MySQL 세션은 UTC이며 DATETIME은 오프셋 없이 반환된다.
             if value.tzinfo is None:
@@ -80,6 +88,10 @@ class _MySQLCursor:
         if row is None:
             return None
         return _MySQLRow({key: cls._value(value) for key, value in row.items()})
+
+    def __iter__(self):
+        # `for row in db.execute(...)`도 SQLite처럼 되게 한다
+        return iter(self.fetchall())
 
     def fetchone(self):
         row = self._cursor.fetchone()
@@ -331,7 +343,84 @@ def init_schema(connection: sqlite3.Connection, *, team_mirror: bool = True) -> 
         return
     if team_mirror:
         connection.executescript(TEAM_MIRROR.read_text(encoding="utf-8"))
+        _add_missing_mirror_columns(connection)
+        _widen_purchase_mirror(connection)
     connection.executescript(ADMIN_SCHEMA.read_text(encoding="utf-8"))
+    _add_missing_admin_columns(connection)
+
+
+# 사본 표에 나중에 생긴 칸. CREATE TABLE IF NOT EXISTS 는 이미 있는 표를 고치지 않으므로,
+# 먼저 만들어진 DB 에는 손으로 더해 주어야 한다 (2026-12-27 team_status 를 더하며 겪음).
+_LATER_COLUMNS: dict[str, list[tuple[str, str]]] = {
+    "consultations": [("team_status", "VARCHAR(30) NOT NULL DEFAULT 'active'")],
+}
+
+# 어드민 표에 나중에 생긴 칸. 위와 같은 까닭이다.
+_LATER_ADMIN_COLUMNS: dict[str, list[tuple[str, str]]] = {
+    "admin_user_blocks": [("blocked_until", "VARCHAR(30)")],
+}
+
+
+def _add_missing_admin_columns(connection: sqlite3.Connection) -> None:
+    """먼저 만들어진 어드민 표에 빠진 칸을 더한다 (2026-12-28 blocked_until)."""
+    for table, columns in _LATER_ADMIN_COLUMNS.items():
+        found = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
+        if not found:
+            continue
+        for name, kind in columns:
+            if name not in found:
+                connection.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
+
+
+def _add_missing_mirror_columns(connection: sqlite3.Connection) -> None:
+    """먼저 만들어진 사본 DB 에 빠진 칸을 더한다. 자료는 그대로 둔다."""
+    for table, columns in _LATER_COLUMNS.items():
+        found = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
+        if not found:  # 표가 아직 없으면 바로 위 executescript 가 만든다
+            continue
+        for name, kind in columns:
+            if name not in found:
+                connection.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
+
+
+def _widen_purchase_mirror(connection: sqlite3.Connection) -> None:
+    """먼저 만들어진 사본 DB의 견적 두 표를 구매 확정을 담을 수 있는 모양으로 바꾼다 (2026-12-23).
+
+    CREATE TABLE IF NOT EXISTS 는 이미 있는 표를 고치지 않으므로, 옛 모양이면 행을 옮겨 담는다.
+    바뀌는 것: 가구 구매('FURNITURE') 허용, quote_items.part_id 의 외래키 제거.
+    """
+    saved = {
+        name: sql
+        for name, sql in connection.execute(
+            "SELECT name, sql FROM sqlite_master WHERE type='table' AND name IN ('quotes','quote_items')"
+        ).fetchall()
+    }
+    if "FURNITURE" in saved.get("quotes", "FURNITURE") and "REFERENCES parts" not in saved.get(
+        "quote_items", ""
+    ):
+        return
+    wanted = TEAM_MIRROR.read_text(encoding="utf-8")
+    connection.execute("PRAGMA foreign_keys = OFF")
+    try:
+        with transaction(connection):
+            for name in ("quotes", "quote_items"):
+                start = wanted.index(f"CREATE TABLE IF NOT EXISTS {name} (")
+                body = wanted[start : wanted.index(");", start) + 2]
+                columns = [
+                    line.split()[0]
+                    for line in body.splitlines()[1:-1]
+                    if line.strip() and not line.strip().startswith("--")
+                ]
+                names = ", ".join(columns)
+                connection.execute(f"ALTER TABLE {name} RENAME TO {name}_old_shape")
+                connection.execute(body.replace("IF NOT EXISTS ", "").rstrip(";"))
+                connection.execute(
+                    f"INSERT INTO {name} ({names}) SELECT {names} FROM {name}_old_shape"
+                )
+                connection.execute(f"DROP TABLE {name}_old_shape")
+        connection.executescript(wanted)  # 옮겨 담은 뒤 색인을 다시 만든다
+    finally:
+        connection.execute("PRAGMA foreign_keys = ON")
 
 
 @contextmanager

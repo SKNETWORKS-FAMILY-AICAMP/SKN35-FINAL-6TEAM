@@ -22,6 +22,7 @@ DROP TABLE IF EXISTS dev_database.admin_team_requests;
 DROP TABLE IF EXISTS dev_database.admin_tool_runs;
 DROP TABLE IF EXISTS dev_database.admin_staff;
 DROP TABLE IF EXISTS dev_database.admin_interior_records;
+DROP TABLE IF EXISTS dev_database.admin_team_quote_map;
 DROP TABLE IF EXISTS dev_database.admin_team_session_map;
 DROP TABLE IF EXISTS dev_database.admin_intake_cursor;
 DROP TABLE IF EXISTS dev_database.admin_intake_events;

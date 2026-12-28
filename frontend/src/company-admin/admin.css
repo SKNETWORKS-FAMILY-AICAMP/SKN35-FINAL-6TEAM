@@ -1162,6 +1162,33 @@ body {
   gap: 8px;
   padding-left: 16px;
   border-left: 1px solid var(--adm-line);
+  /* 왼쪽 내용이 길어도 오른쪽 칸은 제자리에 둬서 잘리지 않게 한다 (2026-12-24) */
+  position: sticky;
+  top: 0;
+  align-self: start;
+  max-height: calc(100vh - 140px);
+  overflow: auto;
+}
+/* 팝업 안의 짧은 목록: 고객의 다른 상담·견적·처리 기록 */
+.adm-mini {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.adm-mini li {
+  padding: 6px 8px;
+  border: 1px solid var(--adm-line);
+  border-radius: 8px;
+  background: #fcfdfd;
+}
+.adm-mini b {
+  display: block;
+}
+.adm-mini small {
+  display: block;
 }
 .adm-doc {
   padding: 12px 14px;

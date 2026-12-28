@@ -1,4 +1,4 @@
-// AI·사람 직원 화면의 'AI 담당' 설명. 로컬 어드민 코드를 읽고 정리한 고정 설명이며 서버에서 받아 오는 값이 아니다.
+// 가이드에 쓸 'AI 담당' 설명. 로컬 어드민 코드를 읽고 정리한 고정 설명이며 서버에서 받아 오는 값이 아니다.
 import type { PageKey } from "./menu";
 
 export type Way = "AI" | "LOCAL" | "RULE" | "NONE";
@@ -40,7 +40,7 @@ export const AI_ROLES: AiRole[] = [
   },
   {
     id: "consult",
-    name: "상담·클레임",
+    name: "고객 관리",
     job: "상담 요약·비속어 검사·이슈 분류",
     way: "LOCAL",
     code: true,
@@ -49,11 +49,11 @@ export const AI_ROLES: AiRole[] = [
     human: "차단·반품·환불 등은 판매자 확인",
     fail: "검토 필요로 기록",
     memo: "현재 AI는 기본 꺼짐. 단계별 제재·반품 자동화는 후속 작업입니다.",
-    link: ["상담·클레임 보기", "issues"],
+    link: ["상담 이슈 보기", "issues"],
   },
   {
     id: "sales",
-    name: "판매·고객관리",
+    name: "판매 관리",
     job: "판매 집계·고객 정보·견적 합계 대조",
     way: "RULE",
     code: true,
@@ -66,7 +66,7 @@ export const AI_ROLES: AiRole[] = [
   },
   {
     id: "stock",
-    name: "재고",
+    name: "재고 관리",
     job: "재고 장부·부족 검사·발주 수량 계산",
     way: "RULE",
     code: true,
@@ -79,7 +79,7 @@ export const AI_ROLES: AiRole[] = [
   },
   {
     id: "docs",
-    name: "서류·경영",
+    name: "운영 관리",
     job: "정책 조회·서류 제작 도구 실행",
     way: "RULE",
     code: true,
@@ -88,6 +88,6 @@ export const AI_ROLES: AiRole[] = [
     human: "판매자가 검토·확정",
     fail: "실패를 실행 기록에 남김",
     memo: "서류 업로드·법적 점검 전체 자동화는 후속 작업입니다.",
-    link: ["서류·정책 보기", "documents"],
+    link: ["상품·정책 보기", "documents"],
   },
 ];

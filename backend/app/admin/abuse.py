@@ -103,13 +103,27 @@ def normalize(text: str) -> str:
 _HARMLESS = ("전염병", "시바견", "시바이누", "개새우", "새끼손가락", "새끼발가락", "애비뉴")
 
 
+# 같은 글자를 늘려 쓴 변형(시이발·개애새끼)을 되돌린다. 세 번 이상 이어지면 한 번으로.
+_STRETCHED = re.compile(r"(.)\1{2,}")
+# 모음만 끼워 늘린 변형(시이발 → 시발). 받침 없는 글자 뒤의 홑모음 글자를 지운다.
+_FILLER = re.compile(r"(?<=[가-힣])([아어오우으이애에야여요유])\1*(?=[가-힣])")
+
+
+def _unstretch(flat: str) -> str:
+    """늘려 쓴 글자를 줄인 꼴. 원문은 그대로 두고 찾기에만 쓴다 (2026-12-28)."""
+    return _STRETCHED.sub(r"\1", flat)
+
+
 def lexicon_hits(text: str) -> list[str]:
     flat = normalize(text)
     for word in _HARMLESS:
         flat = flat.replace(word, "")
+    # 늘려 쓴 변형도 함께 본다. 둘 중 하나에 걸리면 걸린 것으로 센다.
+    shrunk = _unstretch(flat)
+    filled = _FILLER.sub("", flat)
     hits = []
     for word in LEXICON:
-        if word not in flat:
+        if word not in flat and word not in shrunk and word not in filled:
             continue
         # 짧거나 다른 뜻이 있는 어근은 원문에서 단어 경계가 분명할 때만 인정
         if word in _SHORT_WORD_GUARD and not re.search(rf"(^|[\s\W]){re.escape(word)}", text):

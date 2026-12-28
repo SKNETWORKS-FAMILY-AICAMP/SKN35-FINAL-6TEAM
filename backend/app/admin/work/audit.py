@@ -51,10 +51,12 @@ def add_step(
     approval_required: bool = False,
     approved_by: int | None = None,
 ) -> int:
+    # MySQL은 넣는 표를 바로 다시 읽지 못해(오류 1093) 한 번 감싼 표에서 다음 순번을 읽는다
     return db.execute(
         """INSERT INTO admin_work_steps (run_id, seq, role, kind, status, attempt, input, output, check_result,
                                          reason, rule_version, approval_required, approved_by, created_at)
-           VALUES (?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM admin_work_steps WHERE run_id = ?),
+           VALUES (?, (SELECT n FROM (SELECT COALESCE(MAX(seq), 0) + 1 AS n
+                              FROM admin_work_steps WHERE run_id = ?) AS last),
                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             run_id,

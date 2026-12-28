@@ -1,6 +1,7 @@
-// 승인함·결제 견적·재고 현황·발주서·고객 피드백 화면의 데이터 계층.
+// 처리 이력·결제 견적·재고 현황·발주서·고객 피드백 화면의 데이터 계층.
 // 서버 호출은 이 파일의 함수로만 한다. 팀 API(/api/pc-admin 등)로 바꿀 때 이 파일만 고치면 되게 모아 둔다.
 // 읽기는 /api/admin/work/* (backend/app/admin/work/views.py), 결정·재처리는 기존 API를 그대로 쓴다.
+import type { HistoryItem } from "./history";
 import { api } from "./api";
 import type { Tone } from "./runData";
 import type { Quote } from "./types";
@@ -86,7 +87,7 @@ export interface LedgerOrder {
   run_status: string;
 }
 
-export type ApprovalKind = "po" | "hold" | "block";
+export type ApprovalKind = "po" | "hold" | "block" | "agent";
 
 export interface ApprovalItem {
   key: string;
@@ -104,6 +105,11 @@ export interface ApprovalItem {
   matched_text?: string;
   flag_kind?: string;
   requested_by_name?: string | null;
+  // kind "agent": 5역할 에이전트 승인 건(/api/admin/agent)
+  approval_id?: number;
+  action?: string;
+  role?: string;
+  terminated_consultations?: number | null;
 }
 
 export const ledger = {
@@ -123,11 +129,23 @@ export const ledger = {
   moves: (partId: number) => api.get<LedgerMove[]>(`/api/admin/work/stock/${partId}/moves`),
   orders: () => api.get<LedgerOrder[]>("/api/admin/work/orders"),
   approvals: () => api.get<ApprovalItem[]>("/api/admin/work/approvals"),
+  history: () => api.get<HistoryItem[]>("/api/admin/work/history"),
+  agentDecide: (approvalId: number, approve: boolean, minutes: number | null) =>
+    api.post(`/api/admin/agent/approvals/${approvalId}`, {
+      approve,
+      duration_minutes: minutes,
+    }),
   // 쓰기는 기존 API 그대로
   decide: (runId: number, approve: boolean, note: string) =>
     api.post(`/api/admin/work/runs/${runId}/decision`, { approve, note }),
   reprocess: (quoteId: number) =>
     api.post<{ run_id: number; status: string }>("/api/admin/work/s1", { quote_id: quoteId }),
+  registerStock: (item: {
+    part_id: number;
+    initial: number;
+    safety_stock: number;
+    order_qty: number;
+  }) => api.post("/api/admin/work/stock/register", item),
   block: (userId: number, reason: string) =>
     api.post(`/api/admin/customers/${userId}/block`, { reason }),
   requestBlock: (userId: number, reason: string) =>
@@ -199,3 +217,37 @@ export const orderQty = (item: Pick<LedgerStock, "on_hand" | "safety_stock" | "o
 /** 막대 길이 기준. 시안처럼 최대 10칸에 맞추되, 그보다 많이 가진 부품은 가장 큰 값에 맞춘다 */
 export const levelWidth = (value: number, max: number) =>
   Math.min(100, (value / Math.max(10, max)) * 100);
+
+// 5역할 에이전트가 사람에게 올리는 일의 이름(agent_runtime 승인 종류)
+export const AGENT_ACTION: Record<string, string> = {
+  TEMPORARY_SUSPENSION: "고객 이용 정지",
+  APPEAL_REVIEW: "정지 재검토",
+  PURCHASE_ORDER: "발주 초안",
+  PAPER_VALUES: "서류 값",
+  DOCUMENT_REVIEW: "문서",
+  CLAIM_DECISION: "환불·반품",
+  NEW_PRODUCT_TARGET: "신상품 목표",
+};
+
+export function approvalTitle(item: ApprovalItem): string {
+  if (item.kind === "po") {
+    const lines = item.lines ?? [];
+    return lines.length === 1
+      ? `${lines[0].name} ${lines[0].quantity}개 발주`
+      : `부품 ${lines.length}종 발주`;
+  }
+  if (item.kind === "hold") return `견적 ${item.quote_id ?? "?"}번 처리 멈춤`;
+  if (item.kind === "agent")
+    return item.action === "TEMPORARY_SUSPENSION"
+      ? `고객 ${item.customer ?? "?"} 이용 정지 여부`
+      : `${AGENT_ACTION[item.action ?? ""] ?? item.action} 확인`;
+  return `${item.customer} 차단 여부`;
+}
+
+// 승인할 일의 처리 순서: 결제까지 끝난 견적이 멈춘 것 → 고객 확인 → 발주. 같은 종류는 오래된 것부터.
+const APPROVAL_ORDER: ApprovalKind[] = ["hold", "agent", "block", "po"];
+export const inOrder = (items: ApprovalItem[]) =>
+  [...items].sort(
+    (a, b) =>
+      APPROVAL_ORDER.indexOf(a.kind) - APPROVAL_ORDER.indexOf(b.kind) || a.at.localeCompare(b.at),
+  );

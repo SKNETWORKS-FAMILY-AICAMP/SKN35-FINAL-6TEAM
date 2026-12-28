@@ -3,7 +3,7 @@
 "추가만" 방식(2026-11-24): 팀 테이블은 팀 ERD 칼럼 그대로 쓰고, 어드민 정보는 admin_ 테이블에 둔다.
 
 상담 시작   : 팀 consultations 저장(시연용) + admin_consultation_status(IN_PROGRESS) + consultation.started
-메시지 저장 : 팀 messages 저장(시연용), 손님 메시지마다 욕설 검사 → admin_abuse_flags + abuse.flagged
+메시지 저장 : 팀 messages 저장(시연용). 욕설 감지·상담 일시정지는 고객 도메인 몫이라 어드민은 다시 검사하지 않는다(2026-12-14).
 상담 종료   : 상담·클레임 요약 → admin_handoffs + handoff.created (전달 데스크)
               상담·클레임 분류 → admin_tickets(부서 배정) + ticket.created / ticket.classified
 결제        : 팀 quotes·quote_items 저장(시연용, 팀 칼럼 그대로) + quote.paid
@@ -13,7 +13,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from app.admin import abuse, agents, events, store
+from app.admin import agents, events, store
 from app.admin.departments import department_name
 
 
@@ -72,40 +72,19 @@ def _consultation(connection, consultation_id: int) -> dict:
 def add_message(
     connection, consultation_id: int, role: str, content: str, *, created_at: str | None = None
 ) -> dict:
-    """메시지 저장. 손님 메시지는 욕설 검사 결과를 함께 돌려준다."""
-    consultation = _consultation(connection, consultation_id)
-    detection = abuse.detect(content) if role == "user" else None
+    """메시지 저장. 욕설 판정은 고객 도메인이 하므로 어드민은 검사·표시를 만들지 않는다.
+
+    2026-12-14 결정: 고객 도메인이 상담 중 욕설 3회 이상이면 상담을 일시정지하고 그 이력을
+    넘긴다. 어드민은 그 이력만 세어 관리자가 이용 정지 기간을 정한다.
+    """
+    _consultation(connection, consultation_id)
     when = created_at or store.now()
     with store.transaction(connection):
         message_id = connection.execute(
             "INSERT INTO messages (consultation_id, role, content, created_at) VALUES (?, ?, ?, ?)",
             (consultation_id, role, content, when),
         ).lastrowid
-        if detection and detection.flagged:
-            flag = connection.execute(
-                """INSERT INTO admin_abuse_flags (user_id, consultation_id, message_id, kind, matched_text, score, created_at)
-                   VALUES (?, ?, ?, 'PROFANITY', ?, ?, ?)""",
-                (
-                    consultation["user_id"],
-                    consultation_id,
-                    message_id,
-                    detection.masked,
-                    detection.score,
-                    when,
-                ),
-            ).lastrowid
-            level = "욕설 감지" if detection.confidence == "HIGH" else "욕설 의심(검토 필요)"
-            events.append(
-                connection,
-                "abuse.flagged",
-                f"{level}: {detection.masked[:40]}",
-                actor="상담 에이전트",
-                department="CONSULT",
-                ref_kind="abuse_flag",
-                ref_id=flag,
-                occurred_at=created_at,
-            )
-    return {"message_id": message_id, "abuse": detection.__dict__ if detection else None}
+    return {"message_id": message_id, "abuse": None}
 
 
 def record_quote(
