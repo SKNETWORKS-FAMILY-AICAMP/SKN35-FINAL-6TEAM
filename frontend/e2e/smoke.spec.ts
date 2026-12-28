@@ -10,9 +10,20 @@ async function enterPersonal(page: Page) {
 test("GPU 첫 후보는 추가 조회 전부터 선택할 수 있다", async ({ page }) => {
   // Isolate the UI from catalog/model latency. Backend tests compare real selection logic.
   const gpu = fixturePart("gpu");
+  const photos = ["https://images.example.test/gpu.svg", "https://images.example.test/missing.svg"];
+  await page.route(photos[0], (route) =>
+    route.request().headers().referer
+      ? route.fulfill({ status: 403 })
+      : route.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle r="8"/></svg>',
+        }),
+  );
+  await page.route(photos[1], (route) => route.fulfill({ status: 404 }));
   const passed = Array.from({ length: 11 }, (_, index) => ({
     part: {
       ...gpu,
+      image_url: photos[index] ?? null,
       part_id: 1000 + index,
       source_key: `test-gpu-${index}`,
       name: `테스트 GPU ${index + 1}`,
@@ -61,6 +72,12 @@ test("GPU 첫 후보는 추가 조회 전부터 선택할 수 있다", async ({ 
   await page.locator(".pc-review .pc-primary").click();
   const cards = page.getByTestId("pc-candidate");
   await expect(cards).toHaveCount(10);
+  await expect(cards.first().getByRole("img", { name: "테스트 GPU 1 제품 이미지" })).toHaveCSS(
+    "opacity",
+    "1",
+  );
+  await expect(cards.nth(1).locator("figcaption")).toContainText("이미지를 불러오지 못했어요");
+  await expect(cards.nth(1).locator(".pc-hardware-art")).toBeVisible();
   expect(reads).toBe(1);
   const more = page.getByRole("button", { name: "GPU 후보 더 확인하기" });
   await more.click();

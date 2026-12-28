@@ -291,6 +291,7 @@ export function PartVisual({
             alt={`${name} 제품 이미지`}
             loading="lazy"
             decoding="async"
+            referrerPolicy="no-referrer"
             onLoad={() => setLoadedUrl(source)}
             onError={() => setFailedUrl(source)}
           />
