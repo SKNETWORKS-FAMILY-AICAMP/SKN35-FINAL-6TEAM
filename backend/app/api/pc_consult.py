@@ -15,6 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from app import recorder
 from app.api.customers import session_from_cookie
 from app.api.pc_sessions import COOKIE, SESSION_TTL, GuestSession, GuestSessions
+from app.consultation import safety
 from app.contracts import pc_consult as c
 from app.contracts.customer import PcCustomerSessionMode
 from app.contracts.schemas import AgentEventOut, Team
@@ -75,9 +76,16 @@ def _call(function: Callable, *args, **kwargs):
         raise HTTPException(503, str(exc)) from exc
 
 
+def _refuse_blocked(session: GuestSession) -> None:
+    """관리자가 차단한 고객은 새 상담 말, 견적 승인, 결제를 못 한다. 손님은 해당 없다."""
+    safety.require_active("pc", session.log.customer_id)
+
+
 @contextmanager
-def _operation(request, session_id, team, label, *, survey=None):
+def _operation(request, session_id, team, label, *, survey=None, gate=False):
     with _visit_session(request, session_id) as session:
+        if gate:
+            _refuse_blocked(session)
         if survey is not None:
             session.check_survey(survey)
         with session.work(team, label) as validation_stage:
@@ -308,6 +316,7 @@ def confirm_quote(
     request: Request, session_id: str, version: Annotated[int, Path(gt=0)], body: c.ConfirmIn
 ):
     with _visit_session(request, session_id) as session:
+        _refuse_blocked(session)
         draft, original = session.draft, session.draft_input
         if not draft or not original or draft.version != version or draft.quote_id != body.quote_id:
             raise HTTPException(409, "현재 견적만 승인할 수 있습니다. 최신 견적을 확인해 주세요.")
@@ -341,6 +350,7 @@ def record_purchase(request: Request, session_id: str, body: c.PurchaseIn, respo
     with _visit_session(request, session_id) as session:
         if session.log.customer_id is None:
             raise HTTPException(401, "구매 이력을 저장하려면 고객 로그인이 필요합니다.")
+        _refuse_blocked(session)
         if saved := purchases.existing(session.log, body.quote_id):
             return saved
         draft = session.draft
@@ -400,12 +410,21 @@ def send_message(request: Request, session_id: str, body: c.MessageIn):
     from app.companies.policy_consultation import lookup_policy
     from app.domains.hardware.pc_consultation import service
 
-    with _operation(request, session_id, Team.consultation, "상담 근거 검색 및 답변") as (
+    with _operation(
+        request, session_id, Team.consultation, "상담 근거 검색 및 답변", gate=True
+    ) as (
         session,
         _,
     ):
         if len(session.messages) > 198:
             raise HTTPException(429, "이 상담의 대화 한도에 도달했습니다. 새 상담을 시작해 주세요.")
+        if safety.has_profanity(body.text):
+            # 모델에 보내지 않고 안내만 남긴다. 설문과 견적 상태는 그대로 둔다.
+            session.add_message("user", body.text)
+            notice = session.add_message("assistant", safety.PROFANITY_NOTICE)
+            return c.ReplyOut(
+                text=notice.content, sources=[], messages=list(session.messages), action=None
+            )
         current = body.survey or session.survey or session.pending_survey
         preview = current is not None and current != session.survey
         survey = None

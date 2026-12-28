@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  MORE_BEFORE_QUESTION,
-  MORE_ON_SCREEN,
-  SPOKEN_LIMIT,
-  cleanForSpeech,
-  shapeForSpeech,
-} from "./speechShaping";
+import { MORE_ON_SCREEN, SPOKEN_LIMIT, cleanForSpeech, shapeForSpeech } from "./speechShaping";
 
 // 2026-11-30 실서버 상담 답에서 가져온 꼴(되묻기·목록·근거 표시)을 그대로 둔 예시입니다.
 const CLARIFICATION =
@@ -35,6 +29,13 @@ describe("cleanForSpeech", () => {
     expect(cleanForSpeech("12/03 에 도착해요.")).toBe("12/03 에 도착해요.");
   });
 
+  it("낱말 사이 더하기표는 쉼표로 읽고, 등급 이름의 더하기표는 남긴다", () => {
+    expect(cleanForSpeech("‘빠른 로딩 + 저소음’ 쪽이 좋으세요?")).toBe(
+      "빠른 로딩, 저소음 쪽이 좋으세요?",
+    );
+    expect(cleanForSpeech("파워는 80+ 골드예요.")).toBe("파워는 80+ 골드예요.");
+  });
+
   it("목록 줄은 문장으로 잇고 물음표 뒤에 마침표를 붙이지 않는다", () => {
     expect(cleanForSpeech("확인할 것:\n- 해상도\n- 예산")).toBe("확인할 것. 해상도. 예산.");
     expect(cleanForSpeech("무엇이 필요하신가요? (예: 예산)")).toBe("무엇이 필요하신가요?");
@@ -42,11 +43,11 @@ describe("cleanForSpeech", () => {
 });
 
 describe("shapeForSpeech", () => {
-  it("되묻기가 여러 개면 첫 질문까지만 읽고 나머지는 화면에 있다고 질문 앞에 말한다", () => {
+  it("되묻기가 여러 개면 첫 질문까지만 읽고, 다른 말을 덧붙이지 않고 질문으로 맺는다", () => {
     const shaped = shapeForSpeech(CLARIFICATION);
     expect(shaped.truncated).toBe(true);
     expect(shaped.text).toBe(
-      `질문이 약간 모호합니다. ${MORE_BEFORE_QUESTION} RTX 5070과 RX 9070 XT가 실제 보유 모델이 맞나요, 아니면 타이핑 실수를 의미하나요?`,
+      "질문이 약간 모호합니다. RTX 5070과 RX 9070 XT가 실제 보유 모델이 맞나요, 아니면 타이핑 실수를 의미하나요?",
     );
   });
 
@@ -98,7 +99,7 @@ describe("검토에서 나온 경우", () => {
     const shaped = shapeForSpeech(long);
     expect(shaped.truncated).toBe(true);
     expect(shaped.text.endsWith("예산은 어느 정도로 생각하세요?")).toBe(true);
-    expect(shaped.text).toContain(MORE_BEFORE_QUESTION);
+    expect(shaped.text).not.toContain("화면에 적어");
   });
 });
 
@@ -108,9 +109,7 @@ describe("QA 시트 답에서 나온 경우", () => {
     const shaped = shapeForSpeech(
       "여기서 ‘구형’이 정확히 어떤 모델(예: NH-D15 Rev. A, NH-D15 (original) 등)을 의미하나요? 또한 RAM 높이는 알려주세요.",
     );
-    expect(shaped.text).toBe(
-      `${MORE_BEFORE_QUESTION} 여기서 구형이 정확히 어떤 모델을 의미하나요?`,
-    );
+    expect(shaped.text).toBe("여기서 구형이 정확히 어떤 모델을 의미하나요?");
   });
 
   it("Rev. 같은 약어 뒤에서 문장을 나누지 않는다", () => {

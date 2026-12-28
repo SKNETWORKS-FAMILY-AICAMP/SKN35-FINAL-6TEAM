@@ -285,6 +285,26 @@ function readMonthsAndCounters(text: string): string {
   return out;
 }
 
+/** 받침 뒤에 오는 조사 모양. "로"는 ㄹ 받침 뒤에서 그대로입니다. */
+const AFTER_CONSONANT: Record<string, string> = {
+  를: "을",
+  는: "은",
+  가: "이",
+  와: "과",
+  로: "으로",
+};
+
+/**
+ * 단위를 말로 바꾸면 끝소리가 달라져 뒤 조사도 바뀝니다("144FPS로"는 "프레임로"가 아니라 "프레임으로").
+ * 읽는 말에 받침이 있을 때만 맞춥니다.
+ */
+function fitParticle(spoken: string, particle: string): string {
+  const code = spoken.charCodeAt(spoken.length - 1) - 0xac00;
+  const final = code >= 0 && code < 11172 ? code % 28 : 0;
+  if (!final || (particle[0] === "로" && final === 8)) return particle;
+  return (AFTER_CONSONANT[particle[0]] ?? particle[0]) + particle.slice(1);
+}
+
 function readScaledAndUnits(text: string, table: UnitTable): string {
   // "180만", "2천만", "1.2만", "1억" 처럼 한글 큰 수 단위가 붙은 수.
   let out = text.replace(
@@ -301,11 +321,15 @@ function readScaledAndUnits(text: string, table: UnitTable): string {
   const units = table.map(([unit]) => escape(unit)).join("|");
   const spokenUnit = new Map(table.map(([unit, spoken]) => [unit.toLowerCase(), spoken]));
   out = out.replace(
-    new RegExp(String.raw`${START}${SIGN}(${NUM})\s?(${units})(?![A-Za-z])`, "gi"),
-    (match, sign: string | undefined, raw: string, unit: string) => {
+    new RegExp(
+      String.raw`${START}${SIGN}(${NUM})\s?(${units})(?![A-Za-z])((?:[를는가]|[와로][도는만]?)(?![가-힣]))?`,
+      "gi",
+    ),
+    (match, sign: string | undefined, raw: string, unit: string, particle?: string) => {
       const spoken = spokenUnit.get(unit.toLowerCase());
       if (!spoken) return match;
-      return `${sign ? "마이너스 " : ""}${readNumber(raw)} ${spoken}`;
+      const tail = particle ? fitParticle(spoken, particle) : "";
+      return `${sign ? "마이너스 " : ""}${readNumber(raw)} ${spoken}${tail}`;
     },
   );
   return out;

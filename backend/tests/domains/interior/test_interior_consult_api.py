@@ -1081,3 +1081,51 @@ def test_placement_check_uses_only_cited_topics(monkeypatch, question, topic, re
     completed = compose(reply, [2])
     assert check in completed and completed.endswith(reply)
     assert compose(completed, [2]) == completed
+
+
+def test_clear_profanity_gets_a_notice_and_keeps_the_conversation_memory(
+    client, signed_in, model_requests
+):
+    from app.consultation import safety
+
+    memory = {"requirements": {}, "basket": {"categories": ["bed"], "active": True}}
+    response = client.post(
+        MESSAGES, json={"question": "씨발 침대 추천해", "memory": memory}, headers=WRITE
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["kind"] == "screen" and body["text"] == safety.PROFANITY_NOTICE
+    assert body["sources"] == []
+    assert body["memory"]["basket"]["categories"] == ["bed"]
+    assert model_requests == []
+
+
+def test_a_blocked_customer_cannot_ask_confirm_or_buy(
+    client, signed_in, model_requests, monkeypatch
+):
+    from app.consultation import safety
+
+    looked_up = []
+
+    def read(storefront, account_id):
+        looked_up.append((storefront, account_id))
+        return True
+
+    monkeypatch.setattr(safety, "_read_block", read)
+    purchase = {
+        "session_id": str(uuid4()),
+        "quote_id": str(uuid4()),
+        "room_mm": [3000, 4000],
+        "items": [{"sku": "fixture-bed", "role": "bed", "unit_price": 100_000}],
+    }
+    for route, body in (
+        (MESSAGES, {"question": "침대 추천해 주세요"}),
+        ("/api/interior-consult/quotes/confirm", purchase),
+        ("/api/interior-consult/purchases", purchase),
+    ):
+        response = client.post(route, json=body, headers=WRITE)
+        assert response.status_code == 403, (route, response.text)
+        assert response.json()["detail"] == safety.BLOCKED_DETAIL
+        assert response.headers["cache-control"] == "no-store"
+    assert looked_up == [("interior", 21)] * 3
+    assert model_requests == []
