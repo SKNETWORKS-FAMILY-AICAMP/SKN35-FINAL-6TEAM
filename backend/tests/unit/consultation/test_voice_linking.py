@@ -254,3 +254,10 @@ def test_status_starts_one_catalog_warmup_at_a_time(monkeypatch):
     finally:
         gate.set()
         voice_profile.cache_clear()
+
+
+def test_interior_voice_profile_terms():
+    profile = voice_profile("interior")
+    assert profile.domain == "interior"
+    assert "KALLAX" in profile.transcription_hint()
+    assert "KALLAX" in profile.correction_terms()
