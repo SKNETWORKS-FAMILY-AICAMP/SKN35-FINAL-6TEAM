@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
+import { PcConsultRequestError } from "./data/apiSource";
 import type { ConsultDataSource } from "./data/ConsultDataSource";
 import { ReviewScreen, SurveyScreen, TypeScreen } from "./components/SurveyScreen";
 import { CandidateScreen } from "./components/CandidateScreen";
@@ -38,8 +39,16 @@ import {
   useScreenCommand,
   type ScreenCommand,
 } from "../chat/screenCommands";
-import { needsTowerBudget, quoteIntake, replacementIntake, surveyAnswer } from "./quoteIntake";
+import {
+  needsTowerBudget,
+  quoteIntake,
+  replacementIntake,
+  surveyAnswer,
+  officeOnly,
+  withIntegrated,
+} from "./quoteIntake";
 import { automaticSelection, verifiedQuote } from "./recommendation";
+import { chipHint, chipMode } from "./stepChips";
 import "./pcConsult.css";
 
 const towerBudgetQuestion =
@@ -173,6 +182,7 @@ export function PcConsult({
   const [replanning, setReplanning] = useState(false);
   const replanLock = useRef(false);
   const [revisionError, setRevisionError] = useState("");
+  const recovering = useRef(false);
   const [retry, setRetry] = useState(0);
   const [quoteRetry, setQuoteRetry] = useState(0);
   const requestSequence = useRef(0);
@@ -282,6 +292,7 @@ export function PcConsult({
       .then(
         async (result) => {
           if (!active) return;
+          recovering.current = false;
           await deliver({ type: "CANDIDATES", requestId, result });
           const current = stateRef.current;
           if (
@@ -303,7 +314,35 @@ export function PcConsult({
                 "의 예산·호환성·추천 근거를 모두 확인하지 못했습니다. 해당 후보를 확인해 주세요.",
             );
         },
-        (failure: unknown) => {
+        async (failure: unknown) => {
+          if (!active) return;
+          // 설계가 무효화되면 같은 후보 요청을 반복하지 않고 새 설계를 한 번만 받는다.
+          if (
+            failure instanceof PcConsultRequestError &&
+            failure.status === 409 &&
+            failure.message.includes("설문이 바뀌었습니다") &&
+            !recovering.current
+          ) {
+            recovering.current = true;
+            try {
+              const plan = await source.planConsultation(request.survey);
+              if (active) {
+                const current = stateRef.current;
+                bulkActive.current = false;
+                setBulk(false);
+                dispatch({
+                  type: "START",
+                  plan,
+                  survey: request.survey,
+                  consultationId: current.consultationId,
+                });
+                setRevisionError("상담 조건이 변경되어 새 설계의 첫 부품부터 다시 확인해 주세요.");
+              }
+              return;
+            } catch (error) {
+              failure = error;
+            }
+          }
           if (active)
             dispatch({
               type: "ERROR",
@@ -534,6 +573,17 @@ export function PcConsult({
         if (pending) {
           pendingIntake.current = pending;
           if (needsTowerBudget(text)) return towerBudgetQuestion;
+          const brand = designRevision(text)?.cpuBrand;
+          if (brand) {
+            const known = [
+              pending.budget && pending.budget.toLocaleString("ko-KR") + "원",
+              pending.purposes.includes("gaming") && "게임용",
+              brand + " CPU",
+            ].filter(Boolean);
+            return (
+              known.join(" · ") + "로 이해했어요. 새 PC 조립인지, 기존 PC 부품 교체인지 알려주세요."
+            );
+          }
           return "말씀하신 조건을 기억했어요. 새 PC 조립인지, 기존 PC 부품 교체인지 알려주세요.";
         }
         return;
@@ -562,9 +612,19 @@ export function PcConsult({
     state.screen,
   );
   function designReply() {
-    return stateRef.current.screen === "selection"
-      ? "조건을 반영했습니다. 부품 후보를 확인해 주세요."
-      : "설문과 설계 결과를 확인해 주세요.";
+    const current = stateRef.current;
+    if (current.screen !== "selection") return "설문과 설계 결과를 확인해 주세요.";
+    if (current.survey?.purposes.includes("gaming")) {
+      const { resolution, frameRate } = current.survey;
+      return (
+        "게임용 목표는 " +
+        resolution.toUpperCase() +
+        " " +
+        frameRate +
+        " FPS입니다. 부품 후보를 확인해 주세요."
+      );
+    }
+    return "조건을 반영했습니다. 부품 후보를 확인해 주세요.";
   }
   const pendingGpuBudget = useRef<{
     plan: ConsultState["plan"];
@@ -616,6 +676,8 @@ export function PcConsult({
         ? pending.amount
         : undefined);
     if (!amount) return;
+    if (!current.plan.steps.includes("gpu"))
+      return "내장 그래픽만 사용하는 구성입니다. 외장 GPU를 추가하려면 설문에서 내장 그래픽 전용 선택을 해제해 주세요.";
     if (current.selected.gpu)
       return "이미 선택한 GPU가 있습니다. GPU 단계에서 예산을 변경해 주세요.";
     if (amount > current.survey.budget)
@@ -655,6 +717,20 @@ export function PcConsult({
     setRevisionError("");
     try {
       if (!(await record())) return;
+      if (
+        change.cpuBrand &&
+        !change.budget &&
+        !change.resolution &&
+        !current.error &&
+        (current.revision?.cpuBrand ?? designRevision(current.survey.problemNote)?.cpuBrand) ===
+          change.cpuBrand &&
+        (current.selected.cpu?.brand === change.cpuBrand ||
+          (current.candidates?.passed.length &&
+            current.candidates.passed.every(
+              ({ part }) => part.category === "cpu" && part.brand === change.cpuBrand,
+            )))
+      )
+        return;
       if (
         change.cpuBrand &&
         current.survey.mode === "replacement" &&
@@ -735,6 +811,25 @@ export function PcConsult({
   }
   const showSteps =
     state.plan && ["selection", "budget", "quote", "saved", "payment"].includes(state.screen);
+  const chips = (showSteps ? state.plan!.steps : []).map((step, index) => {
+    const selected = Boolean(state.selected[step]);
+    const here = step === category && state.screen === "selection";
+    const disabled =
+      state.quotePending ||
+      (editingDraft
+        ? !selected || state.editingCategory === step
+        : state.screen !== "selection" ||
+          Boolean(state.editingCategory) ||
+          (!selected && index !== state.stepIndex));
+    return {
+      step,
+      selected,
+      here,
+      disabled,
+      stale: state.needsReview.includes(step),
+      mode: chipMode({ here, disabled, selected }),
+    };
+  });
   const showSummary = state.survey && state.plan && ["selection", "budget"].includes(state.screen);
   const selectionSummary = showSummary ? (
     <SummaryPanel
@@ -798,37 +893,41 @@ export function PcConsult({
       >
         {showSteps && (
           <nav className="pc-steps" aria-label="부품 구성 순서">
-            {state.plan!.steps.map((step, index) => {
-              const stale = state.needsReview.includes(step);
-              const selected = Boolean(state.selected[step]);
-              return (
-                <button
-                  type="button"
-                  key={step}
-                  className={`${step === category && state.screen === "selection" ? "pc-current" : ""}${selected ? " pc-selected" : ""}${stale ? " pc-stale" : ""}`}
-                  aria-current={
-                    step === category && state.screen === "selection" ? "step" : undefined
-                  }
-                  disabled={
-                    state.quotePending ||
-                    (editingDraft
-                      ? !selected || state.editingCategory === step
-                      : state.screen !== "selection" ||
-                        Boolean(state.editingCategory) ||
-                        (!selected && index !== state.stepIndex))
-                  }
-                  onClick={() => {
-                    if (editingDraft) void revisit({ category: step, others: [], plain: true });
-                    else dispatch({ type: "VISIT_STEP", index });
-                  }}
-                >
-                  <span>{stale ? "!" : selected ? "✓" : index + 1}</span>
-                  {CATEGORY_LABELS[step]}
-                  {stale && <small>다시 확인 필요</small>}
-                </button>
-              );
-            })}
+            {chips.map(({ step, selected, here, stale, disabled, mode }, index) => (
+              <button
+                type="button"
+                key={step}
+                className={`${here ? "pc-current" : ""}${selected ? " pc-selected" : ""}${stale ? " pc-stale" : ""}`}
+                aria-current={here ? "step" : undefined}
+                data-state={mode}
+                title={chipHint(mode, CATEGORY_LABELS[step], {
+                  screen:
+                    state.screen === "selection"
+                      ? "selection"
+                      : state.screen === "quote"
+                        ? "quote"
+                        : "other",
+                  stale,
+                })}
+                disabled={disabled}
+                onClick={() => {
+                  if (editingDraft) void revisit({ category: step, others: [], plain: true });
+                  else dispatch({ type: "VISIT_STEP", index });
+                }}
+              >
+                <span>{stale ? "!" : selected ? "✓" : index + 1}</span>
+                {CATEGORY_LABELS[step]}
+                {stale && <small>다시 확인 필요</small>}
+              </button>
+            ))}
           </nav>
+        )}
+        {chips.some((chip) => chip.mode === "done") && (
+          <p className="pc-steps-note">
+            {editingDraft
+              ? "고칠 부품을 누르면 그 부품만 다시 고를 수 있어요. 나머지 구성은 그대로 남아요."
+              : "✓ 표시한 부품을 누르면 돌아가서 다시 고를 수 있어요. 처음부터 다시 하지 않아도 되고, 고른 다른 부품은 그대로 남아요."}
+          </p>
         )}
         <div className={showSummary && !renderLayout ? "pc-workspace" : "pc-single"}>
           <div id="pc-main-content" className="pc-content" tabIndex={-1} ref={content}>
@@ -874,6 +973,7 @@ export function PcConsult({
                 onEdit={editSurvey}
                 onStart={() => void start()}
                 loading={starting}
+                live={!!sessionId}
                 error={startError}
               />
             )}
@@ -925,6 +1025,25 @@ export function PcConsult({
                       시연 자료에서는 성능 향상을 확인할 수 없어 교체 대안만 표시해요.
                     </p>
                   )}
+                  {category === "gpu" &&
+                    sessionId &&
+                    officeOnly(request.survey) &&
+                    !state.editingCategory && (
+                      <div className="pc-notice">
+                        <p>
+                          외장 GPU를 빼면 내장 그래픽과 영상 출력을 확인하기 위해 CPU부터 다시
+                          선택합니다.
+                        </p>
+                        <button
+                          className="pc-button pc-secondary"
+                          disabled={starting || replanning || bulk || state.requestId !== null}
+                          onClick={() => void start(withIntegrated(request.survey, true))}
+                        >
+                          내장 그래픽으로 다시 설계
+                        </button>
+                        {startError && <p role="alert">{startError}</p>}
+                      </div>
+                    )}
                   <CandidateScreen
                     key={`${category}-${state.conditions.color}-${retry}-${state.plan?.allocations[category]}`}
                     category={category}
@@ -944,7 +1063,10 @@ export function PcConsult({
                     onChoose={(candidate, allowUnknown, fans) =>
                       dispatch({ type: "SELECT", candidate, allowUnknown, fans })
                     }
-                    onRetry={() => setRetry((value) => value + 1)}
+                    onRetry={() => {
+                      recovering.current = false;
+                      setRetry((value) => value + 1);
+                    }}
                     onMoreGpu={
                       category === "gpu"
                         ? async (previous) => {

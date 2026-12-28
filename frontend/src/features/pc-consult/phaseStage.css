@@ -720,8 +720,8 @@
   }
 }
 
-/* ── 견적·승인·결제: 단계 칩은 접고, 금액을 민트 바탕의 가장 큰 글자로 ─ */
-.integrated-workspace[data-screen="quote"] .workspace-results .pc-steps,
+/* ── 승인·결제: 단계 칩은 접고, 금액을 민트 바탕의 가장 큰 글자로.
+      견적 초안에서는 이 칩으로 부품을 다시 고르므로 접지 않는다 ─ */
 .integrated-workspace[data-screen="saved"] .workspace-results .pc-steps,
 .integrated-workspace[data-screen="payment"] .workspace-results .pc-steps {
   display: none;

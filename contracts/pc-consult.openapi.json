@@ -6231,6 +6231,351 @@
         ]
       }
     },
+    "/api/interior-consult/voice/speech": {
+      "get": {
+        "operationId": "interior_speech_status_api_interior_consult_voice_speech_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "가구 판매점 고객 로그인이 필요합니다."
+          },
+          "503": {
+            "description": "상품 DB나 상담 자료 색인을 쓸 수 없습니다."
+          }
+        },
+        "summary": "Interior Speech Status",
+        "tags": [
+          "음성 읽기"
+        ]
+      },
+      "post": {
+        "operationId": "interior_speech_api_interior_consult_voice_speech_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Buildwise-Customer-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Buildwise-Customer-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeechIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "audio/wav": {}
+            },
+            "description": "문장 하나의 음성(WAV)"
+          },
+          "401": {
+            "description": "가구 판매점 고객 로그인이 필요합니다."
+          },
+          "403": {
+            "description": "가구 상담 화면의 요청 헤더가 필요합니다."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "고객·하루·누적 합성 한도. Retry-After 초 뒤 다시"
+          },
+          "502": {
+            "description": "음성 합성 실패 또는 잘린 음성"
+          },
+          "503": {
+            "description": "서버 음성 합성 꺼짐 또는 혼잡, 상담 기록 연결 실패"
+          }
+        },
+        "summary": "Interior Speech",
+        "tags": [
+          "음성 읽기"
+        ]
+      }
+    },
+    "/api/interior-consult/voice/transcript-check": {
+      "post": {
+        "operationId": "interior_transcript_check_api_interior_consult_voice_transcript_check_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Buildwise-Customer-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Buildwise-Customer-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscriptCorrectionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptCheckOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "가구 판매점 고객 로그인이 필요합니다."
+          },
+          "403": {
+            "description": "가구 상담 화면의 요청 헤더가 필요합니다."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "고객마다 분당 확인 횟수를 넘음. Retry-After 초 뒤 다시"
+          },
+          "503": {
+            "description": "상품 DB나 상담 자료 색인을 쓸 수 없습니다."
+          }
+        },
+        "summary": "Interior Transcript Check",
+        "tags": [
+          "음성 받아쓰기"
+        ]
+      }
+    },
+    "/api/interior-consult/voice/transcript-correction": {
+      "post": {
+        "operationId": "interior_transcript_correction_api_interior_consult_voice_transcript_correction_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Buildwise-Customer-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Buildwise-Customer-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscriptCorrectionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptCorrectionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "가구 판매점 고객 로그인이 필요합니다."
+          },
+          "403": {
+            "description": "가구 상담 화면의 요청 헤더가 필요합니다."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "상품 DB나 상담 자료 색인을 쓸 수 없습니다."
+          }
+        },
+        "summary": "Interior Transcript Correction",
+        "tags": [
+          "음성 받아쓰기"
+        ]
+      }
+    },
+    "/api/interior-consult/voice/transcription": {
+      "post": {
+        "operationId": "interior_transcription_api_interior_consult_voice_transcription_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Buildwise-Customer-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Buildwise-Customer-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "audio/mp4": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "audio/mpeg": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "audio/ogg": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "audio/wav": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "audio/webm": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "audio/x-wav": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "가구 판매점 고객 로그인이 필요합니다."
+          },
+          "403": {
+            "description": "가구 상담 화면의 요청 헤더가 필요합니다."
+          },
+          "413": {
+            "description": "소리가 너무 김(30초·2MB 넘음)"
+          },
+          "415": {
+            "description": "지원하지 않는 소리 형식"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "고객 요청 빈도·하루 한도. Retry-After 초 뒤 다시"
+          },
+          "502": {
+            "description": "받아쓰기 실패"
+          },
+          "503": {
+            "description": "서버 받아쓰기 꺼짐 또는 혼잡"
+          }
+        },
+        "summary": "Interior Transcription",
+        "tags": [
+          "음성 받아쓰기"
+        ]
+      }
+    },
     "/api/pc-admin/catalog/health": {
       "get": {
         "operationId": "read_catalog_health_api_pc_admin_catalog_health_get",

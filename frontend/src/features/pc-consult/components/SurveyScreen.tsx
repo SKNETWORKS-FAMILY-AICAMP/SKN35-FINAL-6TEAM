@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { PartVisual } from "./PartVisual";
 import "./surveyWindowLayout.css";
 import type { ConsultDataSource } from "../data/ConsultDataSource";
+import { integratedOnly, officeOnly, withIntegrated } from "../quoteIntake";
 import { surveyErrors } from "../state";
 import {
   CATEGORIES,
@@ -19,7 +20,7 @@ const PURPOSES: { value: Purpose; label: string; description: string }[] = [
   { value: "gaming", label: "고사양 게임", description: "즐겨 하는 게임을 더 쾌적하게" },
   { value: "image", label: "이미지 편집", description: "사진 보정과 디자인 작업" },
   { value: "video", label: "동영상 편집", description: "영상 편집과 렌더링 작업" },
-  { value: "other", label: "기타", description: "문서 작업과 일상적인 사용" },
+  { value: "other", label: "기타", description: "사무용 · 문서 작업과 일상적인 사용" },
 ];
 const PROBLEMS = [
   { value: "gaming", label: "게임이 끊겨요" },
@@ -248,7 +249,12 @@ export function SurveyScreen({
     !replacement || survey.purposes.includes("gaming") || survey.problems.includes("gaming");
 
   function update(patch: Partial<Survey>, field?: keyof FormErrors) {
-    onChange({ ...survey, ...patch });
+    const next = { ...survey, ...patch };
+    onChange(
+      patch.purposes && !officeOnly(next) && integratedOnly(next)
+        ? withIntegrated(next, false)
+        : next,
+    );
     if (field) setErrors((previous) => ({ ...previous, [field]: undefined }));
   }
 
@@ -359,6 +365,19 @@ export function SurveyScreen({
                 ))}
               </div>
             </fieldset>
+            {officeOnly(survey) && (
+              <label className="pc-choice">
+                <input
+                  type="checkbox"
+                  checked={integratedOnly(survey)}
+                  onChange={(event) => onChange(withIntegrated(survey, event.target.checked))}
+                />
+                <span>
+                  <strong>CPU 내장 그래픽만 사용</strong>
+                  <small>영상 출력이 확인된 CPU와 메인보드로 외장 GPU 없이 구성합니다.</small>
+                </span>
+              </label>
+            )}
             {errors.purposes && (
               <p className="pc-error" id="pc-purpose-error">
                 {errors.purposes}
@@ -533,12 +552,14 @@ export function ReviewScreen({
   onEdit,
   onStart,
   loading,
+  live,
   error,
 }: {
   survey: Survey;
   onEdit: () => void;
   onStart: () => void;
   loading: boolean;
+  live: boolean;
   error?: string;
 }) {
   return (
@@ -547,7 +568,14 @@ export function ReviewScreen({
         <div className="pc-page-heading">
           <span className="pc-eyebrow">상담 시작 전 확인</span>
           <h1 id="pc-review-title">이 내용으로 상담을 시작할까요?</h1>
-          <p className="pc-muted">설계팀에 전달할 내용을 확인해 주세요.</p>
+          {loading ? (
+            <p className="pc-muted" role="status">
+              상담 구성을 확인하고 있어요.
+              {live && " GPU를 처음 준비할 때는 시간이 더 걸릴 수 있어요. 이 창을 열어 두세요."}
+            </p>
+          ) : (
+            <p className="pc-muted">설계팀에 전달할 내용을 확인해 주세요.</p>
+          )}
         </div>
         <div className="pc-section">
           <dl className="pc-summary-grid">
@@ -567,6 +595,12 @@ export function ReviewScreen({
                   .join(" · ")}
               </dd>
             </div>
+            {survey.mode === "new" && survey.problemNote && (
+              <div>
+                <dt>추가 조건</dt>
+                <dd>{survey.problemNote}</dd>
+              </div>
+            )}
             {(survey.mode === "new" ||
               survey.purposes.includes("gaming") ||
               survey.problems.includes("gaming")) && (
@@ -612,11 +646,6 @@ export function ReviewScreen({
             </>
           )}
         </div>
-        {loading && (
-          <p className="pc-muted" role="status">
-            설계팀이 부품 DB에서 상담 구성을 확인하고 있습니다.
-          </p>
-        )}
         {error && (
           <p className="pc-error" role="alert">
             {error}

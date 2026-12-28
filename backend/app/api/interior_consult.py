@@ -17,7 +17,7 @@ from pydantic import ValidationError
 
 from app.api.customers import session_from_cookie
 from app.companies.policy_consultation import lookup_policy
-from app.consultation import llm
+from app.consultation import llm, safety
 from app.contracts import interior_consult as c
 from app.db.accounts import CustomerIdentity
 from app.db.connection import get_pooled_connection
@@ -91,6 +91,11 @@ def _customer(request: Request) -> CustomerIdentity:
 
 
 type Buyer = Annotated[CustomerIdentity, Depends(_customer)]
+
+
+def _not_blocked(customer: Buyer) -> None:
+    """관리자가 차단한 고객은 새 상담 말, 견적 확정, 결제를 못 한다."""
+    safety.require_active("interior", customer.account_id)
 
 
 def _check_request(
@@ -649,7 +654,7 @@ def _db(call, *args):
 @router.post(
     "/messages",
     response_model=c.FurnitureAnswerOut,
-    dependencies=[Depends(_check_request)],
+    dependencies=[Depends(_check_request), Depends(_not_blocked)],
     responses={403: {"description": "가구 상담 화면의 요청 헤더가 필요합니다."}},
 )
 def ask(customer: Buyer, body: c.FurnitureMessageIn) -> c.FurnitureAnswerOut:
@@ -660,6 +665,14 @@ def ask(customer: Buyer, body: c.FurnitureMessageIn) -> c.FurnitureAnswerOut:
         body = body.model_copy(update={"session_id": uuid4(), "turn_id": uuid4()})
 
     def respond(history, stored):
+        if safety.has_profanity(question):
+            # 모델에 보내지 않고 안내만 남긴다. 상담 기억은 직전 값 그대로 둔다.
+            return c.FurnitureAnswerOut(
+                kind="screen",
+                text=safety.PROFANITY_NOTICE,
+                sources=[],
+                memory=stored or body.memory or c.FurnitureMemory(),
+            )
         return _answer(customer.company_id, body, question, history, stored)
 
     return _db(records.record, customer, body, respond)
@@ -677,13 +690,19 @@ def complete(customer: Buyer, session_id: UUID) -> None:
     _db(records.complete, customer, session_id)
 
 
-@router.post("/quotes/confirm", response_model=UUID, dependencies=[Depends(_check_request)])
+@router.post(
+    "/quotes/confirm",
+    response_model=UUID,
+    dependencies=[Depends(_check_request), Depends(_not_blocked)],
+)
 def confirm(customer: Buyer, body: c.FurniturePurchaseIn):
     return _db(records.confirm, customer, body)
 
 
 @router.post(
-    "/purchases", response_model=c.FurniturePurchaseOut, dependencies=[Depends(_check_request)]
+    "/purchases",
+    response_model=c.FurniturePurchaseOut,
+    dependencies=[Depends(_check_request), Depends(_not_blocked)],
 )
 def purchase(customer: Buyer, body: c.FurniturePurchaseIn):
     return _db(records.purchase, customer, body)

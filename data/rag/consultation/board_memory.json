@@ -5944,5 +5944,198 @@
     "publisher": "Intel",
     "topic": "CPU의 DDR5 메모리 지원",
     "text": "13·14세대 데스크톱 S 계열 DDR5 UDIMM의 2DPC는 채널당 슬롯 2개로 배선된 구성이다. 표 25의 2DPC 단일 모듈 상한은 4400 MT/s다. 한 채널에 한 장을 꽂을 때는 먼 슬롯을 사용한다. 개별 CPU와 보드 규격도 함께 확인한다."
+  },
+  {
+    "chunk_key": "ASUS:SPD:PRIME-B860M-K",
+    "title": "ASUS PRIME B860M-K · DDR5 장착과 기본 설정",
+    "source_url": "https://dlcdnets.asus.com/pub/ASUS/mb/LGA1851/PRIME_B860M-K/E25139_PRIME_B860M-K_EM_WEB.pdf?model=PRIME+B860M-K",
+    "document_hash": "e7aad50f839fca8ce0aea23cae4123f6953982d46c54bdb50d4a672f01ea5751",
+    "model": "PRIME B860M-K",
+    "publisher": "ASUS",
+    "topic": "DDR5 장착과 기본 설정",
+    "text": "LGA1851 보드로 DDR5 DIMM 슬롯 두 개를 제공한다. 두 장은 DIMM_A와 DIMM_B에 장착한다. 기본 동작 속도는 SPD를 따르며 표기 속도와 다를 수 있다.",
+    "board_key": "verified-motherboard-b83eb1529d5072f4",
+    "socket": "LGA1851",
+    "spd_slots": [
+      "DIMM_A",
+      "DIMM_B"
+    ],
+    "fit": {
+      "category": "motherboard",
+      "source_key": "verified-motherboard-b83eb1529d5072f4",
+      "raw_name": "Asus PRIME B860M-K",
+      "match_model": "PRIME B860M-K",
+      "specs": {
+        "ram_type": "DDR5",
+        "ram_form_factor": "DIMM",
+        "socket": "LGA1851",
+        "memory_slots": 2,
+        "pcie_x16_slot_present": true,
+        "m2_storage_slots": [
+          {
+            "name": "M.2_1",
+            "pcie": [
+              "2242",
+              "2260",
+              "2280"
+            ]
+          },
+          {
+            "name": "M.2_2",
+            "pcie": [
+              "2242",
+              "2260",
+              "2280"
+            ]
+          }
+        ],
+        "storage_ports": {
+          "sata_6g_ports": 4
+        }
+      },
+      "field_sources": {
+        "pcie_x16_slot_present": "https://www.asus.com/motherboards-components/motherboards/prime/prime-b860m-k/techspec/",
+        "m2_storage_slots": "https://www.asus.com/motherboards-components/motherboards/prime/prime-b860m-k/techspec/",
+        "storage_ports": "https://www.asus.com/motherboards-components/motherboards/prime/prime-b860m-k/techspec/"
+      }
+    }
+  },
+  {
+    "chunk_key": "ASUS:QVL:PRIME-B860M-K:ULTRA2",
+    "title": "ASUS PRIME B860M-K · 메모리 QVL",
+    "source_url": "https://www.asus.com/support/api/product.asmx/GetPDQVLMemory?website=global&model=prime+b860m-k&pdhashedid=&pdid=99999&PageSize=250&PageIndex=1&Vendors=&Size=&RAMSpeed=&DIMM=&ECCDIMM=&XMPEXPO=&keyword=KF55&CPUSeries=Intel%C2%AE+Core%E2%84%A2+Ultra+Processors+%28Series+2%29&siteID=www&sitelang=",
+    "document_hash": "555a0c03077fb354e2242f066fc1874e3afc22eb6d4212673c00e85f1e3b6347",
+    "model": "PRIME B860M-K",
+    "publisher": "ASUS",
+    "topic": "메모리 QVL",
+    "text": "Core Ultra 시리즈 2용 PRIME B860M-K 지원표에 Kingston KF552C40BB-16, KF556C36BBE-16은 16GB 한 장으로, KF552C40BBK2-32와 KF556C36BBEK2-32가 각각 16GB 두 장 구성으로 등재됐다. 기본 속도는 메모리 SPD와 CPU 한도에 따른다.",
+    "board_key": "verified-motherboard-b83eb1529d5072f4",
+    "cpu_family": "Intel Core Ultra Series 2",
+    "kits": [
+      {
+        "model_number": "KF552C40BB-16",
+        "modules_per_item": 1,
+        "module_capacity_gb": 16,
+        "speed_mtps": 5200
+      },
+      {
+        "model_number": "KF552C40BBK2-32",
+        "modules_per_item": 2,
+        "module_capacity_gb": 16,
+        "speed_mtps": 5200
+      },
+      {
+        "model_number": "KF556C36BBE-16",
+        "modules_per_item": 1,
+        "module_capacity_gb": 16,
+        "speed_mtps": 5600
+      },
+      {
+        "model_number": "KF556C36BBEK2-32",
+        "modules_per_item": 2,
+        "module_capacity_gb": 16,
+        "speed_mtps": 5600
+      }
+    ]
+  },
+  {
+    "chunk_key": "INTEL:DDR5:265K",
+    "title": "Intel Core Ultra 7 265K · DDR5 메모리 지원",
+    "source_url": "https://www.intel.com/content/www/us/en/products/sku/241063/intel-core-ultra-7-processor-265k-30m-cache-up-to-5-50-ghz/specifications.html",
+    "document_hash": "43620e690d8fd672513d8c069b7fa0ba36e70e861641d708a995c63e248086a1",
+    "model": "Core Ultra 7 265K",
+    "publisher": "Intel",
+    "topic": "DDR5 메모리 지원",
+    "text": "Core Ultra 7 265K의 DDR5 지원 상한은 6400 MT/s다. 이 값은 키트의 기본 설정 속도와 구분해야 한다.",
+    "cpu_catalog_id": "verified-cpu-425fe325e72be7cb",
+    "cpu_family": "Intel Core Ultra Series 2",
+    "max_2x1r_mtps": 6400
+  },
+  {
+    "chunk_key": "INTEL:DDR5:225F",
+    "title": "Intel Core Ultra 5 225F · DDR5 메모리 지원",
+    "source_url": "https://www.intel.com/content/www/us/en/products/sku/241069/intel-core-ultra-5-processor-225f-20m-cache-up-to-4-90-ghz/specifications.html",
+    "document_hash": "1be7a2ff9b03f70cf051d9ed30596895ccc4478160e44f3f1e6cb4cdc6b8ff9e",
+    "model": "Core Ultra 5 225F",
+    "publisher": "Intel",
+    "topic": "DDR5 메모리 지원",
+    "text": "Core Ultra 5 225F의 DDR5 지원 상한은 6400 MT/s다. 이 값은 키트의 기본 설정 속도와 구분해야 한다.",
+    "cpu_catalog_id": "verified-cpu-ee2929693094e53c",
+    "cpu_family": "Intel Core Ultra Series 2",
+    "max_2x1r_mtps": 6400
+  },
+  {
+    "chunk_key": "ASUS:DISPLAY:B840",
+    "title": "ASUS PRIME B840-PLUS WIFI · 메인보드 영상 출력",
+    "source_url": "https://www.asus.com/motherboards-components/motherboards/prime/prime-b840-plus-wifi/techspec/",
+    "document_hash": "68225da85cb5b6c46ce2120915a44e4b9fd988ef2bd8f513a9c5c8bb329c25ea",
+    "model": "PRIME B840-PLUS WIFI",
+    "publisher": "ASUS",
+    "topic": "메인보드 영상 출력",
+    "text": "PRIME B840-PLUS WIFI은 HDMI로 4K 60Hz 출력을 지원하며 실제 출력은 장착 CPU의 그래픽 기능에 따라 달라진다.",
+    "board_key": "verified-motherboard-d8cfb60d9f7e8efd",
+    "hdmi_4k60": true
+  },
+  {
+    "chunk_key": "ASUS:DISPLAY:B850",
+    "title": "ASUS TUF GAMING B850-PLUS WIFI · 메인보드 영상 출력",
+    "source_url": "https://www.asus.com/motherboards-components/motherboards/tuf-gaming/tuf-gaming-b850-plus-wifi/techspec/",
+    "document_hash": "1ee16799e702d434f9e0ba8228688735d198f3221e51a93eecaaa004630c3e33",
+    "model": "TUF GAMING B850-PLUS WIFI",
+    "publisher": "ASUS",
+    "topic": "메인보드 영상 출력",
+    "text": "TUF GAMING B850-PLUS WIFI은 HDMI로 4K 60Hz 출력을 지원하며 실제 출력은 장착 CPU의 그래픽 기능에 따라 달라진다.",
+    "board_key": "mb-asus-tuf-gaming-b850-plus-wifi",
+    "hdmi_4k60": true
+  },
+  {
+    "chunk_key": "AMD:GRAPHICS:7600",
+    "title": "AMD Ryzen 5 7600 · 내장 그래픽",
+    "source_url": "https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-5-7600.html",
+    "document_hash": "6e83b82f836d3526287437d74718a0660a245db3430a1de671ee37d824ab4d02",
+    "hash_basis": "AMD 사양표 Graphics Model 항목명과 해당 원문 값을 한 줄씩 (UTF-8 LF, 끝 개행 없음)",
+    "model": "Ryzen 5 7600",
+    "publisher": "AMD",
+    "topic": "내장 그래픽",
+    "text": "Ryzen 5 7600에는 AMD Radeon™ Graphics 내장 그래픽이 있다.",
+    "cpu_catalog_id": "amd-ryzen-5-7600",
+    "graphics": "Radeon"
+  },
+  {
+    "chunk_key": "AMD:GRAPHICS:8500G",
+    "title": "AMD Ryzen 5 8500G · 내장 그래픽",
+    "source_url": "https://www.amd.com/en/products/processors/desktops/ryzen/8000-series/amd-ryzen-5-8500g.html",
+    "document_hash": "a273bdfb1a4ab66139f68ce4ff1338177b02f9a031a3214622451e2799d23d56",
+    "hash_basis": "AMD 사양표 Graphics Model 항목명과 해당 원문 값을 한 줄씩 (UTF-8 LF, 끝 개행 없음)",
+    "model": "Ryzen 5 8500G",
+    "publisher": "AMD",
+    "topic": "내장 그래픽",
+    "text": "Ryzen 5 8500G에는 AMD Radeon™ 740M 내장 그래픽이 있다.",
+    "cpu_catalog_id": "amd-ryzen-5-8500g",
+    "graphics": "Radeon 740M"
+  },
+  {
+    "chunk_key": "INTEL:GRAPHICS:265K",
+    "title": "Intel Core Ultra 7 265K · 내장 그래픽",
+    "source_url": "https://www.intel.com/content/www/us/en/products/sku/241063/intel-core-ultra-7-processor-265k-30m-cache-up-to-5-50-ghz/specifications.html",
+    "document_hash": "43620e690d8fd672513d8c069b7fa0ba36e70e861641d708a995c63e248086a1",
+    "model": "Core Ultra 7 265K",
+    "publisher": "Intel",
+    "topic": "내장 그래픽",
+    "text": "Core Ultra 7 265K는 Xe 코어 4개가 있는 Intel® Graphics를 내장하며 HDMI 출력을 지원한다.",
+    "cpu_catalog_id": "verified-cpu-425fe325e72be7cb",
+    "graphics": "Intel Xe"
+  },
+  {
+    "chunk_key": "ASUS:DISPLAY:B860M-K",
+    "title": "ASUS PRIME B860M-K · 메인보드 영상 출력",
+    "source_url": "https://www.asus.com/motherboards-components/motherboards/prime/prime-b860m-k/techspec/",
+    "document_hash": "ffc0d1b9975b6cf435833c9a2280d7dc4d002782c28708fed60a8787e57fc4be",
+    "model": "PRIME B860M-K",
+    "publisher": "ASUS",
+    "topic": "메인보드 영상 출력",
+    "text": "PRIME B860M-K는 HDMI로 4K 60Hz 출력을 지원하며 실제 출력은 장착한 CPU의 그래픽 기능에 따라 달라진다.",
+    "board_key": "verified-motherboard-b83eb1529d5072f4",
+    "hdmi_4k60": true
   }
 ]

@@ -17,6 +17,7 @@ import {
   type ConsultAction,
   type ConsultState,
 } from "../state";
+import { BackStepButton } from "../StepNav";
 import { ROLE_LABELS, sizeText, won, type Product, type Role } from "../types";
 import { StepHeading } from "./fields";
 
@@ -419,6 +420,7 @@ export function PickStep({
       )}
 
       <div className="ic-actions ic-sum">
+        <BackStepButton state={state} dispatch={dispatch} />
         <p>
           고른 가구 {quote.lines.reduce((sum, line) => sum + line.quantity, 0)}개{" "}
           <strong>{won(quote.total)}</strong>
