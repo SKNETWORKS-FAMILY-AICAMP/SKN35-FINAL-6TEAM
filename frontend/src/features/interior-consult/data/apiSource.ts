@@ -19,8 +19,13 @@ function answerError(status: number, detail: unknown): string {
   return "상담 모델, 자료 또는 대화 저장소에 연결할 수 없습니다. 다시 시도해 주세요.";
 }
 
+/**
+ * 손님 말이 실린 요청은 계정을 확인하는 동안 보내지 않는다. 설정 조회(GET)는 실린 말이 없고 화면을 열 때 한 번만
+ * 부르므로 막지 않는다. 막으면 새로 고칠 때까지 브라우저 음성으로 남는다.
+ */
 const voiceFetch: typeof fetch = (input, init) => {
-  const headers = new Headers(init?.headers);
+  if (!init?.method || init.method === "GET") return fetch(input, init);
+  const headers = new Headers(init.headers);
   headers.set("X-Buildwise-Customer-Request", "1");
   return consultationFetch(input, { ...init, headers });
 };

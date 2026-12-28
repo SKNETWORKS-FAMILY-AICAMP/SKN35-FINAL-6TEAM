@@ -26,7 +26,7 @@ describe("가구 상담의 서버 음성", () => {
     expect(headers.get("X-Buildwise-Customer-Request")).toBe("1");
   });
 
-  it("계정을 확인하는 동안에는 상담 요청과 음성 요청을 모두 보내지 않는다", async () => {
+  it("계정을 확인하는 동안에는 상담 요청과 손님 말이 실린 음성 요청을 보내지 않는다", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ items: [] }));
     vi.stubGlobal("fetch", fetch);
     const release = guardConsultation(() => {
@@ -38,13 +38,18 @@ describe("가구 상담의 서버 음성", () => {
         params: { query: { role: "bed" } },
         fetch,
       });
+    const read = () => apiSource.voice?.fetch?.("/speech", { method: "POST", body: "{}" });
     await expect(products()).rejects.toThrow("확인 중");
-    await expect(apiSource.voice?.fetch?.("/speech")).rejects.toThrow("확인 중");
+    await expect(read()).rejects.toThrow("확인 중");
     expect(fetch).not.toHaveBeenCalled();
+
+    // 설정 조회는 화면을 열 때 한 번뿐이라 막지 않습니다.
+    await apiSource.voice?.fetch?.("/speech", { headers: { Accept: "application/json" } });
+    expect(fetch).toHaveBeenCalledTimes(1);
 
     release();
     await products();
-    await apiSource.voice?.fetch?.("/speech");
-    expect(fetch).toHaveBeenCalledTimes(2);
+    await read();
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 });
