@@ -169,7 +169,7 @@ def index_fingerprint() -> str:
     _, checkpoint, _ = consultation_profile()
     model = json.dumps(bge.model_schema(checkpoint), sort_keys=True).encode()
     digest = hashlib.sha256(model)
-    for cards in (DEFAULT_CARDS, DEFAULT_SUPPLEMENT):
+    for cards in (DEFAULT_CARDS, DEFAULT_SUPPLEMENT, DEFAULT_EXPANDED):
         digest.update(hashlib.sha256(cards.read_bytes()).digest())
     return digest.hexdigest()
 

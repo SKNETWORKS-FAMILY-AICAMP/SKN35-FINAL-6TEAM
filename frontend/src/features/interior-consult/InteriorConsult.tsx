@@ -567,6 +567,7 @@ export function InteriorConsult({
     () => (
       <ChatPanel
         key={state.sessionId}
+        live={source.kind === "live"}
         state={chat}
         disabled={!ready}
         onSend={send}
@@ -579,7 +580,7 @@ export function InteriorConsult({
         {formNotice && <p role="status">{formNotice}</p>}
       </ChatPanel>
     ),
-    [state.sessionId, chat, send, notes, office.runStatus, ready, formNotice],
+    [state.sessionId, source.kind, chat, send, notes, office.runStatus, ready, formNotice],
   );
   const status = !state.measured
     ? "예시 크기 방입니다. 방 크기를 적어 주세요."

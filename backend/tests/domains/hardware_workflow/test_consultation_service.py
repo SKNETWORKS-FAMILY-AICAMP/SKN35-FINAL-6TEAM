@@ -7,6 +7,7 @@ import pytest
 from app.domains.hardware.pc_consultation import complete, cooling, designer, intent, service
 from app.domains.hardware.pc_consultation.flow import InputError
 from app.domains.hardware.pc_consultation.parts_db import CatalogSnapshot
+from tests.domains.hardware_workflow.cpu_example import RYZEN_7600
 
 BUILD = dict(cpu=101, motherboard=201, ram=302, gpu=402, storage=502, cooler=601, psu=701, case=801)
 SURVEY = dict(
@@ -1135,3 +1136,188 @@ def test_winner_with_another_cards_spec_is_rechecked_before_selection(verified, 
     designer.recommend(SURVEY | {"_design": {}}, "gpu", options, 300)
     assert turns == [[0, 1], [1]]
     assert [o["part"]["part_id"] for o in options if o["recommended"]] == ([1] if verified else [])
+
+
+def test_requested_intel_build_and_shortlist_replies(shop, monkeypatch):
+    note = "예산은 400만원정도 있는데 고성능게음을 하고 싶어. 컴퓨터 알맞게 추천해줘. 그리고 난 인텔을 쓰고싶어"
+    survey = {**SURVEY, "budget": 4000000, "problemNote": note}
+    cpus = [p for p in shop.parts if p["category"] == "cpu"]
+    cpus[0]["brand"] = "Intel"
+    service.plan(survey)
+    assert survey["_design"]["cpu_brand"] == "Intel"
+    details = {}
+    result = service.candidates(
+        dict(survey=survey, selected={}, category="cpu", budget=550440), explanation=details
+    )
+    assert [r["part"]["brand"] for r in result["passed"]] == ["Intel"]
+    assert designer.below_minimum(survey, cpus[1])
+    repeated = service.chat("난 인텔만 하고싶다고 했잖아", survey, {}, [], {"cpu": details})
+    assert "_conditions" not in repeated and "Intel" in repeated["text"]
+    reply = service.chat("왜 후보를 안보여줘", survey, {}, [], {"cpu": details})
+    assert cpus[0]["name"] in reply["text"] and "한도" in reply["text"]
+    assert "총" not in reply["text"] and not reply["sources"]
+    monkeypatch.setattr(
+        service,
+        "_chat",
+        lambda *args: {
+            "text": "인텔 CPU와 Radeon 외장 그래픽카드가 들어가고 총 550440원이에요.",
+            "sources": [{"title": "가상 무관 자료"}],
+        },
+    )
+    reply = service.chat("지금 구성은?", survey, {}, [], {"cpu": details})
+    assert "선택한 구매 부품이 없" in reply["text"] and not reply["sources"]
+    assert "4,000,000" in reply["text"] and "Radeon" not in reply["text"]
+    preview = {"mode": "replacement", "budget": 500000, "_preview": True}
+    reply = service.chat("아직 설문 중인데 지금 구성은?", preview, {}, [])
+    assert "선택한 구매 부품이 없" in reply["text"] and "500,000" in reply["text"]
+    assert not reply["sources"]
+
+
+def test_office_integrated_build_rechecks_display_and_issues_seven_items(shop):
+    # 가상 가격·재고에 제조사 자료의 상품 식별자와 규격을 연결한다.
+    rows = {r["id"]: r for r in shop.parts}
+    cpu, board, ram = (rows[BUILD[role]] for role in ("cpu", "motherboard", "ram"))
+    cpu.update(RYZEN_7600)
+    cpu["specs"].update(graphics="Radeon", socket="AM5", cpu_family="Ryzen 7000")
+    board.update(
+        source_key="verified-motherboard-d8cfb60d9f7e8efd", model_number="PRIME B840-PLUS WIFI"
+    )
+    board["specs"].update(
+        socket="AM5", pcie_x16_slots=1, pcie_x16_slots_source_url="https://example.test/pcie"
+    )
+    rows[601]["specs"]["sockets"] = ["AM5"]
+    ram.update(brand="Kingston", model_number="KF552C40BBK2-32")
+    ram["specs"].update(module_capacity_gb=16, manufacturer_part_number=ram["model_number"])
+    support = next(c for c in shop.compatibility if c["part_a_id"] == 201 and c["part_b_id"] == 101)
+    support.update(
+        conditions={"cpu_family": "Ryzen 7000", "validated_pcb": "ALL"},
+        source_url="https://www.asus.com/supportonly/prime%20b840-plus%20wifi/helpdesk_cpu/",
+    )
+    shop.compatibility.extend(
+        service.reviewed_documents.memory_records([cpu, board, ram], shop.compatibility)
+    )
+    survey = {**SURVEY, "purposes": ["other"], "problemNote": "내장 그래픽만 사용"}
+    plan = service.plan(survey)
+    assert "gpu" not in plan["steps"] and plan["allocations"]["gpu"] == 0
+    assert sum(plan["allocations"].values()) == survey["budget"]
+    selected = {k: v for k, v in BUILD.items() if k != "gpu"}
+    draft = service.quote(survey, selected)
+    assert len(draft["items"]) == 7
+    assert draft["total_amount"] == sum(rows[i]["price"] for i in selected.values())
+    assert draft["validation"]["workflow_status"] == "completed"
+    checks = {c["code"]: c for c in draft["validation"]["checks"]}
+    assert checks["PSU_CAPACITY"]["status"] == "PASS"
+    assert len(checks["GPU_BOARD"]["sources"]) >= 2
+    assert all(s["url"] != "https://example.test/pcie" for s in checks["GPU_BOARD"]["sources"])
+    with pytest.raises(InputError, match="이번 상담"):
+        service.quote(survey, BUILD)
+    for row, key in ((cpu, "source_key"), (board, "model_number"), (cpu["specs"], "graphics")):
+        saved = row.pop(key)
+        with pytest.raises(InputError):
+            service.quote(survey, selected)
+        row[key] = saved
+    with pytest.raises(InputError, match="사무용"):
+        service.plan({**survey, "purposes": ["gaming"]})
+    ordinary = {**survey, "problemNote": ""}
+    assert "gpu" in service.plan(ordinary)["steps"]
+    with pytest.raises(InputError, match="GPU"):
+        service.quote(ordinary, selected)
+
+
+def test_read_only_prices_and_allocation_without_inference(shop, monkeypatch):
+    monkeypatch.setattr(intent, "v12_enabled", lambda: True)
+    monkeypatch.setattr(intent, "predict", Mock(side_effect=AssertionError))
+    parts = {"cpu": 101, "gpu": 402}
+    for q in ["담은 것 소계와 예산 차이를 알려 줘", "견적 총액이랑 남은 예산을 계산해줘"]:
+        result = service.chat(q, SURVEY, parts, [])
+        assert result["text"] == service.quote_answers.progress_answer(
+            service._quote_progress(SURVEY, parts)
+        )
+    answer = service.chat("CPU랑 GPU 중 더 비싼 건 뭐야? 단가도 알려줘.", SURVEY, parts, [])
+    assert "350,000원" in answer["text"] and "그래픽" in answer["text"]
+    assert (
+        "180,000원"
+        in service.chat("GPU와 CPU에 각각 77만원과 25만원을 쓸 때 얼마가 남아?", SURVEY, {}, [])[
+            "text"
+        ]
+    )
+    assert (
+        "50,000원 초과"
+        in service.chat(
+            "프로세서 35만원, GPU 90만원, 본체 한도는 120만원. 차액은?", SURVEY, {}, []
+        )["text"]
+    )
+    change = service.chat(
+        "전체 예산 197만원으로 수정해줘",
+        None,
+        {},
+        [],
+        previous={"budget_krw": 1000000, "uses": ["게임"]},
+    )
+    assert change["_conditions"] == {"budget_krw": 1970000, "uses": ["게임"]}
+
+
+@pytest.mark.parametrize(
+    "q",
+    [
+        "잔액은 얼마나 돼? 견적에서 GPU 성능을 올리고 싶어.",
+        "CPU와 GPU 중 저렴한 후보를 추천해 줘",
+        "지금 견적 잔액으로 더 비싼 GPU로 바꿔줘",
+        "CPU를 교체하면 견적 잔액은?",
+        "총예산 120만원으로 바꿔줄 수 있나요?",
+        "원래 전체 예산은 200만원이었어.",
+    ],
+)
+def test_read_only_price_guard(q):
+    assert not service.quote_answers.current_balance_request(q)
+    assert not service.quote_answers.selected_price_order(q, {"gpu": 402, "cpu": 101})
+    assert not service.quote_answers.changed_total(q)
+
+
+def test_current_budget_recall_after_excluding_old_value(monkeypatch):
+    monkeypatch.setattr(intent, "predict", Mock(return_value=Mock(intent="recall", plan=None)))
+    monkeypatch.setattr(service, "_chat", Mock(side_effect=AssertionError))
+    for question in (
+        "처음 말고 바뀐 본체 예산이 궁금해요.",
+        "이전 예산 말고 현재 전체 예산을 알려줘",
+    ):
+        answer = service.chat(question, None, {}, [], previous={"budget_krw": 1460000})
+        assert "1,460,000원" in answer["text"]
+    for q in (
+        "본체 예산 말고 GPU 예산이 얼마야?",
+        "처음 말고 바뀐 예산이 130만원이면?",
+        "이전 말고 지금 예산을 바꾸지 마",
+    ):
+        assert not service.quote_answers.asks_total_budget(q)
+
+
+def test_cpu_support_uses_specific_check_without_board_name():
+    checks = [
+        {"check_type": "MISSING", "result": "UNKNOWN", "reason": "RAM 필요"},
+        {"check_type": "CPU_SUPPORT", "result": "CONDITIONAL", "reason": "BIOS 확인 필요"},
+    ]
+    parts = {"cpu": {}, "motherboard": {}}
+    for question in ("이 조합에서 CPU 지원이 확인됐나요?", "현재 구성의 프로세서 지원 여부는?"):
+        answer = service._compatibility_answer(question, checks, parts)
+        assert "조건부 지원" in answer["text"] and "RAM" not in answer["text"]
+    assert not service._asks_cpu_support("이 조합에서 CPU 쿨러와 메모리 지원 여부는?")
+    assert not service._asks_cpu_support("이 CPU의 가상화 지원이 확인됐나요?")
+
+
+def test_board_change_question_does_not_apply_a_change(shop, monkeypatch):
+    monkeypatch.setattr(intent, "v12_enabled", lambda: True)
+    monkeypatch.setattr(intent, "predict", Mock(side_effect=AssertionError))
+    parts = {"cpu": 101, "motherboard": 201}
+    monkeypatch.setattr(
+        service,
+        "_raw_checks",
+        lambda *_: [
+            {"check_type": "CPU_SUPPORT", "result": "CONDITIONAL", "reason": "BIOS 확인 필요"}
+        ],
+    )
+    q = "이 프로세서를 쓰려면 보드를 바꿔야 하나요?"
+    answer = service.chat(q, SURVEY, parts, [])
+    assert "조건부 지원" in answer["text"] and not answer.get("action")
+    assert "_conditions" not in answer
+    for q in ("CPU에 맞는 메인보드로 바꿔 줘", "이 CPU를 쓰려면 보드를 교체해야 하나요? 교체해줘"):
+        assert service._selected_answer(q, SURVEY, parts) is None

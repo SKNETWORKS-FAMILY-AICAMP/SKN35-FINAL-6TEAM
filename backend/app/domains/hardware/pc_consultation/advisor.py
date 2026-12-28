@@ -500,11 +500,151 @@ def _source_title(passage):
     return title
 
 
+def _technical_terms(text):
+    return set(
+        re.findall(
+            r"[a-z][a-z0-9.+_-]*[a-z0-9]|\d+(?:\.\d+)?(?:gb|tb|w|핀|개|비트)", text.casefold()
+        )
+    ) - {"pc", "cpu", "gpu", "ram", "ssd", "os", "gb", "tb", "ddr", "windows", "support"}
+
+
+def _guide_question(question):
+    if re.search(r"잘못|정정|착각|오타|취소|아니라|바꿀|변경|수정|다시 보니", question):
+        return False
+    return not re.search(
+        r"추천|구입|예산|가격|주문|교체해|견적|골라|담아|말고.{0,8}(?:대신|다른)", question
+    ) and bool(
+        re.search(
+            r"공식|문서|설명서|가이드|메뉴|규격|버전|명칭|어떤|무슨|어디|이름|조건|요구|사양|설치|필수|지원|최대|제한|확인|몇|근거",
+            question,
+        )
+    )
+
+
+def _guide_score(question, passage):
+    """짧은 제조사 문단에서 질의의 제품 식별자와 기술 용어가 일치하는지 확인한다."""
+    if (
+        passage["document_type"]
+        not in {
+            "hardware_caveat",
+            "runtime_capability",
+            "runtime_requirement",
+            "compatibility_laptop",
+            "compatibility_qvl",
+            "compatibility_egpu",
+            "compatibility_rule",
+            "compatibility_display",
+            "compatibility_power",
+        }
+        or passage["verification_status"] != "verified"
+    ):
+        return 0
+    meta = passage["metadata"]
+    text = passage["chunk_text"]
+    if not 15 <= len(text) <= 260 or not passage["source_url"].startswith("https://"):
+        return 0
+    compact = re.sub(r"[\s-]", "", question.casefold())
+    for alias, brand in (
+        ("레노버", "lenovo"),
+        ("에이수스", "asus"),
+        ("아수스", "asus"),
+        ("갤럭시북", "galaxybook"),
+        ("프레임워크노트북", "frameworklaptop"),
+        ("파이토치", "pytorch"),
+        ("맥북", "macbook"),
+    ):
+        compact = compact.replace(alias, brand)
+    score = 0
+    for field, weight in (
+        ("model", 6),
+        ("family", 5),
+        ("runtime", 4),
+        ("engine", 4),
+        ("socket", 3),
+        ("vendor", 2),
+    ):
+        value = re.sub(r"[\s-]", "", str(meta.get(field) or "").casefold())
+        if value and value in compact:
+            score += weight
+        elif (
+            field == "model"
+            and value
+            and (
+                not meta.get("family")
+                or re.sub(r"[\s-]", "", meta["family"].casefold()) not in compact
+            )
+        ):
+            return 0
+    terms = _technical_terms(question)
+    shared = terms & _technical_terms(text)
+    if not score and not shared.intersection(
+        {"egpu", "macbook", "openvino", "pytorch", "directml", "rocm", "cuda"}
+    ):
+        return 0
+    if (
+        not shared
+        and score < 3
+        and not re.search(r"메모리|램|슬롯|노트북|드라이버|기술문서", compact)
+    ):
+        return 0
+    return (
+        score
+        + 2 * len(shared)
+        + sum(
+            word in text and word in question
+            for word in (
+                "부팅",
+                "양면",
+                "납땜",
+                "방열판",
+                "메모리",
+                "드라이버",
+                "슬롯",
+                "양자화",
+                "전력",
+                "혼합",
+            )
+        )
+    )
+
+
+@cache
+def _guides():
+    return {
+        p.payload["chunk_key"]: p.payload
+        for p in build_points(load_corpus())
+        if p.payload["verification_status"] == "verified"
+    }
+
+
+def _focused_guide(question, sources):
+    if (
+        not sources
+        or not _guide_question(question)
+        or re.search(r"비교|동시에|각각|어느 쪽|추천|해결|말고.{0,8}대신|대안|다른 모델", question)
+    ):
+        return False
+    first = sources[0]
+    doc = _guides().get(first["chunk_key"])
+    if not doc or doc["chunk_text"] != first["text"] or doc["source_url"] != first["url"]:
+        return False
+    score = _guide_score(question, doc)
+    if score < 3:
+        return False
+    return all(
+        _guide_score(question, r) < score
+        for s in sources[1:]
+        if (r := _guides().get(s["chunk_key"]))
+    )
+
+
 def _retrieve(question: str, context: dict) -> tuple[str, list[dict]]:
     if (scoped := official_references.retrieve(question)) is not None:
         return "keyword", scoped
     limit = 12 if context.get("check_documents") else 3
     mode, passages = search_passages(question, _VERIFIED, limit=limit, lookup_sku=True)
+    if mode != "exact" and not context.get("check_documents") and _guide_question(question):
+        passages = sorted(passages, key=lambda p: _guide_score(question, p), reverse=True)
     sources = [
         {
             "chunk_key": p["chunk_key"],
@@ -858,6 +998,18 @@ def advise(question: str, context: dict, history: list[dict]) -> dict:
                 "amount": None,
                 "retrieval_mode": mode,
             }
+    focused = (
+        mode in {"keyword", "hybrid"}
+        and not recent
+        and not context.get("selected")
+        and not context.get("survey")
+        and not seller
+        and policy is None
+        and not context.get("check_documents")
+        and _focused_guide(question, sources)
+    )
+    if focused:
+        sources = sources[:1]
     prompt = {
         "current": {
             k: v for k, v in context.items() if k not in {"check_documents", "store_policy"}
@@ -890,6 +1042,10 @@ def advise(question: str, context: dict, history: list[dict]) -> dict:
         },
     }
     response = None
+    if focused:
+        request["instructions"] += (
+            " 제품과 버전이 일치하는 문단에서 요청한 이름, 수치, 단위와 적용 조건을 그대로 확인해 첫 문장에 답한다. 자료에 없는 세부 정보는 추측하지 않는다."
+        )
     try:
         response = request_model(key, request)
         reply, cited = _parse_reply(response, sources)
@@ -922,6 +1078,16 @@ def advise(question: str, context: dict, history: list[dict]) -> dict:
         )
         response = request_model(key, request)
         reply, cited = _parse_reply(response, sources)
+    if focused and reply.intent == "chat":
+        source = sources[0]
+        details = _technical_terms(source["text"]) - _technical_terms(question)
+        if (
+            details
+            and not details.intersection(_technical_terms(reply.text))
+            and re.search("명칭|영문|버전|이름|규격|최대|공식|문서|매뉴얼|메뉴|몇", question)
+        ):
+            reply = reply.model_copy(update={"text": source["text"], "grounding": "documents"})
+            cited = [source]
     incompatible = (
         reference
         and _INTEL_CPU.search(question)

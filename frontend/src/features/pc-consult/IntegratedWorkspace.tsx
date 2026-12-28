@@ -174,6 +174,7 @@ export function IntegratedWorkspace({
               )}
               <ChatPanel
                 key={sessionId}
+                live={!!live}
                 speechSession={live ? sessionId : undefined}
                 state={displayedChat}
                 disabled={false}
