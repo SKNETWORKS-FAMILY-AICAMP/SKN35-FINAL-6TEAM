@@ -840,3 +840,19 @@ def test_sse_resumes_from_last_event_id(visit):
     lines = asyncio.run(read_next_event()).splitlines()
     assert lines[0] == f"id: {cursor + 1}"
     assert json.loads(lines[1].removeprefix("data: ")) == history[-1]
+
+
+def test_clear_profanity_gets_a_notice_and_never_reaches_the_model(pc_model):
+    from app.consultation import safety
+
+    client = TestClient(create_app())
+    session = client.post("/api/pc-consult/sessions").json()["session_id"]
+    path = f"/api/pc-consult/sessions/{session}/messages"
+    reply = client.post(path, json={"text": "씨발 견적 다시 내"})
+    assert reply.status_code == 200, reply.text
+    body = reply.json()
+    assert body["text"] == safety.PROFANITY_NOTICE
+    assert body["sources"] == [] and body["action"] is None
+    assert [message["role"] for message in body["messages"]] == ["user", "assistant"]
+    assert body["messages"][0]["content"] == "씨발 견적 다시 내"
+    assert pc_model == []
