@@ -66,3 +66,27 @@ def test_missing_priced_catalog_item_does_not_generate_a_recommendation(monkeypa
     assert result.facts["items"] == {}
     assert result.facts["remaining_krw"] is None
     assert result.recommended_skus == ()
+
+
+def test_exclude_future_policy():
+    """UT-MD-12: run the date filter against an isolated, read-only policy row."""
+    import sqlite3
+    from contextlib import closing
+
+    from app.db.reference_quotes import effective_policy
+
+    with closing(sqlite3.connect(":memory:")) as db:
+
+        class PolicyCursor:
+            def execute(self, sql, params):
+                query = (
+                    "WITH policies AS (SELECT 1 policy_id, 17 company_id, 2 version, "
+                    "'{}' fees, '2026-12-01 00:00:00' effective_at) " + sql.replace("%s", "?")
+                )
+                self.row = db.execute(query, (params[0], str(params[1]))).fetchone()
+
+            def fetchone(self):
+                return self.row
+
+        cursor = PolicyCursor()
+        assert effective_policy(cursor, 17, "2026-11-30T23:59:59+00:00") is None

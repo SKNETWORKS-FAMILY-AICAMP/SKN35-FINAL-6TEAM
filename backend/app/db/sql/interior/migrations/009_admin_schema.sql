@@ -90,6 +90,15 @@ CREATE TABLE IF NOT EXISTS buildwise_interior.admin_intake_cursor (
   CHECK (JSON_TYPE(last_seen) = 'OBJECT')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- 구매 확정(reference_quotes)의 UUID ↔ 어드민 숫자 번호 (2026-12-23)
+CREATE TABLE IF NOT EXISTS buildwise_interior.admin_team_quote_map (
+  company_id BIGINT UNSIGNED NOT NULL,
+  quote_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  quote_no BIGINT UNSIGNED NOT NULL,
+  PRIMARY KEY (company_id, quote_id),
+  UNIQUE KEY uq_admin_team_quote_map_number (company_id, quote_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS buildwise_interior.admin_team_session_map (
   company_id BIGINT UNSIGNED NOT NULL,
   session_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -314,13 +323,15 @@ CREATE TABLE IF NOT EXISTS buildwise_interior.admin_intake_issues (
 
 CREATE OR REPLACE SQL SECURITY INVOKER VIEW buildwise_interior.admin_team_users AS
 SELECT a.company_id, CAST('interior' AS CHAR(16) CHARACTER SET ascii) AS storefront, CAST(a.account_id AS SIGNED) AS user_id,
-       CONCAT('고객 #', a.account_id) AS display_name, a.created_at
+       CAST(COALESCE(NULLIF(a.login_id, ''), CONCAT('고객 #', a.account_id)) AS CHAR(191))
+         AS display_name, a.created_at
 FROM buildwise_interior.accounts a
 WHERE a.company_id = 2026113001 AND a.role = 'customer';
 
 CREATE OR REPLACE SQL SECURITY INVOKER VIEW buildwise_interior.admin_team_consultations AS
 SELECT m.company_id, CAST('interior' AS CHAR(16) CHARACTER SET ascii) AS storefront, m.consultation_id, CAST(s.customer_id AS SIGNED) AS user_id,
-       '가구 상담' AS purpose, COALESCE(s.requirements, JSON_OBJECT()) AS requirements, s.created_at
+       '가구 상담' AS purpose, COALESCE(s.requirements, JSON_OBJECT()) AS requirements, s.created_at,
+       CAST(COALESCE(s.status, 'active') AS CHAR(30)) AS team_status
 FROM buildwise_interior.admin_team_session_map m
 JOIN buildwise_interior.consultation_sessions s ON s.company_id = m.company_id AND s.session_id = m.session_id
 WHERE m.company_id = 2026113001;
@@ -338,16 +349,28 @@ SELECT CAST(NULL AS UNSIGNED) AS company_id, CAST('interior' AS CHAR(16) CHARACT
        CAST(NULL AS SIGNED) AS stock_quantity, CAST(NULL AS DECIMAL(8,2)) AS power_draw_w, CAST(NULL AS CHAR(2048)) AS image_url
 FROM DUAL WHERE FALSE;
 
+-- 2026-12-23: 가구도 구매를 확정하면 reference_quotes 에 남는다. 전에는 빈 VIEW 였다.
+-- 품목의 상품 식별값(source_ref)은 가구 상품의 sku 다. 번호는 admin_team_quote_map 이 짝지어 준다.
 CREATE OR REPLACE SQL SECURITY INVOKER VIEW buildwise_interior.admin_team_quotes AS
-SELECT CAST(NULL AS UNSIGNED) AS company_id, CAST('interior' AS CHAR(16) CHARACTER SET ascii) AS storefront, CAST(NULL AS UNSIGNED) AS quote_id,
-       CAST(NULL AS SIGNED) AS user_id, CAST(NULL AS CHAR(20)) AS consultation_type, CAST(NULL AS CHAR(191)) AS payment_reference,
-       CAST(NULL AS DATETIME(6)) AS paid_at, CAST(NULL AS CHAR(3)) AS currency, CAST(NULL AS DECIMAL(14,2)) AS total_amount,
-       CAST(NULL AS JSON) AS performance_goal_snapshot, CAST(NULL AS DATETIME(6)) AS created_at
-FROM DUAL WHERE FALSE;
+SELECT r.company_id, CAST('interior' AS CHAR(16) CHARACTER SET ascii) AS storefront,
+       CAST(m.quote_no AS UNSIGNED) AS quote_id, CAST(s.customer_id AS SIGNED) AS user_id,
+       CAST('FURNITURE' AS CHAR(20)) AS consultation_type,
+       CAST(r.quote_id AS CHAR(191)) AS payment_reference, r.created_at AS paid_at, r.currency, r.total_amount,
+       CAST(COALESCE(r.consent_snapshot->'$.survey', JSON_OBJECT()) AS JSON) AS performance_goal_snapshot, r.created_at
+FROM buildwise_interior.reference_quotes r
+JOIN buildwise_interior.consultation_sessions s ON s.company_id = r.company_id AND s.session_id = r.session_id
+JOIN buildwise_interior.admin_team_quote_map m ON m.company_id = r.company_id AND m.quote_id = r.quote_id
+WHERE r.status = 'CONFIRMED' AND r.consent_snapshot IS NOT NULL;
 
 CREATE OR REPLACE SQL SECURITY INVOKER VIEW buildwise_interior.admin_team_quote_items AS
-SELECT CAST(NULL AS UNSIGNED) AS company_id, CAST('interior' AS CHAR(16) CHARACTER SET ascii) AS storefront, CAST(NULL AS UNSIGNED) AS quote_item_id,
-       CAST(NULL AS UNSIGNED) AS quote_id, CAST(NULL AS UNSIGNED) AS part_id, CAST(NULL AS CHAR(255)) AS part_name_snapshot,
-       CAST(NULL AS UNSIGNED) AS quantity, CAST(NULL AS DECIMAL(14,2)) AS unit_price, CAST(NULL AS CHAR(2048)) AS price_source_url,
-       CAST(NULL AS DATETIME(6)) AS price_checked_at, CAST(NULL AS JSON) AS configuration, CAST(NULL AS JSON) AS selection_basis
-FROM DUAL WHERE FALSE;
+SELECT i.company_id, CAST('interior' AS CHAR(16) CHARACTER SET ascii) AS storefront, i.quote_item_id,
+       CAST(m.quote_no AS UNSIGNED) AS quote_id, CAST(c.catalog_item_id AS UNSIGNED) AS part_id,
+       i.name_snapshot AS part_name_snapshot, i.quantity, i.unit_price,
+       CAST(NULL AS CHAR(2048)) AS price_source_url, CAST(NULL AS DATETIME(6)) AS price_checked_at,
+       CAST(JSON_OBJECT() AS JSON) AS configuration, CAST(JSON_OBJECT() AS JSON) AS selection_basis
+FROM buildwise_interior.reference_quote_items i
+JOIN buildwise_interior.reference_quotes r ON r.company_id = i.company_id AND r.quote_id = i.quote_id
+JOIN buildwise_interior.admin_team_quote_map m ON m.company_id = i.company_id AND m.quote_id = i.quote_id
+LEFT JOIN buildwise_interior.catalog_items c
+  ON c.company_id = i.company_id AND c.sku COLLATE utf8mb4_0900_bin = i.source_ref
+WHERE r.status = 'CONFIRMED' AND r.consent_snapshot IS NOT NULL;

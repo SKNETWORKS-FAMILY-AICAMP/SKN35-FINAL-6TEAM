@@ -1,4 +1,4 @@
-// 2D 오피스: 부서별 방에 AI 에이전트·직원·서류(이슈 카드)가 놓이고, 실시간 이벤트가 오면 해당 방이 깜빡인다.
+// 2D 오피스: 부서별 방에 AI 에이전트·사용자·서류(이슈 카드)가 놓이고, 실시간 이벤트가 오면 해당 방이 깜빡인다.
 import { useEffect, useRef, useState } from "react";
 import type { PageProps } from "../AdminApp";
 import { api } from "../api";
@@ -63,10 +63,10 @@ export function OfficePage({ tick, onError }: PageProps) {
                       {r.members.slice(0, 4).map((m) => (
                         <div
                           key={m.user_id}
-                          className={`adm-avatar ${m.role === "ADMIN" ? "is-admin" : ""}`}
+                          className={"adm-avatar is-admin"}
                           title={m.display_name}
                         >
-                          <span>{m.role === "ADMIN" ? "🧑‍💼" : "🧑‍💻"}</span>
+                          <span>🧑‍💼</span>
                           <small>{m.display_name.split(" ")[0]}</small>
                         </div>
                       ))}
@@ -85,7 +85,7 @@ export function OfficePage({ tick, onError }: PageProps) {
                             </div>
                           ))
                         ) : (
-                          <small className="adm-muted">진행 중 상담 없음</small>
+                          <small className="adm-muted">안 끝난 상담 없음</small>
                         ))}
                       {(code === "HANDOFF" || code === "SUPPORT") && (
                         <small className="adm-muted">

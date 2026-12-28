@@ -78,6 +78,12 @@ def validate_backend_test_classification(
             }
         )
         unit_files.update(path.relative_to(repository_root).as_posix() for path in harness_files)
+    # Explicit UI suites run only via the catalog, outside backend CI's pytest patterns.
+    for definition in definitions:
+        if definition.get("explicitOnly") and definition.get("targetRoot") == "project":
+            target = Path(definition["testPath"])
+            if target.suffix == ".py" and (repository_root / target).is_file():
+                discovered_files.add(target.as_posix())
     other_files = {
         Path(classification["testPath"]).as_posix() for classification in classified_elsewhere
     }

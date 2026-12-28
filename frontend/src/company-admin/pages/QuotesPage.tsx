@@ -1,9 +1,12 @@
 // 결제 견적(시안 v17): 견적 목록 · 견적 합계↔품목 합계 대조 · 품목 · 처리 과정.
 // 견적은 팀 표(quotes·quote_items)를 읽기만 하고, 처리 상태는 업무 실행 기록에서 가져온다.
+import { now } from "../clock";
+import { Say } from "../ui";
 import { useState } from "react";
 import type { PageProps } from "../AdminApp";
+import { decideInCenter } from "../history";
 import { Chip, Seg } from "../components/v2";
-import { CATEGORY_LABEL, when, won } from "../format";
+import { deptText, CATEGORY_LABEL, when, won } from "../format";
 import { kstDay } from "../homeData";
 import {
   ledger,
@@ -34,19 +37,17 @@ const stepText = (status: string) => STEP_RESULT[status]?.[0] ?? status;
 
 function Detail({
   id,
-  staff,
   go,
   tick,
   toast,
   onError,
-}: { id: number } & Pick<PageProps, "staff" | "go" | "tick" | "toast" | "onError">) {
+}: { id: number } & Pick<PageProps, "go" | "tick" | "toast" | "onError">) {
   const { data, reload } = useData<LedgerQuoteDetail>(() => ledger.quote(id), [id, tick], onError);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   if (!data || data.quote_id !== id) return <p className="empty">불러오는 중…</p>;
   const state = QUOTE_STATE[quoteKey(data.run)];
   const diff = data.total_amount - data.items_total;
-  const isAdmin = staff.role === "ADMIN";
   const canRetry =
     data.run !== null && (data.run.status === "ESCALATED" || data.run.status === "FAILED");
   const waiting = data.outputs.find((o) => o.status === "DRAFT");
@@ -165,7 +166,7 @@ function Detail({
         <ol className="steps qtsteps">
           {data.steps.map((s) => (
             <li key={s.seq}>
-              <b>{s.role}</b>
+              <b>{deptText(s.role)}</b>
               <span>{readable(s.reason) || "단계 완료"}</span>
               <Chip tone={stepTone(s.status)}>{stepText(s.status)}</Chip>
             </li>
@@ -173,29 +174,30 @@ function Detail({
         </ol>
       ) : (
         <p className="slsub">
-          아직 처리하지 않은 견적입니다. 고객이 결제해도 재고 처리는 자동으로 시작되지 않고, 실행
-          API를 불러야 처리됩니다.
+          <Say>
+            아직 처리하지 않은 견적입니다. 고객이 결제해도 재고 처리는 자동으로 시작되지 않고, 실행
+            API를 불러야 처리됩니다.
+          </Say>
         </p>
       )}
       <div className="poacts">
-        {canRetry && isAdmin && (
+        {canRetry && (
           <button type="button" className="act go" disabled={busy} onClick={retry}>
             {busy ? "처리 중…" : "다시 처리"}
           </button>
         )}
-        {canRetry && isAdmin && (
+        {canRetry && (
           <small>
-            견적 데이터를 바로잡은 뒤에 누르세요. 이 화면에서는 견적을 고칠 수 없습니다.
+            <Say>견적 데이터를 바로잡은 뒤에 누르세요. 이 화면에서는 견적을 고칠 수 없습니다.</Say>
           </small>
         )}
-        {canRetry && !isAdmin && <small>보류된 견적입니다. 다시 처리는 관리자가 합니다.</small>}
         {waiting && (
           <button
             type="button"
             className="act go"
-            onClick={() => go("approve", `?key=po:${data.run?.run_id}`)}
+            onClick={() => decideInCenter(go, `po:${data.run?.run_id}`)}
           >
-            승인함에서 결정하기
+            센터장에서 결정하기
           </button>
         )}
         {lastOutput && (
@@ -216,7 +218,7 @@ function Detail({
   );
 }
 
-export function QuotesPage({ staff, tick, go, toast, onError }: PageProps) {
+export function QuotesPage({ tick, go, toast, onError }: PageProps) {
   const [filter, setFilter] = useState<Filter>("ALL");
   const [day, setDay] = useState<"today" | "all">("all");
   const [query, setQuery] = useState("");
@@ -224,7 +226,7 @@ export function QuotesPage({ staff, tick, go, toast, onError }: PageProps) {
     () => Number(new URLSearchParams(window.location.search).get("quote")) || null,
   );
   const { data } = useData(() => ledger.quotes(), [tick], onError);
-  const today = kstDay(new Date());
+  const today = kstDay(now());
   const text = query.trim().toLowerCase();
   const scope = (data ?? []).filter(
     (q) =>
@@ -238,7 +240,6 @@ export function QuotesPage({ staff, tick, go, toast, onError }: PageProps) {
     <div className="v17 v2">
       <div id="view-quote" className="view">
         <div className="cshead">
-          <h1>결제 견적</h1>
           <Seg<Filter>
             label="처리 상태"
             value={filter}
@@ -265,9 +266,11 @@ export function QuotesPage({ staff, tick, go, toast, onError }: PageProps) {
           />
         </div>
         <p className="stnote">
-          <b>고객이 결제를 확정해도 재고 처리는 아직 자동으로 시작되지 않습니다.</b> '처리 전'은
-          결제만 되고 업무 실행이 없는 견적입니다. 견적 수정과 보류 종료 기능은 아직 없고, 목록은
-          최근 200건입니다.
+          <Say>
+            <b>고객이 결제를 확정해도 재고 처리는 아직 자동으로 시작되지 않습니다.</b> '처리 전'은
+            결제만 되고 업무 실행이 없는 견적입니다. 견적 수정과 보류 종료 기능은 아직 없고, 목록은
+            최근 200건입니다.
+          </Say>
         </p>
         <div className="st qt">
           <section className="box">
@@ -323,7 +326,6 @@ export function QuotesPage({ staff, tick, go, toast, onError }: PageProps) {
               <Detail
                 key={current.quote_id}
                 id={current.quote_id}
-                staff={staff}
                 go={go}
                 tick={tick}
                 toast={toast}

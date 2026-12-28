@@ -6,7 +6,7 @@ from app.admin.work import audit
 
 def decide(db, run_id: int, staff: dict, approve: bool, note: str = "") -> str:
     if staff.get("role") != "ADMIN":
-        raise PermissionError("발주 승인은 관리자만 할 수 있습니다.")
+        raise PermissionError("이 계정으로는 발주를 승인할 수 없습니다.")
     output_status, run_status = ("CONFIRMED", "COMPLETED") if approve else ("REJECTED", "REJECTED")
     with store.transaction(db):  # 상태 확인·변경·기록을 한 번에
         if audit.status_of(db, run_id) != "WAITING_APPROVAL":

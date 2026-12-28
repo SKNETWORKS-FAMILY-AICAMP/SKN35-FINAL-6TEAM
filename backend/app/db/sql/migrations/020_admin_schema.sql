@@ -90,6 +90,15 @@ CREATE TABLE IF NOT EXISTS dev_database.admin_intake_cursor (
   CHECK (JSON_TYPE(last_seen) = 'OBJECT')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- 구매 확정(reference_quotes)의 UUID ↔ 어드민 숫자 번호 (2026-12-23)
+CREATE TABLE IF NOT EXISTS dev_database.admin_team_quote_map (
+  company_id BIGINT UNSIGNED NOT NULL,
+  quote_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  quote_no BIGINT UNSIGNED NOT NULL,
+  PRIMARY KEY (company_id, quote_id),
+  UNIQUE KEY uq_admin_team_quote_map_number (company_id, quote_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS dev_database.admin_team_session_map (
   company_id BIGINT UNSIGNED NOT NULL,
   session_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -314,13 +323,15 @@ CREATE TABLE IF NOT EXISTS dev_database.admin_intake_issues (
 
 CREATE OR REPLACE SQL SECURITY INVOKER VIEW dev_database.admin_team_users AS
 SELECT a.company_id, CAST('pc' AS CHAR(16) CHARACTER SET ascii) AS storefront, CAST(a.account_id AS SIGNED) AS user_id,
-       CONCAT('고객 #', a.account_id) AS display_name, a.created_at
+       CAST(COALESCE(NULLIF(a.login_id, ''), CONCAT('고객 #', a.account_id)) AS CHAR(191))
+         AS display_name, a.created_at
 FROM dev_database.accounts a
 WHERE a.company_id = 1 AND a.role = 'customer';
 
 CREATE OR REPLACE SQL SECURITY INVOKER VIEW dev_database.admin_team_consultations AS
 SELECT m.company_id, CAST('pc' AS CHAR(16) CHARACTER SET ascii) AS storefront, m.consultation_id, CAST(s.customer_id AS SIGNED) AS user_id,
-       'PC 상담' AS purpose, COALESCE(s.requirements, JSON_OBJECT()) AS requirements, s.created_at
+       'PC 상담' AS purpose, COALESCE(s.requirements, JSON_OBJECT()) AS requirements, s.created_at,
+       CAST(COALESCE(s.status, 'active') AS CHAR(30)) AS team_status
 FROM dev_database.admin_team_session_map m
 JOIN dev_database.consultation_sessions s ON s.company_id = m.company_id AND s.session_id = m.session_id
 WHERE m.company_id = 1;
@@ -336,17 +347,29 @@ SELECT CAST(1 AS UNSIGNED) AS company_id, CAST('pc' AS CHAR(16) CHARACTER SET as
        p.model_number, p.specs, p.current_price, p.stock_quantity, p.power_draw_w, p.image_url
 FROM dev_database.parts p;
 
+-- 2026-12-23: 고객 도메인이 구매를 확정하면 reference_quotes(status='CONFIRMED', consent_snapshot)에
+-- 남는다. 옛 quotes·quote_items 는 고객 쪽에서 더 이상 쓰지 않으므로 어드민도 구매 확정을 본다.
+-- 번호는 admin_team_quote_map 이 짝지어 준다(어드민 쪽에서 채움). 팀 표는 읽기만 한다.
 CREATE OR REPLACE SQL SECURITY INVOKER VIEW dev_database.admin_team_quotes AS
-SELECT a.company_id, CAST('pc' AS CHAR(16) CHARACTER SET ascii) AS storefront, q.quote_id, CAST(q.user_id AS SIGNED) AS user_id, q.consultation_type,
-       q.payment_reference, q.paid_at, q.currency, q.total_amount, q.performance_goal_snapshot, q.created_at
-FROM dev_database.quotes q
-JOIN dev_database.accounts a ON a.account_id = q.user_id
-WHERE a.company_id = 1;
+SELECT r.company_id, CAST('pc' AS CHAR(16) CHARACTER SET ascii) AS storefront,
+       CAST(m.quote_no AS UNSIGNED) AS quote_id, CAST(s.customer_id AS SIGNED) AS user_id,
+       CAST(IF(r.consent_snapshot->>'$.survey.mode' = 'new', 'NEW_BUILD', 'UPGRADE') AS CHAR(20)) AS consultation_type,
+       CAST(r.quote_id AS CHAR(191)) AS payment_reference, r.created_at AS paid_at, r.currency, r.total_amount,
+       CAST(COALESCE(r.consent_snapshot->'$.survey', JSON_OBJECT()) AS JSON) AS performance_goal_snapshot, r.created_at
+FROM dev_database.reference_quotes r
+JOIN dev_database.consultation_sessions s ON s.company_id = r.company_id AND s.session_id = r.session_id
+JOIN dev_database.admin_team_quote_map m ON m.company_id = r.company_id AND m.quote_id = r.quote_id
+WHERE r.company_id = 1 AND r.status = 'CONFIRMED' AND r.consent_snapshot IS NOT NULL;
 
 CREATE OR REPLACE SQL SECURITY INVOKER VIEW dev_database.admin_team_quote_items AS
-SELECT a.company_id, CAST('pc' AS CHAR(16) CHARACTER SET ascii) AS storefront, i.quote_item_id, i.quote_id, i.part_id, i.part_name_snapshot,
-       i.quantity, i.unit_price, i.price_source_url, i.price_checked_at, i.configuration, i.selection_basis
-FROM dev_database.quote_items i
-JOIN dev_database.quotes q ON q.quote_id = i.quote_id
-JOIN dev_database.accounts a ON a.account_id = q.user_id
-WHERE a.company_id = 1;
+SELECT i.company_id, CAST('pc' AS CHAR(16) CHARACTER SET ascii) AS storefront, i.quote_item_id,
+       CAST(m.quote_no AS UNSIGNED) AS quote_id, CAST(p.part_id AS UNSIGNED) AS part_id,
+       i.name_snapshot AS part_name_snapshot, i.quantity, i.unit_price,
+       CAST(NULL AS CHAR(2048)) AS price_source_url, CAST(NULL AS DATETIME(6)) AS price_checked_at,
+       CAST(JSON_OBJECT() AS JSON) AS configuration, CAST(JSON_OBJECT() AS JSON) AS selection_basis
+FROM dev_database.reference_quote_items i
+JOIN dev_database.reference_quotes r ON r.company_id = i.company_id AND r.quote_id = i.quote_id
+JOIN dev_database.admin_team_quote_map m ON m.company_id = i.company_id AND m.quote_id = i.quote_id
+LEFT JOIN dev_database.parts p
+  ON p.specs->>'$._provenance.source_key' COLLATE utf8mb4_0900_bin = i.source_ref
+WHERE i.company_id = 1 AND r.status = 'CONFIRMED' AND r.consent_snapshot IS NOT NULL;

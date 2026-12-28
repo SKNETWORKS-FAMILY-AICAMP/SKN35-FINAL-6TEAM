@@ -278,6 +278,103 @@
       "requiredProjectPaths": [
         "backend/tests/unit/test_consultation_llm.py"
       ]
+    },
+    {
+      "id": "unit-all-voice-correction-023",
+      "label": "음성 인식 문장 교정",
+      "targetRoot": "project",
+      "testPath": "backend/tests/unit/consultation/test_voice_correction.py",
+      "requirementId": "ALL",
+      "subject": "voice-correction",
+      "sequence": "023",
+      "requiredProjectPaths": [
+        "backend/pyproject.toml"
+      ]
+    },
+    {
+      "id": "unit-all-voice-linking-024",
+      "label": "음성 대화 연결",
+      "targetRoot": "project",
+      "testPath": "backend/tests/unit/consultation/test_voice_linking.py",
+      "requirementId": "ALL",
+      "subject": "voice-linking",
+      "sequence": "024",
+      "requiredProjectPaths": [
+        "backend/pyproject.toml"
+      ]
+    },
+    {
+      "id": "unit-all-voice-normalize-025",
+      "label": "음성 표현 정규화",
+      "targetRoot": "project",
+      "testPath": "backend/tests/unit/consultation/test_voice_normalize.py",
+      "requirementId": "ALL",
+      "subject": "voice-normalize",
+      "sequence": "025",
+      "requiredProjectPaths": [
+        "backend/pyproject.toml"
+      ]
+    },
+    {
+      "id": "unit-all-voice-speech-026",
+      "label": "음성 출력",
+      "targetRoot": "project",
+      "testPath": "backend/tests/unit/consultation/test_voice_speech.py",
+      "requirementId": "ALL",
+      "subject": "voice-speech",
+      "sequence": "026",
+      "requiredProjectPaths": [
+        "backend/pyproject.toml"
+      ]
+    },
+    {
+      "id": "unit-all-voice-transcription-027",
+      "label": "음성 입력 변환",
+      "targetRoot": "project",
+      "testPath": "backend/tests/unit/consultation/test_voice_transcription.py",
+      "requirementId": "ALL",
+      "subject": "voice-transcription",
+      "sequence": "027",
+      "requiredProjectPaths": [
+        "backend/pyproject.toml"
+      ]
+    },
+    {
+      "id": "unit-all-pc-local-model-028",
+      "label": "PC 상담 모델 및 응답 규칙",
+      "targetRoot": "project",
+      "testPath": "backend/tests/domains/hardware_workflow/test_pc_local_model.py",
+      "requirementId": "ALL",
+      "subject": "pc-local-model",
+      "sequence": "028",
+      "requiredProjectPaths": [
+        "backend/pyproject.toml"
+      ]
+    },
+    {
+      "id": "unit-all-purchase-quantity-029",
+      "label": "가구 구매 수량·재고·영수증",
+      "targetRoot": "project",
+      "testPath": "backend/tests/domains/interior/test_purchase_quantity.py",
+      "requirementId": "ALL",
+      "subject": "purchase-quantity",
+      "sequence": "029",
+      "requiredProjectPaths": [
+        "backend/tests/domains/interior/test_purchase_quantity.py"
+      ]
+    },
+    {
+      "id": "unit-all-pc-dynamic-ui-030",
+      "label": "PC 상담 동적 UI (UT-MD-13-01~07)",
+      "targetRoot": "project",
+      "testPath": "backend/tests/unit/consultation/dynamic_ui_checks.py",
+      "requirementId": "ALL",
+      "subject": "pc-dynamic-ui",
+      "explicitOnly": true,
+      "sequence": "030",
+      "requiredProjectPaths": [
+        "backend/tests/unit/consultation/dynamic_ui_checks.py"
+      ]
     }
   ],
   "classifiedElsewhere": [

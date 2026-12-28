@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.admin import service, store
+from app.admin import agent_api, service, store
 from app.admin.security import current_staff, get_db
 
 router = APIRouter(prefix="/api/admin/work")
@@ -140,12 +140,20 @@ def quote_detail(quote_id: int, staff=Depends(current_staff), db=Depends(get_db)
 @router.get("/stock")
 def stock_list(staff=Depends(current_staff), db=Depends(get_db)):
     pending = _po_status_by_part(db)
+    # 2026-12-24: 부품 기준으로 뒤집었다. 전에는 어드민이 따로 등록한 admin_stock_items 만 봐서,
+    # 팀 부품이 9,919종 있어도 화면이 0종이었다. 안전재고·발주 단위는 등록된 것만 쓰고,
+    # 수량은 어드민 입출고 기록이 있으면 그 합, 없으면 팀이 가진 수량을 쓴다.
     found = store.rows(
         db.execute(
-            """SELECT i.part_id, COALESCE(p.name, '부품 ' || i.part_id) AS name, p.category, i.safety_stock, i.order_qty,
-                  (SELECT COALESCE(SUM(m.delta), 0) FROM admin_stock_moves m WHERE m.part_id = i.part_id) AS on_hand
-           FROM admin_stock_items i LEFT JOIN parts p ON p.part_id = i.part_id
-           ORDER BY i.part_id"""
+            """SELECT p.part_id, p.name, p.category,
+                      COALESCE(i.safety_stock, 0) AS safety_stock,
+                      COALESCE(i.order_qty, 0) AS order_qty,
+                      CASE WHEN EXISTS (SELECT 1 FROM admin_stock_moves m WHERE m.part_id = p.part_id)
+                           THEN (SELECT COALESCE(SUM(m.delta), 0) FROM admin_stock_moves m
+                                  WHERE m.part_id = p.part_id)
+                           ELSE p.stock_quantity END AS on_hand
+                 FROM parts p LEFT JOIN admin_stock_items i ON i.part_id = p.part_id
+                ORDER BY p.part_id"""
         )
     )
     for item in found:
@@ -157,11 +165,9 @@ def stock_list(staff=Depends(current_staff), db=Depends(get_db)):
 
 @router.get("/stock/{part_id}/moves")
 def stock_moves(part_id: int, staff=Depends(current_staff), db=Depends(get_db)):
-    if (
-        db.execute("SELECT 1 FROM admin_stock_items WHERE part_id = ?", (part_id,)).fetchone()
-        is None
-    ):
-        raise HTTPException(404, "재고에 등록되지 않은 부품입니다.")
+    # 재고 화면이 부품 기준이 되었으므로(2026-12-24), 어드민에 따로 등록하지 않은 부품도 연다.
+    if db.execute("SELECT 1 FROM parts WHERE part_id = ?", (part_id,)).fetchone() is None:
+        raise HTTPException(404, "없는 부품입니다.")
     moves = store.rows(
         db.execute(
             "SELECT move_id, delta, reason, source_ref, run_id, created_at FROM admin_stock_moves WHERE part_id = ? ORDER BY move_id",
@@ -271,5 +277,155 @@ def approvals(staff=Depends(current_staff), db=Depends(get_db)):
                 "requested_by_name": flag["requested_by_name"],
             }
         )
+    items.extend(agent_api.inbox_items())  # 에이전트 이용 정지 후보 등(승인함 하나로, S6)
     items.sort(key=lambda item: item["at"], reverse=True)
     return items
+
+
+def _run_decisions(db) -> tuple[dict[int, dict], list[dict]]:
+    """(run_id → 사람의 발주 결정, 멈췄다가 다시 처리해 풀린 견적들)"""
+    decided = {
+        row["run_id"]: row
+        for row in store.rows(
+            db.execute(
+                """SELECT s.run_id, s.created_at, s.reason, f.display_name AS name
+                   FROM admin_work_steps s LEFT JOIN admin_staff f ON f.staff_id = s.approved_by
+                   WHERE s.kind = 'APPROVAL' AND s.approved_by IS NOT NULL ORDER BY s.step_id"""
+            )
+        )
+    }
+    # 다시 처리하면 같은 실행에 '계획' 단계가 한 번 더 생긴다. 그 앞의 거절·오류가 멈춘 이유다.
+    solved: dict[int, dict] = {}
+    stopped: dict[int, dict] = {}
+    for step in store.rows(
+        db.execute(
+            """SELECT s.run_id, s.status, s.reason, s.created_at, r.source_ref, r.status AS run_status
+               FROM admin_work_steps s JOIN admin_work_runs r ON r.run_id = s.run_id
+               WHERE r.procedure = 'S1' AND r.status NOT IN ('ESCALATED', 'FAILED')
+                 AND (s.reason LIKE ? OR s.status IN ('REJECTED', 'ERROR'))
+               ORDER BY s.run_id, s.seq""",
+            ("계획:%",),
+        )
+    ):
+        run_id = step["run_id"]
+        if step["status"] in ("REJECTED", "ERROR"):
+            stopped[run_id] = step
+        elif run_id in stopped:
+            solved[run_id] = {
+                "key": f"hold:{run_id}",
+                "kind": "hold",
+                "open": step["run_status"] == "RUNNING",
+                "status": step["run_status"],
+                "run_id": run_id,
+                "quote_id": _quote_no(step["source_ref"]),
+                "created_at": stopped[run_id]["created_at"],
+                "decided_at": step["created_at"],
+                "decided_by": None,  # 다시 처리한 사람은 실행 기록에 남지 않는다
+                "note": stopped[run_id]["reason"],
+            }
+    return decided, list(solved.values())
+
+
+def history_items(db, staff: dict) -> list[dict]:
+    """처리 이력: 이슈 · 발주 · 보류 견적 · 고객 차단 · 이용 정지를 들어온 때와 처리한 때로.
+
+    기록이 없는 날짜·사람은 None 으로 둔다(지어내지 않는다).
+    """
+    decided, solved = _run_decisions(db)
+    blocks = {
+        row["user_id"]: row
+        for row in store.rows(
+            db.execute(
+                """SELECT b.user_id, b.reason, b.blocked_at, f.display_name AS name
+                   FROM admin_user_blocks b LEFT JOIN admin_staff f ON f.staff_id = b.blocked_by
+                   ORDER BY b.block_id"""
+            )
+        )
+    }
+    dismissed = {
+        row["ref_id"]: row
+        for row in store.rows(
+            db.execute(
+                """SELECT ref_id, actor, occurred_at FROM admin_events
+                   WHERE type = 'abuse.dismissed' ORDER BY seq"""
+            )
+        )
+    }
+    reviewers = {
+        row["flag_id"]: row["name"]
+        for row in store.rows(
+            db.execute(
+                """SELECT a.flag_id, f.display_name AS name FROM admin_abuse_flags a
+                   JOIN admin_staff f ON f.staff_id = a.reviewed_by"""
+            )
+        )
+    }
+    names = {  # 에이전트 승인 기록은 사람을 "staff:번호"로 남긴다
+        f"staff:{row['staff_id']}": row["display_name"]
+        for row in store.rows(db.execute("SELECT staff_id, display_name FROM admin_staff"))
+    }
+    items = []
+    for item in approvals(staff=staff, db=db):
+        row = {"created_at": item["at"], "decided_at": None, "decided_by": None, "note": ""} | item
+        if item["open"]:
+            pass
+        elif item["kind"] == "po" and (step := decided.get(item["run_id"])):
+            row |= {
+                "decided_at": step["created_at"],
+                "decided_by": step["name"],
+                "note": step["reason"],
+            }
+        elif item["kind"] == "agent":
+            row["decided_by"] = names.get(row.pop("decision_by"))
+        elif item["kind"] == "block":
+            row["decided_by"] = reviewers.get(item["flag_id"])
+            if item["status"] == "BLOCKED" and (block := blocks.get(item["user_id"])):
+                row |= {"decided_at": block["blocked_at"], "note": block["reason"]}
+            elif item["status"] == "DISMISSED" and (event := dismissed.get(item["flag_id"])):
+                row["decided_at"] = event["occurred_at"]
+        items.append(row)
+    items.extend(solved)
+
+    closers = {
+        row["ticket_id"]: row["actor_name"]
+        for row in store.rows(
+            db.execute(
+                """SELECT ticket_id, actor_name FROM admin_ticket_logs
+                   WHERE actor_type = 'STAFF' AND memo LIKE ? ORDER BY log_id""",
+                ("%→ DONE%",),
+            )
+        )
+    }
+    for ticket in service.tickets(db, staff):
+        done = ticket["status"] == "DONE"
+        items.append(
+            {
+                "key": f"ticket:{ticket['ticket_id']}",
+                "kind": "ticket",
+                "open": not done,
+                "created_at": ticket["created_at"],
+                "decided_at": ticket["closed_at"] if done else None,
+                "decided_by": closers.get(ticket["ticket_id"]) if done else None,
+                "note": "",
+                **{
+                    k: ticket[k]
+                    for k in (
+                        "ticket_id",
+                        "status",
+                        "priority",
+                        "title",
+                        "department_code",
+                        "user_id",
+                        "customer",
+                        "assignee_name",
+                    )
+                },
+            }
+        )
+    items.sort(key=lambda item: item["decided_at"] or item["created_at"], reverse=True)
+    return items
+
+
+@router.get("/history")
+def history(staff=Depends(current_staff), db=Depends(get_db)):
+    return history_items(db, staff)

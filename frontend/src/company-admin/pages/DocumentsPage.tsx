@@ -1,9 +1,9 @@
 // 상품·정책(시안 v17, 관리자): 상품(API 없음) · 판매 정책 · 기업 문서
 import { useState, type FormEvent } from "react";
 import type { PageProps } from "../AdminApp";
-import { api } from "../api";
+import { adminStorefront, api } from "../api";
 import { Chip, Seg } from "../components/v2";
-import { CATEGORY_LABEL, when } from "../format";
+import { STOREFRONT_CATEGORY_LABEL, when } from "../format";
 import {
   checkPolicy,
   policyChanges,
@@ -93,7 +93,7 @@ function PolicyTab({ onError, toast }: Common) {
           </div>
           <fieldset className="pdcats">
             <legend>취급 분야</legend>
-            {Object.entries(CATEGORY_LABEL).map(([key, label]) => (
+            {Object.entries(STOREFRONT_CATEGORY_LABEL[adminStorefront]).map(([key, label]) => (
               <label key={key}>
                 <input
                   type="checkbox"

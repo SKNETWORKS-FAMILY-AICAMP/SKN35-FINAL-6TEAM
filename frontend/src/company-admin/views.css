@@ -1395,6 +1395,24 @@
 .bw .v2 .cshead .seg {
   flex-wrap: wrap;
 }
+/* 탭 줄을 '볼 것'과 '종류' 두 묶음으로 갈라 이름표를 붙인다 (2026-12-24) */
+.bw .v2 .csfilters {
+  gap: 6px 22px;
+  padding-top: 2px;
+}
+.bw .v2 .segset {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.bw .v2 .segset em {
+  font-style: normal;
+  font-size: 14px;
+  color: #4e5968;
+}
+.bw .v2 .csfilters .seg button {
+  padding: 4px 12px;
+}
 .bw .v2 .cshead .seg button {
   background: #fff;
   padding: 3px 10px;
@@ -1440,10 +1458,29 @@
 .bw .v2 .csrow b {
   display: block;
   margin: 3px 0;
+  /* 팀에는 아이디가 190자를 넘는 시험 계정이 있다. 목록이 밀리지 않게 한 줄로 줄인다 (2026-12-24) */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .bw .v2 .csrow small {
   font-size: 14px;
   color: #4e5968;
+}
+/* 팀 시험 계정에는 190자 아이디와 이모지 이름이 있다. 표와 제목이 밀리지 않게 한 줄로 줄인다 (2026-12-24) */
+.bw .v2 .cutable td button b,
+.bw .v2 .cutable td button small {
+  display: block;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bw .v2 .cstitle h2,
+.bw .v2 .cstitle p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .bw .v2 .cstitle {
   display: flex;
@@ -1483,6 +1520,514 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  /* 긴 대화가 화면 아래로 끝없이 늘어나지 않게 한다 (2026-12-28).
+     상담 하나의 대화가 수십 줄이라 옆 칸이 멀어져 쓰기 어려웠다. */
+  max-height: 52vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* 상담 하나를 깊게 보는 칸 (2026-12-28): 설문·지난 상담·재연락·메모.
+   접었다 펼치는 칸으로 둔다. 접힌 줄에도 요약이 보여 무엇이 들었는지 바로 안다. */
+.bw .v2 .fold > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+  list-style: none;
+  border-bottom: 1px solid #eef0f3;
+}
+.bw .v2 .fold > summary::-webkit-details-marker {
+  display: none;
+}
+.bw .v2 .fold > summary::before {
+  content: "›";
+  color: #8b95a1;
+  transition: transform 0.12s;
+}
+.bw .v2 .fold[open] > summary::before {
+  transform: rotate(90deg);
+}
+.bw .v2 .fold > summary b {
+  font-size: 15px;
+}
+.bw .v2 .fold > summary small {
+  margin-left: auto;
+  color: #4e5968;
+  text-align: right;
+}
+.bw .v2 .fold:not([open]) > summary {
+  border-bottom: 0;
+}
+.bw .v2 .fold-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.bw .v2 .fold-table th {
+  width: 40%;
+  text-align: left;
+  font-weight: 400;
+  color: #4e5968;
+  padding: 5px 10px;
+  border-bottom: 1px solid #f4f6f8;
+  vertical-align: top;
+}
+.bw .v2 .fold-table td {
+  padding: 5px 10px;
+  border-bottom: 1px solid #f4f6f8;
+}
+.bw .v2 .fold-table tr:last-child th,
+.bw .v2 .fold-table tr:last-child td {
+  border-bottom: 0;
+}
+/* 상담이 들어온 날로 거르는 막대 (2026-12-28). 빠른 단추와 날짜 칸을 한 줄에 둔다. */
+.bw .v2 .range {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.bw .v2 .range b {
+  font-size: 14px;
+  margin-right: 2px;
+}
+.bw .v2 .range button {
+  padding: 4px 10px;
+  font-size: 14px;
+  border: 1px solid #d7dbe0;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+.bw .v2 .range button.on {
+  background: #2d3f55;
+  border-color: #2d3f55;
+  color: #fff;
+}
+.bw .v2 .range input[type="date"] {
+  padding: 3px 6px;
+  font-size: 14px;
+  border: 1px solid #d7dbe0;
+  border-radius: 6px;
+}
+.bw .v2 .range small {
+  color: #4e5968;
+}
+/* AI 가 본 상담 */
+.bw .v2 .fold .verdict {
+  margin: 0;
+  font-weight: 600;
+}
+.bw .v2 .fold h5 {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: #4e5968;
+}
+.bw .v2 .fold .bullets {
+  margin: 2px 0 0;
+  padding-left: 18px;
+  font-size: 14px;
+}
+.bw .v2 .fold .bad {
+  color: #c0392b;
+}
+/* 대화와 지난 상담을 한 칸에 담아, 3열 배치의 가운데 열에 함께 둔다 (2026-12-28). */
+.bw .v2 .csmid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+/* 이 상담을 두고 AI 와 주고받는 칸 (2026-12-28). 대화 바로 밑에 둔다. */
+.bw .v2 .aichat h4 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 15px;
+  border-bottom: 1px solid #eef0f3;
+}
+.bw .v2 .aichat h4 small {
+  font-weight: 400;
+  color: #8b95a1;
+}
+.bw .v2 .aitalk {
+  max-height: 22vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 10px;
+}
+.bw .v2 .aitalk p {
+  margin: 0 0 8px;
+  max-width: 82%;
+}
+.bw .v2 .aitalk p:last-child {
+  margin-bottom: 0;
+}
+.bw .v2 .aitalk p small {
+  display: block;
+  color: #8b95a1;
+  margin-bottom: 2px;
+}
+.bw .v2 .aitalk p span {
+  display: block;
+  padding: 7px 10px;
+  border-radius: 10px;
+  white-space: pre-wrap;
+}
+.bw .v2 .aitalk .mine {
+  margin-left: auto;
+  text-align: right;
+}
+.bw .v2 .aitalk .mine span {
+  background: #e8f0fb;
+}
+.bw .v2 .aitalk .theirs span {
+  background: #f4f6f8;
+}
+.bw .v2 .aitalk .waiting {
+  color: #8b95a1;
+}
+.bw .v2 .aihints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 8px 10px 6px;
+}
+.bw .v2 .aihints button {
+  padding: 4px 10px;
+  font-size: 13px;
+  border: 1px solid #d7dbe0;
+  border-radius: 14px;
+  background: #fff;
+  cursor: pointer;
+  color: #4e5968;
+}
+.bw .v2 .aihints button:hover:not(:disabled) {
+  border-color: #245d46;
+  color: #245d46;
+}
+.bw .v2 .aisend {
+  display: flex;
+  gap: 6px;
+  padding: 0 10px 10px;
+}
+.bw .v2 .aisend input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid #d7dbe0;
+  border-radius: 8px;
+}
+.bw .v2 .aichat .bad {
+  color: #c0392b;
+}
+/* 상담을 고르면 위 숫자 칸을 접는다. 그 자리의 되돌아가기 줄. */
+.bw .v2 .kpiback {
+  margin: 0 0 6px;
+}
+.bw .v2 .kpiback .linklike {
+  color: #245d46;
+  font-size: 14px;
+}
+/* 목록 줄의 꼬리표가 여럿일 때 줄바꿈되게 */
+.bw .v2 .csrow .l2 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+/* 이슈 갈래 고르기 줄 (2026-12-28). 이슈 탭을 골랐을 때만 보인다. */
+.bw .v2 .issuekinds {
+  /* 탭 줄(.cshead)은 가로로 흐르므로, 갈래 줄이 끼어들면 탭이 밀려 깨진다.
+     늘 한 줄을 통째로 차지하게 한다 (2026-12-28 사용자 지적). */
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.bw .v2 .issuekinds b {
+  font-size: 14px;
+  margin-right: 2px;
+}
+.bw .v2 .issuekinds button {
+  padding: 4px 10px;
+  font-size: 14px;
+  border: 1px solid #d7dbe0;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+.bw .v2 .issuekinds .scanall {
+  margin-left: auto;
+  border-color: #245d46;
+  color: #245d46;
+}
+.bw .v2 .issuekinds button.on {
+  background: #8b2f2f;
+  border-color: #8b2f2f;
+  color: #fff;
+}
+/* 차단 검토 알림 */
+.bw .v2 .warn {
+  margin: 0;
+  padding: 8px 10px;
+  background: #fdf0ef;
+  border-top: 1px solid #f5d8d5;
+}
+.bw .v2 .warn b {
+  display: block;
+  color: #8b2f2f;
+  font-size: 14px;
+}
+.bw .v2 .warn small {
+  color: #4e5968;
+}
+/* 차례 단추가 낱개로 흩어져 줄이 쪼개지던 것을 고친다 (2026-12-28, R21).
+   묶음을 한 덩어리로 두어, 자리가 모자라면 통째로 다음 줄로 넘어간다. */
+.bw .v2 .range {
+  row-gap: 6px;
+}
+.bw .v2 .orderset {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+/* 긴급 차례일 때 줄 앞에 붙는 순위 번호 (2026-12-28). */
+.bw .v2 .csrow .rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  margin-right: 4px;
+  border-radius: 10px;
+  background: #8b2f2f;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* 접어 둔 탭을 여는 단추 (2026-12-28). */
+.bw .v2 .moretabs {
+  flex-basis: 100%;
+  text-align: left;
+  margin: 4px 0 2px;
+  padding: 3px 8px;
+  font-size: 13px;
+  border: 0;
+  background: none;
+  color: #4e5968;
+  cursor: pointer;
+}
+.bw .v2 .moretabs:hover {
+  color: #191f28;
+  text-decoration: underline;
+}
+/* 견적서 품목 표 (2026-12-28). 설문 표와 같은 결이되 금액은 오른쪽으로. */
+.bw .v2 .fold-table.parts {
+  margin-top: 8px;
+}
+.bw .v2 .fold-table.parts thead th {
+  background: #f6f8fa;
+  color: #4e5968;
+  font-size: 13px;
+  text-align: left;
+  padding: 5px 8px;
+  border-bottom: 1px solid #e6e9ed;
+}
+.bw .v2 .fold-table.parts thead th + th {
+  text-align: right;
+}
+.bw .v2 .fold-table.parts td {
+  padding: 5px 8px;
+  border-bottom: 1px solid #f2f4f6;
+}
+.bw .v2 .fold-table .num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.bw .v2 .fold-table .big {
+  font-weight: 700;
+  color: #191f28;
+}
+/* 에이전트 팝업 안의 상담 찾기 (2026-12-28). */
+.bw .v2 .findbox {
+  border-top: 1px solid #eef0f3;
+  padding-top: 6px;
+}
+.bw .v2 .findbox .aisend button {
+  padding: 7px 14px;
+  border: 1px solid #d7dbe0;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+}
+.bw .v2 .found {
+  list-style: none;
+  margin: 0;
+  padding: 0 10px 8px;
+  max-height: 20vh;
+  overflow-y: auto;
+}
+.bw .v2 .found > li + li {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid #f4f6f8;
+}
+/* 에이전트 칸은 평소 띠 한 줄, 누르면 팝업으로 떠오른다 (2026-12-28). */
+.bw .v2 .aibar {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px 12px;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.bw .v2 .aibar:hover {
+  border-color: #245d46;
+}
+.bw .v2 .aibar small {
+  color: #4e5968;
+}
+.bw .v2 .aibar .act {
+  margin-left: auto;
+  padding: 3px 12px;
+  border: 1px solid #245d46;
+  border-radius: 6px;
+  color: #245d46;
+  font-size: 14px;
+}
+.bw .v2 .aiwrap {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.bw .v2 .aiveil {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: rgba(23, 27, 31, 0.35);
+  cursor: pointer;
+}
+.bw .v2 .aiwrap .aichat {
+  position: relative;
+  width: min(680px, 100%);
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  box-shadow: 0 12px 32px rgba(23, 27, 31, 0.22);
+}
+.bw .v2 .aiwrap .aitalk {
+  max-height: none;
+  flex: 1;
+  min-height: 120px;
+}
+.bw .v2 .aiclose {
+  margin-left: auto;
+  padding: 3px 10px;
+  border: 1px solid #d7dbe0;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+  font-size: 14px;
+  color: #4e5968;
+}
+.bw .v2 .range .gap {
+  width: 10px;
+}
+/* 지난 상담은 대화 바로 아래. 최근 3건만 먼저 보인다. */
+.bw .v2 .past {
+  margin-top: 8px;
+}
+.bw .v2 .past h4 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 15px;
+  border-bottom: 1px solid #eef0f3;
+}
+.bw .v2 .past .more {
+  margin-left: auto;
+  color: #245d46;
+  font-size: 14px;
+}
+.bw .v2 .past .plain {
+  list-style: none;
+  margin: 0;
+  padding: 6px 10px;
+  max-height: 22vh;
+  overflow-y: auto;
+}
+.bw .v2 .past .plain > li + li {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid #f4f6f8;
+}
+
+.bw .v2 .csside .plain {
+  list-style: none;
+  margin: 0;
+}
+.bw .v2 .csside .plain > li + li {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid #eef0f3;
+}
+.bw .v2 .csside .notes {
+  max-height: 24vh;
+  overflow-y: auto;
+}
+.bw .v2 .csside .notes p {
+  margin: 2px 0 0;
+}
+.bw .v2 .csside label {
+  display: block;
+  font-size: 14px;
+  color: #4e5968;
+  margin-bottom: 6px;
+}
+.bw .v2 .csside label input {
+  display: block;
+  width: 100%;
+  margin-top: 2px;
+}
+.bw .v2 .csside textarea {
+  width: 100%;
+  resize: vertical;
+}
+.bw .v2 .linklike {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.bw .v2 .linklike:hover {
+  text-decoration: underline;
 }
 .bw .v2 .talk li {
   max-width: 78%;
@@ -1587,6 +2132,28 @@
   display: block;
   font-size: 14px;
   color: #4e5968;
+}
+/* 근거 인용문이 길어 화면 밖으로 잘리던 것을 세 줄로 줄인다. 전체는 '원문'으로 본다 (2026-12-24) */
+.bw .v2 .quote {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* 본문의 한 줄 요약. 자세한 것은 '상세 처리' 팝업에서 본다 (2026-12-24) */
+.bw .v2 .csbrief {
+  padding: 7px 12px;
+  background: #f7f8fa;
+  border-bottom: 1px solid #e1e4ea;
+}
+.bw .v2 .csbrief small {
+  display: block;
+  color: #4e5968;
+}
+/* 발행된 견적서 줄 */
+.bw .v2 .histquote b {
+  display: block;
+  font-size: 15px;
 }
 @container (max-width:980px) {
   .bw .v2 .cs {
@@ -2127,7 +2694,7 @@
   left: 50%;
   transform: translateX(-50%);
   font-style: normal;
-  font-size: 14px;
+  font-size: 12px;
   white-space: nowrap;
 }
 .bw .v2 .slcol:hover .slfill,
@@ -2211,6 +2778,15 @@
   background: #fff8ea;
   color: #5c3200;
   border-top: 1px solid #e3c68b;
+}
+/* 고객 정보의 견적 품목: 긴 제품 이름은 줄바꿈 */
+.bw .v2 .sltable.cuitems td:nth-child(2) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.bw .v2 .sltable.cuitems td {
+  padding: 4px 6px;
+  vertical-align: top;
 }
 @container (max-width:900px) {
   .bw .v2 .sl2 {
@@ -2411,46 +2987,6 @@
   }
   .bw .v2 .cusum div {
     padding: 6px 8px;
-  }
-}
-.bw .v2 #view-fb {
-  container-type: inline-size;
-}
-.bw .v2 .fbkpi {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.bw .v2 .fbmain {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: 8px;
-  align-items: start;
-}
-.bw .v2 .fblinks {
-  display: inline-flex;
-  gap: 10px;
-  margin-left: 12px;
-  font-size: 14px;
-}
-.bw .v2 .fbgap th,
-.bw .v2 .fbgap td {
-  white-space: normal;
-  vertical-align: top;
-}
-@container (max-width:900px) {
-  .bw .v2 .fbkpi {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .bw .v2 .fbmain {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@container (max-width:600px) {
-  .bw .v2 .fbkpi {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .bw .v2 .fblinks {
-    display: flex;
-    margin-left: 0;
   }
 }
 .bw .v2 #view-prod {
@@ -2866,4 +3402,1325 @@
 .bw .v2 .rnlist {
   max-height: 70vh;
   overflow: auto;
+}
+
+/* 고객 관리 개편 (2026-12-28 사용자 지시) */
+.bw .v2 .culink {
+  display: block;
+  text-align: left;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+}
+.bw .v2 .culink b {
+  color: #245d46;
+  text-decoration: underline;
+}
+.bw .v2 .culink small {
+  display: block;
+  color: #6e7781;
+  font-size: 12px;
+}
+/* 고객 카드 팝업 */
+.bw .v2 .cuback {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(13, 17, 23, 0.45);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 32px 16px;
+  overflow: auto;
+}
+.bw .v2 .cucard {
+  position: relative;
+  width: min(760px, 100%);
+  max-height: calc(100vh - 64px);
+  overflow: auto;
+  background: #fff;
+  border: 1px solid #d0d7de;
+  border-radius: 10px;
+  padding: 16px 18px 20px;
+}
+.bw .v2 .cuclose {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 10px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+.bw .v2 .cunote {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.bw .v2 .cunote input {
+  flex: 1;
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 8px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+}
+.bw .v2 .cugroups {
+  display: grid;
+  gap: 12px;
+}
+
+/* 고객 목록은 화면 전체 폭을 쓰므로, 좁아도 칸을 숨기지 않는다 (2026-12-28 R21) */
+@container (max-width:1000px) {
+  .bw .v2 .cutable.cuwide .c1,
+  .bw .v2 .cutable.cuwide .c2 {
+    display: table-cell;
+  }
+}
+
+/* 고객 조회 상자 (2026-12-28 사용자 지시: 쇼핑몰 어드민 검색 상자 모양).
+   왼쪽에 조건 이름 칸, 오른쪽에 값 칸을 두고, 끝에 세로로 긴 검색 단추를 붙인다. */
+.bw .v2 .cubox {
+  padding: 0;
+  margin-bottom: 10px;
+}
+.bw .v2 .cuboxh {
+  margin: 0;
+  padding: 9px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #24292f;
+  border-bottom: 1px solid #e3e6ea;
+}
+.bw .v2 .cuwrap {
+  display: flex;
+  align-items: stretch;
+}
+.bw .v2 .cuform {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  margin: 0;
+  border-top: 1px solid #e3e6ea;
+}
+.bw .v2 .cuform dt {
+  padding: 7px 10px;
+  background: #f6f8fa;
+  border-bottom: 1px solid #e3e6ea;
+  border-right: 1px solid #e3e6ea;
+  font-size: 13px;
+  color: #57606a;
+  display: flex;
+  align-items: center;
+}
+.bw .v2 .cuform dd {
+  margin: 0;
+  padding: 6px 10px;
+  border-bottom: 1px solid #e3e6ea;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.bw .v2 .cuform input[type="date"],
+.bw .v2 .cuform input[type="search"] {
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 7px;
+  border: 1px solid #d0d7de;
+  border-radius: 5px;
+  background: #fff;
+}
+.bw .v2 .cuform input.wide {
+  min-width: 220px;
+  flex: 1;
+  max-width: 340px;
+}
+.bw .v2 .cuform .cuto {
+  color: #8b949e;
+  padding: 0 2px;
+}
+/* 조건 고르기 단추. 고른 것만 진하게 */
+.bw .v2 .cuform .pick {
+  font: inherit;
+  font-size: 12.5px;
+  padding: 3px 10px;
+  border: 1px solid #d0d7de;
+  border-radius: 999px;
+  background: #fff;
+  color: #4e5968;
+  cursor: pointer;
+}
+.bw .v2 .cuform .pick:hover {
+  border-color: #9cc7b0;
+}
+.bw .v2 .cuform .pick.on {
+  background: #245d46;
+  border-color: #245d46;
+  color: #fff;
+}
+.bw .v2 .cuform .cuflag {
+  font-size: 12.5px;
+  color: #57606a;
+  margin-left: 6px;
+  white-space: nowrap;
+}
+/* 세로로 긴 검색 단추 */
+.bw .v2 .cugo {
+  width: 72px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  background: #245d46;
+  border: 0;
+  border-top: 1px solid #e3e6ea;
+  cursor: pointer;
+}
+.bw .v2 .cugo:hover {
+  background: #1c4a38;
+}
+.bw .v2 .cuacts {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  font-size: 13px;
+  color: #57606a;
+}
+.bw .v2 .cuacts .cusize {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.bw .v2 .cuacts select {
+  font: inherit;
+  font-size: 13px;
+  padding: 3px 6px;
+  border: 1px solid #d0d7de;
+  border-radius: 5px;
+  background: #fff;
+}
+/* 쪽 나누기 */
+.bw .v2 .cupage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-top: 1px solid #eef0f3;
+  font-size: 13px;
+  color: #57606a;
+}
+.bw .v2 .cupage button {
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 14px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+.bw .v2 .cupage button:disabled {
+  color: #b1b8c0;
+  cursor: default;
+}
+@container (max-width:760px) {
+  .bw .v2 .cuwrap {
+    display: block;
+  }
+  .bw .v2 .cugo {
+    width: 100%;
+    padding: 9px 0;
+  }
+  .bw .v2 .cuform {
+    grid-template-columns: 80px minmax(0, 1fr);
+  }
+}
+
+/* 마케팅 (2026-12-28 사용자 지시). 사진 형식: 지표 카드 → 본문 + 오른쪽 패널 */
+.bw .v2 .mkwrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 232px;
+  gap: 12px;
+  align-items: start;
+}
+/* 지표는 사진처럼 가로 한 줄로. 어드민 본문이 825px 라 글자를 줄여 다섯 칸을 넣는다 */
+.bw .v2 .mkkpi {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.bw .v2 .mkkpi .box h3 {
+  font-size: 12px;
+}
+.bw .v2 .mkkpi .box b {
+  font-size: 19px;
+}
+.bw .v2 .mkkpi .box small {
+  font-size: 11px;
+}
+.bw .v2 .mkside h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+.bw .v2 .mkcards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(238px, 1fr));
+  gap: 10px;
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+.bw .v2 .mkcard {
+  display: flex;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid #d0d7de;
+  border-radius: 8px;
+  background: #fff;
+}
+.bw .v2 .mkpic {
+  flex: 0 0 72px;
+  width: 72px;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #eaeef2;
+  border-radius: 6px;
+  background: #fafbfc;
+  overflow: hidden;
+}
+.bw .v2 .mkpic img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.bw .v2 .mknopic {
+  font-size: 11px;
+  color: #8b949e;
+}
+.bw .v2 .mkbody {
+  flex: 1;
+  min-width: 0;
+}
+.bw .v2 .mktop {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-bottom: 3px;
+}
+.bw .v2 .mkname {
+  display: block;
+  font-size: 13px;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bw .v2 .mkbrand {
+  display: block;
+  color: #6e7781;
+  font-size: 11px;
+  margin-bottom: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bw .v2 .mkfacts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 8px;
+  margin: 0 0 7px;
+}
+.bw .v2 .mkfacts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+}
+.bw .v2 .mkfacts dt {
+  color: #6e7781;
+}
+.bw .v2 .mkfacts dd {
+  margin: 0;
+  font-weight: 600;
+}
+.bw .v2 .mkfacts dd.bad,
+.bw .v2 .mkskewhead .bad {
+  color: #8b2f2f;
+}
+.bw .v2 .mkact {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.bw .v2 .mkact select {
+  font: inherit;
+  font-size: 12px;
+  padding: 3px 5px;
+  border: 1px solid #d0d7de;
+  border-radius: 5px;
+  background: #fff;
+}
+.bw .v2 .mkplan {
+  font-size: 12px;
+  font-weight: 600;
+  color: #245d46;
+}
+.bw .v2 .mkskew {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 9px;
+}
+.bw .v2 .mkskewhead {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.bw .v2 .mkbar {
+  height: 6px;
+  margin: 3px 0 2px;
+  border-radius: 3px;
+  background: #eaeef2;
+  overflow: hidden;
+}
+.bw .v2 .mkbar i {
+  display: block;
+  height: 100%;
+  background: #245d46;
+}
+.bw .v2 .mkskew small {
+  color: #6e7781;
+  font-size: 11px;
+}
+@media (max-width: 720px) {
+  .bw .v2 .mkwrap {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bw .v2 .mkkpi {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 숫자 칸을 누르면 그 조건으로 조회된다 (2026-12-28 사용자 지시) */
+.bw .v2 .kpis .kpi {
+  display: block;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.bw .v2 .kpis .kpi small {
+  display: block;
+  margin-top: 2px;
+  color: #8b949e;
+  font-size: 12px;
+}
+.bw .v2 .kpis .kpi:hover {
+  border-color: #9cc7b0;
+}
+.bw .v2 .kpis .kpi.on {
+  border-color: #245d46;
+  box-shadow: inset 0 0 0 1px #245d46;
+}
+/* 차례 줄에서 '무엇으로' 와 '오름·내림' 을 갈라 준다 */
+.bw .v2 .cuform .cusep {
+  display: inline-block;
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: #d0d7de;
+}
+/* 등급에 따라 줄에 옅은 색 (2026-12-28 사용자 요청: 아이디 나열이 보기 힘들다) */
+.bw .v2 .cutable tbody tr.g-vip {
+  background: #f2f9f5;
+}
+.bw .v2 .cutable tbody tr.g-vip td:first-child {
+  box-shadow: inset 3px 0 0 #1d9e75;
+}
+.bw .v2 .cutable tbody tr.g-blocked {
+  background: #fdf1f0;
+}
+.bw .v2 .cutable tbody tr.g-blocked td:first-child {
+  box-shadow: inset 3px 0 0 #b03a36;
+}
+.bw .v2 .cutable tbody tr.ticked {
+  background: #eef5fb;
+}
+.bw .v2 .cutable .tick {
+  width: 32px;
+  text-align: center;
+  padding-right: 0;
+}
+.bw .v2 .cutable .tick input {
+  cursor: pointer;
+}
+/* 고른 고객을 한 번에 넘기는 줄 */
+.bw .v2 .cubulk {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 9px 14px;
+  background: #eef5fb;
+  border: 1px solid #c9ddf0;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #24292f;
+}
+.bw .v2 .cubulk button {
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 12px;
+  border: 1px solid #245d46;
+  border-radius: 6px;
+  background: #245d46;
+  color: #fff;
+  cursor: pointer;
+}
+.bw .v2 .cubulk button.off {
+  background: #fff;
+  border-color: #d0d7de;
+  color: #57606a;
+  margin-left: auto;
+}
+.bw .v2 .cubulk button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+/* 팝업 안 접는 칸 (2026-12-28 사용자 요청) */
+.bw .v2 .cufold {
+  border: 1px solid #e3e6ea;
+  border-radius: 8px;
+  margin-bottom: 8px;
+  overflow: hidden;
+}
+.bw .v2 .cufold > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 9px 12px;
+  background: #f6f8fa;
+  cursor: pointer;
+  font-size: 13.5px;
+}
+.bw .v2 .cufold > summary small {
+  color: #6e7781;
+  font-size: 12.5px;
+}
+.bw .v2 .cufold[open] > summary {
+  border-bottom: 1px solid #e3e6ea;
+}
+/* 고객 관리 에이전트 대화 */
+.bw .v2 .cuchat {
+  padding: 0;
+  margin-bottom: 12px;
+}
+.bw .v2 .cuchatlog {
+  list-style: none;
+  margin: 0;
+  padding: 10px 14px;
+  max-height: 300px;
+  overflow: auto;
+}
+.bw .v2 .cuchatlog li {
+  margin-bottom: 10px;
+  padding-left: 10px;
+  border-left: 3px solid #e3e6ea;
+}
+.bw .v2 .cuchatlog li.ai {
+  border-left-color: #245d46;
+}
+.bw .v2 .cuchatlog li b {
+  font-size: 12.5px;
+  color: #57606a;
+}
+.bw .v2 .cuchatlog li p {
+  margin: 2px 0;
+  white-space: pre-wrap;
+  font-size: 13.5px;
+  color: #24292f;
+}
+.bw .v2 .cuchatlog li small {
+  color: #8b949e;
+  font-size: 12px;
+}
+.bw .v2 .cuhints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 14px 8px;
+}
+.bw .v2 .cuhints .pick {
+  font: inherit;
+  font-size: 12.5px;
+  padding: 3px 10px;
+  border: 1px solid #d0d7de;
+  border-radius: 999px;
+  background: #fff;
+  color: #4e5968;
+  cursor: pointer;
+}
+.bw .v2 .cuhints .pick:hover {
+  border-color: #9cc7b0;
+}
+.bw .v2 .cuchat .cunote {
+  padding: 0 14px 12px;
+}
+/* 숨 쉴 자리를 넓힌다 (2026-12-28 사용자 지적: 꽉 찬 느낌) */
+.bw .v2 .kpis {
+  margin-bottom: 14px;
+  gap: 10px;
+}
+.bw .v2 h1 {
+  margin-bottom: 12px;
+}
+.bw .v2 .cutable tbody td {
+  padding-top: 9px;
+  padding-bottom: 9px;
+}
+
+/* 이용 제한 단추를 또렷하게 (2026-12-28 사용자 지적: 글씨가 잘 안 보임).
+   고객 카드 안에서만 바꾼다. 다른 화면의 스타일은 그대로 둔다. */
+.bw .v2 .cuctl .act.danger {
+  background: #b3141d;
+  border-color: #b3141d;
+  color: #fff;
+  font-weight: 600;
+}
+.bw .v2 .cuctl .act.danger:hover:not(:disabled) {
+  background: #8f0f17;
+}
+.bw .v2 .cuctl .act.danger:disabled {
+  background: #f2f3f5;
+  border-color: #d0d7de;
+  color: #8b949e;
+}
+.bw .v2 .cuctl .act.go {
+  background: #245d46;
+  border-color: #245d46;
+  color: #fff;
+  font-weight: 600;
+}
+.bw .v2 .cuctl > p {
+  margin: 0 0 6px;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+/* 고객 관리 숫자 칸은 다섯이라 한 줄에 넣는다 (2026-12-28 사용자 지적: 밑으로 내려감).
+   화면이 좁아지면 글자만 작아지고, 아주 좁을 때만 두 줄이 된다. */
+.bw .v2 .kpis:has(.kpi:nth-child(5)) {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.bw .v2 .kpis .kpi .big {
+  font-size: clamp(16px, 1.6vw, 20px);
+}
+@container (max-width: 820px) {
+  .bw .v2 .kpis:has(.kpi:nth-child(5)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* 닫기 단추를 카드 맨 위에 붙여 둔다. 굴려도 내용과 겹치지 않는다 (2026-12-28) */
+.bw .v2 .cucard {
+  padding-top: 0;
+}
+.bw .v2 .cubar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 0 6px;
+  margin-bottom: 2px;
+  background: #fff;
+  border-bottom: 1px solid #eef0f3;
+}
+.bw .v2 .cuclose {
+  position: static;
+}
+/* 고객 카드·명단에서 다른 자리로 넘기는 단추 */
+.bw .v2 .cusend,
+.bw .v2 .cugsend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+.bw .v2 .cufold .cugsend {
+  padding: 0 12px;
+}
+.bw .v2 .cusend .act,
+.bw .v2 .cugsend .act {
+  font-size: 13px;
+  padding: 5px 12px;
+}
+.bw .v2 .cusend .act.go {
+  background: #245d46;
+  border-color: #245d46;
+  color: #fff;
+}
+/* 고객 카드 안 에이전트 답 */
+.bw .v2 .cuanswer {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  background: #f4f8f6;
+  border: 1px solid #d7e6dd;
+  border-left: 3px solid #245d46;
+  border-radius: 8px;
+}
+.bw .v2 .cuanswer b {
+  font-size: 12.5px;
+  color: #57606a;
+}
+.bw .v2 .cuanswer p {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+/* 명단 아코디언 안 여백 */
+.bw .v2 .cugroups .cufold .culine {
+  padding: 0 12px;
+}
+.bw .v2 .cugroups .cufold .culist {
+  padding: 0 12px 8px;
+}
+
+/* 대화창이 지금 어느 고객을 보고 있는지 (2026-12-28 사용자 지시) */
+.bw .v2 .cuchat .cuboxh {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bw .v2 .cuchat .cuboxh .lnk {
+  font-size: 12.5px;
+}
+.bw .v2 .cuhints {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* 접는 칸: 열고 닫는 표시와 영역 나누기 (2026-12-28 사용자 지시) */
+.bw .v2 .cufold > summary {
+  list-style: none;
+  gap: 7px;
+}
+.bw .v2 .cufold > summary::-webkit-details-marker {
+  display: none;
+}
+.bw .v2 .cufold > summary .cumark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  position: relative;
+  align-self: center;
+  border: 1px solid #c3cbd4;
+  border-radius: 4px;
+  background: #fff;
+}
+/* 닫혀 있으면 ＋, 열려 있으면 － */
+.bw .v2 .cufold > summary .cumark::before,
+.bw .v2 .cufold > summary .cumark::after {
+  content: "";
+  position: absolute;
+  background: #4e5968;
+}
+.bw .v2 .cufold > summary .cumark::before {
+  left: 3px;
+  right: 3px;
+  top: 50%;
+  height: 1.5px;
+  transform: translateY(-50%);
+}
+.bw .v2 .cufold > summary .cumark::after {
+  top: 3px;
+  bottom: 3px;
+  left: 50%;
+  width: 1.5px;
+  transform: translateX(-50%);
+}
+.bw .v2 .cufold[open] > summary .cumark::after {
+  display: none;
+}
+.bw .v2 .cufold[open] > summary {
+  background: #eef2f6;
+}
+.bw .v2 .cufold[open] > summary .cumark {
+  border-color: #245d46;
+  background: #245d46;
+}
+.bw .v2 .cufold[open] > summary .cumark::before {
+  background: #fff;
+}
+.bw .v2 .cufold > summary:hover {
+  background: #eaeef2;
+}
+/* 영역을 확실히 나눈다: 칸마다 테두리와 사이 공간 */
+.bw .v2 .cugroups {
+  display: grid;
+  gap: 10px;
+}
+.bw .v2 .cugroups .cufold {
+  border: 1px solid #d7dce2;
+  border-radius: 10px;
+  margin: 0;
+  background: #fff;
+}
+.bw .v2 .cucard .cufold {
+  margin-bottom: 10px;
+  border-color: #d7dce2;
+}
+.bw .v2 .cufold[open] {
+  box-shadow: 0 1px 3px rgba(27, 31, 36, 0.06);
+}
+
+/* 이용 제한 기간 고르기 (2026-12-28 사용자 요청) */
+.bw .v2 .cuspan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin: 6px 0 8px;
+}
+.bw .v2 .cuspan .culab {
+  font-size: 12.5px;
+  color: #57606a;
+  margin-right: 2px;
+}
+.bw .v2 .cuspan .pick {
+  font: inherit;
+  font-size: 12.5px;
+  padding: 3px 10px;
+  border: 1px solid #d0d7de;
+  border-radius: 999px;
+  background: #fff;
+  color: #4e5968;
+  cursor: pointer;
+}
+.bw .v2 .cuspan .pick.on {
+  background: #245d46;
+  border-color: #245d46;
+  color: #fff;
+}
+.bw .v2 .cuspan input[type="datetime-local"] {
+  font: inherit;
+  font-size: 12.5px;
+  padding: 3px 8px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+}
+/* 명단에서 골라 넘기기 */
+.bw .v2 .cugall {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  color: #57606a;
+  margin-right: 4px;
+}
+.bw .v2 .cugtick {
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+/* 제한 기간을 숫자로 직접 넣는 칸 (2026-12-28 사용자 지시) */
+.bw .v2 .cuspan .cunum {
+  width: 72px;
+  font: inherit;
+  font-size: 13px;
+  padding: 3px 8px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+}
+.bw .v2 .cuspan select {
+  font: inherit;
+  font-size: 13px;
+  padding: 3px 8px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  background: #fff;
+}
+.bw .v2 .cuspan .cunum:disabled,
+.bw .v2 .cuspan select:disabled {
+  background: #f2f3f5;
+  color: #8b949e;
+}
+.bw .v2 .cuspan .cusep {
+  display: inline-block;
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: #d0d7de;
+}
+.bw .v2 .cuwhen {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: #4e5968;
+}
+
+/* ---------- 화면을 통째로 바꾸는 큰 탭 (2026-12-28 사용자 지적) ----------
+   작은 토글(.seg)로 뒀더니 기간 고르개와 생김새가 같아 무엇이 화면을 바꾸는
+   단추인지 알 수 없었다. 밑줄 탭으로 바꿔 자리와 무게를 다르게 준다. */
+.bw .v2 .bigtabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid #e5e8eb;
+}
+.bw .v2 .bigtabs button {
+  padding: 9px 20px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #8b95a1;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  cursor: pointer;
+}
+.bw .v2 .bigtabs button:hover {
+  color: #4e5968;
+}
+.bw .v2 .bigtabs button[aria-selected="true"] {
+  color: #1b64da;
+  border-bottom-color: #1b64da;
+}
+
+/* ---------- 판매 통계 '오늘 현황' 띠 (2026-12-28 사용자 지시) ----------
+   쇼핑몰 어드민의 오늘 주문 처리 현황 자리다. 값이 적고 늘 같은 자리라
+   카드가 아니라 한 줄 띠로 둔다. 색·테두리는 기존 .box 와 같게 쓴다. */
+.bw .v2 .tdrow {
+  display: grid;
+  /* 왼쪽은 값이 다섯이라 넓게 둬야 한 줄에 들어간다 */
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.bw .v2 .tdbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 10px 14px;
+}
+.bw .v2 .tdbar > h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.bw .v2 .tdbar > h3 small {
+  font-size: 12px;
+  font-weight: 400;
+  color: #8b95a1;
+}
+.bw .v2 .tdbar dl {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+}
+.bw .v2 .tdbar dl > div {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+.bw .v2 .tdbar dt {
+  font-size: 14px;
+  color: #4e5968;
+}
+.bw .v2 .tdbar dd {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #191f28;
+}
+/* 눈길이 가야 하는 값(처리 안 된 것)만 색을 준다 */
+.bw .v2 .tdbar dd.warn {
+  color: #e03131;
+}
+.bw .v2 .tdbar dd em {
+  font-size: 12px;
+  font-weight: 500;
+  font-style: normal;
+  color: #4e5968;
+}
+@media (max-width: 1100px) {
+  .bw .v2 .tdrow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 상위 품목 이름 칸: 부품 종류 칩과 이름을 한 줄에 (2026-12-28) */
+.bw .v2 .sltable td.slname {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* 지표 카드가 다섯이면 넷으로 끊겨 한 칸이 혼자 남는다. 다섯 칸으로 편다
+   (2026-12-28, .kpis 의 기존 방식과 같게 맞춤) */
+.bw .v2 .slkpi:has(.box:nth-child(5)) {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+@media (max-width: 1100px) {
+  .bw .v2 .slkpi:has(.box:nth-child(5)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---- 추이 그래프 + 일별 구매 달력 한 줄 (2026-12-28 사용자 지시) ----
+   그래프 혼자 가로를 다 쓰면서 빈 칸이 넓었다. 셋을 한 줄에 나란히 두고
+   그래프 높이도 줄인다. Calendar 가 두 칸을 내므로 모두 3칸이 된다. */
+/* 평소엔 그래프 + 달력 두 칸, 날짜를 고르면 그날 목록이 붙어 세 칸이 된다.
+   칸 높이는 서로 맞춘다 (2026-12-28 사용자 지적: 칸끼리 줄이 어긋났다). */
+.bw .v2 .slrow3 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: stretch;
+}
+.bw .v2 .slrow3:has(.sl2cal.on) {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.9fr) minmax(0, 1fr);
+}
+.bw .v2 .slrow3 > section,
+.bw .v2 .sl2cal > section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.bw .v2 .sl2cal {
+  display: contents;
+}
+.bw .v2 .slrow3 .slplot {
+  height: 110px;
+  padding-top: 18px;
+}
+/* 칸이 좁아져 14칸이 넘치던 것을 글자를 줄여 넣는다 */
+.bw .v2 .slrow3 .slx,
+.bw .v2 .slrow3 .slfill em {
+  font-size: 11px;
+}
+.bw .v2 .slrow3 .slfill {
+  width: min(60%, 24px);
+}
+.bw .v2 .slrow3 .slread {
+  font-size: 12px;
+  padding: 4px 10px 6px;
+}
+.bw .v2 .slrow3 .slhead h2 {
+  flex: 0 1 auto;
+}
+@media (max-width: 1180px) {
+  .bw .v2 .slrow3,
+  .bw .v2 .slrow3:has(.sl2cal.on) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 달력 */
+.bw .v2 .slcalnav {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  margin-left: auto;
+}
+.bw .v2 .slcalnav .lnk {
+  font-size: 16px;
+  line-height: 1;
+  padding: 0 4px;
+}
+.bw .v2 .slcal {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  padding: 6px 10px 2px;
+}
+.bw .v2 .slcalhead {
+  text-align: center;
+  font-size: 11px;
+  color: #6e7781;
+  padding-bottom: 2px;
+}
+.bw .v2 .slcalday {
+  position: relative;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: #24292f;
+  padding: 4px 0 8px;
+  cursor: pointer;
+}
+.bw .v2 .slcalday:hover {
+  background: #f1f3f6;
+}
+.bw .v2 .slcalday.today {
+  font-weight: 700;
+  border-color: #c9d1dc;
+}
+.bw .v2 .slcalday.on {
+  background: #1b64da;
+  border-color: #1b64da;
+  color: #fff;
+}
+.bw .v2 .slcalday i {
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: #1b64da;
+}
+.bw .v2 .slcalday.on i {
+  background: #fff;
+}
+
+/* 고른 날 하루 구매 목록 */
+.bw .v2 .sldaylist {
+  list-style: none;
+  margin: 0;
+  padding: 0 10px 6px;
+  max-height: 188px;
+  overflow-y: auto;
+}
+.bw .v2 .sldaylist li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid #eceef2;
+}
+.bw .v2 .sldaylist li:last-child {
+  border-bottom: 0;
+}
+.bw .v2 .sldaytop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.bw .v2 .sldaytop b {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bw .v2 .sldaylist li small {
+  font-size: 11px;
+  color: #6e7781;
+}
+.bw .v2 .sldaylist li em {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  align-self: center;
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ---- 항목 끝의 '자세히' 단추 (2026-12-28 사용자 지시: 7.png 꼴) ----
+   누르면 맨 아래 에이전트 칸이 그 항목을 풀어 준다. */
+.bw .v2 .askmore {
+  border: 1px solid #d8dde4;
+  border-radius: 6px;
+  background: #fff;
+  color: #57606a;
+  font-size: 14px;
+  line-height: 1;
+  padding: 2px 7px 3px;
+  cursor: pointer;
+}
+.bw .v2 .askmore:hover {
+  border-color: #1b64da;
+  background: #eef4ff;
+  color: #1b64da;
+}
+.bw .v2 .sltable th.slmorehead,
+.bw .v2 .sltable td.slmore {
+  width: 1%;
+  padding-left: 0;
+  text-align: right;
+}
+/* 제목이 한 줄인 카드와 두 줄인 카드의 값 위치를 맞춘다 (2026-12-28 지적) */
+.bw .v2 .slkpi .box h3 {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 2.6em;
+}
+.bw .v2 .slkpi .box h3 .askmore {
+  flex: 0 0 auto;
+}
+
+/* ---- 판매 에이전트: 화면 아래 얇은 띠, 누르면 펼쳐짐 (2026-12-28 사용자 지시) ----
+   평소에는 한 줄만 차지하고, 물을 때만 자리를 쓴다. */
+.bw .slchatwrap {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  margin-top: 8px;
+}
+/* sticky 는 부모의 안쪽 끝까지만 내려간다. 본문 칸의 아래 여백(admin.css 의
+   padding-bottom:120px)이 있으면 띠가 그만큼 떠 있으므로, 이 띠가 있는
+   화면에서만 여백을 줄인다. 띠 자체가 아래 여백 몫을 한다 (2026-12-28). */
+.bw .adm-content:has(.slchatwrap) {
+  padding-bottom: 10px !important;
+}
+.bw .v2 .cuchat.slchat {
+  margin: 0;
+  padding: 0;
+  box-shadow: 0 -2px 10px rgba(16, 22, 36, 0.12);
+}
+.bw .v2 .slchatbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  border-radius: inherit;
+  background: #f7f9fc;
+  padding: 7px 12px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.bw .v2 .slchat.on .slchatbar {
+  border-bottom: 1px solid #e3e7ee;
+  border-radius: 8px 8px 0 0;
+}
+.bw .v2 .slchatbar > b {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.bw .v2 .slchatpeek {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  color: #6e7781;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bw .v2 .slchatbar > em {
+  flex: 0 0 auto;
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1b64da;
+}
+.bw .v2 .slchattopic {
+  margin: 0;
+  padding: 6px 12px 0;
+  font-size: 12px;
+  color: #4e5968;
+}
+.bw .v2 .slchat .cuchatlog {
+  max-height: 34vh;
+}
+.bw .v2 .slchat .cuhints,
+.bw .v2 .slchat .cunote {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+/* 판매 분석 기간 설명 줄 (2026-12-28) */
+.bw .v2 .mkspan {
+  margin: 0 0 6px;
+}
+
+/* ---- 판매 분석: 지금 손 쓸 일 · 품목군별 판매/재고 (2026-12-28 사용자 지시) ---- */
+.bw .v2 .mkadvlist {
+  list-style: none;
+  margin: 0;
+  padding: 2px 10px 8px;
+  display: grid;
+  gap: 2px;
+}
+.bw .v2 .mkadvlist li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 8px;
+  align-items: center;
+  padding: 7px 8px;
+  border-radius: 6px;
+  border-left: 3px solid #c9d1dc;
+  background: #fafbfd;
+}
+.bw .v2 .mkadvlist li.danger {
+  border-left-color: #d64545;
+  background: #fff6f6;
+}
+.bw .v2 .mkadvlist li.warn {
+  border-left-color: #e08c1a;
+  background: #fffaf2;
+}
+.bw .v2 .mkadvlist li.info {
+  border-left-color: #1b64da;
+  background: #f6f9ff;
+}
+.bw .v2 .mkadvhead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.bw .v2 .mkadvhead b {
+  font-size: 13px;
+  font-weight: 600;
+}
+.bw .v2 .mkadvlist li small {
+  grid-column: 1;
+  font-size: 12px;
+  color: #57606a;
+  padding-top: 2px;
+}
+.bw .v2 .mkadvlist li .askmore {
+  grid-row: 1 / 3;
+  grid-column: 2;
+}
+
+/* 판매와 재고 자산을 막대로 나란히 */
+.bw .v2 .sltable.mkcat td.mkbarcell {
+  position: relative;
+  min-width: 120px;
+}
+.bw .v2 .mkbarcell i {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  height: 12px;
+  margin-top: -6px;
+  border-radius: 3px;
+  opacity: 0.3;
+}
+.bw .v2 .mkbarcell i.sell {
+  background: #1d4ed8;
+}
+.bw .v2 .mkbarcell i.hold {
+  background: #e08c1a;
+}
+.bw .v2 .mkbarcell span {
+  position: relative;
+  font-size: 12px;
 }

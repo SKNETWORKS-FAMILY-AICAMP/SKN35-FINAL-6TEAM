@@ -51,7 +51,10 @@ _HUMAN = re.compile(r"상담원|사람|직원|전화|연결|매니저|담당자"
 
 
 def _clean(text: str) -> str:
-    """직원 화면에 보일 문장은 욕설을 가린다(원문은 메시지 기록에만 남김)."""
+    """직원 화면에 보일 문장은 욕설을 가린다(원문은 메시지 기록에만 남김).
+
+    화면 가림 전용이다. 횟수·제재 판단에는 쓰지 않는다(판정은 고객 도메인, 2026-12-14).
+    """
     detection = abuse.detect(text)
     return detection.masked if detection.flagged else text
 

@@ -72,7 +72,7 @@ export function LoginPage({ onLogin }: { onLogin: (staff: Staff) => void }) {
           </div>
         </section>
         <div className="adm-divider">
-          <span>또는 직원 계정으로</span>
+          <span>또는 내 계정으로</span>
         </div>
         <div className="adm-tabs" role="tablist">
           <button
@@ -91,13 +91,14 @@ export function LoginPage({ onLogin }: { onLogin: (staff: Staff) => void }) {
             className={mode === "signup" ? "is-active" : ""}
             onClick={() => setMode("signup")}
           >
-            직원 회원가입
+            회원가입
           </button>
         </div>
         <form onSubmit={submit} className="adm-form">
           <label>
             아이디
             <input
+              name="username"
               value={form.login_id}
               onChange={set("login_id")}
               autoComplete="username"
@@ -109,11 +110,12 @@ export function LoginPage({ onLogin }: { onLogin: (staff: Staff) => void }) {
             비밀번호
             <input
               type="password"
+              name="password"
               value={form.password}
               onChange={set("password")}
-              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              autoComplete={mode === "signup" ? "new-password" : "current-password"}
               required
-              minLength={mode === "login" ? 4 : 8}
+              minLength={mode === "signup" ? 8 : 4}
             />
           </label>
           {mode === "signup" && (
@@ -127,7 +129,7 @@ export function LoginPage({ onLogin }: { onLogin: (staff: Staff) => void }) {
                 <input
                   value={form.invite_code}
                   onChange={set("invite_code")}
-                  placeholder="관리자에게 받은 번호"
+                  placeholder="받은 인증번호"
                   required
                 />
               </label>

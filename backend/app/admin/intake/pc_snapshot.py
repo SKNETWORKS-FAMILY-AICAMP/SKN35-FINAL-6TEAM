@@ -93,7 +93,9 @@ def _sync_sqlite(connection, company_id, plain, storefront):
             source.database = "buildwise_interior"
         cursor = source.cursor()
         cursor.execute(
-            "SELECT account_id, created_at FROM accounts WHERE company_id=%s", (company_id,)
+            # 이름 칸이 없는 팀 accounts 에서는 로그인 아이디를 이름으로 쓴다 (2026-12-24)
+            "SELECT account_id, created_at, login_id FROM accounts WHERE company_id=%s",
+            (company_id,),
         )
         accounts = cursor.fetchall()
         cursor.execute(
@@ -107,17 +109,10 @@ def _sync_sqlite(connection, company_id, plain, storefront):
         )
         messages = cursor.fetchall()
         snapshots = {}
-        for table in () if storefront == "interior" else ("parts", "quotes", "quote_items"):
+        # 구매(견적) 사본은 여기서 만들지 않는다. intake/purchases.py 가 구매 확정에서 가져온다.
+        for table in () if storefront == "interior" else ("parts",):
             columns = TEAM_COLUMNS[table]
-            sql = f"SELECT {', '.join('t.' + c for c in columns)} FROM {table} t"
-            args = ()
-            if table == "quotes":
-                sql += " JOIN accounts a ON a.account_id=t.user_id WHERE a.company_id=%s"
-                args = (company_id,)
-            elif table == "quote_items":
-                sql += " JOIN quotes q ON q.quote_id=t.quote_id JOIN accounts a ON a.account_id=q.user_id WHERE a.company_id=%s"
-                args = (company_id,)
-            cursor.execute(sql, args)
+            cursor.execute(f"SELECT {', '.join('t.' + c for c in columns)} FROM {table} t")
             snapshots[table] = [tuple(plain(v) for v in row) for row in cursor.fetchall()]
     finally:
         source.close()
@@ -128,10 +123,10 @@ def _sync_sqlite(connection, company_id, plain, storefront):
         PRIMARY KEY(company_id, session_id))""")
     counts = {"users": len(accounts), "consultations": len(sessions), "messages": len(messages)}
     with store.transaction(connection):
-        for account_id, created in accounts:
+        for account_id, created, login_id in accounts:
             connection.execute(
-                "INSERT INTO users(user_id,display_name,created_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET created_at=excluded.created_at",
-                (account_id, f"고객 #{account_id}", plain(created)),
+                "INSERT INTO users(user_id,display_name,created_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET display_name=excluded.display_name,created_at=excluded.created_at",
+                (account_id, login_id or f"고객 #{account_id}", plain(created)),
             )
         ids = {}
         for session_id, customer_id, status, requirements, created in sessions:
@@ -157,14 +152,16 @@ def _sync_sqlite(connection, company_id, plain, storefront):
                 "INSERT INTO users(user_id,display_name,created_at) VALUES(?,?,?) ON CONFLICT(user_id) DO NOTHING",
                 (user_id, display_name, plain(created)),
             )
+            # 팀이 매긴 상태(active/quote_confirmed/completed)도 함께 담는다 (2026-12-27)
             connection.execute(
-                "INSERT INTO consultations VALUES(?,?,?,?,?) ON CONFLICT(consultation_id) DO UPDATE SET user_id=excluded.user_id,requirements=excluded.requirements",
+                "INSERT INTO consultations VALUES(?,?,?,?,?,?) ON CONFLICT(consultation_id) DO UPDATE SET user_id=excluded.user_id,requirements=excluded.requirements,team_status=excluded.team_status",
                 (
                     consultation_id,
                     user_id,
                     purpose,
                     plain(requirements) or "{}",
                     plain(created),
+                    plain(status) or "active",
                 ),
             )
             connection.execute(
