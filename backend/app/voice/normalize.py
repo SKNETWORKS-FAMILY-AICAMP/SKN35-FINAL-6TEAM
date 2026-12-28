@@ -179,6 +179,8 @@ class Lexicon:
     near_words: tuple[str, ...] = ()
     # near_words 와 자모 하나 차이지만 실제로 쓰는 다른 말. 바꾸지 않습니다.
     near_keep: frozenset[str] = frozenset()
+    # 상품 이름처럼 들리지만 따로 쓰는 말. 낱말 첫머리에서 맞으면 그 낱말은 바꾸지도 되묻지도 않습니다.
+    keep: re.Pattern[str] | None = None
 
     def all_units(self) -> tuple[tuple[str, str], ...]:
         merged = {spoken: text for spoken, text in COMMON_UNITS}
@@ -278,12 +280,15 @@ def parse_mixed(text: str, start: int) -> tuple[int, int] | None:
     return value, end
 
 
+def _room(value: int) -> int:
+    """앞 수가 비워 둔 자리. 백은 100, 이십은 10, 삼은 0 입니다."""
+    return next((step for step in (1000, 100, 10) if value and value % step == 0), 0)
+
+
 def _continuation(text: str, end: int, value: int) -> tuple[int, int] | None:
     """띄어 받아쓴 나머지 자리("오천 칠십", "4천 90"). 앞 수가 비워 둔 자리보다 작을 때만 잇습니다."""
-    if end >= len(text) or text[end] != " " or value == 0:
-        return None
-    room = next((step for step in (1000, 100, 10) if value % step == 0), 0)
-    if not room:
+    room = _room(value)
+    if not room or text[end : end + 1] != " ":
         return None
     rest = _ARABIC_REST.match(text, end + 1)
     if rest and 0 < int(rest.group()) < room:
@@ -292,6 +297,33 @@ def _continuation(text: str, end: int, value: int) -> tuple[int, int] | None:
     if sino and 0 < sino[0] < room:
         return value + sino[0], sino[1]
     return None
+
+
+_POINT = re.compile(r"\s?점\s?([공영일이삼사오육칠팔구](?:\s?[공영일이삼사오육칠팔구])?)")
+_MAN_DIGITS = re.compile(r"(\d{1,3})만")
+
+
+def _split_man(text: str, end: int, value: int) -> tuple[int, int] | None:
+    """띄어 받아쓴 만 단위("백 이십만", "천 오백만"). (만의 개수, 끝 위치)."""
+    if value >= 10_000 or text[end : end + 1] != " ":
+        return None
+    if digits := _MAN_DIGITS.match(text, end + 1):
+        rest, stop = int(digits.group(1)), digits.end()
+    else:
+        sino = parse_sino(text, end + 1)
+        if not sino or sino[0] % 10_000 or text[sino[1] - 1] != "만":
+            return None
+        rest, stop = sino[0] // 10_000, sino[1]
+    return (value + rest, stop) if 0 < rest < _room(value) else None
+
+
+def _won(text: str, count: int, end: int) -> tuple[str, int]:
+    """만 뒤에 띄어 받아쓴 나머지 금액("이십만 오천 원")까지 숫자로 적습니다. (글, 끝 위치)."""
+    if text[end : end + 1] == " ":
+        rest = parse_sino(text, end + 1)
+        if rest and 0 < rest[0] < 10_000 and re.match(r"\s?원", text[rest[1] :]):
+            return f"{count}만 {rest[0]}", rest[1]
+    return f"{count}만", end
 
 
 def _digit_run(text: str, start: int) -> str:
@@ -371,9 +403,20 @@ def _convert(
         return f"{value}{symbol}", unit_end, "unit", None
     if unit_only:
         return None
-    if source[start:end].endswith("만") and value % 10_000 == 0:
-        return f"{value // 10_000}만", end, "number", None
+    # 소수와 띄어 받아쓴 수는 끝까지 읽습니다. 반만 바꾸면 값이 달라집니다("삼 점 오 미터", "팔백 오십 와트").
+    point = _POINT.match(source, end)
+    if point and (unit := scan.unit_at(source, point.end())):
+        decimals = "".join(str(DIGIT_WORDS[c]) for c in point.group(1) if c != " ")
+        return f"{value}.{decimals}{unit[0]}", unit[1], "unit", None
     joined = _continuation(source, end, value)
+    if joined and (unit := scan.unit_at(source, joined[1])):
+        return f"{joined[0]}{unit[0]}", unit[1], "unit", None
+    man = _split_man(source, end, value)
+    if source[start:end].endswith("만") and value % 10_000 == 0:
+        man = value // 10_000, end
+    if man:
+        text, stop = _won(source, *man)
+        return text, stop, "number", None
     for candidate, candidate_end in ([joined] if joined else []) + [(value, end)]:
         known = candidate in lexicon.model_numbers and candidate >= 1000 and candidate % 1000 != 0
         if (
@@ -448,6 +491,13 @@ def normalize(text: str, lexicon: Lexicon) -> Normalized:
         if not boundary:
             out.append(ch)
             i += 1
+            continue
+
+        # 0) 상품 이름처럼 들리는 다른 말은 그대로 둡니다.
+        kept = lexicon.keep.match(source, i) if lexicon.keep else None
+        if kept:
+            out.append(kept.group())
+            i, boundary, context = kept.end(), False, None
             continue
 
         # 1) 별칭
@@ -678,9 +728,12 @@ def _fix_near_words(text: str, lexicon: Lexicon) -> tuple[str, list[Edit]]:
 def _fuzzy_hits(text: str, scan: _Scanner) -> list[FuzzyHit]:
     if not scan.fuzzy_targets:
         return []
+    keep = scan.lexicon.keep
     hits: list[FuzzyHit] = []
     targets = [(a, jamo(a.spoken.replace(" ", ""))) for a in scan.fuzzy_targets]
     for match in re.finditer(r"[가-힣]{2,}", text):
+        if keep and keep.match(text, match.start()):
+            continue
         word = _strip_particle(match.group())
         shape = jamo(word)
         best = None

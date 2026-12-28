@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import {
-  consultationApi,
+  guardConsultation,
   customerChannel,
   customerOwner,
   getCustomerSession,
@@ -261,15 +261,11 @@ function Shell() {
   // 음성 명령이나 이미 열린 결제 창에서도 확인 중인 계정으로 요청을 보내지 않는다.
   useLayoutEffect(() => {
     if (!customerEntry) return;
-    const block = {
-      onRequest() {
-        if (sessionCheck.current || verification) {
-          throw new Error("로그인 상태를 확인한 후 다시 시도해 주세요.");
-        }
-      },
-    };
-    consultationApi.use(block);
-    return () => consultationApi.eject(block);
+    return guardConsultation(() => {
+      if (sessionCheck.current || verification) {
+        throw new Error("로그인 상태를 확인한 후 다시 시도해 주세요.");
+      }
+    });
   }, [customerEntry, verification]);
 
   const checkCustomer = useCallback(

@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import { sineWav } from "./sineWav";
 
 /**
  * 음성 엔진 실험 화면(개발 서버 전용 ?voice-lab)에서 가짜 받아쓰기·읽기·감지기로 흐름을 확인합니다.
@@ -11,6 +12,8 @@ test.use({ launchOptions: { args: ["--mute-audio"] } });
 
 /** 긴 실험 답(4문장)은 말하기용 다듬기로 앞 두 문장과 화면 안내 한 문장만 읽습니다. */
 const LONG_SENTENCES = 3;
+/** 서버 음성은 첫 문장 뒤를 이어서 한 번에 만듭니다. 위 세 문장이 두 덩어리가 됩니다. */
+const LONG_PIECES = 2;
 const MORE_ON_SCREEN = "자세한 내용은 화면에 적어 드렸어요.";
 /** useVoiceConsultation 의 ACKS 와 같은 문장들. */
 const ACK_PATTERN = /^(네, 잠시만요|네, 확인할게요|네, 알겠어요|좋아요, 잠시만요)\.$/;
@@ -889,30 +892,6 @@ const ACK_TEXTS = new Set([
   "천만에요. 더 궁금한 게 있으면 말씀해 주세요.",
 ]);
 
-/** 24kHz 모노 16비트 사인파 WAV. */
-function sineWav(seconds: number): Buffer {
-  const rate = 24_000;
-  const frames = Math.round(rate * seconds);
-  const data = Buffer.alloc(frames * 2);
-  for (let index = 0; index < frames; index++) {
-    data.writeInt16LE(Math.round(Math.sin((index / rate) * 2 * Math.PI * 440) * 3000), index * 2);
-  }
-  const header = Buffer.alloc(44);
-  header.write("RIFF", 0);
-  header.writeUInt32LE(36 + data.length, 4);
-  header.write("WAVEfmt ", 8);
-  header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(1, 20);
-  header.writeUInt16LE(1, 22);
-  header.writeUInt32LE(rate, 24);
-  header.writeUInt32LE(rate * 2, 28);
-  header.writeUInt16LE(2, 32);
-  header.writeUInt16LE(16, 34);
-  header.write("data", 36);
-  header.writeUInt32LE(data.length, 40);
-  return Buffer.concat([header, data]);
-}
-
 interface SpeechServer {
   requests: { text: string; at: number }[];
   content: () => { text: string; at: number }[];
@@ -969,27 +948,29 @@ const readings = (page: Page) =>
     );
   });
 
-test("서버 음성으로 문장 순서대로 읽고, 다음 문장은 미리 받는다", async ({ page }) => {
+test("서버 음성으로 첫 문장을 먼저 읽고, 이어서 만든 나머지는 미리 받는다", async ({ page }) => {
   const server = await fakeSpeechServer(page, { delayMs: 200 });
   await openServerVoice(page, 100);
   await say(page, "그래픽카드 추천해 주세요");
   await expect
     .poll(() => readings(page), { timeout: 10_000 })
     .toMatchObject({
-      server: LONG_SENTENCES,
+      server: LONG_PIECES,
       browser: 0,
     });
   const content = server.content();
-  expect(content.map((item) => item.text)).toHaveLength(LONG_SENTENCES);
+  expect(content.map((item) => item.text)).toHaveLength(LONG_PIECES);
   expect(content[0].text).toContain("실험용 답입니다.");
-  expect(content.at(-1)?.text).toContain(MORE_ON_SCREEN);
-  // 답이 오자마자 첫 두 문장을 같이 요청합니다.
+  expect(content[0].text).not.toContain("그래픽카드 메모리");
+  expect(content[1].text).toContain("그래픽카드 메모리");
+  expect(content[1].text).toContain(MORE_ON_SCREEN);
+  // 답이 오자마자 두 덩어리를 같이 요청합니다.
   expect(content[1].at - content[0].at).toBeLessThan(150);
   await expect(spoken(page)).toHaveCount(0);
   await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 8000 });
 });
 
-test("서버 음성이 실패하면 그 문장은 브라우저 읽기로 넘어간다", async ({ page }) => {
+test("서버 음성이 실패하면 브라우저가 문장마다 읽는다", async ({ page }) => {
   // 즉시 반응은 성공하고 답 문장만 실패하게 해서, 닫힌 회로에서 실제로 넘어가는 경로를 봅니다.
   await fakeSpeechServer(page, { status: 503, acksOk: true });
   await openServerVoice(page, 100);
@@ -999,7 +980,7 @@ test("서버 음성이 실패하면 그 문장은 브라우저 읽기로 넘어�
   const counts = await readings(page);
   expect(counts.server).toBe(0);
   expect(counts.fallback).toBeGreaterThan(0);
-  expect(counts.browser).toBe(LONG_SENTENCES);
+  expect(counts.browser).toBe(LONG_PIECES);
 });
 
 test("서버 실패로 브라우저가 읽는 중에 그만 읽기를 누르면 멈춘다", async ({ page }) => {
@@ -1079,8 +1060,25 @@ test("마이크 없이 글만 보내도 서버 음성으로 읽는다", async ({
   await page.getByTestId("chat-send").click();
   await expect
     .poll(async () => (await readings(page)).server, { timeout: 10_000 })
-    .toBe(LONG_SENTENCES);
+    .toBe(LONG_PIECES);
   await expect(spoken(page)).toHaveCount(0);
+});
+
+test("서버 음성으로 이어 읽은 글의 끝 문장이 다시 들려도 스피커 소리로 보고 보내지 않는다", async ({
+  page,
+}) => {
+  await fakeSpeechServer(page);
+  await openServerVoice(page, 100);
+  await say(page, "그래픽카드 추천해 주세요");
+  await expect
+    .poll(async () => (await readings(page)).server, { timeout: 10_000 })
+    .toBe(LONG_PIECES);
+  await sayWhenHeard(page, MORE_ON_SCREEN);
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+  await expect(page.getByTestId("chat-user")).toHaveCount(1);
+  await say(page, "메모리도 추천해 주세요");
+  await expect(page.getByTestId("chat-user")).toHaveCount(2, { timeout: 3000 });
 });
 
 test("긴 답은 화면에 전부 두고 소리로는 앞부분과 화면 안내만 읽는다", async ({ page }) => {

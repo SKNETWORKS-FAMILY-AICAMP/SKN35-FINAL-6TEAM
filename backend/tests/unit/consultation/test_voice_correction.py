@@ -112,6 +112,15 @@ def test_rate_limit_falls_back_to_the_original():
     assert len(fake.calls) == 20
 
 
+def test_short_requests_still_cost_the_instructions_sent_with_them():
+    fake = FakeCorrector(reply=lambda text: text)
+    service = _service(fake, daily_chars=6_000)
+    assert service.meter.session_bytes == 600
+    for _ in range(5):
+        assert service.correct("s", "가", "").text == "가"
+    assert len(fake.calls) == 3  # 한 글자라도 200자로 셉니다.
+
+
 def test_busy_slots_fall_back_without_waiting_long():
     gate = threading.Event()
     fake = FakeCorrector(reply="고성능", gate=gate)
