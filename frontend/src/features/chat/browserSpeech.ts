@@ -80,6 +80,8 @@ export interface SpeechAdapter {
    */
   finish?(): void;
   speak(text: string, callbacks: SpeakCallbacks, options?: SpeakOptions): () => void;
+  /** 답 문장들을 이 목소리로 읽을 덩어리로 묶습니다. 없으면 문장마다 따로 읽습니다. */
+  group?(sentences: readonly string[]): string[];
   /** 영문 이름을 원문대로 받아 읽는 경로인지(서버 음성). 그러면 숫자만 말로 바꿔 보냅니다. */
   keepsNames?(): boolean;
   /** 고를 한국어 목소리가 기기 안 음성인지. 모르면 null. 원격 음성이면 즉시 반응을 기다리지 않고 바로 읽습니다. */

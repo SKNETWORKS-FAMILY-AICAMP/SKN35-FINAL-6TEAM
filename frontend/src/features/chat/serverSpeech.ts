@@ -9,6 +9,7 @@
  * - started 는 소리를 예약한 시각입니다. 실제 스피커 출력은 장치 지연만큼 늦습니다.
  */
 import type { SpeakCallbacks, SpeakOptions, SpeechAdapter, SpeechStatus } from "./browserSpeech";
+import { splitSentences } from "./sentenceSplitter";
 
 export interface AudioBufferLike {
   duration: number;
@@ -70,6 +71,16 @@ export interface ServerSpeechOptions {
 /** 서버가 받는 가장 긴 읽기 글. 넘으면 그 문장은 브라우저로 읽습니다. */
 export const MAX_SERVER_CHARS = 500;
 export const REQUEST_TIMEOUT_MS = 4000;
+/** 이보다 긴 글은 한 글자에 이만큼씩 더 기다립니다. 2026-12-28 실측으로 50자는 1.7초, 135자는 3.3초 걸렸습니다. */
+const LONG_TEXT_CHARS = 60;
+const MS_PER_LONG_CHAR = 25;
+/**
+ * 이보다 짧은 글은 따로 만들지 않고 이웃 문장에 붙입니다. 같은 글을 여러 번 만들어 보면 짧을수록 목소리 높이가
+ * 흔들립니다(2026-12-28, 18자 문장 네 번에 163~222Hz). 따로 읽으면 그 문장만 다른 사람 목소리처럼 들립니다.
+ */
+export const MIN_PIECE_CHARS = 30;
+/** 이어서 만드는 글의 상한. 숫자를 한글로 풀면 길어지므로 서버가 받는 길이의 절반만 씁니다. */
+export const MAX_PIECE_CHARS = 250;
 /** 재생 중 오디오 시계가 이만큼 안 움직이면 브라우저로 넘깁니다. */
 export const STALL_MS = 600;
 /** 재생 진행을 보는 간격. */
@@ -98,6 +109,26 @@ interface Entry {
   settled: Result | null;
   /** cancelAll·밀어내기로 버린 요청. 늦게 끝나도 회로에 반영하지 않습니다. */
   cancelled: boolean;
+}
+
+/**
+ * 답 문장들을 합성 요청 단위로 묶습니다. 첫 덩어리는 빨리 읽기 시작하려고 짧게 두고, 나머지는 한 번에 만들어
+ * 같은 목소리로 잇습니다. 나머지가 짧으면 앞 덩어리에 붙입니다.
+ */
+export function groupSentences(sentences: readonly string[]): string[] {
+  const pieces: string[] = [];
+  for (const sentence of sentences) {
+    const last = pieces.at(-1);
+    const open = pieces.length > 1 || (last !== undefined && last.length < MIN_PIECE_CHARS);
+    if (last !== undefined && open && last.length + sentence.length < MAX_PIECE_CHARS)
+      pieces[pieces.length - 1] = `${last} ${sentence}`;
+    else pieces.push(sentence);
+  }
+  const tail = pieces.at(-1);
+  const before = pieces.at(-2);
+  if (tail === undefined || before === undefined || tail.length >= MIN_PIECE_CHARS) return pieces;
+  if (before.length + tail.length >= MAX_PIECE_CHARS) return pieces;
+  return [...pieces.slice(0, -2), `${before} ${tail}`];
 }
 
 function audioConstructor(): typeof AudioContext | undefined {
@@ -280,11 +311,12 @@ export function createServerSpeech(options: ServerSpeechOptions): SpeechAdapter 
     })();
     // 받기와 디코딩 전체를 한도에 묶습니다. 디코딩이 끝나지 않아도 결과는 정해집니다.
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const waitMs = timeoutMs + Math.max(0, text.length - LONG_TEXT_CHARS) * MS_PER_LONG_CHAR;
     const deadline = new Promise<Result>((resolve) => {
       timer = setTimeout(() => {
         controller.abort();
         resolve({ ok: false, failure: "provider" });
-      }, timeoutMs);
+      }, waitMs);
     });
     entry.promise = Promise.race([work, deadline]).finally(() => clearTimeout(timer));
     void entry.promise.then((result) => {
@@ -315,12 +347,30 @@ export function createServerSpeech(options: ServerSpeechOptions): SpeechAdapter 
     for (const [text, entry] of entries) if (!entry.keep) drop(text, entry);
   }
 
+  /** 묶은 글도 브라우저로는 문장마다 읽습니다. Chrome 은 긴 발화를 중간에 끊습니다. */
   function speakWithBrowser(text: string, callbacks: SpeakCallbacks, fallbackUsed: boolean) {
-    return fallback.speak(text, {
-      started: () => callbacks.started?.({ path: "browser", fallback: fallbackUsed }),
-      ended: callbacks.ended,
-      failed: callbacks.failed,
-    });
+    const sentences = splitSentences(text);
+    if (!sentences.length) sentences.push(text);
+    let stopped = false;
+    let stop: () => void = () => undefined;
+    const read = (index: number) => {
+      stop = fallback.speak(sentences[index], {
+        started: () => {
+          if (index === 0) callbacks.started?.({ path: "browser", fallback: fallbackUsed });
+        },
+        ended: () => {
+          if (stopped) return;
+          if (index + 1 < sentences.length) read(index + 1);
+          else callbacks.ended();
+        },
+        failed: callbacks.failed,
+      });
+    };
+    read(0);
+    return () => {
+      stopped = true;
+      stop();
+    };
   }
 
   function speak(text: string, callbacks: SpeakCallbacks, speakOptions?: SpeakOptions): () => void {
@@ -506,6 +556,7 @@ export function createServerSpeech(options: ServerSpeechOptions): SpeechAdapter 
       }
     },
     usingServer: () => available(),
+    group: (sentences) => (available() ? groupSentences(sentences) : [...sentences]),
     keepsNames: () => !options.koreanNames && available(),
   };
 }

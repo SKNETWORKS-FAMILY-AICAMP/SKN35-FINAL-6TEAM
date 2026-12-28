@@ -30,7 +30,7 @@ import {
   createServerTranscriber,
   type Transcriber,
 } from "./serverTranscription";
-import { MORE_BEFORE_QUESTION, MORE_ON_SCREEN, shapeForSpeech } from "./speechShaping";
+import { MORE_ON_SCREEN, shapeForSpeech } from "./speechShaping";
 import { SPOKEN_CONFIRM_TEXTS } from "./spokenConfirm";
 import { toSpoken, type ReadingEntry } from "./speechText";
 import {
@@ -176,11 +176,11 @@ export const FIXED_PHRASES = [
 const ECHO_FIXED = new Set<string>([
   ...FIXED_PHRASES,
   MORE_ON_SCREEN,
-  MORE_BEFORE_QUESTION,
   // 말로 한 승인·결제를 다시 묻는 말과 그 뒤 안내. 답 낱말이 없어서, 질문 끝 낱말("결제할까요")이
   // 되돌아와 고객 말로 잡혀 기다리던 확인을 푸는 일이 없게 조각도 거릅니다.
   ...SPOKEN_CONFIRM_TEXTS.flatMap((text) => splitSentences(text).map(speakable)),
 ]);
+const sentencesOf = (text: string) => splitSentences(text).map(speakable).filter(Boolean);
 export const ACK_DELAY_MS = 350;
 /** 끼어든 직후 브라우저가 인식을 끊으면(aborted) 이 안에서 한 번만 다시 켭니다. */
 const RETRY_WINDOW_MS = 2000;
@@ -436,6 +436,14 @@ export function useVoiceConsultation({
     [adapter],
   );
   const browserSpoken = useCallback((text: string) => toSpoken(text, dictionary.current), []);
+  /** 답을 읽을 덩어리로 나눕니다. 브라우저 음성은 문장마다, 서버 음성은 첫 문장 뒤를 이어서 읽습니다. */
+  const readingPieces = useCallback(
+    (text: string) => {
+      const sentences = sentencesOf(text);
+      return adapter.group?.(sentences) ?? sentences;
+    },
+    [adapter],
+  );
 
   const prepareAcks = useCallback(() => {
     for (const phrase of FIXED_PHRASES) adapter.prepare?.(spoken(phrase), { keep: true });
@@ -589,7 +597,7 @@ export function useVoiceConsultation({
       };
       // 상담 서버를 거치지 않은 답(확인 질문, 화면 명령의 결과)을 답처럼 문장마다 읽습니다.
       const answer = (text: string) => {
-        const sentences = splitSentences(text).map(speakable).filter(Boolean);
+        const sentences = readingPieces(text);
         if (current.current.speechEnabled && !current.current.silentReply) {
           for (const sentence of sentences.slice(0, 2)) adapter.prepare?.(spoken(sentence));
         }
@@ -739,7 +747,7 @@ export function useVoiceConsultation({
         send(fixed);
       });
     },
-    [adapter, chat.messages, checker, corrector, dispatch, onSend, spoken, timer],
+    [adapter, chat.messages, checker, corrector, dispatch, onSend, readingPieces, spoken, timer],
   );
 
   useEffect(() => {
@@ -1200,7 +1208,7 @@ export function useVoiceConsultation({
           ? { text: reply.content, truncated: false }
           : shapeForSpeech(reply.content);
         if (shaped.truncated) timer.flag(turn.turnId, "shortened");
-        const sentences = splitSentences(shaped.text).map(speakable).filter(Boolean);
+        const sentences = readingPieces(shaped.text);
         // 즉시 반응을 읽는 중에도 첫 두 문장은 바로 받기 시작합니다.
         if (current.current.speechEnabled && !current.current.silentReply) {
           for (const sentence of sentences.slice(0, 2)) adapter.prepare?.(spoken(sentence));
@@ -1227,6 +1235,7 @@ export function useVoiceConsultation({
     completionRevision,
     dispatch,
     holdRevision,
+    readingPieces,
     shapeSpeech,
     spoken,
     timer,
@@ -1244,14 +1253,14 @@ export function useVoiceConsultation({
     if (!fresh.length) return;
     for (const message of fresh) announced.current.add(`${message.session_id}:${message.id}`);
     if (!canAnnounce(current.current)) return;
-    const sentences = fresh.flatMap((message) =>
-      splitSentences(shapeSpeech ? shapeForSpeech(message.content).text : message.content)
-        .map(speakable)
-        .filter(Boolean),
+    const sentences = readingPieces(
+      fresh
+        .map((message) => (shapeSpeech ? shapeForSpeech(message.content).text : message.content))
+        .join("\n"),
     );
     for (const sentence of sentences.slice(0, 2)) adapter.prepare?.(spoken(sentence));
     dispatch({ type: "announce", sentences });
-  }, [adapter, chat.messages, dispatch, shapeSpeech, spoken]);
+  }, [adapter, chat.messages, dispatch, readingPieces, shapeSpeech, spoken]);
 
   useEffect(() => {
     if (state.phase !== "speaking") return;
@@ -1269,11 +1278,16 @@ export function useVoiceConsultation({
     const note = () => {
       if (noted) return;
       noted = true;
-      spokenLines.current = rememberSpoken(spokenLines.current, {
-        texts: [text, spoken(text)],
-        at: Date.now(),
-        fixed: kind === "ack" || ECHO_FIXED.has(text),
-      });
+      const at = Date.now();
+      const fixed = kind === "ack" || ECHO_FIXED.has(text);
+      // 이어서 읽은 글도 거르기는 문장마다 봅니다. 통째로 견주면 끝 질문만 되돌아온 소리를 고객 말로 봅니다.
+      for (const line of fixed ? [text] : sentencesOf(text)) {
+        spokenLines.current = rememberSpoken(spokenLines.current, {
+          texts: [line, spoken(line)],
+          at,
+          fixed: fixed || ECHO_FIXED.has(line),
+        });
+      }
     };
     stopRecognition.current();
     const stop = adapter.speak(

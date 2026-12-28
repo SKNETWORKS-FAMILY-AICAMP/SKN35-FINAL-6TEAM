@@ -13,8 +13,6 @@ import { endsSentence } from "./sentenceSplitter";
  */
 export const SPOKEN_LIMIT = 100;
 export const MORE_ON_SCREEN = "자세한 내용은 화면에 적어 드렸어요.";
-/** 질문으로 끝날 때는 질문 앞에 둡니다. 고객이 질문을 마지막에 듣고 바로 답하게 합니다. */
-export const MORE_BEFORE_QUESTION = "몇 가지는 화면에 적어 드렸어요.";
 
 export interface ShapedSpeech {
   /** 읽을 글. 문장 나누기(splitSentences) 앞에 넣습니다. */
@@ -80,6 +78,8 @@ export function cleanForSpeech(text: string): string {
       // 숫자 사이 줄표는 범위(5–10만 원)로, 그 밖의 줄표는 쉼표로 읽습니다.
       .replace(/(?<=\d)\s*[—–]\s*(?=\d)/gu, "~")
       .replace(/\s*[—–]\s*/gu, ", ")
+      // 낱말 사이 더하기표("SSD + 저소음 케이스")는 "플러스"가 아니라 쉼표로 읽습니다. "80+ 골드"는 그대로 둡니다.
+      .replace(/\s+\+\s+/gu, ", ")
       // 화살표: "x4 → x2로"는 "x4에서 x2로", 메뉴 경로("Support → Compatibility")는 쉼표로 읽습니다.
       .replace(/\s*(?:→|->|⇒|➔|➜)\s*(?=\S*?(?:으로|로)(?![가-힣]))/gu, "에서 ")
       .replace(/\s*(?:→|->|⇒|➔|➜)\s*/gu, ", ")
@@ -120,7 +120,7 @@ const isQuestion = (sentence: string) => /\?["'”’)]*$/u.test(sentence);
 
 /**
  * 앞에서부터 상한까지 읽습니다. 첫 질문이 나오면 거기서 멈춥니다(되묻기가 여러 개일 때 하나만 묻습니다).
- * 뒤에 남은 글이 있으면 "화면에 적어 드렸어요"를 붙이되, 질문으로 끝나면 질문 앞에 둡니다.
+ * 뒤에 남은 글이 있으면 "화면에 적어 드렸어요"로 맺습니다. 질문으로 끝나면 붙이지 않고 질문으로 맺습니다.
  * 상한에 걸려 잘린 뒤쪽에 질문이 있으면 그 첫 질문은 상한을 넘어도 읽습니다(음성으로 묻는 말을 놓치지 않게).
  */
 export function shapeForSpeech(text: string, limit = SPOKEN_LIMIT): ShapedSpeech {
@@ -138,9 +138,8 @@ export function shapeForSpeech(text: string, limit = SPOKEN_LIMIT): ShapedSpeech
     const last = kept.at(-1);
     const question =
       last && isQuestion(last) ? null : sentences.slice(kept.length).find(isQuestion);
-    if (question) kept.push(MORE_BEFORE_QUESTION, question);
-    else if (last && isQuestion(last)) kept.splice(kept.length - 1, 0, MORE_BEFORE_QUESTION);
-    else kept.push(MORE_ON_SCREEN);
+    if (question) kept.push(question);
+    else if (!last || !isQuestion(last)) kept.push(MORE_ON_SCREEN);
   }
   return { text: kept.join(" "), truncated };
 }

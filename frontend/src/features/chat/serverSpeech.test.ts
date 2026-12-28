@@ -4,9 +4,11 @@ import {
   CIRCUIT_OPEN_MS,
   DUCK_GAIN,
   END_SLACK_MS,
+  MAX_PIECE_CHARS,
   REQUEST_TIMEOUT_MS,
   STALL_MS,
   createServerSpeech,
+  groupSentences,
   type AudioContextLike,
   type AudioSourceLike,
   type GainNodeLike,
@@ -185,6 +187,43 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+// 상담 답과 비슷한 길이의 문장들입니다(50자, 34자, 20자).
+const FIRST =
+  "그래픽카드만 바꿀 때는 먼저 파워 용량이 권장 전력과 맞는지부터 고르는 게 제일 안전해요.";
+const SECOND = "지금 쓰시는 파워는 옆면 스티커에 용량이 와트로 적혀 있어요.";
+const THIRD = "자세한 내용은 화면에 적어 드렸어요.";
+
+describe("groupSentences", () => {
+  it("첫 문장은 바로 읽게 따로 두고, 나머지는 한 번에 이어서 만든다", () => {
+    expect(groupSentences([FIRST, SECOND, THIRD, SECOND])).toEqual([
+      FIRST,
+      `${SECOND} ${THIRD} ${SECOND}`,
+    ]);
+  });
+
+  it("짧은 문장은 따로 만들지 않고 이웃 문장에 붙인다", () => {
+    expect(groupSentences(["네, 맞아요.", FIRST, SECOND])).toEqual([
+      `네, 맞아요. ${FIRST}`,
+      SECOND,
+    ]);
+    expect(groupSentences([FIRST, THIRD])).toEqual([`${FIRST} ${THIRD}`]);
+  });
+
+  it("붙일 이웃이 없으면 그대로 두고, 문장을 버리거나 순서를 바꾸지 않는다", () => {
+    expect(groupSentences([])).toEqual([]);
+    expect(groupSentences([THIRD])).toEqual([THIRD]);
+    const many = Array.from({ length: 12 }, (_, index) => `${index + 1}번. ${SECOND}`);
+    const pieces = groupSentences(many);
+    expect(pieces.join(" ")).toBe(many.join(" "));
+    expect(Math.max(...pieces.map((piece) => piece.length))).toBeLessThanOrEqual(MAX_PIECE_CHARS);
+  });
+
+  it("상한보다 긴 문장도 자르지 않는다", () => {
+    const long = "가".repeat(MAX_PIECE_CHARS + 50);
+    expect(groupSentences([long, THIRD])).toEqual([long, THIRD]);
+  });
 });
 
 describe("createServerSpeech", () => {
@@ -447,6 +486,48 @@ describe("createServerSpeech", () => {
     const off = await setup({ enabled: false });
     off.speech.speak("RTX 오공칠공", events().callbacks, { browserText: "알티엑스 오공칠공" });
     expect(off.browser.spoken.map((item) => item.text)).toEqual(["알티엑스 오공칠공"]);
+  });
+
+  it("이어 붙인 글을 브라우저로 넘기면 문장마다 읽고, 시작과 끝은 한 번씩만 알린다", async () => {
+    const { speech, browser } = await setup({ enabled: false });
+    const { log, callbacks } = events();
+    speech.speak(`${FIRST} ${SECOND}`, callbacks);
+    expect(browser.spoken.map((item) => item.text)).toEqual([FIRST]);
+    browser.spoken[0].callbacks.started?.();
+    browser.spoken[0].callbacks.ended();
+    expect(browser.spoken.map((item) => item.text)).toEqual([FIRST, SECOND]);
+    browser.spoken[1].callbacks.started?.();
+    expect(log).toEqual(["started:browser"]);
+    browser.spoken[1].callbacks.ended();
+    expect(log).toEqual(["started:browser", "ended"]);
+  });
+
+  it("브라우저가 이어 붙인 글을 읽는 중에 멈추면 남은 문장을 읽지 않는다", async () => {
+    const { speech, browser } = await setup({ enabled: false });
+    const { log, callbacks } = events();
+    const stop = speech.speak(`${FIRST} ${SECOND}`, callbacks);
+    browser.spoken[0].callbacks.started?.();
+    stop();
+    expect(browser.spoken[0].stopped).toBe(true);
+    // 멈춘 뒤에도 브라우저는 끝났다고 알려 올 수 있습니다.
+    browser.spoken[0].callbacks.ended();
+    expect(browser.spoken).toHaveLength(1);
+    expect(log).toEqual(["started:browser"]);
+  });
+
+  it("긴 글은 만드는 데 더 걸리므로 그만큼 더 기다린다", async () => {
+    const { speech, browser, advance } = await setup();
+    speech.speak("가".repeat(160), events().callbacks);
+    await advance(REQUEST_TIMEOUT_MS + 2000);
+    expect(browser.spoken).toHaveLength(0);
+    await advance(1000);
+    expect(browser.spoken).toHaveLength(1);
+  });
+
+  it("서버 음성은 문장을 묶어 읽고, 꺼져 있으면 문장마다 읽는다", async () => {
+    const sentences = [FIRST, SECOND, THIRD];
+    expect((await setup()).speech.group?.(sentences)).toEqual([FIRST, `${SECOND} ${THIRD}`]);
+    expect((await setup({ enabled: false })).speech.group?.(sentences)).toEqual(sentences);
   });
 
   it("놓은 뒤 늦게 도착한 미리 받기는 오디오 장치를 다시 열지 않는다", async () => {
