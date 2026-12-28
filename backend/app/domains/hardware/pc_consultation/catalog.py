@@ -7,7 +7,7 @@ from app.domains.hardware.assembly import AssemblyCheck, AssemblyPart, validate_
 from app.domains.hardware.power_planning import rated_watts
 from app.domains.hardware.reviewed_fit import add_reviewed_fit
 
-from .reviewed_documents import cooling_evidence, default_memory_evidence
+from .reviewed_documents import cooling_evidence, default_memory_evidence, integrated_display
 
 LABELS = {
     "cpu": "CPU",
@@ -45,7 +45,7 @@ def _catalog_capacity(selected):
     rating = rated_watts(selected["psu"]["specs"].get("wattage_w"))
     if rating is None:
         return AssemblyCheck("PSU_CAPACITY", "UNKNOWN", "파워 정격 출력 미확인")
-    minimum = rated_watts(selected["gpu"]["specs"].get("recommended_psu_w"))
+    minimum = rated_watts(selected.get("gpu", {}).get("specs", {}).get("recommended_psu_w"))
     required = max(ceil(total), minimum or 0)
     reason = f"DB 기준 부품 합계 {total:g}W / 파워 정격 {rating:g}W"
     if minimum:
@@ -137,7 +137,7 @@ def cooler_checks(cpu, cooler):
 
 
 def validate_selection(
-    selection: dict[str, int], parts, compatibility=(), *, default_memory=False
+    selection: dict[str, int], parts, compatibility=(), *, default_memory=False, integrated=False
 ) -> list[dict]:
     """Evaluate the complete or partial configuration. Each selected ID is one SKU or kit."""
     indexed = parts if isinstance(parts, dict) else {part["id"]: part for part in parts}
@@ -147,6 +147,9 @@ def validate_selection(
         if category not in CATEGORY_ORDER or not row or row["category"] != category:
             raise ValueError("부품 ID와 분류가 해당 기업의 카탈로그와 일치하지 않습니다.")
         selected[category] = row
+    display = []
+    if integrated and "gpu" not in selected and {"cpu", "motherboard"} <= selected.keys():
+        display = integrated_display(selected["cpu"], selected["motherboard"])
     assembly = [
         AssemblyPart(
             row["id"], row["name"], role, row["specs"], power_draw_w=row.get("power_draw_w")
@@ -159,7 +162,9 @@ def validate_selection(
     front_radiator = radiator if type(radiator) is int and radiator > 0 else None
     for check in validate_assembly(assembly, compatibility, front_radiator_mm=front_radiator):
         if check.check_type == "PSU_CAPACITY" and all(
-            role in selected for role in CATEGORY_ORDER if role != "case"
+            role in selected
+            for role in CATEGORY_ORDER
+            if role != "case" and not (display and role == "gpu")
         ):
             check = _catalog_capacity(selected)
         sources = []
@@ -342,6 +347,26 @@ def validate_selection(
             compatibility_ids=qvl["compatibility_ids"],
         )
     add_reviewed_fit(selected, checks)
+    if integrated and "gpu" not in selected:
+        for check in checks:
+            if check["check_type"] == "GPU_CLEARANCE" and display:
+                check.update(
+                    result="PASS",
+                    reason="내장 그래픽 구성으로 외장 카드 장착 공간이 필요 없습니다.",
+                    sources=display,
+                )
+            if check["check_type"] == "GPU_BOARD":
+                if display:
+                    check.update(
+                        result="PASS",
+                        reason="CPU 내장 그래픽과 메인보드 HDMI 출력을 확인했습니다.",
+                        sources=display,
+                    )
+                elif {"cpu", "motherboard"} <= selected.keys():
+                    check.update(
+                        result="FAIL",
+                        reason="CPU 내장 그래픽 또는 보드의 영상 출력 근거가 부족합니다.",
+                    )
     selected_ids = set(selection.values())
     for record in compatibility:
         if (

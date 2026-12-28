@@ -125,8 +125,20 @@ test("채팅에서 확인된 조건을 설문에 채우고 고객이 확인한 �
   await dialog.locator("#pc-budget").fill("1600000");
   await dialog.locator(".pc-survey button[type=submit]").click();
   await expect(dialog.locator(".pc-review")).toContainText("1,600,000");
+  let resume!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  await page.route("**/plan", async (route) => {
+    await waiting;
+    await route.fallback();
+  });
   await dialog.locator(".pc-review .pc-primary").click();
+  await expect(dialog.getByRole("status").filter({ hasText: "GPU" })).toBeVisible();
+  await expect(dialog.locator(".pc-review .pc-primary")).toBeDisabled();
+  resume();
   await expect.poll(() => plans.length).toBe(1);
+  await expect(page.getByText(/GPU를 처음 준비/)).toHaveCount(0);
   expect(plans[0]).toMatchObject({ budget: 1_600_000, purposes: ["gaming"] });
 });
 
@@ -140,6 +152,7 @@ test("대화 응답을 기다리는 동안 고객이 작성한 설문을 보존�
   await page.getByTestId("chat-input").fill("새 PC와 기존 부품 교체는 어떻게 달라요?");
   await page.getByTestId("chat-send").click();
   await sent;
+  await expect(page.getByText(/첫 답변은 GPU 준비/)).toBeVisible();
   await page.getByRole("button", { name: /기존 PC 부품 교체/ }).click();
   const dialog = page.getByRole("dialog");
   await dialog.locator("#pc-budget").fill("500000");
@@ -148,6 +161,7 @@ test("대화 응답을 기다리는 동안 고객이 작성한 설문을 보존�
   );
   respond();
   await answered;
+  await expect(page.getByText(/첫 답변은 GPU 준비/)).toHaveCount(0);
   await expect(
     page.getByText("시험용 응답입니다. 조건을 확인해 주세요.", { exact: true }),
   ).toBeAttached();
@@ -186,4 +200,62 @@ test("채팅은 설계 전과 추가 질문 뒤에도 화면에 입력한 설문
   await dialog.locator(".pc-review .pc-primary").click();
   await expect(dialog.getByRole("alert")).toHaveText("가벼운 작업에서도 꺼지나요?");
   await askFromFoldedForm("잘 모르겠어요");
+});
+
+test("오타가 들어간 게임용 요청의 예산과 인텔 조건을 유지하고 설계 만료를 한 번만 복구한다", async ({
+  page,
+}) => {
+  const plans = await enterConsultation(page);
+  const input = page.getByTestId("chat-input");
+  const send = async (text: string) => {
+    await input.fill(text);
+    await input.press("Enter");
+  };
+  const original =
+    "예산은 400만원정도 있는데 고성능게음을 하고 싶어. 컴퓨터 알맞게 추천해줘. 그리고 난 인텔을 쓰고싶어";
+  await send(original);
+  await expect(page.locator(".screen-command-feedback")).toContainText("Intel");
+  await send("새pc조립이야");
+  await expect(page.getByText("지금 조건에 맞는 후보가 없습니다.")).toBeVisible();
+  expect(plans).toEqual([
+    expect.objectContaining({ budget: 4000000, purposes: ["gaming"], problemNote: original }),
+  ]);
+  let requests = 0;
+  await page.route("**/candidates", async (route) => {
+    requests++;
+    if (requests !== 2)
+      return route.fulfill({
+        status: 409,
+        json: { detail: "설문이 바뀌었습니다. 현재 설문으로 상담을 다시 시작해 주세요." },
+      });
+    await route.fallback();
+  });
+  await send("왜 후보를 안보여줘");
+  await expect.poll(() => requests).toBe(2);
+  await expect(page.getByText("지금 조건에 맞는 후보가 없습니다.")).toBeVisible();
+  expect(plans).toHaveLength(2);
+  expect(plans[1]).toEqual(plans[0]);
+  await expect(page.getByText(/후보를 불러오지 못했습니다/)).toHaveCount(0);
+
+  // 재설계 직후에도 같은 오류가 나면 자동 재시도를 멈춘다.
+  await send("후보를 다시 보여줘");
+  await expect(page.getByText(/후보를 불러오지 못했습니다/)).toBeVisible();
+  expect(requests).toBe(4);
+  expect(plans).toHaveLength(3);
+});
+
+test("사무용 설문에서 내장 그래픽을 선택하고 게임을 추가하면 외장 GPU 생략을 해제한다", async ({
+  page,
+}) => {
+  await enterConsultation(page);
+  await page.getByRole("button", { name: /새 PC 구성하기/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("checkbox", { name: /기타/ }).check();
+  const integrated = dialog.getByRole("checkbox", { name: /내장 그래픽만 사용/ });
+  await integrated.check();
+  const gaming = dialog.getByRole("checkbox", { name: /고사양 게임/ });
+  await gaming.check();
+  await expect(integrated).toHaveCount(0);
+  await gaming.uncheck();
+  await expect(integrated).not.toBeChecked();
 });

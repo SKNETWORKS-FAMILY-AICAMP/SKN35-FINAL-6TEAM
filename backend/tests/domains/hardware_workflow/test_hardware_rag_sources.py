@@ -101,6 +101,9 @@ def test_advisor_retrieves_extended_verified_specs_and_blocks_unverified(monkeyp
                 "7-7800x3d",
             )
         }
+        cooling_keys.update(
+            {"NOCTUA:CPU:intel-core-ultra-5-225f", "NOCTUA:CPU:intel-core-ultra-7-265k"}
+        )
         cooling = [p.payload for p in points if p.payload["chunk_key"] in cooling_keys]
         assert {p["chunk_key"] for p in cooling} == cooling_keys
         assert len(cooling) == len(cooling_keys)
