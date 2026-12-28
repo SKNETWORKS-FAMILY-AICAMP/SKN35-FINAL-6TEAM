@@ -45,6 +45,9 @@ router = APIRouter(prefix="/api/pc-consult/sessions/{session_id}")
 _setup = Lock()
 # 카탈로그 색인 미리 읽기는 한 번에 하나만 돌립니다. 상태 조회가 몰려도 스레드가 쌓이지 않게.
 _warming = Lock()
+# 상담 답과 상관없이 세션마다 서버 음성으로 읽을 수 있는 글자(화면 안내, 말로 한 결제의 확인 질문 등).
+# 짧은 안내 서른 개 안팎입니다. 하루 한도(BUILDWISE_TTS_DAILY_CHARS)는 따로 지킵니다.
+SCREEN_SPEECH_CHARS = 1_500
 
 _ERRORS = {
     404: {"description": "상담 세션이 없거나 만료됨"},
@@ -76,7 +79,7 @@ def speech_service(request: Request) -> SpeechService:
         if getattr(state, "speech", None) is None:
             state.speech = SpeechService.from_settings(load_settings())
         if getattr(state, "speech_meter", None) is None:
-            state.speech_meter = SessionMeter()
+            state.speech_meter = SessionMeter(base_chars=SCREEN_SPEECH_CHARS)
     return state.speech
 
 

@@ -74,6 +74,7 @@ def inspect_build(survey, parts, buy, checks):
         ),
         "purpose": purpose(survey),
         "budget_krw": survey["budget"] + existing_value,
+        "categories": [row["category"] for row in parts],
         "locked_parts": {row["id"]: 1 for row in parts},
         "max_retries": 0,
         # A conditional draft still requires the customer's explicit consent at confirmation.

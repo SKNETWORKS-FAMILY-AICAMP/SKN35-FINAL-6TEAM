@@ -52,10 +52,17 @@ def owned(survey):
     return part_ids(result)
 
 
+def build_roles(survey):
+    roles = list(CATEGORY_ORDER)
+    if survey.get("_design", {}).get("integrated"):
+        roles.remove("gpu")
+    return roles
+
+
 def steps(survey):
     money(survey.get("budget"))
     if survey.get("mode") == "new":
-        return list(CATEGORY_ORDER), {}
+        return build_roles(survey), {}
     if survey.get("mode") != "replacement":
         raise InputError("신규 조립 또는 부품 교체를 선택해 주세요.")
     reasons = survey.get("_design", {}).get("reasons", {})

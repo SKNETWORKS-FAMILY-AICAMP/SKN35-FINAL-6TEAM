@@ -48,7 +48,10 @@ regexes = ['''^tokenizer\.json"[ \t]*:[ \t]*"6710678b12670bc442b99edc952c4d996ae
 description = "Public BAAI/bge-m3 tokenizer revision in the generated furniture index metadata"
 condition = "AND"
 regexTarget = "match"
-paths = ['''^(?:\./)?backend/\.cache/qdrant-interior/meta\.json$''']
+paths = [
+    '''^(?:\./)?backend/\.cache/qdrant-interior/meta\.json$''',
+    '''^(?:\./)?var/buildwise-consult-eval/site-fresh/interior-index/meta\.json$''',
+]
 regexes = ['''^tokenizer_revision"[ \t]*:[ \t]*"5617a9f61b028005a4858fdac845db406aefb181"$''']
 
 [[rules.allowlists]]

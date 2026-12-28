@@ -62,7 +62,7 @@ prepare_rag() {
         next_rag_index="$rag_stage/interior"
         (
             cd "$rag_stage/backend"
-            "$python" -m app.domains.interior.consultation index --fetch-model \
+            "$python" -m app.domains.interior.consultation index --fetch-model --expanded \
                 --index-path "$next_rag_index" --model-cache "$rag_models"
             "$python" - "$next_rag_index" "$rag_models" <<'PY'
 import sys

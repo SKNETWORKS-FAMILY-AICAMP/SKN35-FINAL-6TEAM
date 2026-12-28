@@ -64,6 +64,11 @@ export function designRevision(text: string): DesignRevision | null {
   const target = input.match(
     /(인텔|intel|amd|에이엠디)(?:\s*(?:cpu|씨피유))?\s*(?:으?로(?:만)?|걸로)\s*(?:다시\s*)?(?:바꾸고\s*싶(?:어요|어)|바꾸자|(?:바꿔|교체해|변경해|구성해|설계해|짜|해)\s*(?:주세요|줘|줄래요?|주라)|(?:재설계|재견적)해\s*줘)(?=$|[\s.!?,])/i,
   );
+  const preference = input.match(
+    /(인텔|intel|amd|에이엠디)\s*(?:cpu|씨피유)?\s*(?:만|을|를)?\s*(?:쓰고|하고)\s*싶/i,
+  );
+  if (preference && !/gpu|그래픽카드|라데온|아크|[?？]|싶지\s*않/i.test(input))
+    revision.cpuBrand = /인텔|intel/i.test(preference[1]) ? "Intel" : "AMD";
   if (target && !/(?:gpu|그래픽카드)/i.test(input))
     revision.cpuBrand = /인텔|intel/i.test(target[1]) ? "Intel" : "AMD";
   return revision.budget || revision.cpuBrand || revision.resolution ? revision : null;

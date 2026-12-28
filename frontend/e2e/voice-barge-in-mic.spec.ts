@@ -82,6 +82,32 @@ function quiet(seconds: number): Float32Array {
   return out;
 }
 
+/**
+ * 벽 너머 세탁기 같은 낮은 웅웅 소리(40~90Hz). 통이 돌듯 0.8초 주기로 커졌다 작아지고, 1.2초마다 쿵 소리가 납니다.
+ * 소리 크기는 -22dBFS 안팎이라, 대역을 가리지 않고 재면 말소리 문턱(-55dBFS)을 크게 넘습니다.
+ */
+function rumble(seconds: number): Float32Array {
+  const out = quiet(seconds);
+  const tones = [41, 58, 73, 89];
+  const fade = 0.05 * RATE;
+  for (let index = 0; index < out.length; index++) {
+    const time = index / RATE;
+    const swell = 0.55 + 0.45 * Math.sin(2 * Math.PI * 0.8 * time);
+    let hum = 0;
+    tones.forEach((frequency, order) => {
+      hum += Math.sin(2 * Math.PI * frequency * time + order) / tones.length;
+    });
+    const sinceThump = time % 1.2;
+    const thump =
+      sinceThump < 0.25
+        ? Math.sin((Math.PI * sinceThump) / 0.25) ** 2 * Math.sin(2 * Math.PI * 55 * time)
+        : 0;
+    const edge = Math.min(1, index / fade, (out.length - index) / fade);
+    out[index] += (0.25 * swell * hum + 0.3 * thump) * edge;
+  }
+  return out;
+}
+
 function wav(parts: Float32Array[]): Buffer {
   const total = parts.reduce((sum, part) => sum + part.length, 0);
   const data = Buffer.alloc(total * 2);
@@ -146,6 +172,10 @@ const SPEECH_FILE = path.join(tmpdir(), "buildwise-fake-mic-speech.wav");
 const QUIET_FILE = path.join(tmpdir(), "buildwise-fake-mic-quiet.wav");
 writeFileSync(SPEECH_FILE, wav([quiet(QUIET_BEFORE_S), SPEECH, quiet(QUIET_AFTER_S)]));
 writeFileSync(QUIET_FILE, wav([quiet(QUIET_BEFORE_S + SPEECH_S + QUIET_AFTER_S)]));
+/** 세탁기 소리 파일: 조용함 2초, 낮은 웅웅 소리 4초, 조용함 2.5초. 웅웅 소리가 답 읽기와 겹칩니다. */
+const RUMBLE_S = 4;
+const RUMBLE_FILE = path.join(tmpdir(), "buildwise-fake-mic-rumble.wav");
+writeFileSync(RUMBLE_FILE, wav([quiet(QUIET_BEFORE_S), rumble(RUMBLE_S), quiet(QUIET_AFTER_S)]));
 
 /** 소리 파일마다 Chrome 을 따로 띄웁니다(가짜 마이크 파일은 실행 인자라 시험마다 다릅니다). 창 없이, 소리는 끕니다. */
 async function chromeWithMic(
@@ -242,6 +272,33 @@ test("조용한 소리만 넣으면 말소리로 보지 않고 답을 끝까지 
   }
 });
 
+test("세탁기 같은 낮은 웅웅 소리만 넣으면 말소리로 보지 않고 답을 끝까지 읽는다", async ({
+  playwright,
+  channel,
+  baseURL,
+}) => {
+  const browser = await chromeWithMic(playwright.chromium, channel, RUMBLE_FILE);
+  try {
+    const page = await browser.newPage({ baseURL });
+    await openAndAsk(page);
+    await expect(spoken(page)).toHaveCount(1 + LONG_SENTENCES, { timeout: 10_000 });
+    await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 10_000 });
+    // 소리 파일 한 바퀴가 다 지날 때까지 기다린 뒤에도 신호가 없어야 합니다.
+    const { startedAt } = await activity(page);
+    expect(startedAt).not.toBeNull();
+    const loopMs = (QUIET_BEFORE_S + RUMBLE_S + QUIET_AFTER_S) * 1000;
+    const now = await page.evaluate(() => Date.now());
+    await page.waitForTimeout(Math.max(0, (startedAt ?? now) + loopMs + 500 - now));
+    expect((await activity(page)).events).toEqual([]);
+    await expect(page.locator('[data-testid="voice-lab-spoken"] li[data-cancelled]')).toHaveCount(
+      0,
+    );
+    await expect(page.getByText("마이크를 열지 못해")).toHaveCount(0);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("끼어들기 B 는 말소리 0.15초에 읽는 소리를 줄이고 0.4초에 멈춘다", async ({
   playwright,
   channel,
@@ -321,6 +378,126 @@ test("주변 소리 재기는 조용한 소리를 말소리로 잡지 않는다"
     expect(stats).toMatchObject({ starts: 0, speechMs: 0 });
     expect(stats?.medianDb ?? 0).toBeLessThan(-55);
     test.info().annotations.push({ type: "주변 소리", description: JSON.stringify(stats) });
+  } finally {
+    await browser.close();
+  }
+});
+
+/** 마이크만 켜서 듣는 중으로 둡니다. 답을 읽지 않으므로 음성 칸은 계속 듣는 중 모양입니다. */
+async function openListening(page: Page) {
+  await page.goto("/?voice-lab&fake-speech&real-detector");
+  await expect(page.getByRole("heading", { name: "음성 엔진 실험실" })).toBeVisible();
+  await page.waitForFunction(() => window.__voiceLab !== undefined);
+  await page.getByTestId("voice-mic").click();
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+}
+
+interface MeterWindow {
+  __meterLevels?: number[];
+}
+
+/** 기다린 뒤에도 표시판이 소리 크기를 받는 상태인지 봅니다. 중간에 닫혀 0에 머문 것과 가립니다. */
+async function expectStillMetering(page: Page) {
+  await expect(page.locator(".voice-console")).toHaveAttribute("data-meter", "on");
+  await expect(page.getByTestId("voice-core")).toHaveAttribute("data-level", /^[0-4]$/);
+  await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+}
+
+/** 표시판이 실제 소리 크기를 받기 시작한 뒤부터, 막대 단계가 바뀔 때마다 모읍니다. */
+async function watchLevels(page: Page) {
+  await expect(page.getByTestId("voice-core")).toHaveAttribute("data-level", /^[0-4]$/, {
+    timeout: 5_000,
+  });
+  await page.evaluate(() => {
+    const target = document.querySelector('[data-testid="voice-core"]');
+    if (!target) throw new Error("표시판이 없습니다");
+    const seen: number[] = [];
+    const read = () => {
+      const value = target.getAttribute("data-level");
+      if (value !== null) seen.push(Number(value));
+    };
+    read();
+    new MutationObserver(read).observe(target, {
+      attributes: true,
+      attributeFilter: ["data-level"],
+    });
+    (window as MeterWindow).__meterLevels = seen;
+  });
+  return () => page.evaluate(() => [...((window as MeterWindow).__meterLevels ?? [])]);
+}
+
+test("말소리를 넣으면 듣는 중 표시판 막대가 소리만큼 올랐다가 조용해지면 내려온다", async ({
+  playwright,
+  channel,
+  baseURL,
+}) => {
+  const browser = await chromeWithMic(playwright.chromium, channel, SPEECH_FILE);
+  try {
+    const page = await browser.newPage({ baseURL });
+    await openListening(page);
+    await expect(page.locator(".voice-console")).toHaveAttribute("data-listening", "true");
+    // 받아쓴 말이 오기 전에는 기록 맨 아래에도 듣고 있다고 보입니다.
+    await expect(page.getByTestId("voice-listening")).toContainText("듣고 있어요");
+    const levels = await watchLevels(page);
+    // 소리 파일 한 바퀴(약 6초) 안에 말소리 구간이 있습니다.
+    await expect
+      .poll(async () => Math.max(...(await levels())), { timeout: 10_000 })
+      .toBeGreaterThanOrEqual(3);
+    // 말소리 뒤 조용한 구간(2.5초)에서는 0단계로 내려옵니다.
+    await expect.poll(async () => (await levels()).at(-1), { timeout: 5_000 }).toBe(0);
+    // 기록 아래 표시도 같은 소리 크기 단계를 씁니다.
+    await expect(page.getByTestId("voice-listening")).toHaveAttribute("data-level", /^[0-4]$/);
+    test
+      .info()
+      .annotations.push({ type: "막대 단계", description: JSON.stringify(await levels()) });
+  } finally {
+    await browser.close();
+  }
+});
+
+test("조용한 소리만 넣으면 듣는 중 표시판 막대가 0단계에 머문다", async ({
+  playwright,
+  channel,
+  baseURL,
+}) => {
+  const browser = await chromeWithMic(playwright.chromium, channel, QUIET_FILE);
+  try {
+    const page = await browser.newPage({ baseURL });
+    await openListening(page);
+    const levels = await watchLevels(page);
+    await page.waitForTimeout((QUIET_BEFORE_S + SPEECH_S + QUIET_AFTER_S) * 1000 + 500);
+    expect(Math.max(...(await levels()))).toBe(0);
+    await expect(page.getByTestId("voice-listening")).toBeVisible();
+    await expectStillMetering(page);
+    // 답을 읽는 동안에는 재지 않고, 음성 칸도 듣는 중 모양을 끕니다.
+    await page.getByTestId("voice-reply").click();
+    expect(
+      await page.evaluate(() => window.__voiceLab?.say("그래픽카드 추천해 주세요") ?? false),
+    ).toBe(true);
+    await expect(page.getByTestId("voice-status")).toHaveText("말하는 중", { timeout: 15_000 });
+    await expect(page.getByTestId("voice-core")).not.toHaveAttribute("data-level");
+    await expect(page.locator(".voice-console")).not.toHaveAttribute("data-listening");
+    await expect(page.getByTestId("voice-listening")).toHaveCount(0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("세탁기 같은 낮은 웅웅 소리에는 듣는 중 표시판 막대가 거의 움직이지 않는다", async ({
+  playwright,
+  channel,
+  baseURL,
+}) => {
+  const browser = await chromeWithMic(playwright.chromium, channel, RUMBLE_FILE);
+  try {
+    const page = await browser.newPage({ baseURL });
+    await openListening(page);
+    const levels = await watchLevels(page);
+    await page.waitForTimeout((QUIET_BEFORE_S + RUMBLE_S + QUIET_AFTER_S) * 1000 + 500);
+    const seen = await levels();
+    expect(Math.max(...seen)).toBeLessThanOrEqual(1);
+    await expectStillMetering(page);
+    test.info().annotations.push({ type: "막대 단계", description: JSON.stringify(seen) });
   } finally {
     await browser.close();
   }
