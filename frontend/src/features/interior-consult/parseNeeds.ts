@@ -18,8 +18,18 @@ const FURNITURE_SIZE = new RegExp(
   String.raw`(${FURNITURE})\s*(?:크기|치수|사이즈)?\s*[은는이가]?\s*${NUMBER}${TIMES}${NUMBER}${TIMES}${NUMBER}`,
   "gi",
 );
+/** "가로는 3m", "세로 4.5m" 처럼 이름 뒤에 붙는 조사 */
+const LABEL_END = String.raw`\s*[은는이가]?\s*`;
+/**
+ * 방 크기를 말하는 세 꼴. 앞 네 묶음은 "3m x 4.5m", 다음 네 묶음은 "가로 3m 세로 4.5m",
+ * 마지막 네 묶음은 "세로 4.5m 가로 3m" 이다.
+ */
 const SIZE = new RegExp(
-  String.raw`${NUMBER}\s*(?:x|×|\*|곱하기|by)\s*${NUMBER}|가로\s*${NUMBER}[^0-9]{0,8}세로\s*${NUMBER}`,
+  [
+    String.raw`${NUMBER}\s*(?:x|×|\*|곱하기|by)\s*${NUMBER}`,
+    String.raw`가로${LABEL_END}${NUMBER}[^0-9]{0,8}세로${LABEL_END}${NUMBER}`,
+    String.raw`세로${LABEL_END}${NUMBER}[^0-9]{0,8}가로${LABEL_END}${NUMBER}`,
+  ].join("|"),
   "gi",
 );
 const PASSAGE = new RegExp(String.raw`(?:통로|지나다닐|지나갈)[^0-9]{0,10}${NUMBER}`, "i");
@@ -65,13 +75,19 @@ function toMm(value: string, unit: string | undefined) {
   return Math.round(number < 1000 ? number * 10 : number);
 }
 
-/** 네모 하나가 방 크기인가. 방이라고 말했으면 named, 말은 없지만 방 같으면 guess */
-function roomness(before: string, after: string, short: number, long: number) {
+/**
+ * 네모 하나가 방 크기인가. 방이라고 말했으면 named, 말은 없지만 방 같으면 guess.
+ * 가로와 세로를 짚어 말한 큰 크기는 가구 이름이 곁에 없으면 named 로 본다. 이미 잰 방도 바꾼다.
+ */
+function roomness(before: string, after: string, short: number, long: number, labelled: boolean) {
   if (ROOM_BEFORE.test(before) || ROOM_AFTER.test(after)) return "named";
   const wide = short >= WIDER_THAN_FURNITURE;
   if (!wide && FURNITURE_AFTER.test(after)) return null;
   const last = [...before.matchAll(NOUN)].at(-1);
-  if (!last) return long > MATTRESS ? "guess" : null;
+  if (!last) {
+    if (long <= MATTRESS) return null;
+    return labelled && wide && !FURNITURE_AFTER.test(after) ? "named" : "guess";
+  }
   if (!last[1]) return "named";
   // "침대 90x200" 은 가구, "침대 놓을 건데 300x400" 은 방이다.
   const gap = before.length - last.index - last[0].length;
@@ -133,9 +149,16 @@ function readRoom(text: string, known: boolean, previous?: PreviousTurn): Needs[
     return `방 ${w}×${d}cm`;
   });
   for (const match of text.matchAll(SIZE)) {
-    const [first, firstUnit, second, secondUnit] = match[1] ? match.slice(1, 5) : match.slice(5, 9);
-    const width = toMm(first, firstUnit ?? secondUnit);
-    const depth = toMm(second, secondUnit ?? firstUnit);
+    const labelled = !match[1];
+    const [first, firstUnit, second, secondUnit] = match[1]
+      ? match.slice(1, 5)
+      : match[5]
+        ? match.slice(5, 9)
+        : match.slice(9, 13);
+    const a = toMm(first, firstUnit ?? secondUnit);
+    const b = toMm(second, secondUnit ?? firstUnit);
+    // 세로를 먼저 말했으면 첫 수가 세로다.
+    const [width, depth] = labelled && !match[5] ? [b, a] : [a, b];
     const [short, long] = [Math.min(width, depth), Math.max(width, depth)];
     if (short < ROOM_MIN || long > ROOM_MAX) continue;
     const end = match.index + match[0].length;
@@ -144,6 +167,7 @@ function readRoom(text: string, known: boolean, previous?: PreviousTurn): Needs[
       text.slice(end, end + 16),
       short,
       long,
+      labelled,
     );
     // 이미 잰 방은 방이라고 말했을 때만 바꾼다.
     if (found === "named" || (found && !known)) return { width, depth };
