@@ -1164,6 +1164,29 @@
   opacity: 1;
   cursor: default;
 }
+/* 눌러서 돌아갈 수 있는 칩과 아직 못 누르는 칩을 한눈에 가른다 */
+.pc-steps button[data-state="done"] {
+  border-color: var(--accent-200);
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+.pc-steps button[data-state="done"]:hover {
+  border-color: var(--accent-400);
+  background: var(--accent-50);
+  box-shadow: var(--elev-1);
+}
+.pc-steps button[data-state="locked"] {
+  border-style: dashed;
+  background: transparent;
+  cursor: not-allowed;
+}
+.pc-steps-note {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
 .pc-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 295px;

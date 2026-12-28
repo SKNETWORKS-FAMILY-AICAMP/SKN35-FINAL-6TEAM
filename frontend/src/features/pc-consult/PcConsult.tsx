@@ -40,6 +40,7 @@ import {
 } from "../chat/screenCommands";
 import { needsTowerBudget, quoteIntake, replacementIntake, surveyAnswer } from "./quoteIntake";
 import { automaticSelection, verifiedQuote } from "./recommendation";
+import { chipHint, chipMode } from "./stepChips";
 import "./pcConsult.css";
 
 const towerBudgetQuestion =
@@ -735,6 +736,25 @@ export function PcConsult({
   }
   const showSteps =
     state.plan && ["selection", "budget", "quote", "saved", "payment"].includes(state.screen);
+  const chips = (showSteps ? state.plan!.steps : []).map((step, index) => {
+    const selected = Boolean(state.selected[step]);
+    const here = step === category && state.screen === "selection";
+    const disabled =
+      state.quotePending ||
+      (editingDraft
+        ? !selected || state.editingCategory === step
+        : state.screen !== "selection" ||
+          Boolean(state.editingCategory) ||
+          (!selected && index !== state.stepIndex));
+    return {
+      step,
+      selected,
+      here,
+      disabled,
+      stale: state.needsReview.includes(step),
+      mode: chipMode({ here, disabled, selected }),
+    };
+  });
   const showSummary = state.survey && state.plan && ["selection", "budget"].includes(state.screen);
   const selectionSummary = showSummary ? (
     <SummaryPanel
@@ -798,37 +818,41 @@ export function PcConsult({
       >
         {showSteps && (
           <nav className="pc-steps" aria-label="부품 구성 순서">
-            {state.plan!.steps.map((step, index) => {
-              const stale = state.needsReview.includes(step);
-              const selected = Boolean(state.selected[step]);
-              return (
-                <button
-                  type="button"
-                  key={step}
-                  className={`${step === category && state.screen === "selection" ? "pc-current" : ""}${selected ? " pc-selected" : ""}${stale ? " pc-stale" : ""}`}
-                  aria-current={
-                    step === category && state.screen === "selection" ? "step" : undefined
-                  }
-                  disabled={
-                    state.quotePending ||
-                    (editingDraft
-                      ? !selected || state.editingCategory === step
-                      : state.screen !== "selection" ||
-                        Boolean(state.editingCategory) ||
-                        (!selected && index !== state.stepIndex))
-                  }
-                  onClick={() => {
-                    if (editingDraft) void revisit({ category: step, others: [], plain: true });
-                    else dispatch({ type: "VISIT_STEP", index });
-                  }}
-                >
-                  <span>{stale ? "!" : selected ? "✓" : index + 1}</span>
-                  {CATEGORY_LABELS[step]}
-                  {stale && <small>다시 확인 필요</small>}
-                </button>
-              );
-            })}
+            {chips.map(({ step, selected, here, stale, disabled, mode }, index) => (
+              <button
+                type="button"
+                key={step}
+                className={`${here ? "pc-current" : ""}${selected ? " pc-selected" : ""}${stale ? " pc-stale" : ""}`}
+                aria-current={here ? "step" : undefined}
+                data-state={mode}
+                title={chipHint(mode, CATEGORY_LABELS[step], {
+                  screen:
+                    state.screen === "selection"
+                      ? "selection"
+                      : state.screen === "quote"
+                        ? "quote"
+                        : "other",
+                  stale,
+                })}
+                disabled={disabled}
+                onClick={() => {
+                  if (editingDraft) void revisit({ category: step, others: [], plain: true });
+                  else dispatch({ type: "VISIT_STEP", index });
+                }}
+              >
+                <span>{stale ? "!" : selected ? "✓" : index + 1}</span>
+                {CATEGORY_LABELS[step]}
+                {stale && <small>다시 확인 필요</small>}
+              </button>
+            ))}
           </nav>
+        )}
+        {chips.some((chip) => chip.mode === "done") && (
+          <p className="pc-steps-note">
+            {editingDraft
+              ? "고칠 부품을 누르면 그 부품만 다시 고를 수 있어요. 나머지 구성은 그대로 남아요."
+              : "✓ 표시한 부품을 누르면 돌아가서 다시 고를 수 있어요. 처음부터 다시 하지 않아도 되고, 고른 다른 부품은 그대로 남아요."}
+          </p>
         )}
         <div className={showSummary && !renderLayout ? "pc-workspace" : "pc-single"}>
           <div id="pc-main-content" className="pc-content" tabIndex={-1} ref={content}>

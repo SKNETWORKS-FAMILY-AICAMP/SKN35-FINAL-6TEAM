@@ -278,7 +278,7 @@ export function CandidateScreen({
                   <button className="pc-button pc-secondary" onClick={onEditSurvey}>
                     설문 조건 바꾸기
                   </button>
-                  <button className="pc-button pc-ghost" onClick={onBack}>
+                  <button className="pc-button pc-secondary" onClick={onBack}>
                     이전으로
                   </button>
                 </div>
@@ -342,7 +342,7 @@ export function CandidateScreen({
         )
       )}
       <div className="pc-actions pc-bottom-actions">
-        <button className="pc-button pc-ghost" onClick={onBack}>
+        <button className="pc-button pc-secondary" onClick={onBack}>
           ← {editing ? "견적으로 돌아가기" : "이전 단계"}
         </button>
       </div>
