@@ -21,12 +21,18 @@ def test_production_index_fingerprint_tracks_cards_and_model(tmp_path, monkeypat
     supplement.write_text("보조 카드", encoding="utf-8")
     monkeypatch.setattr(retrieval, "DEFAULT_CARDS", cards)
     monkeypatch.setattr(retrieval, "DEFAULT_SUPPLEMENT", supplement)
+    expanded = tmp_path / "expanded.jsonl"
+    expanded.write_text("확장 상담", encoding="utf-8")
+    monkeypatch.setattr(retrieval, "DEFAULT_EXPANDED", expanded)
     original = retrieval.index_fingerprint()
     assert retrieval.index_fingerprint() == original
 
     supplement.write_text("변경한 보조 카드", encoding="utf-8")
     updated = retrieval.index_fingerprint()
     assert updated != original
+    expanded.write_text("변경된 확장 상담", encoding="utf-8")
+    assert retrieval.index_fingerprint() != updated
+    updated = retrieval.index_fingerprint()
     schema = retrieval.bge.model_schema()
     monkeypatch.setattr(
         retrieval.bge, "model_schema", lambda *_: {**schema, "checkpoint_sha256": "updated"}

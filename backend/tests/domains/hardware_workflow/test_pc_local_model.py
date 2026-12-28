@@ -25,6 +25,55 @@ from app.main import create_app
 RUN = "v4/test-run"
 
 
+def test_guide_requires_an_unambiguous_verified_source():
+    guide = next(
+        d for d in advisor._guides().values() if d["metadata"].get("runtime") == "DirectML"
+    )
+    source = dict(chunk_key=guide["chunk_key"], text=guide["chunk_text"], url=guide["source_url"])
+    q = "DirectML 공식 문서에서 요구하는 그래픽 API 버전이 뭔가요?"
+    assert advisor._focused_guide(q, [source])
+    assert not advisor._focused_guide(q, [source, source])
+    assert not advisor._focused_guide(q, [source | {"text": "다른 문장"}])
+    assert not advisor._focused_guide(q, [source | {"url": "https://example.com/"}])
+    assert not advisor._focused_guide("GPU 두 개의 버전 비교", [source])
+    assert not advisor._focused_guide("DirectML 카드 가격과 버전 알려줘", [source])
+    assert not advisor._guide_score(q, guide | {"verification_status": "unverified"})
+    assert not advisor._guide_score(
+        q, guide | {"metadata": {"runtime": "DirectML", "model": "XYZ9000"}}
+    )
+
+
+def test_guide_restores_omitted_version_without_external_lookup(monkeypatch):
+    guide = next(
+        d for d in advisor._guides().values() if d["metadata"].get("runtime") == "DirectML"
+    )
+    source = dict(
+        chunk_key=guide["chunk_key"],
+        text=guide["chunk_text"],
+        url=guide["source_url"],
+        title=guide["source_title"],
+        origin="배포 문단",
+    )
+    monkeypatch.setattr(advisor, "_retrieve", lambda *_: ("hybrid", [source]))
+    monkeypatch.setattr(advisor, "provider_key", lambda: None)
+    monkeypatch.setattr(
+        advisor, "request_model", lambda *_: {"id": "resp_test", "model": "example"}
+    )
+
+    def parse(*_):
+        return advisor._Reply(
+            text="공식 자료에서 확인해 보세요.",
+            intent="chat",
+            amount=None,
+            grounding="insufficient",
+            citations=[],
+        ), []
+
+    monkeypatch.setattr(advisor, "_parse_reply", parse)
+    answer = advisor.advise("DirectML 공식 문서의 필수 그래픽 API 버전은?", {"_hint": None}, [])
+    assert "DirectX 12" in answer["text"] and answer["sources"] == [source]
+
+
 def prediction(label, **fields):
     return dict(
         model=RUN, intent=label, ask=fields.get("ask"), query="", plan=dict(intent=label, **fields)
@@ -65,7 +114,7 @@ def test_serverless_routes_pc_and_furniture_and_masks_contacts(serverless):
     assert intent.predict("가상 상담 fixture@example.test", []).intent == "build"
     connection.assert_called_once_with("api.runpod.ai", timeout=270)
     method, path, raw, headers = connection.return_value.request.call_args.args
-    assert method == "POST" and path == "/v2/fixture-endpoint/runsync?wait=260000"
+    assert method == "POST" and path == "/v2/fixture-endpoint/run"
     assert headers["Authorization"] == "Bearer fixture-inference"
     assert b"fixture-inference" not in raw
     request = json.loads(raw)
@@ -91,19 +140,138 @@ def test_serverless_routes_pc_and_furniture_and_masks_contacts(serverless):
 
 
 @pytest.mark.parametrize("target", ["pc", "interior"])
-def test_serverless_late_start_leaves_time_to_report_result(serverless, target):
+def test_serverless_late_start_leaves_time_to_report_result(serverless, target, monkeypatch):
     connection, response = serverless
-    response.read.return_value = json.dumps(
-        {"status": "COMPLETED", "output": {"target": target, "body": "{}"}}
-    ).encode()
+    now = 0
+
+    def advance(seconds):
+        nonlocal now
+        now += seconds
+
+    def result(_limit):
+        status = "IN_QUEUE" if now < 235 else "IN_PROGRESS" if now < 252 else "COMPLETED"
+        job = {"id": "fixture-job", "status": status}
+        if status == "COMPLETED":
+            job["output"] = {"target": target, "body": "{}"}
+        return json.dumps(job).encode()
+
+    monkeypatch.setattr(runpod, "monotonic", lambda: now)
+    monkeypatch.setattr(runpod, "sleep", advance)
+    response.read.side_effect = result
     assert runpod.infer(target, {}, limit=2) == b"{}"
-    connection.return_value.request.assert_called_once()
-    _, path, raw, _ = connection.return_value.request.call_args.args
-    wait = int(path.split("?wait=")[1])
+    submit, *polls = connection.return_value.request.call_args_list
+    method, path, raw, headers = submit.args
+    assert (method, path) == ("POST", "/v2/fixture-endpoint/run")
+    assert polls and 252 <= now < 260
+    for poll in polls:
+        assert poll.args == ("GET", "/v2/fixture-endpoint/status/fixture-job", None, headers)
+    wait = runpod.WAIT_MS
     policy = json.loads(raw)["policy"]
-    # 기존 235초 대기 끝에 시작해 17초간 실행된 경우에도 동기 응답을 받을 수 있어야 한다.
-    assert 235_000 + 17_000 < wait < connection.call_args.kwargs["timeout"] * 1000 < 300_000
+    assert 235_000 + 17_000 < wait == 260_000
+    assert wait < connection.call_args_list[0].kwargs["timeout"] * 1000 < 300_000
     assert policy["ttl"] >= wait + policy["executionTimeout"] + 10_000
+
+
+def test_serverless_first_pc_plan_survives_transient_errors(
+    serverless, monkeypatch, catalog_snapshot
+):
+    connection, response = serverless
+    monkeypatch.setattr(runpod, "sleep", lambda _: None)
+    survey = dict(
+        mode="new",
+        budget=1_500_000,
+        purposes=["other"],
+        resolution="fhd",
+        frameRate="60",
+        workScale="basic",
+        problems=[],
+        problemNote="",
+        owned={},
+    )
+    fixture = designer.generate(designer.Design, "", {"survey": survey})
+    monkeypatch.setattr(designer, "generate", generate)
+    monkeypatch.setattr(service, "_read", lambda **_: catalog_snapshot)
+    connection.return_value.connect.side_effect = [ConnectionRefusedError, None]
+    busy = Mock(status=503)
+    connection.return_value.getresponse.side_effect = [
+        response,
+        TimeoutError("private"),
+        busy,
+        response,
+        response,
+    ]
+    result = {"model": "v5/pc-v5", "text": fixture.model_dump_json()}
+    output = {"target": "pc", "body": json.dumps({"text": json.dumps(result)})}
+    response.read.side_effect = [
+        b'{"id":"fixture-job","status":"IN_QUEUE"}',
+        b'{"id":"fixture-job","status":"IN_PROGRESS"}',
+        json.dumps({"id": "fixture-job", "status": "COMPLETED", "output": output}).encode(),
+    ]
+    client = TestClient(create_app())
+    root = "/api/pc-consult/sessions"
+    session = client.post(root).json()["session_id"]
+    plan = client.post(f"{root}/{session}/plan", json={"survey": survey})
+    assert plan.status_code == 200 and plan.json()["steps"] == list(CATEGORY_ORDER)
+    calls = connection.return_value.request.call_args_list
+    assert [c.args[0] for c in calls] == ["POST", "GET", "GET", "GET", "GET"]
+    assert connection.return_value.close.call_count == 6
+
+
+def test_serverless_stops_after_repeated_status_errors(serverless, monkeypatch, caplog):
+    connection, response = serverless
+    monkeypatch.setattr(runpod, "sleep", lambda _: None)
+    response.read.return_value = b'{"id":"fixture-job","status":"IN_QUEUE"}'
+    connection.return_value.getresponse.side_effect = [response] + [Mock(status=503)] * 4
+    with pytest.raises(llm.ModelError, match="GPU 상담 모델"):
+        runpod.infer("pc", {}, limit=2)
+    calls = connection.return_value.request.call_args_list
+    assert [c.args[0] for c in calls] == ["POST", "GET", "GET", "GET", "GET"]
+    assert "phase=poll http=503" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"id": "../other", "status": "IN_QUEUE"},
+        {"id": "other", "status": "COMPLETED", "output": {"target": "pc", "body": "{}"}},
+        {"id": "fixture-job", "status": "FAILED", "error": "private"},
+        {"id": "fixture-job", "status": "TIMED_OUT"},
+        {"id": "fixture-job", "status": "CANCELLED"},
+    ],
+)
+def test_serverless_rejects_invalid_or_terminal_job(serverless, monkeypatch, caplog, bad):
+    connection, response = serverless
+    monkeypatch.setattr(runpod, "sleep", lambda _: None)
+    queued = b'{"id":"fixture-job","status":"IN_QUEUE"}'
+    invalid_id = bad["id"] == "../other"
+    response.read.side_effect = ([] if invalid_id else [queued]) + [json.dumps(bad).encode()]
+    with pytest.raises(llm.ModelError, match="GPU 상담 모델"):
+        runpod.infer("pc", {"turns": ["private"]}, limit=2)
+    assert [c.args[0] for c in connection.return_value.request.call_args_list] == (
+        ["POST"] if invalid_id else ["POST", "GET"]
+    )
+    assert "elapsed_ms=" in caplog.text and "http=200" in caplog.text
+    assert "private" not in caplog.text and "fixture-inference" not in caplog.text
+
+
+def test_serverless_polling_stops_at_deadline(serverless, monkeypatch, caplog):
+    connection, response = serverless
+    now = 0
+
+    def advance(seconds):
+        nonlocal now
+        assert 0 < seconds <= 2
+        now += seconds
+        assert now <= 260
+
+    monkeypatch.setattr(runpod, "monotonic", lambda: now)
+    monkeypatch.setattr(runpod, "sleep", advance)
+    response.read.return_value = b'{"id":"fixture-job","status":"IN_QUEUE"}'
+    with pytest.raises(llm.ModelError, match="GPU 상담 모델"):
+        runpod.infer("interior", {}, limit=2)
+    assert now == 260
+    assert sum(c.args[0] == "POST" for c in connection.return_value.request.call_args_list) == 1
+    assert "IN_QUEUE" in caplog.text and "TimeoutError" in caplog.text
 
 
 def test_serverless_v12_only_writes_consultation_text(serverless, monkeypatch):
@@ -372,12 +540,17 @@ def test_serverless_rejects_unknown_writer_before_sending(serverless, monkeypatc
 
 
 @pytest.mark.parametrize(
-    "failure", ["timeout", "redirect", "oversize", "wrong", "queued", "failed"]
+    "failure",
+    ["timeout", "disconnect", "unavailable", "redirect", "oversize", "wrong", "queued", "failed"],
 )
-def test_serverless_never_resubmits_an_uncertain_job(serverless, failure):
+def test_serverless_never_resubmits_an_uncertain_job(serverless, failure, caplog):
     connection, response = serverless
     if failure == "timeout":
         connection.return_value.request.side_effect = TimeoutError
+    elif failure == "disconnect":
+        connection.return_value.getresponse.side_effect = ConnectionResetError("private")
+    elif failure == "unavailable":
+        response.status = 503
     elif failure == "redirect":
         response.status = 307
     elif failure == "oversize":
@@ -389,7 +562,8 @@ def test_serverless_never_resubmits_an_uncertain_job(serverless, failure):
         ).encode()
     with pytest.raises(llm.ModelError) as error:
         intent.predict("가상 상담", [])
-    assert "private" not in str(error.value)
+    assert "private" not in str(error.value) and "private" not in caplog.text
+    assert "phase=submit" in caplog.text or "phase=output" in caplog.text
     connection.return_value.request.assert_called_once()
     connection.return_value.close.assert_called_once()
 

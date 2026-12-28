@@ -236,19 +236,58 @@ def plan(survey):
     flow.money(survey.get("budget"))
     owned = flow.owned(survey)
     rows = _resolve(_read(part_ids=owned.values()), owned) if owned else {}
-    design = designer.design(survey, rows)
+    brand, integrated, note = conditions.build_options(survey)
+    if integrated and (set(survey["purposes"]) != {"other"} or _gpu_limit(survey)):
+        raise InputError(
+            "내장 그래픽만 사용하려면 사무용만 선택하고 외장 GPU 예산을 해제해 주세요."
+        )
+    inputs = {**survey, "problemNote": note}
+    design = designer.design(inputs, rows)
+    if "_conditions" in inputs:
+        survey["_conditions"] = inputs["_conditions"]
+    if design.get("survey_note") == note:
+        design["survey_note"] = survey.get("problemNote", "").strip()
+    if brand:
+        design["cpu_brand"] = brand
+    if integrated:
+        design["integrated"] = True
+        design["default_memory"] = not _memory_request(survey)
+        design["reasons"].pop("gpu")
+        design["weights"].pop("gpu")
+        design["minimum_specs"].pop("gpu", None)
+        design["required_gpu_chipset"] = None
+        design["reasons"]["cpu"] = "내장 그래픽 및 메인보드 영상 출력 확인"
     planned = design
     if (
         not design.get("required_gpu_chipset")
         and not _memory_request(survey)
         and (minima := designer.catalog_minima({**survey, "_design": design}))
     ):
+        if integrated:
+            minima.pop("gpu", None)
         planned = {**design, "standard": True, "minimum_specs": minima, "requires_ssd": True}
     market = _read(include_market=True, survey={**survey, "_design": planned})
     if market.platforms is not None:
         design = planned
         # Later candidate and quote requests do not carry the initial chat history.
         design["default_memory"] = not _memory_request(survey)
+    if brand or integrated:
+        parts = {p["id"]: p for p in market.parts}
+        if market.platforms is not None:
+            paths = [
+                path
+                for path in market.platforms
+                if (not brand or parts[path["cpu"]]["brand"] == brand)
+                and (
+                    not integrated
+                    or reviewed_documents.integrated_display(
+                        parts[path["cpu"]], parts[path["motherboard"]]
+                    )
+                )
+            ]
+            market = replace(market, platforms=paths)
+        if integrated:
+            market = replace(market, parts=[p for p in market.parts if p["category"] != "gpu"])
     if excluded := survey.get("_conditions", {}).get("exclude"):
         market = replace(
             market, parts=[row for row in market.parts if not conditions.matches(row, excluded)]
@@ -280,6 +319,14 @@ def plan(survey):
             market.platforms = [p for p in market.platforms if p["cpu"] in supported]
         paths = list(_platform_budgets(market, config))
         if not paths:
+            if integrated:
+                raise InputError(
+                    f"{brand or ''} 내장 그래픽과 영상 출력 단자, 호환 부품 재고를 모두 확인한 조합이 없습니다. CPU 조건 또는 외장 그래픽 사용 여부를 확인해 주세요."
+                )
+            if brand:
+                raise InputError(
+                    f"{brand} CPU 조건에 맞는 조합이 없습니다. 메인보드·RAM의 재고와 호환 근거, 냉각 조건을 함께 확인해야 합니다. 다른 브랜드로 변경하지 않았습니다."
+                )
             raise InputError(
                 "설계 조건과 CPU 지원·RAM QVL·냉각 및 장착 근거를 함께 충족하는 조합이 없습니다. "
                 "CPU와 RAM 조건을 조정하거나 판매점에 호환 자료를 요청해 주세요."
@@ -355,7 +402,11 @@ def _resolve(snapshot, ids):
 def _raw_checks(survey, rows, snapshot):
     ids = {role: row["id"] for role, row in rows.items()}
     return validate_selection(
-        ids, rows.values(), snapshot.compatibility, default_memory=_default_memory(survey)
+        ids,
+        rows.values(),
+        snapshot.compatibility,
+        default_memory=_default_memory(survey),
+        integrated=survey.get("_design", {}).get("integrated", False),
     )
 
 
@@ -485,9 +536,12 @@ def _evaluate(survey, rows, buy, snapshot, *, run_graph, scope=None):
                         "sources": sources,
                     }
                 )
-    if survey["mode"] == "new" and len(rows) < len(CATEGORY_ORDER):
+    required = set(flow.build_roles(survey))
+    if survey["mode"] == "new" and len(rows) < len(required):
         for check in raw:
-            missing = _CHECK_PARTS.get(check["check_type"], set()) - rows.keys()
+            missing = (_CHECK_PARTS.get(check["check_type"], set()) & required) - rows.keys()
+            if "gpu" not in required and check["check_type"] in {"GPU_BOARD", "GPU_CLEARANCE"}:
+                missing = {"cpu", "motherboard"} - rows.keys()
             if missing and check["result"] == "UNKNOWN":
                 check["result"] = "PENDING"
                 check["reason"] = (
@@ -505,7 +559,7 @@ def _evaluate(survey, rows, buy, snapshot, *, run_graph, scope=None):
             }
         )
     result = _result(raw)
-    if run_graph and set(rows) == set(CATEGORY_ORDER):
+    if run_graph and set(rows) == required and ("gpu" in required or result["status"] != "FAIL"):
         # 단순 상담의 첫 요청에서 완성 견적용 LangGraph를 초기화하지 않는다.
         from .complete import inspect_build
 
@@ -704,7 +758,11 @@ def candidates(
         and "case" not in known
         and (
             role == "psu"
-            or (role == "cooler" and {"motherboard", "gpu"} <= known.keys())
+            or (
+                role == "cooler"
+                and "motherboard" in known
+                and ("gpu" in known or "gpu" not in roles)
+            )
             or (role == "gpu" and {"cpu", "motherboard", "ram"} <= known.keys())
         )
     ):
@@ -1107,7 +1165,7 @@ def candidates(
                 {},
             )
         explanation.update(
-            reasons=ranked_reasons[:2],
+            reasons=ranked_reasons[:2] or criteria[:2],
             criteria=[survey["_design"]["reasons"][role]],
             shown=[r["part"]["name"] for r in passed],
             reason=passed[0]["reason"] if passed else "",
@@ -1207,7 +1265,7 @@ def quote(survey, selected, *, validation_stage=nullcontext):
             if check["code"].startswith(("PREFERENCE_", "PERFORMANCE_")):
                 raise InputError(check["message"])
         raise InputError("예산 또는 호환성 검사를 통과하지 못했습니다.")
-    if survey["_design"].get("platforms"):
+    if survey["_design"].get("platforms") or survey["_design"].get("integrated"):
         _require_verified_build(validation)
     items = _purchase_items(survey, rows, buy)
     return {
@@ -1261,13 +1319,28 @@ def _purchase_items(survey, rows, buy):
     ]
 
 
+def _asks_cpu_support(question):
+    return bool(
+        re.search(r"cpu|프로세서", question, re.I)
+        and (
+            re.search(r"보드|소켓", question)
+            or re.search(
+                r"(?:이\s*조합|현재\s*구성|선택한\s*조합).{0,10}(?:CPU|프로세서)\s*지원\s*(?:여부|이?\s*확인)",
+                question,
+                re.I,
+            )
+        )
+    )
+
+
 def _compatibility_answer(question, checks, rows):
     """For a direct status request, report existing checks without a model's verdict."""
     if not re.search(
-        r"호환|지원하|지원되|장착\s*가능|맞나요", question
+        r"호환|지원하|지원되|지원\s*(?:여부|이\s*확인)|장착\s*가능|맞나요|끼워도|꽂을\s*수|동작하",
+        question,
     ) or quote_answers.hypothetical(question):
         return None
-    if re.search(r"cpu|프로세서", question, re.I) and re.search(r"보드|소켓", question):
+    if _asks_cpu_support(question):
         if not {"cpu", "motherboard"} <= rows.keys() or re.search(
             r"\d{3}|바꿔|교체|메모리|램|쿨러|그래픽", question
         ):
@@ -1317,11 +1390,72 @@ def _quote_progress(survey, selected, *, replacement=None):
     return quote_answers.progress(survey["budget"], items, missing)
 
 
+def _selected_answer(question, survey, selected):
+    if quote_answers.current_balance_request(question):
+        return {
+            "text": quote_answers.progress_answer(_quote_progress(survey, selected)),
+            "sources": [],
+        }
+    order = quote_answers.selected_price_order(question, selected)
+    # 장착하려면 교체가 필수인지 묻는 말은 현재 조합 검사로만 처리한다.
+    fit_question = re.sub(
+        r"((?:CPU|프로세서)(?:를|을)?\s*(?:쓰|사용하|장착하)려면\s*(?:메인)?보드)(?:를|는)?\s*"
+        r"(?:바꿔야|교체해야)\s*(?:하나요|해요|하죠|할까요|돼요|되나요)[?？.!]*\s*$",
+        r"\1 호환성",
+        question,
+        flags=re.I,
+    )
+    fit = (
+        {"cpu", "motherboard"} <= selected.keys()
+        and _asks_cpu_support(fit_question)
+        and not re.search(
+            r"후보|추천|변경|바꿔|교체|적용|예산|얼마|추가|선택해|다른|가격|성능|빼고|업그레이드|수정|담아",
+            fit_question,
+        )
+    )
+    if not order and not fit:
+        return None
+    ids, buy = _ids(survey, selected)
+    snap = _read(part_ids=ids.values())
+    rows = _resolve(snap, ids)
+    if fit:
+        return _compatibility_answer(fit_question, _raw_checks(survey, rows, snap), rows)
+    if not {"cpu", "gpu"} <= buy.keys():
+        return None
+    prices = {role: rows[role]["price"] for role in ("cpu", "gpu")}
+    if prices["cpu"] == prices["gpu"]:
+        text = f"CPU와 그래픽카드 가격은 각각 {prices['cpu']:,}원으로 같아요."
+    else:
+        role = (max if order == "high" else min)(prices, key=prices.get)
+        text = f"더 {'비싼' if order == 'high' else '저렴한'} 부품은 {LABELS[role]}({rows[role]['name']})이고, 단가는 {prices[role]:,}원입니다."
+    return {"text": text, "sources": []}
+
+
 def chat(question, survey, selected, history, shortlists=None, *, store_policy=None, previous=None):
     if not isinstance(question, str) or not question.strip():
         raise InputError("상담 질문을 입력해 주세요.")
     prior = previous if previous is not None else (survey or {}).get("_conditions") or {}
     local_reply = intent.v12_enabled()
+    if survey and survey.get("mode") == "new" and store_policy is None:
+        if status := candidate_answers.candidate_status(question, shortlists):
+            return {"text": status, "sources": []}
+        brand = conditions.cpu_brand(question)
+        if (
+            brand
+            and (local_reply or re.search(r"만\s*(?:하고|쓰고)\s*싶", question))
+            and not quote_answers.redesign_budget(question)
+        ):
+            current = survey.get("_design", {}).get("cpu_brand")
+            if brand == current:
+                return {
+                    "text": f"{brand} CPU 조건을 유지하고 있습니다. 후보와 호환성을 다시 확인할게요.",
+                    "sources": [],
+                }
+            return {
+                "text": f"{brand} CPU만 사용하도록 설계를 다시 확인할게요.",
+                "sources": [],
+                "_conditions": {**prior, "cpu_brand": brand},
+            }
     if local_reply and store_policy is None and not advisor.seller_topic(question):
         if answer := official_references.verified_answer(question, ambiguous_slots=True):
             return answer
@@ -1334,6 +1468,23 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
         if calculation and survey and not survey.get("_preview"):
             text = _quote_progress(survey, selected, replacement=calculation)
             return {"text": text, "sources": []}
+        if (
+            survey
+            and not survey.get("_preview")
+            and selected
+            and (answer := _selected_answer(question, survey, selected))
+        ):
+            return answer
+        if (
+            not survey
+            and prior.get("budget_krw")
+            and (amount := quote_answers.changed_total(question))
+        ):
+            return {
+                "text": f"본체 예산을 {amount:,}원으로 변경했어요.",
+                "sources": [],
+                "_conditions": {**prior, "budget_krw": amount},
+            }
     if (
         survey
         and not survey.get("_preview")
@@ -1374,6 +1525,22 @@ def chat(question, survey, selected, history, shortlists=None, *, store_policy=N
             "text": "확인된 정보만으로 답하기 어려워요. 궁금한 제품명과 확인할 항목을 하나씩 알려 주세요.",
             "sources": [],
         }
+    if (
+        survey
+        and store_policy is None
+        and re.search(
+            r"(?:총(?:액|합계|금액|비용)?|견적\s*(?:금액|합계)|합계|소계)\s*(?:은|는|이|가|:)?\s*(?:약\s*)?[\d,]+(?:\.\d+)?\s*(?:만|천)?\s*원",
+            answer.get("text", ""),
+        )
+        and not quote_answers.hypothetical(question)
+    ):
+        # 설계 전에는 구매 항목이 없고, 설계 후에는 선택된 상품 가격만 합산한다.
+        summary = (
+            quote_answers.progress(survey["budget"], [], [])
+            if survey.get("_preview")
+            else _quote_progress(survey, selected)
+        )
+        answer = {"text": quote_answers.progress_answer(summary), "sources": []}
     # 재설계 요청은 아직 새 견적이 아니다. 선택한 제품의 유지 여부는 이후 검증에서 결정된다.
     if (
         revision

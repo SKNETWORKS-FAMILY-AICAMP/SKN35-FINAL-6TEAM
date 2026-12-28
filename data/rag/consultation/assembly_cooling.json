@@ -225,5 +225,35 @@
     "model": "Peerless Assassin 120 SE",
     "publisher": "Thermalright",
     "topic": "공랭 쿨러 방열 용량과 CPU 조합 검증"
+  },
+  {
+    "chunk_key": "NOCTUA:CPU:intel-core-ultra-7-265k",
+    "title": "Noctua Intel Core Ultra 7 265K · 쿨러 장착 및 냉각 성능",
+    "source_url": "https://www.noctua.at/en/compatibility/by-components/cpus/intel-core-ultra-7-265k",
+    "document_hash": "e94d17f0fe0c949c6604efe8de3c6628ea29f981290e8d6256dffe2712cd5900",
+    "hash_basis": "페이지의 CPU 제목과 NH-U12A chromax.black 행의 모델·NSPR·장착 및 성능 아이콘 대체 텍스트 순으로 한 줄씩 (UTF-8 LF, 끝 개행 없음)",
+    "model": "Intel Core Ultra 7 265K",
+    "publisher": "Noctua",
+    "topic": "쿨러 장착 및 냉각 성능",
+    "text": "Intel Core Ultra 7 265K에서 NH-U12A chromax.black은 기본 장착 호환이며 냉각 성능 등급은 oc3다.",
+    "socket": "LGA1851",
+    "compatible_coolers": [
+      "Noctua NH-U12A chromax.black"
+    ]
+  },
+  {
+    "chunk_key": "NOCTUA:CPU:intel-core-ultra-5-225f",
+    "title": "Noctua Intel Core Ultra 5 225F · 쿨러 장착 및 냉각 성능",
+    "source_url": "https://www.noctua.at/en/compatibility/by-components/cpus/intel-core-ultra-5-225f",
+    "document_hash": "aca0dc1d2b8dfd30f3daa03631165c0a251890186750c5a6a47aa97d50883ee2",
+    "hash_basis": "페이지의 CPU 제목과 NH-U12A chromax.black 행의 모델·NSPR·장착 및 성능 아이콘 대체 텍스트 순으로 한 줄씩 (UTF-8 LF, 끝 개행 없음)",
+    "model": "Intel Core Ultra 5 225F",
+    "publisher": "Noctua",
+    "topic": "쿨러 장착 및 냉각 성능",
+    "text": "Intel Core Ultra 5 225F에서 NH-U12A chromax.black은 기본 장착 호환이며 냉각 성능 등급은 oc3다.",
+    "socket": "LGA1851",
+    "compatible_coolers": [
+      "Noctua NH-U12A chromax.black"
+    ]
   }
 ]

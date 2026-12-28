@@ -224,3 +224,18 @@ def test_item_policy_question_is_answered_between_two_quote_turns(shop, run_cli,
     assert set(revised["server"]["catalog"]["items"]) == {"desk"}
     assert combined["server"]["catalog"]["unchecked_constraint"] and "policy" in combined["server"]
     assert len(shop) == 2
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("운송비로 28,900원이 추가되면 예산이 얼마나 남나요?", ("운송비", 28900)),
+        ("설치비 2만 원을 더하면요? 총액은 얼마예요?", ("설치비", 20000)),
+        ("배송비가 45,000원 더 들어요. 합계가 얼마죠?", ("배송비", 45000)),
+        ("배송비가 실제 3만원 맞나요?", None),
+        ("배송비 3만원에 설치비 4만원을 더하면 얼마죠?", None),
+        ("조립비가 2만원 더 들어요? 실제 금액 알려줘", None),
+    ],
+)
+def test_extra_charge_assumptions(text, expected):
+    assert quote_dialogue.cost_hypothesis(text) == expected

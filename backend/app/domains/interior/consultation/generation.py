@@ -60,6 +60,14 @@ def recommendation_intent(question, history, roles):
         intent = llm.generate(RecommendationIntent, instruction, inputs, verbosity="low").intent
     if intent == "price_current_basket":
         return "price"
+    if (
+        intent in {"show_candidates", "select_all_recommended"}
+        and re.search(r"후보|추천해|추천\s*(?:좀|받|목록|부탁)|보여|제안해|어떤\s*상품", question)
+        and not re.search(
+            r"그대로\s*(?:담|적용|확정)|모두\s*골라|전부\s*맡|추천하지|보여주지|취소|말아", question
+        )
+    ):
+        return "preview"
     if read_only:
         return "chat"
     return {"select_all_recommended": "quote", "show_candidates": "preview"}.get(intent, "chat")
