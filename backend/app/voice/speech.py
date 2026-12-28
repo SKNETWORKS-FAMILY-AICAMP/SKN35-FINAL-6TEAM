@@ -11,6 +11,7 @@ import http.client
 import io
 import json
 import os
+import re
 import threading
 import time
 import wave
@@ -206,6 +207,26 @@ def _fetch(request: Request, timeout: float) -> tuple[bytes, str]:
         raise SpeechError(502, "음성 합성 서버에 연결하지 못했습니다.") from None
 
 
+_RIEUL = 8  # 받침 ㄹ
+_TENSE = str.maketrans("게거겁건것", "께꺼껍껀껏")
+# 띄어쓰기를 틀리게 적은 답("할거예요", "드릴 게요")까지 봅니다. "만들거든요", "물건가격"은 예사소리라 넣지 않습니다.
+# "더 길게요"처럼 형용사 뒤는 예사소리인데, "옮길게요"와 글자가 같고 드물어 나누지 않습니다.
+_TENSE_ENDING = re.compile(
+    r"(?<=[가-힣])(?: ?게(?=요)| ?거(?=예요|에요|야(?![가-힣]))| ?겁(?=니[다까])"
+    r"| 거(?=[고라니면지죠]| 같)| 건(?=[데가지])| 것)"
+)
+
+
+def sound_spelling(text: str) -> str:
+    """'-ㄹ' 뒤 말끝을 소리 나는 대로 적습니다("할게요" 는 [할께요]). 적힌 대로 읽으면 또박또박해서 어색합니다."""
+
+    def tense(match: re.Match[str]) -> str:
+        final = (ord(text[match.start() - 1]) - 0xAC00) % 28
+        return match.group().translate(_TENSE) if final == _RIEUL else match.group()
+
+    return _TENSE_ENDING.sub(tense, text)
+
+
 class OpenAIProvider:
     def __init__(self, settings: SpeechSettings):
         if not settings.openai_key:
@@ -215,7 +236,8 @@ class OpenAIProvider:
     def synthesize(self, text: str) -> bytes:
         payload = {
             "model": self.settings.model,
-            "input": text,
+            # 화면 글자, 캐시 열쇠, 글자 한도는 받은 글 그대로 씁니다.
+            "input": sound_spelling(text),
             "voice": self.settings.voice,
             "instructions": self.settings.instructions,
             "response_format": "pcm",
