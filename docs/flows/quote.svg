@@ -1,0 +1,168 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="760" height="480" viewBox="0 0 760 480" lang="ko" aria-labelledby="title desc"
+     style="max-width:100%;height:auto">
+  <title id="title">기존 부품을 살리는 PC 견적</title>
+  <desc id="desc">기존 메모리를 유지하고 메인보드를 교체하는 예시입니다. V5가 재사용 조건을 추출하고 판매점 DB와 제조사 근거를 조회합니다. LangGraph에서 두 부품을 함께 검증하고 견적에는 새 보드만 청구합니다. 원본에서 아래 단계 이름을 선택하면 해당 단계가 강조됩니다.</desc>
+  <defs>
+    <linearGradient id="night" x2=".85" y2="1">
+      <stop stop-color="#132641"/><stop offset="1" stop-color="#091423"/>
+    </linearGradient>
+    <pattern id="dots" width="19" height="19" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r="1" fill="#8badcf" opacity=".15"/>
+    </pattern>
+    <style>
+      /* 12초 동안 네 단계를 3초씩 강조합니다. 직접 단계를 고르면 자동 진행을 멈춥니다. */
+      svg { --ink: #75c4ff; --wash: #16395e; color: var(--ink) }
+      text { font: 500 22px "Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif; fill: #f3f7ff }
+      .heading { font-size: 30px; font-weight: 750 }
+      .strong { font-size: 26px; font-weight: 700 }
+      .sub { font-size: 21px; fill: #c4d5e9 }
+      .handle, .number { font: 600 18px ui-monospace,Consolas,monospace; fill: #a9bed8 }
+      .step { font-size: 22px; font-weight: 650 }
+      .ink, .number { fill: var(--ink) }
+      .panel { fill: #152840; stroke: #38516f; stroke-width: 1.5 }
+      .line, .arrow, .wire, .travel { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round }
+      .wire, .arrow { stroke: #7994b5 }
+      .pulse { fill: var(--wash); stroke: var(--ink); stroke-width: 2; opacity: 0; animation: focus 12s linear infinite }
+      .travel { stroke-width: 4; stroke-dasharray: 14 106; opacity: 0; animation: run 12s ease-in-out infinite }
+      .s2 { animation-delay: -9s }
+      .s3 { animation-delay: -6s }
+      .s4 { animation-delay: -3s }
+      @keyframes focus { 0%,21% { opacity: 1 } 25%,96% { opacity: 0 } 100% { opacity: 1 } }
+      @keyframes run {
+        0%,8% { opacity: 0; stroke-dashoffset: 14 }
+        10%,23% { opacity: 1 }
+        25%,100% { opacity: 0; stroke-dashoffset: -100 }
+      }
+      a { cursor: pointer; text-decoration: none }
+      .tab { fill: #162942; fill-opacity: .65 }
+      a:hover .tab, a:focus .tab { stroke: white; stroke-width: 2.5 }
+      .controls, .play { display: none }
+      svg:hover .controls, svg:focus-within .controls, .pick:target ~ g .controls, #pause:target ~ g .controls { display: inline }
+      svg:hover .handle, svg:focus-within .handle, .pick:target ~ g .handle, #pause:target ~ g .handle { display: none }
+      #pause:target ~ g * { animation-play-state: paused }
+      .pick:target ~ g *, #still:target ~ g * { animation: none !important }
+      #still:target ~ g .controls { display: none }
+      #still:target ~ g .handle { display: inline }
+      #step1:target ~ g .s1, #step2:target ~ g .s2,
+      #step3:target ~ g .s3, #step4:target ~ g .s4 { opacity: 1; stroke-dasharray: none }
+      :target:not(#play) ~ g .play { display: inline }
+      :target:not(#play) ~ g .pause { display: none }
+      .scan { animation: scan 12s ease-in-out infinite; opacity: 0 }
+      @keyframes scan {
+        0%,49%,76%,100% { opacity: 0 }
+        50%,73% { opacity: 1 }
+        49%,50% { transform: translateY(0) }
+        73%,76% { transform: translateY(91px) }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * { animation: none !important }
+        .controls { display: none !important }
+        .handle { display: inline !important }
+      }
+    </style>
+  </defs>
+
+  <rect width="760" height="480" rx="23" fill="url(#night)"/>
+  <rect width="760" height="480" rx="23" fill="url(#dots)"/>
+  <path stroke="#324965" d="M27 74H733M27 390H733"/>
+  <g id="play"/><g id="pause"/><g id="still"/>
+  <g id="step1" class="pick"/><g id="step2" class="pick"/><g id="step3" class="pick"/><g id="step4" class="pick"/>
+  <g>
+    <path class="ink" d="M29 30l15-8 15 8-15 8zM29 36l15 8 15-8v8l-15 8-15-8z"/>
+    <text class="heading" x="74" y="48">기존 부품을 살리는 PC 견적</text>
+    <text class="handle" x="730" y="45" text-anchor="end">@kimgyeongmin5348</text>
+    <g class="controls">
+      <a class="pause" xlink:href="#pause" aria-label="일시 정지">
+        <rect class="tab" x="588" y="14" width="146" height="46" rx="12"/>
+        <path class="line" d="M607 29v16m7-16v16"/>
+        <text class="step" x="629" y="45">일시 정지</text>
+      </a>
+      <a class="play" xlink:href="#play" aria-label="자동 재생">
+        <rect class="tab" x="588" y="14" width="146" height="46" rx="12"/>
+        <path class="ink" d="M606 27l15 10-15 10z"/>
+        <text class="step" x="629" y="45">자동 재생</text>
+      </a>
+    </g>
+  </g>
+
+  <g>
+    <rect class="panel" x="28" y="96" width="208" height="121" rx="16"/>
+    <rect class="pulse s1" x="28" y="96" width="208" height="121" rx="16"/>
+    <text x="132" y="130" text-anchor="middle" class="sub">V5 · 재사용 조건</text>
+    <g class="line" transform="translate(89 144)">
+      <path d="M0 0h86v24H59v-4h-6v4H0z"/>
+      <path d="M8 7h11v7H8zm20 0h11v7H28zm20 0h11v7H48zm20 0h11v7H68z" fill="currentColor"/>
+    </g>
+    <text x="132" y="199" text-anchor="middle" class="strong">기존 메모리</text>
+    <rect class="panel" x="28" y="249" width="208" height="119" rx="16"/>
+    <rect class="pulse s2" x="28" y="249" width="208" height="119" rx="16"/>
+    <text x="132" y="282" text-anchor="middle" class="sub">MySQL + RAG</text>
+    <text x="132" y="318" text-anchor="middle" class="strong">새 메인보드</text>
+    <text x="132" y="349" text-anchor="middle" class="sub">재고 · 지원표</text>
+    <path class="wire" d="M245 157H255Q266 157 266 168V195Q266 206 277 206H290"/>
+    <path class="travel s1" pathLength="100" d="M245 157H255Q266 157 266 168V195Q266 206 277 206H290"/>
+    <path class="arrow" d="m282 198 8 8-8 8"/>
+    <path class="wire" d="M245 309H255Q266 309 266 298V270Q266 259 277 259H290"/>
+    <path class="travel s2" pathLength="100" d="M245 309H255Q266 309 266 298V270Q266 259 277 259H290"/>
+    <path class="arrow" d="m282 251 8 8-8 8"/>
+    <rect class="panel" x="300" y="96" width="209" height="272" rx="16"/>
+    <rect class="pulse s3" x="300" y="96" width="209" height="272" rx="16"/>
+    <text x="404" y="134" text-anchor="middle" class="strong ink">LangGraph</text>
+    <g transform="translate(339 153)">
+      <g class="line">
+        <rect width="131" height="99" rx="9" fill="#0a1b30"/>
+        <rect x="16" y="12" width="51" height="51" rx="6"/>
+        <rect x="26" y="22" width="31" height="31" rx="4" fill="#23527b"/>
+        <path d="M14 78h65m-65 8h65M68 30h10v32h12M2 27h7m-7 22h7M20 2v6m13-6v6m13-6v6M87 13v34m0 29v10h33"/>
+        <rect x="99" y="12" width="8" height="57" rx="2" fill="#5be5cd" stroke="#5be5cd"/>
+        <rect x="114" y="12" width="8" height="57" rx="2"/>
+      </g>
+      <path class="scan" d="M-6 4H138" stroke="#8bfde6" stroke-width="5" stroke-linecap="round"/>
+    </g>
+    <text x="404" y="297" text-anchor="middle" class="strong">호환성 검사</text>
+    <text x="404" y="336" text-anchor="middle" class="sub">두 부품 모두</text>
+    <path class="wire" d="M519 232H568"/>
+    <path class="travel s3" pathLength="100" d="M519 232H568"/>
+    <path class="arrow" d="m560 224 8 8-8 8"/>
+    <rect class="panel" x="578" y="96" width="154" height="272" rx="16"/>
+    <rect class="pulse s4" x="578" y="96" width="154" height="272" rx="16"/>
+    <text x="655" y="136" text-anchor="middle" class="sub">통과 시</text>
+    <g transform="translate(622 158)" class="line">
+      <path d="M0 0H66V82l-11-7-11 7-11-7-11 7-11-7L0 82z" fill="#0f2038"/>
+      <path d="M13 15h40M13 26h26m-26 11h40m-28 15 7 7 12-13"/>
+    </g>
+    <text x="655" y="282" text-anchor="middle" class="sub">견적 합산</text>
+    <text x="655" y="321" text-anchor="middle" class="strong ink">새 보드만</text>
+  </g>
+
+  <g>
+    <a xlink:href="#step1" transform="translate(19 408)" aria-label="1단계 조건 추출 강조">
+      <rect class="tab" width="170" height="52" rx="13"/>
+      <rect class="pulse s1" width="170" height="52" rx="13"/>
+      <text x="13" y="33" class="number">01</text>
+      <text x="46" y="34" class="step">조건 추출</text>
+    </a>
+    <path class="arrow" d="M192 428l6 6-6 6"/>
+    <a xlink:href="#step2" transform="translate(201 408)" aria-label="2단계 근거 검색 강조">
+      <rect class="tab" width="170" height="52" rx="13"/>
+      <rect class="pulse s2" width="170" height="52" rx="13"/>
+      <text x="13" y="33" class="number">02</text>
+      <text x="46" y="34" class="step">근거 검색</text>
+    </a>
+    <path class="arrow" d="M374 428l6 6-6 6"/>
+    <a xlink:href="#step3" transform="translate(383 408)" aria-label="3단계 조립 검증 강조">
+      <rect class="tab" width="170" height="52" rx="13"/>
+      <rect class="pulse s3" width="170" height="52" rx="13"/>
+      <text x="13" y="33" class="number">03</text>
+      <text x="46" y="34" class="step">조립 검증</text>
+    </a>
+    <path class="arrow" d="M556 428l6 6-6 6"/>
+    <a xlink:href="#step4" transform="translate(565 408)" aria-label="4단계 견적 계산 강조">
+      <rect class="tab" width="170" height="52" rx="13"/>
+      <rect class="pulse s4" width="170" height="52" rx="13"/>
+      <text x="13" y="33" class="number">04</text>
+      <text x="46" y="34" class="step">견적 계산</text>
+    </a>
+  </g>
+</svg>
