@@ -638,6 +638,8 @@ def below_minimum(survey, row):
         return "고객이 제외한 상품 조건에 해당합니다."
     role = row["category"]
     design = survey["_design"]
+    if role == "cpu" and (brand := design.get("cpu_brand")) and row.get("brand") != brand:
+        return f"{brand} CPU만 선택할 수 있습니다."
     if (
         role == "gpu"
         and (chipset := design.get("required_gpu_chipset"))

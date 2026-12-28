@@ -21,6 +21,21 @@ def _same_model(name, token):
     return any(_model_key(m[0]) == token for m in _MODEL.finditer(name))
 
 
+def candidate_status(question, shortlists):
+    if not re.search(
+        r"후보(?:를|가|는|들)?\s*(?:왜\s*)?(?:안\s*(?:보|나|떠|뜨)|못\s*보|보여\s*줘|어디)",
+        question,
+    ):
+        return None
+    if not shortlists:
+        return "아직 조회된 후보가 없습니다. 설문 조건을 확인하고 설계를 시작해 주세요."
+    current = shortlists[next(reversed(shortlists))]
+    if not current["shown"]:
+        return "현재 조건에서 표시할 후보가 없습니다. " + " ".join(current["reasons"][:2])
+    names = ", ".join(dict.fromkeys(current["shown"][:3]))
+    return f"현재 후보는 {names}입니다. 이 부품의 한도는 {current['budget']:,}원입니다. 부품 구성 화면에서 선택해 주세요."
+
+
 def shortlist_context(question, snapshots):
     model = _MODEL.search(question)
     token = _model_key(model[0]) if model else ""

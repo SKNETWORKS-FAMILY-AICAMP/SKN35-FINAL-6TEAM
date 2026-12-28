@@ -181,6 +181,32 @@ def default_memory_evidence(selected, support, qvl):
     return reason, [document(row["chunk_key"]) for row in (spd, manual, limit)]
 
 
+@cache
+def _display_documents():
+    return {
+        (r.get("cpu_catalog_id") or r["board_key"], r["model"]): r
+        for r in _documents().values()
+        if r.get("graphics") or r.get("hdmi_4k60")
+    }
+
+
+def integrated_display(cpu, board):
+    """Match both sale items to their reviewed specifications, including the CPU variant."""
+    docs = _display_documents()
+    processor, output = (
+        docs.get((row.get("source_key"), row.get("model_number"))) for row in (cpu, board)
+    )
+    if (
+        not processor
+        or not output
+        or not output.get("hdmi_4k60")
+        or not processor.get("graphics")
+        or cpu["specs"].get("graphics") != processor["graphics"]
+    ):
+        return []
+    return [document(r["chunk_key"]) for r in (processor, output)]
+
+
 def cpu_board_reference(text: str) -> dict | None:
     """Only use the named board's CPU passage, never a chipset or nearby variant."""
     text = re.sub(r"[\s-]+", " ", text.casefold())

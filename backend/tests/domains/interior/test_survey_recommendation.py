@@ -132,3 +132,17 @@ def test_retrieved_fit_and_budget_determine_the_product_in_the_actual_chat(monke
     with patch.dict(refs, {}, clear=True):
         result = answer(400)
         assert result.sources == [] and result.action is None
+
+
+def test_recommendation_does_not_consent_to_apply():
+    generation = interior_consult.generation
+    with (
+        patch.object(generation, "_base_enabled", return_value=True),
+        patch.object(generation, "_base_reply") as model,
+    ):
+        model.return_value.intent = "select_all_recommended"
+        assert (
+            generation.recommendation_intent("추천해 줘. 확정은 나중에 할게", [], ["desk"])
+            == "preview"
+        )
+        assert generation.recommendation_intent("그대로 적용해 줘", [], ["desk"]) == "quote"

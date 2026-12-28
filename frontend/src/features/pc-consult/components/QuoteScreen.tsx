@@ -11,7 +11,7 @@ import {
   type Purchase,
   type SaveReceipt,
 } from "../types";
-import { Modal, ValidationDetails } from "./ui";
+import { Modal, PopupTotal, ValidationDetails } from "./ui";
 import { PartVisual, type ProductVisualMap } from "./PartVisual";
 
 interface Props {
@@ -365,7 +365,7 @@ export function QuoteScreen({
           onClose={() => setConfirming(false)}
         >
           <p>총 {latest.items.length}개 부품을 승인합니다.</p>
-          <strong className="pc-confirm-total">{won(latest.total_amount)}</strong>
+          <PopupTotal amount={latest.total_amount} />
           <p className="pc-footnote">
             {latest.validation.basis === "demo"
               ? "시연 데이터 견적을 승인합니다(DB에 기록 안 됨)."
@@ -575,9 +575,11 @@ export function PaymentScreen({
               ? "구매 내역은 마이페이지에서 확인할 수 있습니다."
               : "모의 결제를 완료했습니다."}
           </p>
-          <button type="button" className="pc-button pc-primary" onClick={onHome}>
-            홈으로 가기
-          </button>
+          <div className="pc-actions">
+            <button type="button" className="pc-button pc-primary" onClick={onHome}>
+              홈으로 가기
+            </button>
+          </div>
         </Modal>
       )}
       <div className="pc-actions pc-bottom-actions">

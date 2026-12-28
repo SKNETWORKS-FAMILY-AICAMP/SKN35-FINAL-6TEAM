@@ -4,11 +4,34 @@ export type QuoteIntake = Pick<Survey, "budget" | "purposes"> &
   Partial<Pick<Survey, "resolution" | "frameRate">>;
 
 const purposes: [Purpose, RegExp][] = [
-  ["gaming", /게임|게이밍|배틀그라운드|배그|발로란트|오버워치|리그\s*오브\s*레전드/],
+  ["gaming", /게임|게이밍|고성능\s*게음|배틀그라운드|배그|발로란트|오버워치|리그\s*오브\s*레전드/],
   ["video", /영상\s*편집|동영상\s*편집|렌더링|프리미어\s*프로/],
   ["image", /사진\s*(?:편집|보정)|이미지\s*편집|그래픽\s*디자인|포토샵/],
   ["other", /사무용?|문서\s*작업|웹\s*서핑|인터넷\s*강의/],
 ];
+
+const integratedRequest =
+  /내장\s*그래픽(?:\s*카드)?(?:만(?:\s*사용)?|으로만|으로\s*(?:사용|구성))|외장\s*(?:그래픽(?:\s*카드)?|GPU)\s*없이/gi;
+
+export function integratedOnly(survey: Survey) {
+  return (
+    survey.mode === "new" &&
+    !!survey.problemNote.match(integratedRequest) &&
+    !/내장\s*그래픽.{0,10}(?:싫|말고|않|하지\s*마|하지\s*말|[?？])/.test(survey.problemNote)
+  );
+}
+
+export function officeOnly(survey: Survey) {
+  return survey.mode === "new" && survey.purposes.length === 1 && survey.purposes[0] === "other";
+}
+
+export function withIntegrated(survey: Survey, enabled: boolean) {
+  const note = survey.problemNote.replace(integratedRequest, "").trim();
+  return {
+    ...survey,
+    problemNote: [note, enabled ? "내장 그래픽만 사용" : ""].filter(Boolean).join("\n"),
+  };
+}
 
 const symptoms = /[렉랙]|끊[기겨김]|버벅|느려|느린|느려졌|부족|과열|발열|꺼져/;
 const component = /gpu|cpu|그래픽\s*카드|글카|메인보드|모니터|램|메모리|ssd|쿨러|케이스|파워|부품/i;
@@ -128,6 +151,8 @@ export function quoteIntake(message: string): QuoteIntake | null {
     /조립|견적|부품(?:을|들)?\s*(?:추천|골라|구성)|새\s*(?:컴|pc|피[씨시]|본체)|(?:pc|피[씨시]|컴퓨터|본체)(?:를|을|가)?\s*(?:하나\s*)?(?:새로|맞|짜|구성|설계|사고|사려|살|사야|필요)/.test(
       text,
     );
+  // 조립인지 교체인지 불분명한 브랜드 요청은 유형을 확인할 때까지 보존한다.
+  if (!build && /인텔|intel|amd|에이엠디/i.test(text)) return null;
   const use = fields.purposes.length > 0;
   if (
     (build && (desktop || use || /조립|^견적\s*(?:짜|내)/.test(text))) ||
@@ -194,6 +219,8 @@ export function surveyAnswer(text: string, current: Survey): Survey | null {
   if (
     current.mode === "new" &&
     (fields.purposes.length ||
+      /인텔|intel|amd|에이엠디/i.test(text) ||
+      text.match(integratedRequest) ||
       (component.test(text) && /예산|우선|선호|원해|한도|배정|확정/.test(text)) ||
       /성능.{0,5}우선/.test(text)) &&
     !needsTowerBudget(text) &&

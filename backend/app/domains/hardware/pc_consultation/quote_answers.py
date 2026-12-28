@@ -57,6 +57,12 @@ def _amounts(text, implicit_gpu=False, *, implicit_total=False, include_cpu=Fals
                 else None
             )
         )
+        if (
+            include_cpu
+            and not targets
+            and re.search(r"(?:예산|본체\s*한도)[은는이가]?\s*$", text[start : match.start()])
+        ):
+            target = "total"
         start = match.end()
         if match["negative"] or (target == "cpu" and not include_cpu):
             continue
@@ -112,6 +118,12 @@ def conflicting_budget(text, state):
 
 
 def asks_total_budget(question):
+    # 이전 값을 제외하고 현재 값을 묻는 문장은 변경 보류가 아니다.
+    question = re.sub(
+        r"(?:처음|원래|이전)(?:\s*예산)?\s*말고\s*(?=바뀐|바꾼|현재|지금|변경한|수정한)",
+        "",
+        question,
+    )
     return (
         "예산" in question
         and not _GPU.search(question)
@@ -165,7 +177,9 @@ def gpu_amounts(question, awaiting):
 def budget_question(question, total, history, *, has_selection):
     """새 부품 배정액은 전체 예산에서 빼고, 기존 견적의 교체는 차액만 반영한다."""
     text = "".join(question.split())
-    balance = re.search(r"다른부품|나머[지진]|남[아는았나을지죠게]|잔액|초과|부족", text)
+    balance = re.search(
+        r"다른부품|나머[지진]|남[아는았나을지죠게거]|잔액|차액|초과|부족|모자라", text
+    )
     if not balance and not re.search(r"얼마|한도|최대", text):
         return None
     if _NEGATIVE.search(text) or re.search(
@@ -179,7 +193,19 @@ def budget_question(question, total, history, *, has_selection):
     if not roles or None in roles or len(roles) != len(set(roles)):
         return None
     money = list(_MONEY.finditer(question))
-    amounts = list(_amounts(question, implicit_total=True, include_cpu=True))
+    bound = question
+    # "GPU와 CPU에 각각 A, B"의 순서를 살리고, 금액이 더 있거나 대안이면 추정하지 않는다.
+    if "각각" in text and len(roles) == 2 and len(money) in (2, 3):
+        start = question.index("각각")
+        left, right = money[-2:]
+        before = [m.lastgroup for m in _TARGET.finditer(question[:start]) if m.lastgroup != "total"]
+        if (
+            before == roles
+            and start < left.start()
+            and re.fullmatch(r"[\s,와과랑및]+", question[left.end() : right.start()])
+        ):
+            bound = question[:start] + roles[0] + left[0] + ", " + roles[1] + right[0]
+    amounts = list(_amounts(bound, implicit_total=True, include_cpu=True))
     values = dict(amounts)
     if len(money) != len(amounts) or len(values) != len(amounts):
         return None
@@ -203,7 +229,8 @@ def budget_question(question, total, history, *, has_selection):
     if has_selection and not re.search(r"다른부품|나머지부품", text):
         return None
     if explicit:
-        prefix = question[: money[0].start()] if amounts[0][0] == "total" else question
+        index = next(i for i, (target, _) in enumerate(amounts) if target == "total")
+        prefix = question[: money[index].start()]
         if not re.search(r"총|본체|예산|전체", prefix) or re.search(r"남은|잔여|잔액", prefix):
             return None
     total = explicit or total or budget_plan(question, history, None).get("total_krw")
@@ -345,6 +372,66 @@ _PROGRESS = re.compile(
 
 def asks_for_progress(question: str) -> bool:
     return bool(_PROGRESS.search("".join(question.split())))
+
+
+def changed_total(question: str) -> int | None:
+    """설문 전 예산만 명시적으로 정정한 발화에 한정한다."""
+    text = "".join(question.split())
+    if (
+        hypothetical(question)
+        or re.search(
+            r"[?？]|이전|원래|예전|취소|미정|대략|추가|더올|나중|검토|추천|포함|제외|남은|차액|잔액|않|없|말아|아니|고민|계획중",
+            text,
+        )
+        or len(list(_MONEY.finditer(question))) != 1
+        or [m.lastgroup for m in _TARGET.finditer(question)] != ["total"]
+    ):
+        return None
+    if not re.search(
+        r"(?:총|본체|전체)예산(?:은|을|이|대신)?(?:최종|이제)?[\d,]+(?:만|천)?원(?:으로|로|이)?(?:(?:정정|수정|변경|확정|다시잡|잡|바꿔|해|할)[가-힣]{0,5}|에요|맞아요)[.!]?$",
+        text,
+    ):
+        return None
+    return next((n for role, n in _amounts(question) if role == "total"), None)
+
+
+def selected_price_order(question: str, selected: dict) -> str | None:
+    """현재 구매할 CPU와 그래픽카드의 가격 비교만 처리한다."""
+    text = "".join(question.lower().split())
+    if not {"cpu", "gpu"} <= selected.keys() or re.search(
+        r"추천|교체|바꾸|골라|선택해|바꿔|후보|업그레이드|시세|다른|할인|배송|중고|[0-9]|가격대|올려|상향|설계|예산|장바구니|사줘",
+        text,
+    ):
+        return None
+    if "성능" in text.replace("성능말고", "") or re.search(
+        r"보드|메모리|램|파워|쿨러|ssd|케이스|저장", text
+    ):
+        return None
+    named = bool(_GPU.search(text) and re.search("cpu|프로세서", text))
+    if not named and not (
+        len(selected) == 2 and re.search("두부품|두제품|둘중|둘만|단가를비교", text)
+    ):
+        return None
+    expensive = bool(re.search("비싼|비싸|가격이높", text))
+    cheap = bool(re.search("저렴|더싼|더싸|가격이낮", text))
+    if cheap == expensive or not re.search("어느|어떤|뭐|알려|말해|궁금|얼마|쪽|비교|적어", text):
+        return None
+    return "high" if expensive else "low"
+
+
+def current_balance_request(question: str) -> bool:
+    text = "".join(question.split())
+    if _MONEY.search(question) or re.search(
+        r"추천|상향|교체|변경|바꾸|바꿔|올려|올리|낮춰|추가|다시짜|설계|선택해|할인|배송|수수료|반품|환불|제외|빼고|빼면|교환|다른부품|가정|만약|구매해|주문해|취소|성능|조정|업그레이드|바뀌|교체|높이|늘리|[0-9]",
+        text,
+    ):
+        return False
+    return bool(
+        re.search(r"잔액|차액|남(?:은예산|거나|나|아|는지|았)|예산.{0,6}차이", text)
+        and re.search(
+            r"합계|소계|총액|총얼마|쓴금액|얼마들|다더하면|값의합|담은|고른|선택한|견적", text
+        )
+    )
 
 
 def only_progress(question: str) -> bool:
