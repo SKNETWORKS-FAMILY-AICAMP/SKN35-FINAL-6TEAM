@@ -1,10 +1,13 @@
 /** 로그인한 가구점 고객의 상품, 대화와 구매 내역. */
 import { consultationApi as api } from "../../../api/customerSession";
 import type { components } from "../../../api/pcSchema";
+import { blockedNotice } from "./blockedNotice";
 import { SourceError, type InteriorSource } from "./source";
 
 const PRODUCTS_FAILED = "판매점의 상품을 불러올 수 없습니다. 잠시 후 다시 불러와 주세요.";
 function answerError(status: number, detail: unknown): string {
+  const blocked = blockedNotice(status, detail);
+  if (blocked) return blocked;
   if (status === 422) return "질문을 알아듣지 못했어요. 조금 짧게 나눠서 적어 주세요.";
   if (status !== 503) return "상담 서버가 답하지 못했어요. 상품 고르기와 배치는 계속할 수 있어요.";
   if (detail === "상담 자료를 아직 연결하지 않았습니다.")
@@ -40,16 +43,17 @@ export const apiSource: InteriorSource = {
       throw new SourceError(response.status, "상담을 끝내지 못했습니다. 다시 시도해 주세요.");
   },
   async confirm(input) {
-    const { data, response } = await api.POST("/api/interior-consult/quotes/confirm", {
+    const { data, response, error } = await api.POST("/api/interior-consult/quotes/confirm", {
       params: { header: { "X-Buildwise-Customer-Request": "1" } },
       body: input,
     });
     if (!data)
       throw new SourceError(
         response.status,
-        response.status === 409
-          ? "상품 가격이나 재고가 변경됐습니다. 상품을 다시 골라 주세요."
-          : "견적을 확인하지 못했습니다. 다시 시도해 주세요.",
+        blockedNotice(response.status, error?.detail) ??
+          (response.status === 409
+            ? "상품 가격이나 재고가 변경됐습니다. 상품을 다시 골라 주세요."
+            : "견적을 확인하지 못했습니다. 다시 시도해 주세요."),
       );
     return data;
   },
@@ -61,9 +65,10 @@ export const apiSource: InteriorSource = {
     if (!data)
       throw new SourceError(
         response.status,
-        response.status === 409 && typeof error?.detail === "string"
-          ? error.detail
-          : "구매 내역을 저장하지 못했습니다. 다시 시도해 주세요.",
+        blockedNotice(response.status, error?.detail) ??
+          (response.status === 409 && typeof error?.detail === "string"
+            ? error.detail
+            : "구매 내역을 저장하지 못했습니다. 다시 시도해 주세요."),
       );
     return data;
   },

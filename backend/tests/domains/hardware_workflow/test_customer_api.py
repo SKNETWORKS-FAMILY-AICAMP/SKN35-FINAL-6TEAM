@@ -347,3 +347,47 @@ def test_closing_a_record_leaves_a_confirmed_quote_alone():
     sql, params = cursor.execute.call_args.args
     assert "SET status='completed'" in sql and "status='active'" in sql
     assert params == (1, "session-1")
+
+
+def test_blocked_pc_customer_cannot_talk_approve_or_buy(client, monkeypatch):
+    from app.consultation import safety
+    from app.recorder import purchases
+
+    monkeypatch.setattr(purchases, "existing", MagicMock(return_value=None))
+    looked_up = []
+    blocked = {"now": True}
+
+    def read(storefront, account_id):
+        looked_up.append((storefront, account_id))
+        return blocked["now"]
+
+    monkeypatch.setattr(safety, "_read_block", read)
+    assert client.post(PC_SIGNUP, json=LOGIN, headers=WRITE).status_code == 201
+    session = client.post(CONSULTATIONS, headers=REQUIRED).json()["session_id"]
+    path = f"{CONSULTATIONS}/{session}"
+    for route, body in (
+        ("messages", {"text": "침대 말고 PC 견적 내줘"}),
+        ("quotes/1/confirm", {"quote_id": "fixture-quote", "accept_conditions": True}),
+        ("purchases", {"quote_id": "fixture-quote"}),
+    ):
+        refused = client.post(f"{path}/{route}", json=body)
+        assert refused.status_code == 403, (route, refused.text)
+        assert refused.json()["detail"] == safety.BLOCKED_DETAIL
+    assert looked_up == [("pc", 1)] * 3
+
+    # 어드민이 차단을 풀면 같은 요청이 원래 검사로 이어진다.
+    blocked["now"] = False
+    assert client.post(f"{path}/purchases", json={"quote_id": "fixture-quote"}).status_code == 409
+
+
+def test_pc_guest_is_not_looked_up_in_the_block_list(client, monkeypatch):
+    from app.consultation import safety
+
+    def read(*_):
+        raise AssertionError("손님은 차단 목록을 읽지 않습니다.")
+
+    monkeypatch.setattr(safety, "_read_block", read)
+    guest = client.post(CONSULTATIONS, headers=GUEST).json()["session_id"]
+    reply = client.post(f"{CONSULTATIONS}/{guest}/messages", json={"text": "씨발 뭐야"})
+    assert reply.status_code == 200, reply.text
+    assert reply.json()["text"] == safety.PROFANITY_NOTICE
