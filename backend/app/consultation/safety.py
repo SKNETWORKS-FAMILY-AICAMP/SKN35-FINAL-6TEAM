@@ -31,13 +31,11 @@ _WORD = re.compile(r"[0-9A-Za-z가-힣ㄱ-ㅎㅏ-ㅣ]+")
 _DIGITS = re.compile(r"\d+")
 
 # 평소 말과 겹치는 어근은 뺐다: 꺼져, 닥쳐, 졸라, 존나, 새끼, 대가리, 주둥이, 등신, 개새, 개색.
+# '시' 로 적는 시발·시빨·시팔 은 "동시발송", "작동시발생" 처럼 일반 낱말 가운데에도 끼므로 _SI_FORMS 로 따로 본다.
 _ROOTS = (
-    "시발",
     "씨발",
-    "시빨",
     "씨빨",
     "쓰발",
-    "시팔",
     "씨팔",
     "ㅅㅂ",
     "ㅆㅂ",
@@ -68,6 +66,9 @@ _ROOTS = (
     "미친년",
     "개소리",
 )
+# '시' 로 적는 형태는 낱말 맨 앞이나 맨 끝에 올 때, 또는 욕에 붙는 말이 바로 이어질 때만 욕으로 본다.
+# 숫자를 끼운 "시1발" 도 같다. "5시발송" 처럼 앞에 숫자가 붙은 낱말은 맨 앞으로 치지 않는다.
+_SI_FORMS = re.compile(r"^시\d*[발빨팔]|시\d*[발빨팔]$|시\d*[발빨팔](?:놈|년|새끼|새키|롬|련|럼)")
 # 어근을 품은 일반 낱말. 찾기 전에 지운다.
 _HARMLESS = (
     "시발점",
@@ -75,8 +76,6 @@ _HARMLESS = (
     "시발지",
     "시발택시",
     "시발자동차",
-    "개시발",
-    "출시발",
     "병신년",
     "전염병",
     "감염병",
@@ -92,7 +91,9 @@ def has_profanity(text: str) -> bool:
     for word in _WORD.findall(flat):
         for harmless in _HARMLESS:
             word = word.replace(harmless, "")
-        # "시1발" 처럼 숫자를 끼운 변형도 잡는다.
+        if _SI_FORMS.search(word):
+            return True
+        # "씨1발" 처럼 숫자를 끼운 변형도 잡는다.
         plain = _DIGITS.sub("", word)
         if any(root in word or root in plain for root in _ROOTS):
             return True
