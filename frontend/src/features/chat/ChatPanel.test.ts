@@ -211,6 +211,26 @@ describe("상담 전사 화면", () => {
     expect(render(state)).toContain('<div class="transcript-history">');
   });
 
+  it("실제 PC·인테리어 상담에서 첫 답변을 기다릴 때만 GPU 준비 안내를 표시한다", () => {
+    const render = (props: Partial<Parameters<typeof ChatPanel>[0]>) =>
+      renderToStaticMarkup(
+        createElement(ChatPanel, {
+          state: { messages: [], pending: "첫 질문", error: null },
+          disabled: false,
+          onSend: () => {},
+          ...props,
+        }),
+      );
+    const notice = "첫 답변은 GPU 준비";
+    const pc = { speechSession: "test-session" };
+    expect(render(pc)).toContain(notice);
+    expect(render({ live: true })).toContain(notice);
+    expect(render({})).not.toContain(notice);
+    expect(render({ ...pc, live: false })).not.toContain(notice);
+    expect(render({ ...pc, state: { ...state, pending: "추가 질문" } })).not.toContain(notice);
+    expect(render({ ...pc, state: { ...state, messages: [] } })).not.toContain(notice);
+  });
+
   it("영문 장식 라벨과 내부 용어를 화면 글자에 싣지 않는다", () => {
     for (const disabled of [true, false]) {
       const markup = renderToStaticMarkup(

@@ -54,6 +54,7 @@ import "./transcript.css";
 
 interface Props {
   state: ChatState;
+  /** PC 상담은 speechSession으로 판별하고, 음성 세션이 없는 인테리어 상담은 직접 지정합니다. */
   live?: boolean;
   disabled: boolean;
   paused?: boolean;
@@ -171,7 +172,6 @@ function TeamNoteRow({ note }: { note: TeamNote }) {
 
 export function ChatPanel({
   state,
-  live = false,
   disabled,
   paused = false,
   onSend,
@@ -187,6 +187,7 @@ export function ChatPanel({
   voiceEngine = PAGE_ENGINE,
   showTimings = PAGE_VOICE_FLAGS.debug,
   speechSession,
+  live = speechSession !== undefined,
 }: Props) {
   const [text, setText] = useState("");
   const [draftAt, setDraftAt] = useState<string | null>(null);
