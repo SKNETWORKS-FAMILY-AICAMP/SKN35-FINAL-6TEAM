@@ -8,13 +8,14 @@
 
 import json
 import secrets
+from contextlib import suppress
 from datetime import date, datetime
 from decimal import Decimal
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from mysql.connector import Error as MySQLError
 
-from app.admin import departments, security, store
+from app.admin import departments, security, service, store
 from app.admin.intake import poller
 from app.admin.team_tables import TEAM_COLUMNS
 from app.admin.work import audit
@@ -134,6 +135,11 @@ def _team_session(request: Request, response: Response, domain: str):
             counts = poller.poll(connection, domain, identity.company_id, _plain)
         except (MySQLError, OSError, ValueError) as error:
             raise HTTPException(503, "팀 DB를 읽지 못했습니다.") from error
+        # 수집기는 고객 말을 옮기기만 해서 욕설 기록이 쌓이지 않았다 (QA 2026-12-28,
+        # 이슈 #171). 옮긴 직후에 훑어 둔다. 이미 본 말은 건너뛰므로 두 번째부터 빠르다.
+        # 훑기가 실패해도 로그인은 되어야 한다.
+        with suppress(Exception):  # 기록은 로그인을 막을 일이 아니다
+            service.scan_all_abuse(connection)
         staff_id = _ensure_team_staff(connection, f"{company_name} 관리자")
         session = security.create_session(connection, staff_id)
         staff = security.staff_for_token(connection, session)
