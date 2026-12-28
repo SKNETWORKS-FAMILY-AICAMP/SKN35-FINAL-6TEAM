@@ -102,6 +102,8 @@ async function openLive(
   options: {
     messageStatus?: number;
     transcription?: string;
+    /** 서버 음성이 모두 꺼진 상태를 답합니다. 누르고 말하기가 브라우저 받아쓰기로 돕니다. */
+    browserTalk?: boolean;
     /** 서버 받아쓰기의 답을 이만큼 늦춥니다. 말을 글로 바꾸는 동안의 화면을 시험합니다. */
     transcriptionDelayMs?: number;
     /** 상품 이름 확인(transcript-check)의 답. 없으면 그 요청은 끊겨 받아쓴 글을 그대로 보냅니다. */
@@ -120,6 +122,8 @@ async function openLive(
     // 녹음 본문은 JSON 이 아니라서 본문을 읽기 전에 처리합니다.
     if (options.transcription !== undefined && path === "speech")
       return route.fulfill({ json: { enabled: false, dictionary: [], transcription: true } });
+    if (options.browserTalk && path === "speech")
+      return route.fulfill({ json: { enabled: false, dictionary: [], transcription: false } });
     if (options.transcription !== undefined && path === "transcription") {
       uploads.push(route.request().headers()["content-type"] ?? "");
       if (options.transcriptionDelayMs)
@@ -251,11 +255,13 @@ test("조건 입력 창에서 조건을 말하면 화면이 설문을 채워 후
 
   await hear(page, "게임용으로 맞춰 주세요");
   await expect(page.getByTestId("chat-user").last()).toContainText("게임용으로 맞춰 주세요");
-  await expect(page.getByTestId("chat-assistant").last()).toContainText("조건을 반영했습니다");
+  await expect(page.getByTestId("chat-assistant").last()).toContainText(
+    "부품 후보를 확인해 주세요",
+  );
   await expect(page.locator('.pc-steps [aria-current="step"]')).toContainText("CPU");
   // 화면이 받은 답도 소리로 읽고, 다 읽으면 다시 듣습니다.
   await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 8000 });
-  await expect.poll(() => spokenTexts(page)).toContain("조건을 반영했습니다");
+  await expect.poll(() => spokenTexts(page)).toContain("부품 후보를 확인해 주세요");
   expect(server.sent).toEqual([]);
 });
 
@@ -277,11 +283,14 @@ test("화면 명령이 설계하는 동안에는 듣지 않아, 그사이 한 �
   await expect.poll(() => server.plans.length).toBe(1);
   await page.waitForTimeout(300);
   await hear(page, "모니터는 빼 주세요");
-  await expect(page.getByTestId("chat-assistant").last()).toContainText("조건을 반영했습니다", {
-    timeout: 10000,
-  });
+  await expect(page.getByTestId("chat-assistant").last()).toContainText(
+    "부품 후보를 확인해 주세요",
+    {
+      timeout: 10000,
+    },
+  );
   await expect(page.getByTestId("voice-status")).toHaveText("듣는 중", { timeout: 8000 });
-  await expect.poll(() => spokenTexts(page)).toContain("조건을 반영했습니다");
+  await expect.poll(() => spokenTexts(page)).toContain("부품 후보를 확인해 주세요");
   await expect(page.getByTestId("chat-user")).toHaveCount(1);
   await expect(page.getByText("입력하는 동안 화면이 바뀌었습니다")).toHaveCount(0);
   expect(server.sent).toEqual([]);
@@ -696,13 +705,48 @@ test("가구 화면 휴대폰 폭에서 아래 대화 판이 합계 띠를 가�
       return bar && panel ? panel.y - (bar.y + bar.height) : null;
     })
     .toBeGreaterThanOrEqual(-1);
-  // 단추 한가운데를 짚으면 대화 판이 아니라 단추가 잡힙니다.
-  const reachable = await sum.getByRole("button").evaluate((button) => {
-    const box = button.getBoundingClientRect();
-    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-    return hit !== null && button.contains(hit);
-  });
-  expect(reachable).toBe(true);
+  // 단추(이전 단계, 배치 확인하기) 한가운데를 짚으면 대화 판이 아니라 그 단추가 잡힙니다.
+  const reachable = await sum.getByRole("button").evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const box = button.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return hit !== null && button.contains(hit);
+    }),
+  );
+  expect(reachable.length).toBeGreaterThan(0);
+  expect(reachable).not.toContain(false);
+});
+
+test.describe("누르고 말하기와 마이크", () => {
+  test.use({ permissions: ["microphone"] });
+
+  for (const [name, options] of [
+    ["브라우저 받아쓰기", { browserTalk: true }],
+    ["서버 받아쓰기", { transcription: "보내면 안 되는 말" }],
+  ] as const)
+    test(`${name}로 누르고 말하는 중에 마이크를 켜면 마이크만 남는다`, async ({ page }) => {
+      await fakeRecognition(page);
+      const server = await openLive(page, options);
+      const mic = page.getByTestId("voice-mic");
+      const talk = page.getByTestId("voice-talk");
+      await talk.click();
+      await expect(talk).toHaveAttribute("aria-pressed", "true");
+      await expect(mic).toHaveAttribute("aria-pressed", "false");
+
+      await mic.click();
+      await expect(mic).toHaveAttribute("aria-pressed", "true");
+      await expect(talk).toHaveAttribute("aria-pressed", "false");
+      await expect(talk).toHaveText("누르고 말하기");
+      await expect(page.getByTestId("voice-status")).toHaveText("듣는 중");
+      // 사라진 '보내기'를 누르라는 안내가 남지 않습니다.
+      await expect(page.locator(".voice-console")).not.toContainText("보내기");
+
+      // 이어서 말하면 마이크가 받아 말끝에서 보냅니다. 접은 말은 보내지 않습니다.
+      const question = "게임용이면 예산은 얼마 정도 잡아야 해요";
+      await hear(page, question);
+      await expect.poll(() => server.sent).toEqual([question]);
+      expect(server.uploads).toHaveLength(0);
+    });
 });
 
 test.describe("브라우저 음성 인식이 없는 환경", () => {

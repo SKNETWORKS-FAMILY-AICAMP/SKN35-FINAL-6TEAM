@@ -1,0 +1,204 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="760" height="480" viewBox="0 0 760 480" lang="ko" aria-labelledby="title desc"
+     style="max-width:100%;height:auto">
+  <title id="title">목소리에서 상담 화면까지</title>
+  <desc id="desc">말한 제품명을 표준 표기로 바꾸고 매장 카탈로그와 대조합니다. 번호가 모호하면 다시 묻습니다. 상담 요청 후에는 서버가 보낸 진행 이벤트로 2D 오피스의 팀별 상태를 갱신합니다. 원본에서 아래 단계 이름을 선택하면 해당 단계가 강조됩니다.</desc>
+  <defs>
+    <linearGradient id="night" x2=".85" y2="1">
+      <stop stop-color="#132641"/><stop offset="1" stop-color="#091423"/>
+    </linearGradient>
+    <pattern id="dots" width="19" height="19" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r="1" fill="#8badcf" opacity=".15"/>
+    </pattern>
+    <style>
+      /* 12초 동안 네 단계를 3초씩 강조합니다. 직접 단계를 고르면 자동 진행을 멈춥니다. */
+      svg { --ink: #5be5cd; --wash: #113d43; color: var(--ink) }
+      text { font: 500 22px "Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif; fill: #f3f7ff }
+      .heading { font-size: 30px; font-weight: 750 }
+      .strong { font-size: 26px; font-weight: 700 }
+      .sub { font-size: 21px; fill: #c4d5e9 }
+      .handle, .number { font: 600 18px ui-monospace,Consolas,monospace; fill: #a9bed8 }
+      .step { font-size: 22px; font-weight: 650 }
+      .ink, .number { fill: var(--ink) }
+      .panel { fill: #152840; stroke: #38516f; stroke-width: 1.5 }
+      .line, .arrow, .wire, .travel { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round }
+      .wire, .arrow { stroke: #7994b5 }
+      .pulse { fill: var(--wash); stroke: var(--ink); stroke-width: 2; opacity: 0; animation: focus 12s linear infinite }
+      .travel { stroke-width: 4; stroke-dasharray: 14 106; opacity: 0; animation: run 12s ease-in-out infinite }
+      .s2 { animation-delay: -9s }
+      .s3 { animation-delay: -6s }
+      .s4 { animation-delay: -3s }
+      @keyframes focus { 0%,21% { opacity: 1 } 25%,96% { opacity: 0 } 100% { opacity: 1 } }
+      @keyframes run {
+        0%,8% { opacity: 0; stroke-dashoffset: 14 }
+        10%,23% { opacity: 1 }
+        25%,100% { opacity: 0; stroke-dashoffset: -100 }
+      }
+      a { cursor: pointer; text-decoration: none }
+      .tab { fill: #162942; fill-opacity: .65 }
+      a:hover .tab, a:focus .tab { stroke: white; stroke-width: 2.5 }
+      .controls, .play { display: none }
+      svg:hover .controls, svg:focus-within .controls, .pick:target ~ g .controls, #pause:target ~ g .controls { display: inline }
+      svg:hover .handle, svg:focus-within .handle, .pick:target ~ g .handle, #pause:target ~ g .handle { display: none }
+      #pause:target ~ g * { animation-play-state: paused }
+      .pick:target ~ g *, #still:target ~ g * { animation: none !important }
+      #still:target ~ g .controls { display: none }
+      #still:target ~ g .handle { display: inline }
+      #step1:target ~ g .s1, #step2:target ~ g .s2,
+      #step3:target ~ g .s3, #step4:target ~ g .s4 { opacity: 1; stroke-dasharray: none }
+      :target:not(#play) ~ g .play { display: inline }
+      :target:not(#play) ~ g .pause { display: none }
+      .wave { transform-box: fill-box; transform-origin: center; animation: speak 12s ease-in-out infinite }
+      .wave:nth-child(3n) { animation-delay: -.15s }
+      .wave:nth-child(3n+1) { animation-delay: -.32s }
+      @keyframes speak {
+        0%,5%,11%,18%,25%,100% { transform: scaleY(.5) }
+        2%,9%,14%,21% { transform: scaleY(1.18) }
+      }
+      .staff { animation: work 12s ease-in-out infinite; opacity: .23 }
+      @keyframes work { 0%,75%,100% { opacity: .23 } 78%,81% { opacity: 1 } 85%,98% { opacity: .65 } }
+      .pick:target ~ g .staff { opacity: .7 }
+      @media (prefers-reduced-motion: reduce) {
+        * { animation: none !important }
+        .controls { display: none !important }
+        .handle { display: inline !important }
+      }
+    </style>
+    <g id="desk">
+      <rect x="-23" y="-21" width="46" height="30" rx="4" fill="#0a182c" stroke="#9ebad6" stroke-width="2"/>
+      <path d="M-15-12H8m-23 6H1m-16 6H14" stroke="#73cbd0" stroke-width="2.5"/>
+      <path d="M0 9v6m-10 0h20" stroke="#9ebad6" stroke-width="3"/>
+    </g>
+  </defs>
+
+  <rect width="760" height="480" rx="23" fill="url(#night)"/>
+  <rect width="760" height="480" rx="23" fill="url(#dots)"/>
+  <path stroke="#324965" d="M27 74H733M27 390H733"/>
+  <g id="play"/><g id="pause"/><g id="still"/>
+  <g id="step1" class="pick"/><g id="step2" class="pick"/><g id="step3" class="pick"/><g id="step4" class="pick"/>
+  <g>
+    <path class="ink" d="M29 30l15-8 15 8-15 8zM29 36l15 8 15-8v8l-15 8-15-8z"/>
+    <text class="heading" x="74" y="48">목소리에서 상담 화면까지</text>
+    <text class="handle" x="730" y="45" text-anchor="end">@dltpgml1112</text>
+    <g class="controls">
+      <a class="pause" xlink:href="#pause" aria-label="일시 정지">
+        <rect class="tab" x="588" y="14" width="146" height="46" rx="12"/>
+        <path class="line" d="M607 29v16m7-16v16"/>
+        <text class="step" x="629" y="45">일시 정지</text>
+      </a>
+      <a class="play" xlink:href="#play" aria-label="자동 재생">
+        <rect class="tab" x="588" y="14" width="146" height="46" rx="12"/>
+        <path class="ink" d="M606 27l15 10-15 10z"/>
+        <text class="step" x="629" y="45">자동 재생</text>
+      </a>
+    </g>
+  </g>
+
+  <g>
+    <rect class="panel" x="28" y="94" width="310" height="114" rx="16"/>
+    <rect class="pulse s1" x="28" y="94" width="310" height="114" rx="16"/>
+    <g class="line" transform="translate(55 113)">
+      <rect x="7" width="22" height="34" rx="11"/>
+      <path d="M0 20a18 18 0 0 0 36 0M18 38v9m-10 0h20"/>
+    </g>
+    <g class="ink" transform="translate(119 137)">
+      <rect class="wave" x="0" y="-5" width="6" height="10" rx="3"/>
+      <rect class="wave" x="11" y="-11.5" width="6" height="23" rx="3"/>
+      <rect class="wave" x="22" y="-8.5" width="6" height="17" rx="3"/>
+      <rect class="wave" x="33" y="-15.5" width="6" height="31" rx="3"/>
+      <rect class="wave" x="44" y="-21" width="6" height="42" rx="3"/>
+      <rect class="wave" x="55" y="-13" width="6" height="26" rx="3"/>
+      <rect class="wave" x="66" y="-8" width="6" height="16" rx="3"/>
+      <rect class="wave" x="77" y="-17.5" width="6" height="35" rx="3"/>
+      <rect class="wave" x="88" y="-24" width="6" height="48" rx="3"/>
+      <rect class="wave" x="99" y="-19.5" width="6" height="39" rx="3"/>
+      <rect class="wave" x="110" y="-7.5" width="6" height="15" rx="3"/>
+      <rect class="wave" x="121" y="-4.5" width="6" height="9" rx="3"/>
+      <rect class="wave" x="132" y="-10" width="6" height="20" rx="3"/>
+      <rect class="wave" x="143" y="-16.5" width="6" height="33" rx="3"/>
+      <rect class="wave" x="154" y="-11.5" width="6" height="23" rx="3"/>
+      <rect class="wave" x="165" y="-6" width="6" height="12" rx="3"/>
+      <rect class="wave" x="176" y="-3.5" width="6" height="7" rx="3"/>
+    </g>
+    <text x="183" y="190" text-anchor="middle" class="strong">“오공칠공 티아이”</text>
+    <path class="wire" d="M348 151H411"/>
+    <path class="travel s1" pathLength="100" d="M348 151H411"/>
+    <path class="arrow" d="m403 143 8 8-8 8"/>
+    <rect class="panel" x="422" y="94" width="310" height="114" rx="16"/>
+    <rect class="pulse s2" x="422" y="94" width="310" height="114" rx="16"/>
+    <g transform="translate(446 115)" class="line">
+      <rect width="70" height="40" rx="5"/>
+      <circle cx="19" cy="20" r="12"/><circle cx="51" cy="20" r="12"/>
+      <path d="M9 41v5h37v-5M54 41v5h9v-5M0-4v49M14 20h10m-5-5v10m27-5h10m-5-5v10"/>
+    </g>
+    <text x="616" y="145" text-anchor="middle" class="strong ink">RTX 5070 Ti</text>
+    <text x="577" y="189" text-anchor="middle" class="sub">번호가 모호하면 다시 질문</text>
+    <path class="wire" d="M577 217V249"/>
+    <path class="travel s2" pathLength="100" d="M577 217V249"/>
+    <path class="arrow" d="m569 241 8 8 8-8"/>
+    <rect class="panel" x="422" y="258" width="310" height="113" rx="16"/>
+    <rect class="pulse s3" x="422" y="258" width="310" height="113" rx="16"/>
+    <g transform="translate(448 279)" class="line">
+      <rect width="47" height="17" rx="4"/><rect y="23" width="47" height="17" rx="4"/>
+      <path d="M9 9h4M9 32h4M30 9h8m-8 23h8"/>
+    </g>
+    <text x="607" y="308" text-anchor="middle" class="strong">상담 서버</text>
+    <text x="577" y="350" text-anchor="middle" class="sub">진행 이벤트 전송 · SSE</text>
+    <path class="wire" d="M412 315H348"/>
+    <path class="travel s3" pathLength="100" d="M412 315H348"/>
+    <path class="arrow" d="m356 307-8 8 8 8"/>
+    <rect class="panel" x="28" y="258" width="310" height="113" rx="16"/>
+    <rect class="pulse s4" x="28" y="258" width="310" height="113" rx="16"/>
+    <text x="183" y="242" text-anchor="middle" class="sub">2D 오피스</text>
+    <g transform="translate(73 301)">
+      <use xlink:href="#desk"/>
+      <rect class="staff ink" x="-21" y="-19" width="42" height="26" rx="2" style="animation-delay:-0s"/>
+      <text y="48" text-anchor="middle">상담</text>
+    </g>
+    <g transform="translate(146 301)">
+      <use xlink:href="#desk"/>
+      <rect class="staff ink" x="-21" y="-19" width="42" height="26" rx="2" style="animation-delay:-0.5s"/>
+      <text y="48" text-anchor="middle">설계</text>
+    </g>
+    <g transform="translate(219 301)">
+      <use xlink:href="#desk"/>
+      <rect class="staff ink" x="-21" y="-19" width="42" height="26" rx="2" style="animation-delay:-1s"/>
+      <text y="48" text-anchor="middle">검증</text>
+    </g>
+    <g transform="translate(292 301)">
+      <use xlink:href="#desk"/>
+      <rect class="staff ink" x="-21" y="-19" width="42" height="26" rx="2" style="animation-delay:-1.5s"/>
+      <text y="48" text-anchor="middle">견적</text>
+    </g>
+  </g>
+
+  <g>
+    <a xlink:href="#step1" transform="translate(19 408)" aria-label="1단계 받아쓰기 강조">
+      <rect class="tab" width="170" height="52" rx="13"/>
+      <rect class="pulse s1" width="170" height="52" rx="13"/>
+      <text x="13" y="33" class="number">01</text>
+      <text x="46" y="34" class="step">받아쓰기</text>
+    </a>
+    <path class="arrow" d="M192 428l6 6-6 6"/>
+    <a xlink:href="#step2" transform="translate(201 408)" aria-label="2단계 상품 대조 강조">
+      <rect class="tab" width="170" height="52" rx="13"/>
+      <rect class="pulse s2" width="170" height="52" rx="13"/>
+      <text x="13" y="33" class="number">02</text>
+      <text x="46" y="34" class="step">상품 대조</text>
+    </a>
+    <path class="arrow" d="M374 428l6 6-6 6"/>
+    <a xlink:href="#step3" transform="translate(383 408)" aria-label="3단계 상담 전송 강조">
+      <rect class="tab" width="170" height="52" rx="13"/>
+      <rect class="pulse s3" width="170" height="52" rx="13"/>
+      <text x="13" y="33" class="number">03</text>
+      <text x="46" y="34" class="step">상담 전송</text>
+    </a>
+    <path class="arrow" d="M556 428l6 6-6 6"/>
+    <a xlink:href="#step4" transform="translate(565 408)" aria-label="4단계 상태 표시 강조">
+      <rect class="tab" width="170" height="52" rx="13"/>
+      <rect class="pulse s4" width="170" height="52" rx="13"/>
+      <text x="13" y="33" class="number">04</text>
+      <text x="46" y="34" class="step">상태 표시</text>
+    </a>
+  </g>
+</svg>

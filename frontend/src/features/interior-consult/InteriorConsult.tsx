@@ -46,11 +46,10 @@ import {
   recommendedQuote,
   reducer,
   saveDraft,
-  STEP_LABELS,
-  STEPS,
   type ConsultState,
   type ConsultAction,
 } from "./state";
+import { StepNav } from "./StepNav";
 import { seriesName, typeText } from "./productText";
 import { PickStep, ProductPhoto, type Shelf } from "./steps/PickStep";
 import { PlaceStep } from "./steps/PlaceStep";
@@ -589,6 +588,7 @@ export function InteriorConsult({
     () => (
       <ChatPanel
         key={state.sessionId}
+        live={source.kind === "live"}
         state={chat}
         disabled={!ready}
         onSend={send}
@@ -596,12 +596,23 @@ export function InteriorConsult({
         officeRunStatus={office.runStatus}
         compactWelcome={chat.messages.length < 2}
         inputPlaceholder="예: 방 300×400, 침대랑 책상 80만 원 안에서"
+        voiceServer={source.voice}
         keepChildren
       >
         {formNotice && <p role="status">{formNotice}</p>}
       </ChatPanel>
     ),
-    [state.sessionId, chat, send, notes, office.runStatus, ready, formNotice],
+    [
+      state.sessionId,
+      source.kind,
+      source.voice,
+      chat,
+      send,
+      notes,
+      office.runStatus,
+      ready,
+      formNotice,
+    ],
   );
   const status = !state.measured
     ? "예시 크기 방입니다. 방 크기를 적어 주세요."
@@ -650,23 +661,7 @@ export function InteriorConsult({
           ref={work}
           aria-label="가구 상담"
         >
-          <nav className="ic-journey" aria-label="상담 단계">
-            <ol>
-              {STEPS.map((item, index) => (
-                <li key={item}>
-                  <button
-                    type="button"
-                    aria-current={item === step ? "step" : undefined}
-                    disabled={!canOpen(state, item)}
-                    onClick={() => dispatch({ type: "GO", step: item })}
-                  >
-                    <span>{index + 1}</span>
-                    {STEP_LABELS[item]}
-                  </button>
-                </li>
-              ))}
-            </ol>
-          </nav>
+          <StepNav state={state} dispatch={dispatch} />
           {(step === "pick" || step === "place") && Object.keys(state.picks).length > 0 && (
             <p className="ic-hint" role="status">
               선택한 가구 ·{" "}

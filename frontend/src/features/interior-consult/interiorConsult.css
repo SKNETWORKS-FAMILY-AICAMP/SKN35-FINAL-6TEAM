@@ -216,6 +216,14 @@
 }
 .ic-journey button:disabled {
   opacity: 0.6;
+  cursor: not-allowed;
+}
+/* 단계 줄 바로 아래, 지난 단계로 돌아갈 수 있다는 안내 */
+.ic-journey-note {
+  margin: -12px 0 18px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
 }
 .ic-step {
   animation: ic-in 0.32s cubic-bezier(0.2, 0.8, 0.3, 1);
@@ -550,6 +558,24 @@
   min-height: 46px;
   padding-inline: 22px;
   font-size: 14px;
+}
+/* 이전 단계 단추는 줄 왼쪽 끝에 둔다. 좁은 화면에서는 화살표만 남겨 합계 글자 자리를 지킨다 */
+.ic-actions .ic-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+}
+@media (max-width: 759px) {
+  .ic-actions .ic-back {
+    flex: 0 0 auto;
+    min-width: 46px;
+    padding-inline: 0;
+    justify-content: center;
+  }
+  .ic-actions .ic-back .ic-back-text {
+    display: none;
+  }
 }
 .ic-sum {
   position: sticky;

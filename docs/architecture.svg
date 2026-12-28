@@ -1,0 +1,202 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     viewBox="0 0 1080 732" width="1080" height="732" style="max-width:100%;height:auto" lang="ko" aria-labelledby="title desc">
+  <title id="title">BUILDWISE 서비스 아키텍처</title>
+  <desc id="desc">React 고객 화면과 기업 관리 화면이 같은 FastAPI 서버를 사용합니다. PC 상담은 HTTP와 SSE, 가구 상담과 운영 업무는 HTTP로 연결됩니다. 서버는 기능별로 판매점 DB, 검색 색인, 상담 모델과 업무 저장소를 사용합니다. 브라우저에서 직접 열면 위쪽 화면을 선택해 각 흐름을 강조할 수 있습니다.</desc>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#101e34"/><stop offset="1" stop-color="#091322"/>
+    </linearGradient>
+    <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="11" cy="11" r="1" fill="#8fa9ca" opacity=".11"/>
+    </pattern>
+    <style>
+      text { font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; fill: #f2f7ff }
+      .name { font-weight: 700; font-size: 26px }
+      .body { font-size: 20px; fill: #bed0e6 }
+      .label { font-size: 18px; font-weight: 600; fill: #adc0da }
+      .small { font: 600 15px ui-monospace, Consolas, monospace; letter-spacing: 1.5px; fill: #9cb4d0 }
+      .pc { color: #53e2c3 }
+      .room { color: #bea5ff }
+      .ops { color: #ffbd71 }
+      .accent { fill: currentColor }
+      .edge { stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+      .pane { fill: #15263d; stroke: var(--border,#354963); stroke-width: 1.5 }
+      .spot { fill: currentColor; fill-opacity: .09 }
+      .wire { fill: none; stroke: currentColor; stroke-width: 2; opacity: .42 }
+      .packet { fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round;
+                stroke-dasharray: 9 111; animation: travel 2.8s linear infinite }
+      .back { animation-delay: -1.4s }
+      .room .packet { animation-duration: 3.3s }
+      .ops .packet { animation-duration: 3.8s }
+      @keyframes travel { from { stroke-dashoffset: 9 } to { stroke-dashoffset: -111 } }
+      .route { transition: opacity .24s }
+      .focus-note { display: none }
+      .actions { opacity: 0; pointer-events: none }
+      a { cursor: pointer; text-decoration: none }
+      a:hover, a:focus { --border: currentColor }
+      a:hover .pane, a:focus .pane { stroke: currentColor; stroke-width: 3 }
+      svg:hover .actions, svg:focus-within .actions { opacity: 1; pointer-events: auto }
+      svg:hover .host, svg:focus-within .host { display: none }
+      #pc:target ~ .route:not(.pc), #room:target ~ .route:not(.room), #ops:target ~ .route:not(.ops) { opacity: .38 }
+      #pc:target ~ .pc, #room:target ~ .room, #ops:target ~ .ops { --border: currentColor }
+      .pick:target ~ .default-note { display: none }
+      #pc:target ~ .focus-note.pc, #room:target ~ .focus-note.room, #ops:target ~ .focus-note.ops { display: inline }
+      #pause:target ~ g .packet { animation-play-state: paused }
+      @media (prefers-reduced-motion: reduce) {
+        .packet { display: none }
+        .route { transition: none }
+      }
+    </style>
+    <g id="arrows">
+      <path class="wire" d="M61 110v58M255 168v-58"/>
+      <path class="edge" d="m56 162 5 6 5-6m184-46 5-6 5 6"/>
+    </g>
+    <g id="database" class="edge">
+      <ellipse cx="14" cy="6" rx="12" ry="5"/>
+      <path d="M2 6v17c0 7 24 7 24 0V6M2 14c0 7 24 7 24 0"/>
+    </g>
+    <g id="screen">
+      <rect class="pane" width="316" height="104" rx="17"/>
+      <rect class="spot" x="18" y="23" width="58" height="58" rx="15"/>
+    </g>
+    <g id="service">
+      <rect class="pane" width="316" height="140" rx="15"/>
+      <rect class="accent" x="22" y="0" width="54" height="4" rx="2"/>
+    </g>
+    <rect id="resource" class="pane" width="237" height="111" rx="15"/>
+  </defs>
+
+  <rect width="1080" height="732" rx="24" fill="url(#sky)"/>
+  <rect width="1080" height="732" rx="24" fill="url(#grid)"/>
+  <g id="all"/><g id="pc" class="pick"/><g id="room" class="pick"/><g id="ops" class="pick"/><g id="pause"/>
+  <g transform="translate(36 30)">
+    <path fill="#53e2c3" d="M0 7 14 0l14 7-14 7ZM0 12l14 7 14-7v7l-14 7L0 19Z"/>
+    <text x="42" y="22" class="name">React · Vite</text>
+    <text x="213" y="21" class="small">WEB CLIENT</text>
+  </g>
+  <text x="1044" y="51" class="label host" text-anchor="end">AWS EC2　 /　nginx</text>
+  <g class="actions" color="#a4d9ff" text-anchor="middle">
+    <a xlink:href="#all" aria-label="전체 경로 재생">
+      <rect x="778" y="20" width="128" height="43" class="pane" rx="12"/>
+      <text x="842" y="48" class="label">전체 재생</text>
+    </a>
+    <a xlink:href="#pause" aria-label="모든 경로의 움직임 정지">
+      <rect x="916" y="20" width="128" height="43" class="pane" rx="12"/>
+      <text x="980" y="48" class="label">일시 정지</text>
+    </a>
+  </g>
+
+  <rect x="18" y="254" width="1044" height="230" rx="22" fill="#0d1b30" stroke="#425976" stroke-width="1.5"/>
+  <g transform="translate(38 274)">
+    <path class="edge" color="#8fc4ff" d="m9 3-9 9 9 9M24 3l9 9-9 9M20 0l-7 24"/>
+    <text x="47" y="21" class="name">FastAPI</text>
+    <text x="172" y="20" class="small">APPLICATION</text>
+  </g>
+  <text x="1040" y="294" text-anchor="end" class="label">Python 3.14　 /　Uvicorn 단일 워커</text>
+
+  <g class="route pc" transform="translate(36 80)">
+    <a xlink:href="#pc" aria-label="PC 상담 경로 강조">
+      <use xlink:href="#screen"/>
+      <g class="edge" transform="translate(30 35)">
+        <rect x="1" y="2" width="32" height="23" rx="3"/><path d="M11 32h12M17 25v7M9 12h4l3-5 4 12 3-7h3"/>
+      </g>
+      <text x="94" y="44" class="name">PC 상담</text>
+      <text x="94" y="76" class="body">채팅 · 음성 · 설문</text>
+    </a>
+    <use xlink:href="#arrows"/>
+    <path class="packet" d="M61 110v58" pathLength="100"/>
+    <path class="packet back" d="M255 168v-58" pathLength="100"/>
+    <text x="158" y="146" class="label accent" text-anchor="middle">HTTP + SSE</text>
+    <g transform="translate(0 242)">
+      <use xlink:href="#service"/>
+      <text x="22" y="44" class="name accent">부품 설계와 검증</text>
+      <text x="22" y="81" class="body">예산 배분 · 호환성 검사</text>
+      <text x="22" y="113" class="body">LangGraph 최종 점검</text>
+    </g>
+  </g>
+  <g class="route room" transform="translate(382 80)">
+    <a xlink:href="#room" aria-label="가구 상담 경로 강조">
+      <use xlink:href="#screen"/>
+      <g class="edge" transform="translate(30 35)">
+        <path d="M5 16V7a4 4 0 0 1 4-4h16a4 4 0 0 1 4 4v9M6 27v4m22-4v4"/>
+        <path d="M2 25V15a3.5 3.5 0 0 1 7 0v5h16v-5a3.5 3.5 0 0 1 7 0v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z"/>
+      </g>
+      <text x="94" y="44" class="name">가구 상담</text>
+      <text x="94" y="76" class="body">방 치수 · 평면 배치</text>
+    </a>
+    <use xlink:href="#arrows"/>
+    <path class="packet" d="M61 110v58" pathLength="100"/>
+    <path class="packet back" d="M255 168v-58" pathLength="100"/>
+    <text x="158" y="146" class="label accent" text-anchor="middle">HTTP</text>
+    <g transform="translate(0 242)">
+      <use xlink:href="#service"/>
+      <text x="22" y="44" class="name accent">배치와 견적</text>
+      <text x="22" y="81" class="body">겹침 · 통로 폭 검사</text>
+      <text x="22" y="113" class="body">구매 품목 · 재고 재확인</text>
+    </g>
+  </g>
+  <g class="route ops" transform="translate(728 80)">
+    <a xlink:href="#ops" aria-label="기업 관리 경로 강조">
+      <use xlink:href="#screen"/>
+      <g class="edge" transform="translate(30 35)">
+        <rect x="3" y="2" width="28" height="30" rx="4"/>
+        <path d="M3 10h28M10 25v-4m7 4V15m7 10v-7"/>
+      </g>
+      <text x="94" y="44" class="name">기업 관리</text>
+      <text x="94" y="76" class="body">재고 · 이슈 · 승인함</text>
+    </a>
+    <use xlink:href="#arrows"/>
+    <path class="packet" d="M61 110v58" pathLength="100"/>
+    <path class="packet back" d="M255 168v-58" pathLength="100"/>
+    <text x="158" y="146" class="label accent" text-anchor="middle">HTTP</text>
+    <g transform="translate(0 242)">
+      <use xlink:href="#service"/>
+      <text x="22" y="44" class="name accent">운영 업무 처리</text>
+      <text x="22" y="81" class="body">정책 검색 · 상담 분류</text>
+      <text x="22" y="113" class="body">발주 검토 · 승인 기록</text>
+    </g>
+  </g>
+
+  <g color="#8bb9ef">
+    <path class="wire" d="M540 484v30H154.5v30m385.5-30h385.5v30m-514-30v30m257-30v30"/>
+    <path class="packet" d="M540 484v30H154.5v30" pathLength="100"/>
+    <path class="packet back" d="M411.5 544v-30H540v-30" pathLength="100"/>
+    <path class="packet" d="M540 484v30h128.5v30" pathLength="100"/>
+    <path class="packet back" d="M925.5 544v-30H540v-30" pathLength="100"/>
+    <circle class="accent" cx="540" cy="514" r="5"/>
+    <g transform="translate(36 544)">
+      <use xlink:href="#resource"/><use xlink:href="#database" x="19" y="21"/>
+      <text x="60" y="45" class="name">MySQL</text>
+      <text x="19" y="83" class="body">상품 · 정책 · 구매 내역</text>
+    </g>
+    <g transform="translate(293 544)">
+      <use xlink:href="#resource"/>
+      <g transform="translate(19 22)" class="edge">
+        <circle cx="12" cy="12" r="10"/><path d="m20 20 8 8M7 13h2m3-4h2m0 7h2"/>
+      </g>
+      <text x="60" y="45" class="name">Qdrant</text>
+      <text x="19" y="83" class="body">키워드 · 벡터 검색</text>
+    </g>
+    <g transform="translate(550 544)">
+      <use xlink:href="#resource"/>
+      <g transform="translate(19 21)" class="edge">
+        <path d="M3 3h24v18H14l-8 7v-7H3ZM9 10h12M9 15h7"/>
+      </g>
+      <text x="60" y="45" class="name">상담 모델</text>
+      <text x="19" y="83" class="body">OpenAI · RunPod</text>
+    </g>
+    <g transform="translate(807 544)">
+      <use xlink:href="#resource"/>
+      <path class="edge" transform="translate(19 21)" d="M3 1h16l7 7v20H3ZM18 1v8h8M9 17l4 4 7-7"/>
+      <text x="60" y="45" class="name">업무 저장소</text>
+      <text x="19" y="83" class="body">SQLite · MySQL</text>
+    </g>
+  </g>
+  <g class="default-note">
+    <path d="M38 694h29m-6-6 6 6-6 6" class="edge" color="#8bb9ef"/>
+    <text x="84" y="701" class="body">PC 상담의 진행 이벤트는 SSE로 오피스에 전달됩니다.</text>
+  </g>
+  <text x="36" y="701" class="focus-note pc body accent">PC　 부품을 고정해 검사하고, 견적 승인 전에 가격과 호환성을 다시 확인합니다.</text>
+  <text x="36" y="701" class="focus-note room body accent">가구　 방과 가구의 치수를 대조하고, 보유 가구는 구매 금액에서 제외합니다.</text>
+  <text x="36" y="701" class="focus-note ops body accent">기업　 상담을 분류하고, 발주 승인 여부와 사유는 관리자가 결정해 기록합니다.</text>
+</svg>

@@ -251,3 +251,12 @@ export function Modal({
     </dialog>
   );
 }
+
+/** 팝업에서 확정할 금액. PC·가구 상담의 팝업이 같은 표기와 크기를 쓴다 */
+export function PopupTotal({ amount }: { amount: number }) {
+  return (
+    <strong className="pc-confirm-total">
+      {Number.isFinite(amount) ? `${Math.round(amount).toLocaleString("ko-KR")}원` : "가격 미등록"}
+    </strong>
+  );
+}

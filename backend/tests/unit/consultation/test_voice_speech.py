@@ -18,6 +18,7 @@ from app.main import create_app
 from app.voice.linking import CatalogIndex
 from app.voice.profile import voice_profile
 from app.voice.speech import (
+    ACK_TEXTS,
     HttpProvider,
     OpenAIProvider,
     SpeechCache,
@@ -27,7 +28,7 @@ from app.voice.speech import (
     check_wav,
     pcm_to_wav,
 )
-from app.voice.usage import KST, BudgetExceeded, SessionMeter, UsageLedger
+from app.voice.usage import KST, BudgetExceeded, MemoryLedger, SessionMeter, UsageLedger
 
 ANSWER = "그래픽카드는 RTX 5070 Ti 를 추천해요. 예산 안에서 가장 빠릅니다."
 
@@ -161,6 +162,13 @@ def test_screen_allowance_is_per_session_and_adds_to_the_answer_budget():
     with pytest.raises(BudgetExceeded):
         meter.charge("a", 10, 1)
     meter.charge("b", 0, 100)  # 다른 세션은 따로 받습니다.
+    # 함수로 주면 직전에 센 값이 모자랄 때만 부릅니다.
+    counted = []
+    meter.charge("c", lambda: counted.append(10) or 10, 100)
+    assert counted == []
+    meter.charge("c", lambda: counted.append(10) or 10, 20)
+    meter.charge("c", lambda: counted.append(10) or 10, 10)
+    assert counted == [10]
 
 
 def test_confirm_question_is_read_before_any_answer(tmp_path, monkeypatch):
@@ -339,6 +347,28 @@ def test_failed_synthesis_is_not_cached(tmp_path):
             service.synthesize("문장")
     assert provider.calls == ["문장", "문장"]
     assert service.cached("문장") is None
+
+
+def test_fixed_phrases_are_made_once_and_never_evicted():
+    provider = FakeProvider()
+    ledger = MemoryLedger(daily_chars=10_000, total_chars=10_000)
+    service = SpeechService(SpeechSettings(provider="openai"), provider, ledger)
+    for _ in range(3):
+        for text in [*sorted(ACK_TEXTS), *(f"문장 {number}" for number in range(40))]:
+            service.synthesize(text)
+    assert [provider.calls.count(text) for text in ACK_TEXTS] == [1] * len(ACK_TEXTS)
+    assert provider.calls.count("문장 0") == 3
+
+
+def test_max_chars_caps_a_customer_with_many_answers():
+    meter = SessionMeter(base_chars=100, max_chars=300)
+    counted = []
+    meter.charge("a", lambda: counted.append(1) or 10_000, 300)
+    with pytest.raises(BudgetExceeded) as over:
+        meter.charge("a", lambda: counted.append(1) or 10_000, 1)
+    assert over.value.retry_after == 3600
+    assert counted == [1]  # 상한에 닿은 뒤에는 답을 세러 가지 않습니다.
+    meter.charge("b", 10_000, 300)
 
 
 def test_cache_evicts_by_count_and_size():

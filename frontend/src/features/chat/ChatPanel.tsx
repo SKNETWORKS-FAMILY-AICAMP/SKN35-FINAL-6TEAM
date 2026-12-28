@@ -44,6 +44,7 @@ import {
   workingTeam,
   type ConsoleDisplay,
 } from "./transcriptDisplay";
+import type { VoiceServer } from "./serverSpeech";
 import { conditionTags, formatMessageTime } from "./transcript";
 import { useVoiceConsultation, type VoiceEngineOptions } from "./useVoiceConsultation";
 import { METER_BARS, useMicLevel, type MicLevelStore } from "./micLevel";
@@ -56,6 +57,8 @@ import "./transcript.css";
 
 interface Props {
   state: ChatState;
+  /** PC 상담은 speechSession으로 판별하고, 음성 세션이 없는 인테리어 상담은 직접 지정합니다. */
+  live?: boolean;
   disabled: boolean;
   paused?: boolean;
   onWorkspaceCommand?: ScreenCommand;
@@ -82,6 +85,8 @@ interface Props {
   /** 실제 상담 세션 id. 있으면 서버 음성(켜져 있을 때)과 상품 이름 읽기 사전을 씁니다.
    * 처음 값으로 읽기 경로를 정하므로, 세션이 바뀌면 key 로 다시 마운트해야 합니다. */
   speechSession?: string;
+  /** PC 상담 세션이 아닌 상담의 서버 음성. speechSession 처럼 처음 값만 씁니다. */
+  voiceServer?: VoiceServer;
 }
 
 const PLACEHOLDER = "예: 노트북 추천, 예산 300만 원";
@@ -237,6 +242,8 @@ export function ChatPanel({
   voiceEngine = PAGE_ENGINE,
   showTimings = PAGE_VOICE_FLAGS.debug,
   speechSession,
+  live = speechSession !== undefined,
+  voiceServer,
 }: Props) {
   const [text, setText] = useState("");
   const [draftAt, setDraftAt] = useState<string | null>(null);
@@ -343,6 +350,9 @@ export function ChatPanel({
       setExecuting(false);
     }
   }
+  const voiceBase =
+    voiceServer?.base ??
+    (speechSession ? `/api/pc-consult/sessions/${encodeURIComponent(speechSession)}` : undefined);
   const voice = useVoiceConsultation({
     chat: state,
     onSend: send,
@@ -352,18 +362,12 @@ export function ChatPanel({
     // 설계 수정 중과 화면 명령이 도는 동안에는 듣지 않습니다. 그사이 한 말은 바뀐 화면에서 막히기 때문입니다.
     paused: paused || executing,
     engine: voiceEngine,
-    speechEndpoint: speechSession
-      ? `/api/pc-consult/sessions/${encodeURIComponent(speechSession)}/speech`
-      : undefined,
-    transcriptionEndpoint: speechSession
-      ? `/api/pc-consult/sessions/${encodeURIComponent(speechSession)}/transcription`
-      : undefined,
-    correctionEndpoint: speechSession
-      ? `/api/pc-consult/sessions/${encodeURIComponent(speechSession)}/transcript-correction`
-      : undefined,
-    checkEndpoint: speechSession
-      ? `/api/pc-consult/sessions/${encodeURIComponent(speechSession)}/transcript-check`
-      : undefined,
+    speechEndpoint: voiceBase && `${voiceBase}/speech`,
+    transcriptionEndpoint: voiceBase && `${voiceBase}/transcription`,
+    correctionEndpoint: voiceBase && `${voiceBase}/transcript-correction`,
+    checkEndpoint: voiceBase && `${voiceBase}/transcript-check`,
+    request: voiceServer?.fetch,
+    koreanNames: voiceServer?.koreanNames,
   });
   const { micEnabled, speechEnabled, finalText, interimText, speakingKind } = voice.state;
   // 즉시 반응을 읽는 동안은 아직 답을 기다리는 중이라 표시판은 보내는 중 모양으로 둡니다(문구는 voiceStatus).
@@ -451,7 +455,8 @@ export function ChatPanel({
     voice.correcting !== null ||
     (spokenTurn && (phase === "sending" || phase === "speaking"));
   // 첫 화면에서는 기록을 접어 두되, 고객이 한마디라도 하면 펼칩니다. 접힌 채로는 답이 온 것을 알 수 없습니다.
-  const talked = state.pending !== null || messages.some((message) => message.role === "user");
+  const hasUserMessage = messages.some((message) => message.role === "user");
+  const talked = state.pending !== null || hasUserMessage;
   const folded = compactWelcome && !voiceChat && !talked;
   const History = folded ? "details" : "div";
   // 지금 읽고 있는 답. 즉시 반응을 읽는 동안은 표시하지 않습니다.
@@ -855,6 +860,11 @@ export function ChatPanel({
                     {pendingAt && <time dateTime={pendingAt}>{formatMessageTime(pendingAt)}</time>}
                   </div>
                   <p className="transcript-content">{state.pending}</p>
+                </li>
+              )}
+              {live && state.pending !== null && !hasUserMessage && (
+                <li className="transcript-meta">
+                  첫 답변은 GPU 준비로 시간이 더 걸릴 수 있어요. 이 창을 열어 두세요.
                 </li>
               )}
               {voice.correcting !== null && state.pending === null && (

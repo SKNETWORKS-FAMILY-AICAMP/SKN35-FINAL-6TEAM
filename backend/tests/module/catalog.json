@@ -235,7 +235,9 @@
       "testPath": "backend/tests/domains/interior/test_customer_history.py",
       "mode": "FastAPI TestClient + 세션 대역",
       "testNodes": [
-        "test_purchase_requires_customer_and_write_marker"
+        "test_purchase_requires_customer_and_write_marker",
+        "test_complete_closes_only_the_customers_open_consultation",
+        "test_completed_consultation_takes_no_more_writes"
       ]
     },
     {
@@ -282,6 +284,40 @@
         "test_repeated_intake_preserves_resolution_and_new_issue_gets_new_ticket",
         "test_ticket_update_rolls_back_on_bad_scope_conflict_or_outage"
       ]
+    },
+    {
+      "id": "pc-session-revision",
+      "label": "PC 상담 조건 변경 → 설계 갱신·후보 재선택",
+      "testPath": "backend/tests/domains/hardware_workflow/test_pc_local_model.py",
+      "mode": "상담 API·세션 연결, 고정 카탈로그와 모의 모델",
+      "testNodes": [
+        "test_local_conversation_design_and_revision",
+        "test_v5_excluding_the_shown_product_requires_replanning",
+        "test_v5_selection_requires_both_model_decisions",
+        "test_serverless_v12_only_writes_consultation_text",
+        "test_v12_session_preserves_official_reference",
+        "test_v12_deployed_questions_need_no_gpu",
+        "test_v12_bad_slot_claim_uses_verified_source",
+        "test_v12_rejects_uncited_slot_count_and_keeps_generations_separate",
+        "test_v12_allocation_is_read_only",
+        "test_v12_scenario_is_separate_from_confirmed_budget",
+        "test_v12_malformed_answer_keeps_state_but_wrong_worker_is_an_error"
+      ]
+    },
+    {
+      "id": "interior-quantity",
+      "label": "가구 구매 수량 → 합계·재고 확인",
+      "testPath": "backend/tests/domains/interior/test_purchase_quantity.py",
+      "mode": "고정 재고·주문 연동",
+      "testNodes": [
+        "test_total_and_stock_follow_quantity"
+      ]
+    },
+    {
+      "id": "review-contracts",
+      "label": "PC 지원표·정책 분리·상담 이력·재고 검증",
+      "testPath": "backend/tests/module/review_contracts.py",
+      "mode": "SELECT + TestClient + SQLite"
     }
   ],
   "excluded": [

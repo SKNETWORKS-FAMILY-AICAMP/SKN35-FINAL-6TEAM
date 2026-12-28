@@ -33,7 +33,7 @@ _MONEY = re.compile(
     r"(?<![\d.,-])(?P<number>\d+(?:,\d{3})*(?:\.\d+)?)\s*(?P<unit>만\s*원?|천\s*원|원)"
 )
 _COST = re.compile(
-    r"(배송비|설치비|조립비|운송비|판매가|가격|상품가|물건값|잔액|차액)(?:은|는|이|가|을|를)?\s*$"
+    r"(배송비|설치비|조립비|운송비|판매가|가격|상품가|물건값|잔액|차액)(?:은|는|이|가|을|를|로)?\s*$"
 )
 _SHOPPING = re.compile(
     r"견적|예산|구매|구입|판매가|가격|물건값|최저가|재고|살\s*건데|사고\s*싶|사려|얼마(?:예요|인가요)"
@@ -279,6 +279,22 @@ def cost_hypothesis(question: str) -> tuple[str, int] | None:
     amount = amounts[0]
     prefix = question[: amount.start()]
     label = _COST.search(prefix)
+    if (
+        label
+        and label[1].endswith("비")
+        and re.search(
+            r"총액|합계|합치|합쳐|총\s*얼마|얼마|초과|예산|잔액|전체\s*비용|남거나|차액", question
+        )
+        and not re.search(
+            r"실제|정책|무료|할인|환불|면제|제외|포함돼|포함된|맞나요|맞죠|안\s*내|않", question
+        )
+        and re.match(
+            r"\s*(?:[이가도]?\s*(?:더\s*)?들(?:어|면)|[이가]?\s*추가(?:된다고|로|돼|되면)|[을를]?\s*더하(?:면|고)|까지\s*(?:제가\s*)?낼|(?:으로|로)\s*잡)",
+            question[amount.end() :],
+        )
+    ):
+        value = _won(amount)
+        return (label[1], value) if value is not None else None
     if (
         not label
         or label[1] in ("잔액", "차액")

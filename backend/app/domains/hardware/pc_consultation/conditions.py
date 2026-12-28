@@ -112,6 +112,68 @@ def update(previous, hint, question):
     return state
 
 
+_CPU_REQUEST = re.compile(
+    r"(인텔|intel|amd|에이엠디)\s*(?:cpu|씨피유)?\s*(?:만|을|를|으?로(?:만)?|걸로)?\s*"
+    r"(?:쓰고\s*싶|하고\s*싶|사용|원해|부탁|바꿔|변경해|바꾸고\s*싶|구성해|해\s*줘|쓸래|필수|$)",
+    re.I,
+)
+
+
+def cpu_brand(text):
+    """Only a direct request for a CPU changes the brand, never a comparison or GPU question."""
+    if re.search(r"비교|어때|어떨|인가요|할까|다면|라면|바꾸면|하지\s*마|싶지\s*않|[?？]", text):
+        return None
+    match = _CPU_REQUEST.search(text)
+    if not match or (
+        re.search(r"그래픽\s*카드|gpu|라데온|아크", text, re.I)
+        and not re.search(r"cpu|씨피유", text, re.I)
+    ):
+        return None
+    return "Intel" if match[1].casefold() in ("인텔", "intel") else "AMD"
+
+
+_INTEGRATED = re.compile(
+    r"내장\s*그래픽(?:\s*카드)?(?:만(?:\s*사용)?|으로만|으로\s*(?:사용|구성))|외장\s*(?:그래픽(?:\s*카드)?|GPU)\s*없이",
+    re.I,
+)
+
+
+def build_options(survey):
+    """Separate constraints enforced by the catalog from free-form model requirements."""
+    note = survey.get("problemNote", "")
+    if survey["mode"] != "new":
+        return None, False, note
+    brand = survey.get("_conditions", {}).get("cpu_brand") or cpu_brand(note)
+    integrated = bool(_INTEGRATED.search(note)) and not re.search(
+        r"내장\s*그래픽.{0,10}(?:싫|말고|않|하지\s*마|하지\s*말|[?？])", note
+    )
+    remaining = _INTEGRATED.sub("", note) if integrated else note
+    if brand:
+        remaining = _CPU_REQUEST.sub("", remaining)
+    # 이미 설문에 반영된 일반 요청만 정리한다. 게임명·추가 예산 등은 원문을 보존한다.
+    if brand or integrated:
+        rest = re.sub(
+            r"[\s.!,]|그리고|난|나는|저는|전|알맞게|추천해\s*줘|맞춰\s*줘|조립|컴퓨터|본체|pc|새|어(?:요)?$",
+            "",
+            remaining,
+            flags=re.I,
+        )
+        if "gaming" in survey["purposes"]:
+            rest = re.sub(r"(?:고성능|고사양)?(?:게임|게음|게이밍)(?:용|을하고싶어?)?", "", rest)
+        if "other" in survey["purposes"]:
+            rest = rest.replace("사무용", "")
+        if survey["budget"] % 10000 == 0:
+            rest = re.sub(
+                rf"(?:예산은?)?{survey['budget'] // 10000}만원(?:정도)?(?:있는데)?",
+                "",
+                rest,
+                count=1,
+            )
+        if not rest:
+            remaining = ""
+    return brand, integrated, remaining.strip()
+
+
 def matches(row, terms):
     if not terms:
         return False

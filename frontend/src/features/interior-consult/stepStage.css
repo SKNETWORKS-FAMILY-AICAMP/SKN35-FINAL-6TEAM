@@ -141,7 +141,43 @@
   background: var(--ink);
   color: #fff;
 }
+/* 누를 수 있는지 한눈에 보이게: 지난 단계는 '고치기' 꼬리표를 달고, 아직 못 가는 단계는 흐리게 둔다 */
+.ic-work > .ic-journey button:not(:disabled):not([aria-current]) {
+  cursor: pointer;
+}
+.ic-work > .ic-journey button[data-state="done"]::after {
+  content: "고치기" / "";
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  background: #ffffffb3;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  transition:
+    background var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out);
+}
+.ic-work > .ic-journey button[data-state="done"]:hover::after,
+.ic-work > .ic-journey button[data-state="done"]:focus-visible::after {
+  background: var(--ink);
+  color: #fff;
+}
+.ic-work > .ic-journey button:disabled {
+  color: color-mix(in srgb, var(--ink) 50%, transparent);
+  cursor: not-allowed;
+}
+.ic-work > .ic-journey .ic-journey-note {
+  margin: 12px 0 0;
+  color: color-mix(in srgb, var(--ink) 82%, transparent);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
 @media (max-width: 759px) {
+  /* 네 칸이 한 줄에 들어가야 해서 꼬리표는 접고, 아래 안내 문구와 이전 단계 단추가 대신 말한다 */
+  .ic-work > .ic-journey button[data-state="done"]::after {
+    display: none;
+  }
   .ic-work > .ic-journey {
     margin-top: -16px;
     border-radius: var(--r-3) var(--r-3) 0 0;
