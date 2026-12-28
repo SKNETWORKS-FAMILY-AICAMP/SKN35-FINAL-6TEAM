@@ -1,6 +1,5 @@
 import { approval, payment, useScreenCommand } from "../../chat/screenCommands";
 import { useRef, useState, type Dispatch } from "react";
-import { Modal } from "../../pc-consult/components/ui";
 import { SourceError, type InteriorSource, type PurchaseInput } from "../data/source";
 import { passText, type Verdict } from "../arrange";
 import { PlanSketch } from "../PlanSketch";
@@ -8,6 +7,7 @@ import { colorText, seriesName, typeText, unfolds } from "../productText";
 import { newId, quoteOf, type ConsultAction, type ConsultState } from "../state";
 import { cm, ROLE_LABELS, ROLES, sizeText, won } from "../types";
 import { StepHeading } from "./fields";
+import { PayDialog, PaySuccessDialog } from "./PayDialog";
 import { ProductPhoto } from "./PickStep";
 
 const dateTime = new Intl.DateTimeFormat("ko-KR", { dateStyle: "long", timeStyle: "short" });
@@ -274,56 +274,22 @@ export function QuoteStep({
           <p>살 가구를 모두 고르고 배치에 걸리는 곳을 고쳐 주세요.</p>
         )}
         {dialog === "pay" && (
-          <Modal
-            consultationInput
-            title="모의 결제"
-            onClose={pending ? undefined : () => setDialog(null)}
-          >
-            <p>
-              가구 {pieces}개 · 합계 <strong>{won(quote.total)}</strong>
-            </p>
-            <p>
-              실제 금액은 청구되지 않습니다.{" "}
-              {example
-                ? "예시 구매는 이 화면에서만 확인할 수 있습니다."
-                : "결제에 동의하면 구매 내역이 마이페이지에 저장되고 판매점 재고가 상품별로 1개씩 줄어듭니다."}
-            </p>
-            {error && <p role="alert">{error}</p>}
-            {stale ? (
-              <button
-                type="button"
-                className="pc-button pc-primary"
-                onClick={() => {
-                  setDialog(null);
-                  onRefresh();
-                }}
-              >
-                상품 다시 고르기
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="pc-button pc-primary"
-                disabled={pending}
-                onClick={() => void pay()}
-              >
-                {pending ? "저장 중…" : "동의하고 결제하기"}
-              </button>
-            )}
-          </Modal>
+          <PayDialog
+            pieces={pieces}
+            total={quote.total}
+            example={example}
+            stale={stale}
+            pending={pending}
+            error={error}
+            onBack={() => setDialog(null)}
+            onPay={() => void pay()}
+            onRefresh={() => {
+              setDialog(null);
+              onRefresh();
+            }}
+          />
         )}
-        {dialog === "success" && (
-          <Modal title="결제가 성공적으로 되었습니다!">
-            <p>
-              {example
-                ? "모의 결제를 완료했습니다."
-                : "마이페이지에서 구매 내역을 확인할 수 있습니다."}
-            </p>
-            <button type="button" className="pc-button pc-primary" onClick={onHome}>
-              홈으로 가기
-            </button>
-          </Modal>
-        )}
+        {dialog === "success" && <PaySuccessDialog example={example} onHome={onHome} />}
         {error && !dialog && (
           <p role="alert">
             {error}{" "}
