@@ -15,6 +15,7 @@ import re
 import sqlite3
 import unicodedata
 from contextlib import closing
+from datetime import UTC, datetime
 
 from fastapi import HTTPException
 
@@ -105,6 +106,15 @@ _SCHEMAS = {"pc": "dev_database", "interior": "buildwise_interior"}
 _warned: set[str] = set()
 
 
+def _utc_now() -> str:
+    """어드민이 admin_user_blocks 에 적는 시각과 같은 형식 (app/admin/store.py now()).
+
+    기간을 정한 차단은 그 때가 지나면 풀려야 한다. 전에는 unblocked_at 만 보아서
+    기간이 지나도 계속 막혔다 (이슈 #244). 어드민 화면은 이미 이 조건으로 센다.
+    """
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+
 def _blocked_in_mysql(storefront: str, account_id: int) -> bool:
     from app.db.connection import get_pooled_connection
 
@@ -112,8 +122,8 @@ def _blocked_in_mysql(storefront: str, account_id: int) -> bool:
     with closing(get_pooled_connection()) as connection, connection.cursor() as cursor:
         cursor.execute(
             f"SELECT 1 FROM {schema}.admin_user_blocks WHERE user_id=%s AND unblocked_at IS NULL"
-            " LIMIT 1",
-            (account_id,),
+            " AND (blocked_until IS NULL OR blocked_until > %s) LIMIT 1",
+            (account_id, _utc_now()),
         )
         return cursor.fetchone() is not None
 
@@ -133,8 +143,9 @@ def _blocked_in_sqlite(storefront: str, account_id: int, store) -> bool:
     uri = f"{path.resolve().as_uri()}?mode=ro"
     with closing(sqlite3.connect(uri, uri=True, timeout=2)) as connection:
         found = connection.execute(
-            "SELECT 1 FROM admin_user_blocks WHERE user_id=? AND unblocked_at IS NULL LIMIT 1",
-            (account_id,),
+            "SELECT 1 FROM admin_user_blocks WHERE user_id=? AND unblocked_at IS NULL"
+            " AND (blocked_until IS NULL OR blocked_until > ?) LIMIT 1",
+            (account_id, _utc_now()),
         ).fetchone()
     return found is not None
 
