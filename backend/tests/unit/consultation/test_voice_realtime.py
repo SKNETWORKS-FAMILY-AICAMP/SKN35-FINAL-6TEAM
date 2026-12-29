@@ -7,6 +7,7 @@ import json
 import threading
 import time
 import wave
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -359,14 +360,14 @@ def test_leap_is_the_steepest_rise_inside_a_phrase(sound, semitones):
 
 def test_the_model_name_picks_the_provider():
     settings = SpeechSettings(provider="openai", openai_key="sk-test")
-    provider = make_provider(settings)
+    assert (settings.model, settings.voice) == ("gpt-4o-mini-tts", "marin")
+    assert type(make_provider(settings)) is OpenAIProvider
+    provider = make_provider(replace(settings, model="gpt-realtime-2.1-mini", voice="sage"))
     assert isinstance(provider, RealtimeProvider)
     assert (provider._backup.settings.model, provider._backup.settings.voice) == (
         "gpt-4o-mini-tts",
         "sage",
     )
-    old = SpeechSettings(provider="openai", openai_key="sk-test", model="gpt-4o-mini-tts")
-    assert type(make_provider(old)) is OpenAIProvider
     with pytest.raises(SpeechError):
         make_provider(SpeechSettings(provider="openai"))
 
