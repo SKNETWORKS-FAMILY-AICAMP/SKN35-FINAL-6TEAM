@@ -170,3 +170,13 @@ def test_korean_questions_retrieve_reviewed_evidence_in_top_three(model, points)
             for hit in hits:
                 assert hit.payload["source_url"].startswith("https://")
         assert len(KOREAN_QUESTIONS) - len(misses) >= 5, f"Hit@3 missed {misses}"
+
+
+def test_production_pc_dpr_checkpoint_loads(model):
+    from app.domains.hardware.pc_consultation import advisor
+    from app.rag.dual_adapter_dpr import DualAdapterDPR
+
+    checkpoint = advisor._DPR_CHECKPOINT
+    assert checkpoint.is_file()
+    encoder = DualAdapterDPR.load(checkpoint, embedder=model)
+    assert encoder.embedder is model

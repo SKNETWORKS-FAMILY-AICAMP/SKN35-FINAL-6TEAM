@@ -375,6 +375,30 @@
       "requiredProjectPaths": [
         "backend/tests/unit/consultation/dynamic_ui_checks.py"
       ]
+    },
+    {
+      "id": "unit-all-customer-safety-031",
+      "label": "고객 비속어·이용 제한",
+      "targetRoot": "project",
+      "testPath": "backend/tests/domains/test_customer_safety.py",
+      "requirementId": "ALL",
+      "subject": "customer-safety",
+      "sequence": "031",
+      "requiredProjectPaths": [
+        "backend/tests/domains/test_customer_safety.py"
+      ]
+    },
+    {
+      "id": "unit-all-voice-interior-032",
+      "label": "가구 상담 음성",
+      "targetRoot": "project",
+      "testPath": "backend/tests/unit/consultation/test_voice_interior.py",
+      "requirementId": "ALL",
+      "subject": "voice-interior",
+      "sequence": "032",
+      "requiredProjectPaths": [
+        "backend/tests/unit/consultation/test_voice_interior.py"
+      ]
     }
   ],
   "classifiedElsewhere": [
