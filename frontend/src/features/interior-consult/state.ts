@@ -59,6 +59,8 @@ export interface ConsultState {
   /** 자동 배치를 누르기 전 자리. 되돌릴 때 쓴다 */
   beforeAuto: Placement[] | null;
   confirmedAt: string | null;
+  /** 확인했던 견적이 그 뒤 바뀌어 풀렸다. 다시 확인하면 꺼진다 */
+  reconfirm: boolean;
 }
 
 export const EXAMPLE_ROOM: Room = {
@@ -112,6 +114,7 @@ export const initialState = (): ConsultState => ({
   items: [],
   beforeAuto: null,
   confirmedAt: null,
+  reconfirm: false,
 });
 
 export type ConsultAction =
@@ -262,7 +265,7 @@ function withRoom(
 
 /** 조건이 바뀌면 확정한 견적은 더 이상 이 배치의 견적이 아니다 */
 const reopened = (state: ConsultState): ConsultState =>
-  state.confirmedAt ? { ...state, confirmedAt: null, quoteId: null } : state;
+  state.confirmedAt ? { ...state, confirmedAt: null, quoteId: null, reconfirm: true } : state;
 
 export function reducer(state: ConsultState, action: ConsultAction): ConsultState {
   switch (action.type) {
@@ -497,7 +500,7 @@ export function reducer(state: ConsultState, action: ConsultAction): ConsultStat
       return next;
     }
     case "CONFIRM":
-      return { ...state, confirmedAt: action.at, quoteId: action.quoteId };
+      return { ...state, confirmedAt: action.at, quoteId: action.quoteId, reconfirm: false };
     case "RESTORE":
       return action.state;
     case "RESET":

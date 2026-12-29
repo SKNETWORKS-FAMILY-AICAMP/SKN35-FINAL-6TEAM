@@ -2960,6 +2960,9 @@
   padding: 8px 14px;
   color: #4e5968;
   border-bottom: 1px solid #eef0f3;
+  /* 결제 참조번호처럼 띄어쓰기 없는 긴 값이 칸을 넘치던 것 (이슈 #170) */
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 @container (max-width:1000px) {
   .bw .v2 .cu {

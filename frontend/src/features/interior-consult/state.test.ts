@@ -96,6 +96,39 @@ describe("가구 상담 상태", () => {
     expect(reducer(confirmed, { type: "GO", step: "quote" }).confirmedAt).not.toBeNull();
   });
 
+  it("확정이 풀리면 다시 확인해야 한다는 표시가 켜지고, 다시 확인하면 꺼진다", () => {
+    const confirmed = run([
+      ...ready,
+      { type: "PICK", product: product("00228705") },
+      { type: "CONFIRM", quoteId: "fixture", at: "2026-12-03T10:00:00Z" },
+    ]);
+    expect(confirmed.reconfirm).toBe(false);
+    const moved = reducer(confirmed, {
+      type: "MOVE",
+      item: { ...confirmed.items[0], x: confirmed.items[0].x + 100 },
+    });
+    expect(moved.confirmedAt).toBeNull();
+    expect(moved.reconfirm).toBe(true);
+    // 다른 단계를 오가도 표시는 그대로다.
+    expect(reducer(moved, { type: "GO", step: "place" }).reconfirm).toBe(true);
+    const again = reducer(moved, {
+      type: "CONFIRM",
+      quoteId: "second",
+      at: "2026-12-03T10:05:00Z",
+    });
+    expect(again.reconfirm).toBe(false);
+    expect(reducer(moved, { type: "RESET" }).reconfirm).toBe(false);
+  });
+
+  it("확정한 적이 없으면 무엇을 바꿔도 다시 확인하라는 표시가 켜지지 않는다", () => {
+    const picked = run([...ready, { type: "PICK", product: product("00228705") }]);
+    const moved = reducer(picked, {
+      type: "MOVE",
+      item: { ...picked.items[0], x: picked.items[0].x + 100 },
+    });
+    expect(moved.reconfirm).toBe(false);
+  });
+
   it("자동 배치한 구성을 확인한 뒤 이전 배치로 돌려도 확정이 풀린다", () => {
     const picked = run([...ready, { type: "PICK", product: product("00228705") }]);
     const confirmed = run(
