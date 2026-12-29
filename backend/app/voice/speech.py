@@ -83,8 +83,8 @@ class SpeechError(Exception):
 @dataclass(frozen=True)
 class SpeechSettings:
     provider: ProviderName = "none"
-    model: str = "gpt-realtime-2.1-mini"
-    voice: str = "sage"
+    model: str = "gpt-4o-mini-tts"
+    voice: str = "marin"
     instructions: str = DEFAULT_INSTRUCTIONS
     url: str = ""
     token: str = ""

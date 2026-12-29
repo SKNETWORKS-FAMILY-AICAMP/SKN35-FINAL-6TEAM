@@ -67,7 +67,7 @@ SK네트웍스 Family AI 캠프 35기 · 최종 프로젝트 6팀
 | PC 문서 검색 | 다국어 **MiniLM-L12-v2** · 384차원 | 제품명과 사양 질의에 맞는 기술 문단 검색. 질문·문단을 따로 학습한 DPR도 비교 |
 | 가구 문서 검색 | **BGE-M3** · 1,024차원 | 가구 상담 카드와 후속 질문을 같은 벡터 공간에 표현 |
 | 선택형 외부 API | 상담 `gpt-5.4-nano` · 관리자 `gpt-5-mini` | 각 OpenAI 연동의 기본 모델명. 상담 응답과 운영 이슈 분류를 따로 설정 |
-| 음성 입출력 | 브라우저 Web Speech API 또는 `gpt-4o-mini-transcribe` · `gpt-realtime-2.1-mini` | 음성 인식과 읽어 주기. 제품명 확인과 승인 절차는 화면에서 처리 |
+| 음성 입출력 | 브라우저 Web Speech API 또는 `gpt-4o-mini-transcribe` · `gpt-4o-mini-tts` | 음성 인식과 읽어 주기. 제품명 확인과 승인 절차는 화면에서 처리 |
 
 **PC**는 4비트 Llama 하나를 메모리에 올리고 QLoRA로 학습한 어댑터를 바꿔 씁니다. 의도 추출은 V5, 답변은 `BUILDWISE_PC_REPLY_RUN=v12` 설정 시 V12를 씁니다. 설계·인용 선택 중에는 어댑터를 끄고 작업 후 복원합니다.
 
