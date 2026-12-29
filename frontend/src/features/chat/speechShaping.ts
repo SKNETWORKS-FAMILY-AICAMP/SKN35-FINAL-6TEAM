@@ -6,6 +6,7 @@
  * 숫자, 모델명, 가격은 바꾸지 않습니다. 빼는 것은 [..] 표시와 "(예: ..)" 괄호, 내부 표시 줄뿐입니다.
  */
 import { endsSentence } from "./sentenceSplitter";
+import { PARTICLE_PATTERN, fitParticle } from "./speechText";
 
 /**
  * 읽을 글의 대략적인 상한(다듬은 글자 수). 2026-11-30 gpt-4o-mini-tts 10문장 실측이 1초에 약 5.3자라
@@ -32,6 +33,8 @@ const ABBREVIATION_PAREN = /(?<=[가-힣])\(([A-Za-z]{2,6})\)/gu;
 /** 빼면 화면과 뜻이 달라지는 괄호 말. 품절·별도 같은 조건은 읽습니다. */
 const QUALIFIER =
   /품절|별도|포함|제외|불가|한정|중고|예정|권장|최소|최대|필수|선택|추가|무료|유료|할인|재고|단종|예약/u;
+
+const PAREN = new RegExp(String.raw`\s*\(([^()]*)\)(${PARTICLE_PATTERN})?`, "gu");
 
 /** 괄호 속을 읽을지. 숫자, 영문 모델 표기(Ti, OC), 조건 말이 있으면 읽고, 그 밖의 보충 설명은 뺍니다. */
 function keepParen(inner: string): boolean {
@@ -71,9 +74,11 @@ export function cleanForSpeech(text: string): string {
       // 운영체제(OS) 처럼 앞말을 영문으로 다시 적은 괄호는 뺍니다.
       .replace(ABBREVIATION_PAREN, "")
       // 남은 괄호는 보충 설명이라 뺍니다. 숫자(12GB), 모델 표기(Ti), 조건(품절·별도)이 든 괄호는 내용을 읽습니다.
-      .replace(/\s*\(([^()]*)\)/gu, (_, inner: string) =>
-        keepParen(inner) ? ` ${inner.trim()}` : "",
-      )
+      // 괄호 뒤 조사는 괄호 앞말에 맞춰 적혀 있어, 내용을 읽으면 그 끝소리에 다시 맞춥니다("원(배송비 별도)이에요").
+      .replace(PAREN, (_, inner: string, particle = "") => {
+        const value = inner.trim();
+        return keepParen(value) ? ` ${value}${fitParticle(value, particle)}` : particle;
+      })
       .replace(/[‘’“”"]/gu, "")
       // 숫자 사이 줄표는 범위(5–10만 원)로, 그 밖의 줄표는 쉼표로 읽습니다.
       .replace(/(?<=\d)\s*[—–]\s*(?=\d)/gu, "~")
