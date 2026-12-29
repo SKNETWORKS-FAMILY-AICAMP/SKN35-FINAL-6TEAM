@@ -2,7 +2,8 @@
 
 - 이 모델은 글과 다르게 말할 수 있습니다. 모델이 같이 돌려준 글이 보낸 글과 다르면 그 소리를 쓰지 않습니다.
 - 그 글이 맞아도 이름과 숫자를 흐리게 읽을 때가 있고, 만들 때마다 목소리 높이도 달라집니다. 같은 글을 여러 번
-  만들어 받아써 보고, 이름과 숫자가 들리는 것 가운데 평소 높이에 가장 가까운 것을 씁니다.
+  만들어 받아써 보고, 이름과 숫자가 들리는 것 가운데 평소 높이에 가장 가까운 것을 씁니다. 읽다가 한 낱말만
+  크게 치솟은 소리는 뒤로 미룹니다.
 - 연결을 여는 데 1초쯤 걸려서 미리 열어 두고 다시 씁니다. 연결 하나는 한 번에 한 문장만 읽습니다.
 - 모두 실패하면 이전 모델의 같은 목소리로 읽습니다.
 """
@@ -19,6 +20,8 @@ from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, replace
 from functools import cache
+from math import isnan
+from statistics import median
 
 import numpy as np
 from websockets.exceptions import WebSocketException
@@ -65,6 +68,8 @@ ANSWER_WITHIN_S = 3.0
 CLOSE_SEMITONES = 1.0
 #: 긴 문장을 읽을 때의 목소리 높이(기본 주파수 가운데값, docs/voice/RESULTS.md 20절). 여기 없는 목소리는 고르지 않습니다.
 USUAL_PITCH_HZ = {"sage": 210.0}
+#: 읽다가 목소리가 이만큼 넘게 치솟은 소리는 뒤로 미룹니다(반음, docs/voice/RESULTS.md 22절).
+LEAP_SEMITONES = 13.0
 
 READ_ALOUD = (
     "\n\n아래 글을 손님에게 그대로 소리 내어 읽는다. "
@@ -106,25 +111,61 @@ def names_in(text: str) -> Counter[str]:
     return Counter(re.findall(r"[a-z]+|\d+", normalize(text, _lexicon()).text.lower()))
 
 
-def pitch_hz(wav: bytes) -> float:
-    """소리가 큰 구간의 기본 주파수 가운데값. 목소리를 못 찾으면 0."""
-    with wave.open(io.BytesIO(wav), "rb") as audio:
-        rate = audio.getframerate()
-        data = np.frombuffer(audio.readframes(audio.getnframes()), dtype="<i2").astype(float)
-    size, step = rate * 4 // 100, rate // 50
-    shortest, longest = rate // 400, rate // 90
-    level = np.sqrt((data**2).mean()) if len(data) else 0.0
-    found = []
-    for start in range(0, len(data) - size, step):
-        part = data[start : start + size]
-        if np.sqrt((part**2).mean()) < level:
-            continue
-        spectrum = np.abs(np.fft.rfft(part - part.mean(), 2 * size)) ** 2
-        same = np.fft.irfft(spectrum)[: longest + 1]
-        lag = shortest + int(np.argmax(same[shortest:]))
-        if same[lag] > 0.5 * same[0] > 0:
-            found.append(rate / lag)
-    return float(np.median(found)) if found else 0.0
+@dataclass(frozen=True)
+class Melody:
+    """0.02초마다 잰 목소리 높이."""
+
+    #: 기본 주파수. 목소리가 아닌 자리는 nan
+    hz: np.ndarray
+    #: 평균보다 큰 소리가 난 자리
+    loud: np.ndarray
+
+    @classmethod
+    def of(cls, wav: bytes) -> Melody:
+        with wave.open(io.BytesIO(wav), "rb") as audio:
+            rate = audio.getframerate()
+            data = np.frombuffer(audio.readframes(audio.getnframes()), dtype="<i2").astype(float)
+        size, step = rate * 4 // 100, rate // 50
+        shortest, longest = rate // 400, rate // 90
+        level = np.sqrt((data**2).mean()) if len(data) else 0.0
+        starts = range(0, len(data) - size, step)
+        hz, loud = np.full(len(starts), np.nan), np.zeros(len(starts), dtype=bool)
+        for at, start in enumerate(starts):
+            part = data[start : start + size]
+            power = np.sqrt((part**2).mean())
+            if power <= 0.35 * level:
+                continue
+            spectrum = np.abs(np.fft.rfft(part - part.mean(), 2 * size)) ** 2
+            same = np.fft.irfft(spectrum)[: longest + 1]
+            lag = shortest + int(np.argmax(same[shortest:]))
+            if same[lag] > 0.5 * same[0] > 0:
+                hz[at], loud[at] = rate / lag, power >= level
+        return cls(hz, loud)
+
+    def middle(self) -> float:
+        """소리가 큰 구간의 가운데값(Hz). 목소리를 못 찾으면 0."""
+        return float(np.median(self.hz[self.loud])) if self.loud.any() else 0.0
+
+    def leap(self) -> float:
+        """쉬지 않고 읽는 동안 0.4초 안에 가장 많이 오른 정도(반음).
+
+        쉬었다가 높게 시작하는 것과 묻는 말의 끝(마지막 0.5초)이 오르는 것은 자연스러워 세지 않습니다.
+        """
+        tone, smooth = (12 * np.log2(self.hz)).tolist(), {}
+        for at, value in enumerate(tone):
+            # 한두 자리는 잘못 재기도 해서 앞뒤 두 자리와 함께 가운데값을 봅니다.
+            near = [each for each in tone[max(0, at - 2) : at + 3] if not isnan(each)]
+            if not isnan(value) and len(near) >= 3:
+                smooth[at] = median(near)
+        end, highest = max(smooth, default=0) - 25, 0.0
+        for start, low in smooth.items():
+            before = start
+            for at in range(start + 1, min(start + 20, end) + 1):
+                if at in smooth:
+                    if at - before > 7:
+                        break
+                    highest, before = max(highest, smooth[at] - low), at
+        return highest
 
 
 @dataclass
@@ -132,16 +173,18 @@ class _Sound:
     wav: bytes
     #: 평소 높이에서 벗어난 정도(반음)
     off: float
+    #: 읽다가 한 낱말만 크게 치솟았는지
+    sharp: bool
     #: 받아썼을 때 들리지 않은 이름과 숫자. 아직 모르면 None
     lost: int | None = None
 
     @property
     def good(self) -> bool:
-        return self.lost == 0 and self.off <= CLOSE_SEMITONES
+        return self.lost == 0 and not self.sharp and self.off <= CLOSE_SEMITONES
 
     @property
-    def rank(self) -> tuple[int, float]:
-        return (1 if self.lost is None else self.lost, self.off)
+    def rank(self) -> tuple[int, bool, float]:
+        return (1 if self.lost is None else self.lost, self.sharp, self.off)
 
 
 class _LineLost(SpeechError):
@@ -232,7 +275,7 @@ class RealtimeProvider:
                 elif job.exception() is not None:
                     continue
                 else:
-                    sound = _Sound(job.result(), self._off(job.result()))
+                    sound = self._measured(job.result())
                     sounds.append(sound)
                     if wanted:
                         jobs[self._workers.submit(self._missing, sound.wav, wanted)] = sound
@@ -245,11 +288,12 @@ class RealtimeProvider:
             raise SpeechError(502, "음성 합성에 실패했습니다.")
         return min(sounds, key=lambda sound: sound.rank).wav
 
-    def _off(self, wav: bytes) -> float:
-        pitch = pitch_hz(wav)
-        if not pitch or not self._usual:
-            return float("inf")
-        return abs(12 * float(np.log2(pitch / self._usual)))
+    def _measured(self, wav: bytes) -> _Sound:
+        melody = Melody.of(wav)
+        pitch, off = melody.middle(), float("inf")
+        if pitch and self._usual:
+            off = abs(12 * float(np.log2(pitch / self._usual)))
+        return _Sound(wav, off, melody.leap() > LEAP_SEMITONES)
 
     def _missing(self, wav: bytes, wanted: Counter[str]) -> int | None:
         try:

@@ -13,7 +13,7 @@ import pytest
 from websockets.sync.server import serve
 
 from app.voice import realtime
-from app.voice.realtime import RealtimeProvider, names_in, pitch_hz, to_read
+from app.voice.realtime import Melody, RealtimeProvider, names_in, to_read
 from app.voice.speech import (
     ACK_TEXTS,
     OpenAIProvider,
@@ -33,6 +33,10 @@ SHORT = "네, 확인할게요."
 def _tone(hz: float, seconds: float = 0.3) -> bytes:
     at = np.arange(int(24_000 * seconds)) / 24_000
     return (np.sin(2 * np.pi * hz * at) * 9000).astype("<i2").tobytes()
+
+
+def pitch_hz(wav: bytes) -> float:
+    return Melody.of(wav).middle()
 
 
 class FakeRealtime:
@@ -68,7 +72,7 @@ class FakeRealtime:
             if step.get("refuse"):
                 line.send(json.dumps({"type": "error", "error": {"message": "no"}}))
                 continue
-            sound = base64.b64encode(_tone(step.get("hz", 210))).decode()
+            sound = base64.b64encode(step.get("sound") or _tone(step.get("hz", 210))).decode()
             said = step.get("said") or body["instructions"].rsplit("글: ", 1)[1]
             for event in (
                 {"type": "response.output_audio.delta", "delta": sound},
@@ -252,6 +256,15 @@ def test_the_closest_pitch_is_used_when_nothing_can_be_checked(fake):
     assert pitch_hz(chosen) == pytest.approx(212, abs=3)
 
 
+def test_a_sound_with_one_leaping_word_is_put_off(fake):
+    leaping = _tone(170, 0.4) + _tone(380, 0.2) + _tone(210, 1.2)
+    fake({"sound": leaping}, {"hz": 240})
+    assert pitch_hz(_provider("sage").synthesize(LONG)) == pytest.approx(240, abs=4)
+    # 모두 치솟았으면 그 가운데 하나를 씁니다.
+    fake({"sound": leaping})
+    assert pitch_hz(_provider("sage").synthesize(LONG)) == pytest.approx(210, abs=3)
+
+
 def test_text_without_names_is_not_transcribed(fake):
     fake()
     heard = []
@@ -327,6 +340,21 @@ def test_a_wrong_number_or_name_is_lost():
 def test_pitch_of_a_tone_and_of_silence():
     assert pitch_hz(pcm_to_wav(_tone(210), 24_000)) == pytest.approx(210, abs=3)
     assert pitch_hz(pcm_to_wav(b"\x00\x00" * 2400, 24_000)) == 0
+
+
+@pytest.mark.parametrize(
+    ("sound", "semitones"),
+    [
+        (_tone(210, 2.0), 0),
+        (_tone(170, 0.8) + _tone(380, 0.2) + _tone(210, 1.0), 13.9),
+        # 묻는 말의 끝이 올라가는 것과, 쉬었다가 높게 시작하는 것은 세지 않습니다.
+        (_tone(170, 1.0) + _tone(380, 0.3), 0),
+        (_tone(170, 1.0) + b"\x00\x00" * 7200 + _tone(380, 1.0), 0),
+        (b"\x00\x00" * 24_000, 0),
+    ],
+)
+def test_leap_is_the_steepest_rise_inside_a_phrase(sound, semitones):
+    assert Melody.of(pcm_to_wav(sound, 24_000)).leap() == pytest.approx(semitones, abs=0.6)
 
 
 def test_the_model_name_picks_the_provider():
