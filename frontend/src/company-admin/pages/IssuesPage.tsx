@@ -1523,17 +1523,21 @@ export function IssuesPage({ tick, go, toast, onError }: PageProps) {
       {selected === null ? (
         <div className="slkpi">
           {[
-            ["오늘 상담", counts?.today],
+            ["오늘 상담", counts?.today, "오늘 들어온 상담"],
             // 콜센터 용어로 맞추고, 탭과 같은 수를 쓴다 (2026-12-28).
             // 'quoted' 는 견적만 받고 구매 전인 상태라 늘 0 이었다. 탭처럼 'quote'(견적서가
             // 나온 상담 전부)를 보여 준다.
-            ["구매 확정", counts?.purchased],
-            ["견적 발행", counts?.quote],
-            ["이슈", counts?.issue],
-          ].map(([title, count]) => (
+            ["구매 확정", counts?.purchased, "결제까지 끝난 상담"],
+            ["견적 발행", counts?.quote, "견적서가 나간 상담"],
+            // 기업 홈의 '미완료 이슈' 와 수가 달라 같은 것으로 오해를 샀다 (이슈 #167).
+            // 여기는 이슈가 한 번이라도 생긴 상담 수(끝난 것 포함)이고,
+            // 기업 홈은 아직 처리하지 않은 이슈 건수다. 무엇을 센 수인지 적어 둔다.
+            ["이슈", counts?.issue, "이슈가 생긴 상담 (끝난 것 포함)"],
+          ].map(([title, count, hint]) => (
             <section className="box" key={String(title)}>
               <h3>{title}</h3>
               <b>{count === undefined ? "–" : Number(count).toLocaleString() + "건"}</b>
+              <small>{hint}</small>
             </section>
           ))}
         </div>
