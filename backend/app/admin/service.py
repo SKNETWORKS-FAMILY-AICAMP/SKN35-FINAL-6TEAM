@@ -1325,6 +1325,14 @@ def merchandising(db, staff: dict, period: str = "all") -> dict:
 
     used = len([1 for n, _ in sold.values() if n > 0])
 
+    # 가구 상품은 parts 가 아니라 admin_interior_records 의 catalog 에 있다. 그대로 세면
+    # 취급 0종인데 판매가 잡혀 저회전이 음수(-55종), 비율이 5500% 가 된다 (이슈 #243).
+    catalog = _interior_categories(db)
+    if catalog:
+        kinds = max(kinds, len(catalog))
+    # 어떤 경우에도 취급 종수는 판매된 종수보다 적을 수 없다. 음수 저회전을 막는다.
+    kinds = max(kinds, used)
+
     # 품목군마다 판매와 재고를 나란히 둔다. 어디에 돈이 묶였는지 한눈에 보려는 것이다
     # (2026-12-28 사용자 지시). '묶인 돈' 은 유통 실무어로 재고 자산이다.
     by_category = []
