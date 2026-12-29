@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import type { PageProps } from "../AdminApp";
 import { api } from "../api";
 import { Chip, Seg, type ChipTone } from "../components/v2";
+import { nowMs } from "../clock";
 import { CATEGORY_LABEL, when, won } from "../format";
+import { kstDay } from "../homeData";
 import type {
   BlockHistoryRow,
   ChatLine,
@@ -1438,8 +1440,8 @@ export function CustomersPage({ tick, go, toast, onError }: PageProps) {
                       key={days}
                       className="pick"
                       onClick={() => {
-                        const from = new Date(Date.now() - days * 86400000);
-                        setSince(from.toISOString().slice(0, 10));
+                        // 서버 시계·한국 날짜로 센다. PC 시계를 바꿔도 같은 기간이 나온다 (#199)
+                        setSince(kstDay(new Date(nowMs() - days * 86400_000)));
                         setUntil("");
                       }}
                     >
