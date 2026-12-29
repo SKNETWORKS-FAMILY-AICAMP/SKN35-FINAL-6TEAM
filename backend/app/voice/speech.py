@@ -18,7 +18,7 @@ import wave
 from collections import OrderedDict
 from collections.abc import Callable
 from concurrent.futures import Future
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal, Protocol
 from urllib.error import HTTPError, URLError
@@ -28,11 +28,13 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from dotenv import dotenv_values
 
 from app.core.config import REPO_ROOT
-from app.voice.usage import MemoryLedger, UsageLedger
+from app.voice.usage import BudgetExceeded, MemoryLedger, UsageLedger
 
 type ProviderName = Literal["none", "openai", "http"]
 
 OPENAI_SPEECH_URL = "https://api.openai.com/v1/audio/speech"
+#: 새 음성 모델(realtime.py)이 못 읽은 문장을 대신 읽는 모델. 2027-01-06 에 종료됩니다.
+BACKUP_MODEL = "gpt-4o-mini-tts"
 OPENAI_SAMPLE_RATE = 24_000
 SAMPLE_RATES = frozenset({16_000, 22_050, 24_000, 44_100, 48_000})
 MAX_AUDIO_BYTES = 3_000_000
@@ -81,8 +83,8 @@ class SpeechError(Exception):
 @dataclass(frozen=True)
 class SpeechSettings:
     provider: ProviderName = "none"
-    model: str = "gpt-4o-mini-tts"
-    voice: str = "marin"
+    model: str = "gpt-realtime-2.1-mini"
+    voice: str = "sage"
     instructions: str = DEFAULT_INSTRUCTIONS
     url: str = ""
     token: str = ""
@@ -292,6 +294,10 @@ class HttpProvider:
 
 def make_provider(settings: SpeechSettings) -> Provider | None:
     if settings.provider == "openai":
+        if settings.model.startswith("gpt-realtime"):
+            from app.voice.realtime import RealtimeProvider
+
+            return RealtimeProvider(settings, OpenAIProvider(replace(settings, model=BACKUP_MODEL)))
         return OpenAIProvider(settings)
     if settings.provider == "http":
         return HttpProvider(settings)
@@ -392,6 +398,7 @@ class SpeechService:
         self.cache = cache or SpeechCache(fixed=frozenset(self.key(text) for text in ACK_TEXTS))
         self._slots = threading.BoundedSemaphore(concurrency)
         self._slot_wait = slot_wait
+        self._warming = threading.Lock()
 
     @classmethod
     def from_settings(cls, settings: SpeechSettings) -> SpeechService:
@@ -413,6 +420,22 @@ class SpeechService:
     def enabled(self) -> bool:
         return self.provider is not None
 
+    def warm(self) -> None:
+        """읽을 준비를 뒤에서 합니다. 준비가 필요한 공급자(realtime.py)만 하고, 고정 문장은 앱에서 한 번만 만듭니다."""
+        prepare = getattr(self.provider, "prepare", None)
+        if prepare is None:
+            return
+        prepare()
+        if self._warming.acquire(blocking=False):  # 풀지 않습니다. 다시 하지 않으려는 표시입니다.
+            threading.Thread(target=self._make_fixed, daemon=True).start()
+
+    def _make_fixed(self) -> None:
+        for text in sorted(ACK_TEXTS, key=len):
+            try:
+                self.synthesize(text)
+            except SpeechError, BudgetExceeded:
+                continue  # 부를 때 다시 만듭니다.
+
     def key(self, text: str) -> str:
         return self.settings.version + ":" + hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -433,7 +456,8 @@ class SpeechService:
             if not self._slots.acquire(timeout=self._slot_wait):
                 raise SpeechError(503, "음성 합성 요청이 몰렸습니다. 브라우저 음성으로 읽습니다.")
             try:
-                ledger.reserve(len(text))
+                # 여러 번 만들어 고르는 공급자는 만든 만큼 셉니다.
+                ledger.reserve(getattr(provider, "billed_chars", len)(text))
                 return provider.synthesize(text)
             finally:
                 self._slots.release()

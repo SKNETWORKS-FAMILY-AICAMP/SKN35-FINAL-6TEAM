@@ -20,10 +20,9 @@ flowchart LR
   CHK --> MSG["POST .../messages<br/>(기존 상담 서버)"]
   EP -. 답이 350ms 안에 없으면 .-> ACK[즉시 반응 읽기]
   MSG --> SHAPE[말하기용 다듬기<br/>앞부분만 읽기]
-  SHAPE --> TEXT[서버용 글<br/>숫자 · 가격 · 단위만 한글로]
-  SHAPE --> BTEXT[브라우저용 글<br/>영문 이름까지 한글로]
-  TEXT --> TTS["POST .../speech<br/>(서버 음성 marin, 기본 꺼짐)"]
-  BTEXT -. 서버 음성 꺼짐 · 실패 .-> BR[브라우저 읽기]
+  SHAPE --> TEXT[읽을 글<br/>숫자 · 가격 · 단위 · 영문 이름을 한글로]
+  TEXT --> TTS["POST .../speech<br/>(서버 음성 sage, 기본 꺼짐)"]
+  TEXT -. 서버 음성 꺼짐 · 실패 .-> BR[브라우저 읽기]
   TTS --> OUT[스피커]
   BR --> OUT
   SSE["GET .../events/stream"] --> LINE[상태 한 줄<br/>지금 일하는 팀]
@@ -54,10 +53,14 @@ flowchart LR
 - 서버 음성은 첫 문장을 먼저 만들어 읽고, 나머지는 한 번에 이어서 만듭니다. 문장마다 따로 만들면 목소리 높이가 달라집니다(RESULTS.md 18절).
   - 30자보다 짧은 문장은 따로 만들지 않고 이웃 문장에 붙입니다.
   - 서버 음성이 안 되어 브라우저가 이어받으면 문장마다 읽습니다. Chrome 은 긴 글을 읽다가 중간에 끊습니다.
-- 서버 음성에는 영문 제품명(RTX, Ti, DDR5, NVMe)을 원문대로 보내고, 숫자·가격·단위만 한글로 바꿔 보냅니다.
+- 서버 음성은 `gpt-realtime-2.1-mini` 의 sage 목소리로 읽습니다(DECISIONS.md 21절).
+  - 이 모델은 같은 글도 만들 때마다 높이가 달라지고, 이름과 숫자를 흐리게 읽을 때가 있습니다. 그래서 같은 글을 세 번 만들어 받아써 보고, 이름과 숫자가 들리는 것 가운데 평소 높이에 가장 가까운 것을 냅니다. 30자보다 짧은 글과 고정 문장은 네 번 만듭니다.
+  - 모두 실패하면 이전 모델(`gpt-4o-mini-tts`)의 sage 로 읽고, 그것도 안 되면 브라우저가 읽습니다.
+  - 즉시 반응 같은 고정 문장은 화면이 음성 설정을 처음 물을 때 서버가 미리 만들어 둡니다.
+- 읽을 글은 숫자, 가격, 단위, 영문 이름을 한글로 바꿔 보냅니다. RTX 5070 Ti 는 "알티엑스 오공칠공 티아이"입니다. 서버 음성과 브라우저 읽기가 같은 글을 씁니다.
   - 원문을 그대로 넣으면 쉼표가 든 가격을 자주 틀리게 읽었습니다(RESULTS.md 6절).
-  - 가구 시리즈 이름은 서버 음성에도 한글로 보냅니다(MALM 은 "말름"). 원문으로 보냈을 때보다 덜 틀렸습니다(RESULTS.md 17절).
-  - 브라우저 읽기로 넘어가면 영문 이름까지 한글로 바꾼 글을 읽습니다.
+  - 지금 모델은 영문 이름도 한글로 적어야 덜 틀립니다(RESULTS.md 16절). 가구 시리즈 이름도 한글로 보냅니다. MALM 은 "말름"입니다(17절).
+  - 모델 번호는 서버가 OpenAI 에 보내기 직전에 둘씩 띄웁니다("오공 칠공"). 붙여 보내면 번호를 더 자주 놓쳤습니다(20절).
   - "할게요", "할 거예요" 같은 말끝은 서버 음성에만 "할께요", "할 꺼예요"로 보냅니다. 화면 글자는 맞춤법대로 둡니다(DECISIONS.md 20절).
 - 답을 기다리는 동안 상태 줄에는 상담 서버 이벤트로 실제로 일하는 팀만 보입니다. 진행률은 만들지 않습니다.
 - 음성 턴의 답이 10초 넘게 안 오면 "아직 답을 만들고 있어요."를 한 번 읽습니다.
@@ -107,9 +110,10 @@ flowchart LR
 
 | 환경변수 | 기본 | 뜻 |
 |---|---|---|
-| `BUILDWISE_TTS_PROVIDER` | `none` | `openai`(gpt-4o-mini-tts) 또는 `http`(직접 띄운 모델 서버) |
-| `BUILDWISE_TTS_VOICE` · `BUILDWISE_TTS_INSTRUCTIONS` | `marin` · 대화하듯 말하는 지시 | 읽기 목소리와 말투 지시 |
-| `BUILDWISE_TTS_DAILY_CHARS` · `BUILDWISE_TTS_TOTAL_CHARS` | 30,000 · 250,000 | 하루·누적 합성 글자 상한. PC 상담과 가구 상담이 같이 씁니다. 발표나 리허설처럼 여러 사람이 쓰는 날에는 하루 값을 올립니다 |
+| `BUILDWISE_TTS_PROVIDER` | `none` | `openai` 또는 `http`(직접 띄운 모델 서버) |
+| `BUILDWISE_TTS_MODEL` | `gpt-realtime-2.1-mini` | `openai` 일 때 읽는 모델. 이름이 `gpt-realtime` 으로 시작하지 않으면 이전 방식대로 한 번만 만듭니다 |
+| `BUILDWISE_TTS_VOICE` · `BUILDWISE_TTS_INSTRUCTIONS` | `sage` · 대화하듯 말하는 지시 | 읽기 목소리와 말투 지시. 여러 번 만들어 고르는 것은 평소 높이를 재 둔 `sage` 만 합니다 |
+| `BUILDWISE_TTS_DAILY_CHARS` · `BUILDWISE_TTS_TOTAL_CHARS` | 30,000 · 250,000 | 하루·누적 합성 글자 상한. 글 하나를 서너 번 만들므로 그만큼 곱해 셉니다. PC 상담과 가구 상담이 같이 씁니다. 발표나 리허설처럼 여러 사람이 쓰는 날에는 하루 값을 올립니다 |
 | `BUILDWISE_TTS_USAGE_DB` | 비움 | 비우면 상한을 메모리에서 셉니다(서버를 다시 켜면 처음부터). 파일 경로를 주면 SQLite 에 남깁니다 |
 | `BUILDWISE_STT_PROVIDER` | `none` | `openai` 면 누르고 말하기 버튼이 보입니다(gpt-4o-mini-transcribe) |
 | `BUILDWISE_STT_DAILY_BYTES` | 60,000,000 | 하루 받는 소리 상한. 1초를 3,000바이트로 쳐서 약 5시간입니다 |
@@ -123,7 +127,7 @@ flowchart LR
 
 | 모델 | 쓰는 곳 | 종료일 | 바꾸는 법 | 바꾸지 않으면 |
 |---|---|---|---|---|
-| `gpt-4o-mini-tts` | 서버 음성 | 2027-01-06 | `gpt-realtime-2.1-mini`. Realtime API 전용이라 `speech.py` 에 공급자를 더해야 합니다 | 브라우저 음성으로 읽습니다 |
+| `gpt-4o-mini-tts` | 서버 음성의 예비(지금 모델이 모두 실패했을 때) | 2027-01-06 | 바꿀 것 없음 | 지금 모델까지 실패한 문장은 브라우저 음성으로 읽습니다 |
 | `gpt-4.1-mini` | 받아쓴 글 교정 | 2027-01-14 | `BUILDWISE_STT_CORRECTION_MODEL=gpt-6-luna` | 교정 없이 받아쓴 글을 그대로 씁니다 |
 | `gpt-4o-mini-transcribe` | 누르고 말하기 | 2027-02-26 | `BUILDWISE_STT_MODEL=gpt-transcribe` | 받아쓰기가 실패합니다. `BUILDWISE_STT_PROVIDER=none` 으로 두면 브라우저 받아쓰기를 씁니다 |
 
