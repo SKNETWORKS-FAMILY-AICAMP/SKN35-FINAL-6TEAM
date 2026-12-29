@@ -285,24 +285,46 @@ function readMonthsAndCounters(text: string): string {
   return out;
 }
 
-/** 받침 뒤에 오는 조사 모양. "로"는 ㄹ 받침 뒤에서 그대로입니다. */
-const AFTER_CONSONANT: Record<string, string> = {
-  를: "을",
-  는: "은",
-  가: "이",
-  와: "과",
-  로: "으로",
-};
+/** 앞말에 받침이 있을 때와 없을 때의 조사 모양. 긴 것부터 맞춥니다. */
+const PARTICLE_SHAPES: readonly (readonly [string, string])[] = [
+  ["이에요", "예요"],
+  ["이었", "였"],
+  ["이라", "라"],
+  ["이랑", "랑"],
+  ["이든", "든"],
+  ["이나", "나"],
+  ["으로", "로"],
+  ["을", "를"],
+  ["은", "는"],
+  ["과", "와"],
+  ["이", "가"],
+];
+/** 받침 뒤에서만 "이"를 붙이는 말. 받침이 없으면 "기가이고", "기가고"가 다 자연스러워 그대로 둡니다. */
+const NEEDS_I = /^(?:고|며|지만|죠|니까|네요)/;
+/** 영문·숫자 바로 뒤에 붙은 조사. "가능", "이상"처럼 다른 말의 첫 글자는 아닙니다. */
+export const PARTICLE_PATTERN = String.raw`(?:이었|였|(?:이에요|예요|[은는을를이가]|(?:으로|[로과와])(?:는|도|만|서|부터|까지)?|이?라(?:서|면|고|도|는)?|이?[나랑]|이?든지?|고|며|지만|죠|니까|네요)(?![가-힣]))`;
+/** 조사 자리 표시. 화면 글에 나오지 않는 글자입니다. */
+const JOINT = "\uE000";
+const BEFORE_PARTICLE = new RegExp(`(?<=[A-Za-z0-9%℃])(?=${PARTICLE_PATTERN})`, "g");
+const JOINED_PARTICLE = new RegExp(`(.?)${JOINT}(${PARTICLE_PATTERN})`, "gu");
 
 /**
- * 단위를 말로 바꾸면 끝소리가 달라져 뒤 조사도 바뀝니다("144FPS로"는 "프레임로"가 아니라 "프레임으로").
- * 읽는 말에 받침이 있을 때만 맞춥니다.
+ * 조사를 실제로 읽는 말의 끝소리에 맞춥니다("144FPS로"는 "프레임으로", "12GB이라서"는 "기가라서").
+ * 끝이 한글이 아니면 읽는 소리를 몰라 그대로 둡니다.
  */
-function fitParticle(spoken: string, particle: string): string {
+export function fitParticle(spoken: string, particle: string): string {
   const code = spoken.charCodeAt(spoken.length - 1) - 0xac00;
-  const final = code >= 0 && code < 11172 ? code % 28 : 0;
-  if (!final || (particle[0] === "로" && final === 8)) return particle;
-  return (AFTER_CONSONANT[particle[0]] ?? particle[0]) + particle.slice(1);
+  if (!(code >= 0 && code < 11172)) return particle;
+  const final = code % 28;
+  if (NEEDS_I.test(particle)) return final ? `이${particle}` : particle;
+  for (const [closed, open] of PARTICLE_SHAPES) {
+    const written = [closed, open].find((shape) => particle.startsWith(shape));
+    if (!written) continue;
+    // "로"는 ㄹ 받침 뒤에서도 그대로입니다("데시벨로").
+    const fitted = final && !(open === "로" && final === 8) ? closed : open;
+    return fitted + particle.slice(written.length);
+  }
+  return particle;
 }
 
 function readScaledAndUnits(text: string, table: UnitTable): string {
@@ -321,15 +343,10 @@ function readScaledAndUnits(text: string, table: UnitTable): string {
   const units = table.map(([unit]) => escape(unit)).join("|");
   const spokenUnit = new Map(table.map(([unit, spoken]) => [unit.toLowerCase(), spoken]));
   out = out.replace(
-    new RegExp(
-      String.raw`${START}${SIGN}(${NUM})\s?(${units})(?![A-Za-z])((?:[를는가]|[와로][도는만]?)(?![가-힣]))?`,
-      "gi",
-    ),
-    (match, sign: string | undefined, raw: string, unit: string, particle?: string) => {
+    new RegExp(String.raw`${START}${SIGN}(${NUM})\s?(${units})(?![A-Za-z])`, "gi"),
+    (match, sign: string | undefined, raw: string, unit: string) => {
       const spoken = spokenUnit.get(unit.toLowerCase());
-      if (!spoken) return match;
-      const tail = particle ? fitParticle(spoken, particle) : "";
-      return `${sign ? "마이너스 " : ""}${readNumber(raw)} ${spoken}${tail}`;
+      return spoken ? `${sign ? "마이너스 " : ""}${readNumber(raw)} ${spoken}` : match;
     },
   );
   return out;
@@ -455,7 +472,9 @@ export function toSpoken(
   const units = unitTable(
     dictionary.filter((entry) => entry.unit && entry.text.trim() && entry.spoken.trim()),
   );
-  let out = readNumbersBeforeNames(readFormFactors(text.normalize("NFC")), entries);
+  // 조사는 앞말을 어떻게 읽을지 정해진 뒤에 고르므로 자리만 표시해 둡니다.
+  let out = text.normalize("NFC").replace(BEFORE_PARTICLE, JOINT);
+  out = readNumbersBeforeNames(readFormFactors(out), entries);
   // 사전을 먼저 봐서 "Micro-ATX", "Wi-Fi" 처럼 하이픈이 든 이름을 살립니다.
   out = applyDictionary(out, entries, keepNames);
   out = splitHyphens(out, keepNames);
@@ -469,6 +488,9 @@ export function toSpoken(
   if (!keepNames) out = readAcronyms(out);
   out = cleanSymbols(out, keepNames);
   return out
+    .replace(JOINED_PARTICLE, (_match, before: string, particle: string) => {
+      return before + fitParticle(before, particle);
+    })
     .replace(/\s+([,.!?])/g, "$1")
     .replace(/\s+/g, " ")
     .trim();
