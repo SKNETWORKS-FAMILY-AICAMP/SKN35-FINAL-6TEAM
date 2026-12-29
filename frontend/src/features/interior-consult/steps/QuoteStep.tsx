@@ -6,7 +6,7 @@ import { PlanSketch } from "../PlanSketch";
 import { colorText, seriesName, typeText, unfolds } from "../productText";
 import { newId, quoteOf, type ConsultAction, type ConsultState } from "../state";
 import { BackStepButton } from "../StepNav";
-import { cm, ROLE_LABELS, ROLES, sizeText, won } from "../types";
+import { cm, ROLE_LABELS, ROLES, sizeText, won, type Role } from "../types";
 import { StepHeading } from "./fields";
 import { PayDialog, PaySuccessDialog } from "./PayDialog";
 import { ProductPhoto } from "./PickStep";
@@ -25,6 +25,7 @@ export function QuoteStep({
   onExpired,
   onHome,
   onRefresh,
+  onChange,
 }: {
   state: ConsultState;
   dispatch: Dispatch<ConsultAction>;
@@ -37,6 +38,8 @@ export function QuoteStep({
   onExpired: () => void;
   onHome: () => void;
   onRefresh: () => void;
+  /** 견적 줄의 '바꾸기'. 그 가구의 상품 고르기로 간다 */
+  onChange: (role: Role) => void;
 }) {
   const [dialog, setDialog] = useState<"pay" | "success" | null>(null);
   const [pending, setPending] = useState(false);
@@ -173,7 +176,8 @@ export function QuoteStep({
               <button
                 type="button"
                 className="pc-inline-button no-print"
-                onClick={() => dispatch({ type: "GO", step: "pick" })}
+                aria-label={`${ROLE_LABELS[role]} 바꾸기`}
+                onClick={() => onChange(role)}
               >
                 바꾸기
               </button>
@@ -254,10 +258,18 @@ export function QuoteStep({
               : "모의 결제하면 구매 내역이 저장되고 판매점 재고가 줄어듭니다."}
           </p>
         ) : (
-          <p>
-            확인을 눌러도 주문이나 결제가 되지 않습니다.
-            {example && " 예시 상품이라 저장도 되지 않습니다."}
-          </p>
+          <>
+            {state.reconfirm && (
+              <p className="ic-warning" role="status" data-testid="quote-reopened">
+                <strong>확인한 뒤 배치나 상품이 바뀌었습니다.</strong> 지금 구성으로 견적을 다시
+                확인해야 결제할 수 있습니다.
+              </p>
+            )}
+            <p>
+              확인을 눌러도 주문이나 결제가 되지 않습니다.
+              {example && " 예시 상품이라 저장도 되지 않습니다."}
+            </p>
+          </>
         )}
         <BackStepButton state={state} dispatch={dispatch} />
         <button
