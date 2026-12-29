@@ -659,8 +659,11 @@ def test_single_part_change_points_to_the_replacement_consultation(question, sur
 @pytest.mark.parametrize(
     ("question", "survey", "selected"),
     [
-        # 교체 상담은 그대로 이어진다.
+        # 교체 상담은 그대로 이어진다. 설문을 쓰는 중이어도 같다.
         ("파워서플라이만 바꿔 주세요", {**SURVEY, "mode": "replacement"}, {}),
+        ("파워서플라이만 바꿔 주세요", {**SURVEY, "mode": "replacement", "_preview": True}, {}),
+        # 설문을 제출해 상담이 시작된 뒤에는 제안한 구성을 바꾸는 말이라 기존 흐름이다.
+        ("그래픽카드만 바꿔 주세요", SURVEY, {}),
         # 부품을 고르는 중이면 기존 흐름이다.
         ("그래픽카드만 바꿔 주세요", SURVEY, {"gpu": 402}),
         # 묻는 말과 다른 요청은 건드리지 않는다.

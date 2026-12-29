@@ -1443,9 +1443,12 @@ _SINGLE_PART_CHANGE = re.compile(
 def _single_part_guide(question, survey, selected, store_policy):
     """부품 하나만 바꿔 달라는 말은 새 PC 조립이 아니라 부품 교체 상담이 다룬다.
 
-    아직 고른 부품이 없는 상담에서만 안내한다. 고르는 중이거나 교체 상담이면 기존 흐름대로 간다.
+    설문을 아직 제출하지 않았고 고른 부품도 없을 때만 안내한다. 설문을 제출해 상담이 시작됐거나
+    교체 상담이면 기존 흐름대로 간다. 제안한 구성에서 부품을 바꾸는 말과 겹치지 않게 하려는 것이다.
     """
-    if store_policy is not None or selected or (survey or {}).get("mode") == "replacement":
+    if store_policy is not None or selected:
+        return None
+    if survey and (not survey.get("_preview") or survey.get("mode") == "replacement"):
         return None
     found = _SINGLE_PART_CHANGE.search(question)
     if not found:
