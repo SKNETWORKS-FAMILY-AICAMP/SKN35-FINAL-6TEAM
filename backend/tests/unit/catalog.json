@@ -399,6 +399,54 @@
       "requiredProjectPaths": [
         "backend/tests/unit/consultation/test_voice_interior.py"
       ]
+    },
+    {
+      "id": "unit-all-admin-rules-033",
+      "label": "관리자 비속어·정책 인용·고객 분류와 이용 제한 규칙",
+      "targetRoot": "project",
+      "testPath": "backend/tests/domains/admin/test_admin_units.py",
+      "requirementId": "ALL",
+      "subject": "admin-rules",
+      "sequence": "033",
+      "requiredProjectPaths": [
+        "backend/tests/domains/admin/test_admin_units.py"
+      ]
+    },
+    {
+      "id": "unit-all-admin-work-audit-034",
+      "label": "업무 중복 방지·이력 순번·상태값 검사",
+      "targetRoot": "project",
+      "testPath": "backend/tests/domains/admin/test_admin_work_audit.py",
+      "requirementId": "ALL",
+      "subject": "admin-work-audit",
+      "sequence": "034",
+      "requiredProjectPaths": [
+        "backend/tests/domains/admin/test_admin_work_audit.py"
+      ]
+    },
+    {
+      "id": "unit-all-admin-work-stock-035",
+      "label": "재고 등록·중복 차감 방지·수량 합산 규칙",
+      "targetRoot": "project",
+      "testPath": "backend/tests/domains/admin/test_admin_work_stock.py",
+      "requirementId": "ALL",
+      "subject": "admin-work-stock",
+      "sequence": "035",
+      "requiredProjectPaths": [
+        "backend/tests/domains/admin/test_admin_work_stock.py"
+      ]
+    },
+    {
+      "id": "unit-all-admin-demand-uses-036",
+      "label": "PC 용도·가구 공간 분류와 예산 구간 집계",
+      "targetRoot": "project",
+      "testPath": "backend/tests/domains/admin/test_demand_uses.py",
+      "requirementId": "ALL",
+      "subject": "admin-demand-uses",
+      "sequence": "036",
+      "requiredProjectPaths": [
+        "backend/tests/domains/admin/test_demand_uses.py"
+      ]
     }
   ],
   "classifiedElsewhere": [
@@ -666,6 +714,46 @@
       "testPath": "backend/tests/domains/companies/test_policy_documents_mysql.py",
       "testType": "isolated-db",
       "reason": "폐기 가능한 별도 MySQL 인스턴스가 필요한 문서 저장·복구 검증. 공유 DB용 실행기 제외."
+    },
+    {
+      "testPath": "backend/tests/domains/admin/test_admin_api.py",
+      "testType": "module",
+      "reason": "관리자 로그인·권한 → 고객·이슈·정책 조회와 처리 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/admin/test_admin_work_api.py",
+      "testType": "module",
+      "reason": "관리자 요청 → 견적 처리·재고 등록·재처리 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/admin/test_admin_work_engine.py",
+      "testType": "module",
+      "reason": "업무 요청 → 근거 확인·재시도·담당자 이관 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/admin/test_admin_work_forms.py",
+      "testType": "module",
+      "reason": "견적 조회 → 제출 양식의 금액·필수값·출처 대조 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/admin/test_admin_work_s1.py",
+      "testType": "module",
+      "reason": "견적 확인 → 재고 차감·발주 승인 및 반려 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/admin/test_admin_work_views.py",
+      "testType": "module",
+      "reason": "업무 처리 결과 → 견적·재고·승인·이력 화면 조회 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/admin/test_center_advice.py",
+      "testType": "module",
+      "reason": "매출·정책 자료 → 관리자 조언 및 응답 실패 시 대체 안내 (module/catalog.json)."
+    },
+    {
+      "testPath": "backend/tests/domains/admin/test_purchase_intake.py",
+      "testType": "module",
+      "reason": "구매 확정 → 관리자 견적·상품 내역 동기화 (module/catalog.json)."
     }
   ]
 }

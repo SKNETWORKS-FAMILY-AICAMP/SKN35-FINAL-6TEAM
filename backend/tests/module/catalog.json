@@ -318,6 +318,54 @@
       "label": "PC 지원표·정책 분리·상담 이력·재고 검증",
       "testPath": "backend/tests/module/review_contracts.py",
       "mode": "SELECT + TestClient + SQLite"
+    },
+    {
+      "id": "admin-api",
+      "label": "관리자 로그인·권한 → 고객·이슈·정책 조회와 처리",
+      "testPath": "backend/tests/domains/admin/test_admin_api.py",
+      "mode": "임시 SQLite / 공유 DB 미사용"
+    },
+    {
+      "id": "admin-work-api",
+      "label": "관리자 요청 → 견적 처리·재고 등록·재처리",
+      "testPath": "backend/tests/domains/admin/test_admin_work_api.py",
+      "mode": "임시 SQLite / 공유 DB 미사용"
+    },
+    {
+      "id": "admin-work-engine",
+      "label": "업무 요청 → 근거 확인·재시도·담당자 이관",
+      "testPath": "backend/tests/domains/admin/test_admin_work_engine.py",
+      "mode": "임시 SQLite / 공유 DB 미사용"
+    },
+    {
+      "id": "admin-work-forms",
+      "label": "견적 조회 → 제출 양식의 금액·필수값·출처 대조",
+      "testPath": "backend/tests/domains/admin/test_admin_work_forms.py",
+      "mode": "임시 SQLite / 공유 DB 미사용"
+    },
+    {
+      "id": "admin-work-s1",
+      "label": "견적 확인 → 재고 차감·발주 승인 및 반려",
+      "testPath": "backend/tests/domains/admin/test_admin_work_s1.py",
+      "mode": "임시 SQLite / 공유 DB 미사용"
+    },
+    {
+      "id": "admin-work-views",
+      "label": "업무 처리 결과 → 견적·재고·승인·이력 화면 조회",
+      "testPath": "backend/tests/domains/admin/test_admin_work_views.py",
+      "mode": "임시 SQLite / 공유 DB 미사용"
+    },
+    {
+      "id": "admin-center-advice",
+      "label": "매출·정책 자료 → 관리자 조언 및 응답 실패 시 대체 안내",
+      "testPath": "backend/tests/domains/admin/test_center_advice.py",
+      "mode": "임시 SQLite / 공유 DB 미사용"
+    },
+    {
+      "id": "admin-purchase-intake",
+      "label": "구매 확정 → 관리자 견적·상품 내역 동기화",
+      "testPath": "backend/tests/domains/admin/test_purchase_intake.py",
+      "mode": "임시 SQLite / 공유 DB 미사용"
     }
   ],
   "excluded": [

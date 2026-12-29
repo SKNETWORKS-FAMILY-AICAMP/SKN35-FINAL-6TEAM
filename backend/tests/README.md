@@ -19,6 +19,22 @@
 | system_acceptance/playwright | 사용자 화면 및 기능 시나리오 |
 | common / reports | 공통 실행 도구와 결과 파일 |
 
+## 단위·모듈 분류 기준
+
+파일의 주된 검증 범위로 실행 목록을 정합니다. 한 기능 안의 판단·계산은 단위, 요청부터 처리 결과까지 여러 기능을 연결하는 검사는 모듈로 분류합니다.
+
+| 범위 | 파일 | 확인 내용 |
+|---|---|---|
+| 단위 | `test_customer_safety.py`, `test_voice_interior.py` | 고객 이용 제한, 가구 음성 교정과 사용 한도 |
+| 단위 | `test_admin_units.py`, `test_demand_uses.py` | 관리자 업무 규칙, 고객 분류, 용도와 예산 집계 |
+| 단위 | `test_admin_work_audit.py`, `test_admin_work_stock.py` | 이력 순번과 상태, 재고 중복 차감 방지 |
+| 모듈 | `test_admin_api.py`, `test_admin_work_api.py`, `test_admin_work_views.py` | 권한 확인부터 업무 처리와 결과 조회까지 |
+| 모듈 | `test_admin_work_engine.py`, `test_admin_work_forms.py`, `test_admin_work_s1.py` | 견적 근거 대조, 재시도, 재고와 승인 처리 |
+| 모듈 | `test_center_advice.py`, `test_purchase_intake.py` | 자료에 따른 관리자 조언, 구매 확정 후 견적 동기화 |
+
+관리자 검사의 저장·변경은 로컬 임시 SQLite에서만 진행합니다. 공유 DB의 데이터 변경, 테이블 생성, 복구 검사는 제외합니다.
+기존 PC 상담 모델과 가구 구매 수량 파일은 단위 전체와 모듈의 일부 항목이 겹칩니다. 전체 고유 건수는 pytest 항목 ID로 중복을 한 번만 셉니다.
+
 ## 실행 방법
 
 backend 폴더에서 프로젝트 Python 3.14 환경으로 실행합니다.
