@@ -637,6 +637,49 @@ def test_component_allowance_is_distinct_from_new_desktop_budget(monkeypatch):
     consult.assert_called_with("게임용이에요", {}, history)
 
 
+@pytest.mark.parametrize(
+    "question",
+    [
+        "파워서플라이만 바꿔 주세요",
+        "PSU만 교체해 주세요",
+        "그래픽카드만 변경하고 싶어요",
+        "램만 업그레이드해줘",
+    ],
+)
+@pytest.mark.parametrize("survey", [None, {**SURVEY, "_preview": True}])
+def test_single_part_change_points_to_the_replacement_consultation(question, survey, monkeypatch):
+    for module, name in ((service.intent, "predict"), (service.advisor, "advise")):
+        monkeypatch.setattr(module, name, Mock(side_effect=AssertionError("모델을 부르면 안 된다")))
+    reply = service.chat(question, survey, {}, [])
+    assert "기존 PC 부품 교체" in reply["text"]
+    assert reply["text"].startswith(question.split("만")[0])
+    assert "_conditions" not in reply
+
+
+@pytest.mark.parametrize(
+    ("question", "survey", "selected"),
+    [
+        # 교체 상담은 그대로 이어진다. 설문을 쓰는 중이어도 같다.
+        ("파워서플라이만 바꿔 주세요", {**SURVEY, "mode": "replacement"}, {}),
+        ("파워서플라이만 바꿔 주세요", {**SURVEY, "mode": "replacement", "_preview": True}, {}),
+        # 설문을 제출해 상담이 시작된 뒤에는 제안한 구성을 바꾸는 말이라 기존 흐름이다.
+        ("그래픽카드만 바꿔 주세요", SURVEY, {}),
+        # 부품을 고르는 중이면 기존 흐름이다.
+        ("그래픽카드만 바꿔 주세요", SURVEY, {"gpu": 402}),
+        # 묻는 말과 다른 요청은 건드리지 않는다.
+        ("CPU만 바꾸면 성능이 얼마나 올라요?", SURVEY, {}),
+        ("PC에 꽂을 그래픽카드만 30만원 안으로 추천해 주세요.", SURVEY, {}),
+        ("예산을 100만 원으로 바꿔 주세요", SURVEY, {}),
+    ],
+)
+def test_single_part_guide_leaves_other_messages_alone(question, survey, selected):
+    assert service._single_part_guide(question, survey, selected, None) is None
+
+
+def test_single_part_guide_yields_to_store_policy_questions():
+    assert service._single_part_guide("케이스만 교체해 주세요", SURVEY, {}, {"topic": "x"}) is None
+
+
 def test_absent_ids_incomplete_quotes_and_out_of_scope_roles_are_rejected(shop):
     with pytest.raises(InputError):
         service.validate(SURVEY, {"cpu": 123456})
