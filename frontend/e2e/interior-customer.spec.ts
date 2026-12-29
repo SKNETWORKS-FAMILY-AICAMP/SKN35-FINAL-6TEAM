@@ -565,3 +565,71 @@ test("휴대폰에서는 상담이 아래 판이고 합계 띠는 그 위에 남
   await expect(sheet).toHaveAttribute("data-size", "peek");
   await noSidewaysScroll(page);
 });
+
+/** 침대와 책상을 하나씩 골라 견적 화면까지 간다. 책상을 마지막에 고른다 */
+async function toQuote(page: Page) {
+  await page.goto(EXAMPLE);
+  await fillRoom(page, "330", "420");
+  await buy(page, "침대", "책상");
+  await page.getByLabel("가구에 쓸 돈").fill("300000");
+  await page.getByRole("button", { name: "가구 고르기" }).click();
+  await page.getByTestId("candidate").first().getByRole("button").click();
+  await page.getByTestId("candidate").first().getByRole("button").click();
+  await expect(page.getByRole("heading", { name: "배치 확인", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "이대로 견적 보기" }).click();
+  await expect(page.getByTestId("quote-total")).toContainText("원");
+}
+
+const steps = (page: Page) => page.getByRole("navigation", { name: "상담 단계" });
+
+test("견적에서 가구 줄의 바꾸기는 그 가구의 상품 고르기를 연다", async ({ page }) => {
+  await toQuote(page);
+  // 마지막에 고른 가구가 책상이라, 전에는 어느 줄을 눌러도 책상 고르기가 열렸다.
+  await page.getByTestId("quote-line-bed").getByRole("button", { name: "침대 바꾸기" }).click();
+  await expect(page.getByRole("heading", { name: "침대 고르기" })).toBeVisible();
+  await steps(page).getByRole("button", { name: /견적/ }).click();
+  await page.getByTestId("quote-line-desk").getByRole("button", { name: "책상 바꾸기" }).click();
+  await expect(page.getByRole("heading", { name: "책상 고르기" })).toBeVisible();
+});
+
+test("확인한 견적은 배치를 바꾸면 풀리고, 견적 화면이 다시 확인하라고 알려 준다", async ({
+  page,
+}) => {
+  await toQuote(page);
+  await expect(page.getByTestId("quote-reopened")).toHaveCount(0);
+  await page.getByRole("button", { name: /구성으로 확인/ }).click();
+  await expect(page.getByTestId("quote-confirmed")).toBeVisible();
+  await expect(page.getByRole("button", { name: "결제하기" })).toBeEnabled();
+
+  await steps(page).getByRole("button", { name: /배치/ }).click();
+  await page
+    .locator(".ic-step")
+    .getByRole("button", { name: /^책상 [0-9]/ })
+    .click();
+  // 벽에 붙어 있으면 안쪽으로, 아니면 벽 쪽으로 조금 옮긴다. 범위를 벗어난 값은 입력 칸이 받지 않는다.
+  const left = page.getByLabel("왼쪽 벽에서");
+  const x = Number(await left.inputValue());
+  await left.fill(String(x >= 10 ? x - 10 : x + 10));
+  await page.keyboard.press("Tab");
+  await expect(page.getByTestId("room-status")).toHaveText("걸리는 곳이 없습니다.");
+
+  await steps(page).getByRole("button", { name: /견적/ }).click();
+  await expect(page.getByTestId("quote-reopened")).toContainText("다시 확인");
+  await expect(page.getByRole("button", { name: "결제하기" })).toBeDisabled();
+
+  await page.getByRole("button", { name: /구성으로 확인/ }).click();
+  await expect(page.getByTestId("quote-reopened")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "결제하기" })).toBeEnabled();
+});
+
+test("모의 결제 창의 합계는 견적의 개별 상품 가격보다 크게 보인다", async ({ page }) => {
+  await toQuote(page);
+  await page.getByRole("button", { name: /구성으로 확인/ }).click();
+  await page.getByRole("button", { name: "결제하기" }).click();
+  const total = page.getByRole("dialog").locator(".pc-confirm-total");
+  await expect(total).toBeVisible();
+  const size = (locator: ReturnType<Page["locator"]>) =>
+    locator.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+  const price = await size(page.getByTestId("quote-line-bed").locator("strong").last());
+  expect(await size(total)).toBeGreaterThan(price);
+});
