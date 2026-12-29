@@ -1431,9 +1431,40 @@ def _selected_answer(question, survey, selected):
     return {"text": text, "sources": []}
 
 
+_SINGLE_PART_CHANGE = re.compile(
+    r"(?P<part>파워(?:\s*서플라이)?|서플라이|psu|cpu|씨피유|그래픽\s*카드|gpu|메인\s*보드|마더\s*보드|"
+    r"메모리|램|ram|ssd|저장\s*장치|쿨러|케이스)\s*만\s*(?:좀\s*)?"
+    r"(?:바꿔|바꾸고\s*싶|바꾸자|교체해|교체하고\s*싶|변경해|변경하고\s*싶|"
+    r"업그레이드해|업그레이드하고\s*싶)",
+    re.IGNORECASE,
+)
+
+
+def _single_part_guide(question, survey, selected, store_policy):
+    """부품 하나만 바꿔 달라는 말은 새 PC 조립이 아니라 부품 교체 상담이 다룬다.
+
+    아직 고른 부품이 없는 상담에서만 안내한다. 고르는 중이거나 교체 상담이면 기존 흐름대로 간다.
+    """
+    if store_policy is not None or selected or (survey or {}).get("mode") == "replacement":
+        return None
+    found = _SINGLE_PART_CHANGE.search(question)
+    if not found:
+        return None
+    return {
+        "text": (
+            f"{found['part']}만 바꾸는 상담은 처음 화면의 '기존 PC 부품 교체'에서 해요. "
+            "지금 쓰는 부품과 불편한 점을 알려 주시면 바꿀 부품을 찾아 드려요. "
+            "새 PC 조립 상담에서는 부품을 처음부터 차례로 골라요."
+        ),
+        "sources": [],
+    }
+
+
 def chat(question, survey, selected, history, shortlists=None, *, store_policy=None, previous=None):
     if not isinstance(question, str) or not question.strip():
         raise InputError("상담 질문을 입력해 주세요.")
+    if guide := _single_part_guide(question, survey, selected, store_policy):
+        return guide
     prior = previous if previous is not None else (survey or {}).get("_conditions") or {}
     local_reply = intent.v12_enabled()
     if survey and survey.get("mode") == "new" and store_policy is None:
