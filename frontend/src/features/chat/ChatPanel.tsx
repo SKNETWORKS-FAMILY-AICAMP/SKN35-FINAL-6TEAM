@@ -367,7 +367,8 @@ export function ChatPanel({
     correctionEndpoint: voiceBase && `${voiceBase}/transcript-correction`,
     checkEndpoint: voiceBase && `${voiceBase}/transcript-check`,
     request: voiceServer?.fetch,
-    koreanNames: voiceServer?.koreanNames,
+    // 서버 음성은 영문 이름을 한글로 적어 보내야 덜 틀리게 읽습니다(docs/voice/RESULTS.md 16절).
+    koreanNames: voiceServer ? voiceServer.koreanNames : true,
   });
   const { micEnabled, speechEnabled, finalText, interimText, speakingKind } = voice.state;
   // 즉시 반응을 읽는 동안은 아직 답을 기다리는 중이라 표시판은 보내는 중 모양으로 둡니다(문구는 voiceStatus).

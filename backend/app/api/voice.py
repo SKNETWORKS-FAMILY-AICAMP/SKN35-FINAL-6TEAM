@@ -137,6 +137,7 @@ def status_for(request: Request, caller: VoiceCaller) -> SpeechStatusOut:
             lock.release()
             raise
     service = speech_service(request)
+    service.warm()
     return SpeechStatusOut(
         enabled=service.enabled,
         dictionary=profile.reading(),
@@ -147,6 +148,7 @@ def status_for(request: Request, caller: VoiceCaller) -> SpeechStatusOut:
 
 def speak_for(request: Request, caller: VoiceCaller, text: str) -> Response:
     service = speech_service(request)
+    service.warm()
     if not service.enabled:
         raise HTTPException(503, "서버 음성 합성이 꺼져 있습니다.")
     try:

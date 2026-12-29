@@ -1,6 +1,7 @@
 """음성 읽기 경로: 세션 확인, 예산, 캐시, 원장, 공급자 응답 검증. 외부 네트워크 없이 로컬 가짜 서버만 씁니다."""
 
 import io
+import json
 import socket
 import threading
 import time
@@ -27,6 +28,7 @@ from app.voice.speech import (
     SpeechSettings,
     check_wav,
     pcm_to_wav,
+    sound_spelling,
 )
 from app.voice.usage import KST, BudgetExceeded, MemoryLedger, SessionMeter, UsageLedger
 
@@ -538,6 +540,51 @@ def test_openai_provider_wraps_pcm_and_rejects_partial(monkeypatch, upstream):
         monkeypatch.setattr(speech, "OPENAI_SPEECH_URL", cut.url + "/v1/audio/speech")
         with pytest.raises(SpeechError):
             provider.synthesize("문장")
+
+
+def test_openai_provider_reads_endings_as_they_sound(monkeypatch, upstream):
+    import app.voice.speech as speech
+
+    server = upstream("ok", b"\x01\x00" * 2400, "audio/pcm")
+    monkeypatch.setattr(speech, "OPENAI_SPEECH_URL", server.url + "/v1/audio/speech")
+    OpenAIProvider(SpeechSettings(provider="openai", openai_key="sk-test")).synthesize(
+        "네, 확인할게요."
+    )
+    assert json.loads(server.requests[0]["body"])["input"] == "네, 확인할께요."
+
+
+@pytest.mark.parametrize(
+    ("written", "heard"),
+    [
+        ("나머지는 제가 맞춰 드릴게요.", "나머지는 제가 맞춰 드릴께요."),
+        ("바로 보여 드릴 게요.", "바로 보여 드릴 께요."),
+        ("이 정도면 충분할 거예요.", "이 정도면 충분할 꺼예요."),
+        ("오래 쓸거예요?", "오래 쓸꺼예요?"),
+        ("내일이면 될 겁니다.", "내일이면 될 껍니다."),
+        ("어디에 놓을 건가요?", "어디에 놓을 껀가요?"),
+        ("흰색이 좋을 거 같아요.", "흰색이 좋을 꺼 같아요."),
+        ("창가로 옮길게요.", "창가로 옮길께요."),
+        ("오래 쓸 거라면 이쪽이 맞을 것 같아요.", "오래 쓸 꺼라면 이쪽이 맞을 껏 같아요."),
+    ],
+)
+def test_sound_spelling_after_rieul(written, heard):
+    assert sound_spelling(written) == heard
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "저게요, 그거예요.",
+        "지금 쓰는 것 같아요.",
+        "직접 만들거든요.",
+        "제일 건강한 선택이에요.",
+        "물건가격을 알거나 볼거리를 찾거나.",
+        "게요",
+        "",
+    ],
+)
+def test_sound_spelling_leaves_plain_consonants(text):
+    assert sound_spelling(text) == text
 
 
 def test_missing_openai_key_turns_speech_off(tmp_path):
