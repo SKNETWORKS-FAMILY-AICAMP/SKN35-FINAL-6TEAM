@@ -209,7 +209,7 @@ export function PurchasesPage(props: PageProps) {
   ) : (
     <QuotesPage {...props} />
   );
-  // 발주서·승인함의 숫자 견적 링크는 원래 처리 화면으로 보낸다.
+  // 발주서·처리 이력의 숫자 견적 링크는 원래 처리 화면으로 보낸다.
   const [tab, setTab] = useState<"payments" | "work">(() =>
     !furniture && /^\d+$/.test(new URLSearchParams(window.location.search).get("quote") ?? "")
       ? "work"
@@ -224,11 +224,10 @@ export function PurchasesPage(props: PageProps) {
       <div className="v17 v2">
         <div id="view-payments" className="view">
           <div className="cshead">
-            <h1>구매·견적</h1>
             <Seg<"payments" | "work">
               label="조회 항목"
               options={[
-                ["payments", "결제 내역"],
+                ["payments", "구매 확정"],
                 ["work", furniture ? "구매 요청" : "견적 처리"],
               ]}
               value={tab}
@@ -237,7 +236,7 @@ export function PurchasesPage(props: PageProps) {
             {tab === "payments" && (
               <>
                 <select
-                  aria-label="결제 기간"
+                  aria-label="구매 기간"
                   value={today ? "today" : "all"}
                   onChange={(e) => {
                     setToday(e.target.value === "today");

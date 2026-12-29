@@ -41,7 +41,7 @@ function DeptCard({ d, onOpen }: { d: Department; onOpen: () => void }) {
           <span>
             <b>{d.live ?? 0}</b>{" "}
             {d.code === "INTAKE"
-              ? "진행 중 상담"
+              ? "안 끝난 상담"
               : d.code === "HANDOFF"
                 ? "오늘 전달 요약"
                 : "오늘 분류"}
@@ -53,7 +53,7 @@ function DeptCard({ d, onOpen }: { d: Department; onOpen: () => void }) {
           👥{" "}
           {d.members.length
             ? d.members.map((m) => m.display_name.split(" ")[0]).join(", ")
-            : "배정 직원 없음"}
+            : "배정된 사용자 없음"}
         </span>
         {d.avg_hours !== null && <span>평균 처리 {d.avg_hours}시간</span>}
       </footer>
@@ -72,13 +72,13 @@ export function DepartmentsPage({ tick, go, onError }: PageProps) {
       <Panel
         title="고객센터 조직도"
         action={
-          <span className="adm-muted">센터장 → 상담·클레임 / 판매·고객관리 / 재고 / 서류·경영</span>
+          <span className="adm-muted">센터장 → 고객 관리 / 판매 관리 / 재고 관리 / 운영 관리</span>
         }
       >
         <div className="adm-org">
           <div className="adm-org-row">
             <div className="adm-org-customer">
-              🧑 손님
+              🧑 고객님
               <br />
               <small>음성·채팅 상담</small>
             </div>
@@ -132,9 +132,7 @@ export function DepartmentsPage({ tick, go, onError }: PageProps) {
             ))}
           </tbody>
         </table>
-        <p className="adm-muted adm-note">
-          직원 소속 부서는 직원 관리에서, 이슈의 부서 이관은 칸반 카드에서 관리자가 바꿉니다.
-        </p>
+        <p className="adm-muted adm-note">이슈의 부서 이관은 상담 이슈에서 바꿉니다.</p>
       </Panel>
     </div>
   );

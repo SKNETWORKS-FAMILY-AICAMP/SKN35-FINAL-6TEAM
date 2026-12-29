@@ -1,0 +1,71 @@
+{
+  "run": "2026-11-23-admin",
+  "note": "어드민(고객센터 업무 보조·악성 사용자) RAG·검증용 공개 자료. 2026-11-23 Claude가 출처·라이선스·robots를 확인해 승인 후보로 올림. 사람(성욱) 최종 확인 필요.",
+  "sources": [
+    {
+      "id": "law_ecommerce",
+      "purpose": "rag",
+      "kind": "wikisource_revision",
+      "title": "전자상거래 등에서의 소비자보호에 관한 법률 (제21312호)",
+      "publisher": "대한민국 법률 (위키문헌 전재)",
+      "revision": 466658,
+      "url": "https://ko.wikisource.org/w/index.php?oldid=466658",
+      "license": "대한민국 법령 — 저작권법 제7조 보호받지 못하는 저작물",
+      "approval": "approved",
+      "license_review": "approved",
+      "keep_articles": ["정의", "청약확인 등", "재화등의 공급 등", "청약철회등", "청약철회등의 효과", "손해배상청구금액의 제한 등", "소비자에게 불리한 계약의 금지", "신원 및 거래조건에 대한 정보의 제공", "거래기록의 보존 등", "휴업기간 등에서의 청약철회등의 업무처리 등", "소비자피해 분쟁조정의 요청", "금지행위"]
+    },
+    {
+      "id": "law_consumer_basic",
+      "purpose": "rag",
+      "kind": "wikisource_revision",
+      "title": "소비자기본법 (제14139호)",
+      "publisher": "대한민국 법률 (위키문헌 전재)",
+      "revision": 409479,
+      "url": "https://ko.wikisource.org/w/index.php?oldid=409479",
+      "license": "대한민국 법령 — 저작권법 제7조 보호받지 못하는 저작물",
+      "approval": "approved",
+      "license_review": "approved",
+      "keep_articles": ["소비자의 기본적 권리", "소비자의 책무", "소비자분쟁의 해결", "사업자의 책무", "개인정보의 보호", "소비자상담기구의 설치·운영", "피해구제의 신청 등", "합의권고", "처리기간", "결함정보의 보고의무", "물품등의 자진수거 등"]
+    },
+    {
+      "id": "samsung_ssd_warranty",
+      "purpose": "rag",
+      "kind": "html_page",
+      "title": "Samsung Consumer Storage Warranty",
+      "publisher": "Samsung Semiconductor",
+      "url": "https://semiconductor.samsung.com/consumer-storage/support/warranty/",
+      "license": "제조사 공개 지원 문서 — 원문 링크와 짧은 인용만 사용, 재배포 안 함",
+      "robots": "2026-11-23 허용 확인",
+      "approval": "approved",
+      "license_review": "approved",
+      "keywords": ["warranty", "TBW", "limited", "period", "RMA", "replace", "years", "Proof of purchase", "service"]
+    },
+    {
+      "id": "curse_detection_2runo",
+      "purpose": "evaluation",
+      "kind": "github_file",
+      "title": "Curse-detection-data (한국어 욕설 여부 표시 문장)",
+      "publisher": "2runo (GitHub)",
+      "repository": "2runo/Curse-detection-data",
+      "commit": "ff241621e103b6f220d30de324d0d07987887308",
+      "path": "dataset.txt",
+      "url": "https://github.com/2runo/Curse-detection-data/blob/ff241621e103b6f220d30de324d0d07987887308/dataset.txt",
+      "license": "MIT",
+      "approval": "approved",
+      "license_review": "approved",
+      "max_bytes": 1000000
+    }
+  ],
+  "rejected": [
+    {"url": "https://www.corsair.com/us/en/warranty", "reason": "robots.txt 비허용"},
+    {"url": "https://www.kca.go.kr/home/sub.do?menukey=4084", "reason": "robots.txt 비허용"},
+    {"url": "https://www.intel.com/content/www/us/en/support/articles/000005862/processors.html", "reason": "HTTP 403"},
+    {"url": "https://www.amd.com/en/support/warranty", "reason": "HTTP 404"},
+    {"url": "https://www.westerndigital.com/support/warranty", "reason": "HTTP 404"},
+    {"url": "https://www.seagate.com/support/warranty-and-replacements/", "reason": "TLS 인증서 확인 실패"},
+    {"url": "https://www.crucial.com/support/warranty", "reason": "본문이 스크립트로만 렌더링(정적 본문 269바이트)"},
+    {"dataset": "smilegate-ai/kor_unsmile", "reason": "CC BY-NC-ND — 변형 금지라 평가셋 가공에 부적합"},
+    {"dataset": "kocohub/korean-hate-speech", "reason": "혐오 표현 라벨로 '욕설' 정의와 다름, 95MB"}
+  ]
+}

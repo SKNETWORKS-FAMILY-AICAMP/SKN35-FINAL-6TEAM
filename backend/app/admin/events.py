@@ -9,7 +9,11 @@ import json
 
 from app.admin import store
 
+# 센터장 브리핑 글. 부서 소식이 아니라서 최근 소식(recent)에는 넣지 않는다
+BRIEFING_TYPE = "center.briefing"
+
 EVENT_TYPES = {
+    BRIEFING_TYPE,
     "consultation.started",
     "consultation.ended",
     "handoff.created",
@@ -17,6 +21,7 @@ EVENT_TYPES = {
     "ticket.classified",
     "ticket.updated",
     "abuse.flagged",
+    "abuse.dismissed",
     "quote.paid",
     "customer.blocked",
     "customer.unblocked",
@@ -76,7 +81,8 @@ def after(connection, seq: int, limit: int = 200) -> list[dict]:
 def recent(connection, limit: int = 30) -> list[dict]:
     found = store.rows(
         connection.execute(
-            f"SELECT {_COLUMNS} FROM admin_events ORDER BY seq DESC LIMIT ?", (limit,)
+            f"SELECT {_COLUMNS} FROM admin_events WHERE type != ? ORDER BY seq DESC LIMIT ?",
+            (BRIEFING_TYPE, limit),
         )
     )
     return list(reversed(found))

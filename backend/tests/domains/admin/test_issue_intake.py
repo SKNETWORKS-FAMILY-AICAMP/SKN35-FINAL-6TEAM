@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from mysql.connector import OperationalError
 
 from app.admin import service, store
-from app.admin.intake import issues, poller
+from app.admin.intake import issues, poller, purchases
 from app.admin.security import current_staff, get_db
 from app.admin.server import build
 from app.db.connection import get_connection
@@ -34,12 +34,18 @@ def intake(request, tmp_path, monkeypatch):
         )
     ]
     monkeypatch.setattr(snapshot, "sync", lambda *_: {})
+    # 이 시험은 이슈 수집만 본다. 구매 수집은 팀 부품 DB 를 직접 열기 때문에
+    # .env 가 없는 CI 에서 터진다. 구매 수집은 test_purchase_intake.py 가 본다.
+    monkeypatch.setattr(purchases, "sync", lambda *_: {})
     monkeypatch.setattr(source, "sessions", lambda _: [])
     monkeypatch.setattr(source, "issues", lambda _: records)
     with closing(store.connect(tmp_path / "team.sqlite3")) as db:
         store.init_schema(db)
         db.execute("INSERT INTO users VALUES (21,'시험 고객',?)", (store.now(),))
-        db.execute("INSERT INTO consultations VALUES (7,21,'시험','{}',?)", (store.now(),))
+        db.execute(
+            "INSERT INTO consultations(consultation_id,user_id,purpose,requirements,created_at) VALUES (7,21,'시험','{}',?)",
+            (store.now(),),
+        )
         db.execute(
             "CREATE TABLE admin_team_session_map(company_id INT,session_id TEXT,consultation_id INT)"
         )
@@ -99,24 +105,21 @@ def test_ticket_update_rolls_back_on_bad_scope_conflict_or_outage(intake, monkey
     key = ticket["ticket_id"]
     app = build()
     app.dependency_overrides[get_db] = lambda: db
-    actor = dict(STAFF, role="AGENT")
-    app.dependency_overrides[current_staff] = lambda: actor
+    app.dependency_overrides[current_staff] = lambda: STAFF
     client = TestClient(app)
 
     def patch(status):
         return client.patch(f"/api/admin/tickets/{key}", json={"status": status, "memo": "시험"})
 
-    assert patch("DONE").status_code == 403
-    actor["role"] = "ADMIN"
+    def unavailable():
+        raise OperationalError("시험 장애")
+
+    # 앞의 검사가 하나라도 빠져도 실제 팀 DB로 나가지 않게 처음부터 연결을 막는다
+    monkeypatch.setattr(issues, "get_pooled_connection", unavailable)
     assert patch("NEW").status_code == 409
     db.execute("UPDATE admin_intake_issues SET company_id=company_id+1")
     assert patch("DONE").status_code == 409
     db.execute("UPDATE admin_intake_issues SET company_id=company_id-1")
-
-    def unavailable():
-        raise OperationalError("시험 장애")
-
-    monkeypatch.setattr(issues, "get_pooled_connection", unavailable)
     assert patch("DONE").status_code == 503
     assert service.ticket_detail(db, STAFF, key)["logs"] == []
     assert db.execute("SELECT COUNT(*) FROM admin_events").fetchone()[0] == 1

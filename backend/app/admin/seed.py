@@ -3,6 +3,7 @@
     cd backend
     .venv/Scripts/python -X utf8 -m app.admin.seed --reset --openai-recent 0   # 과금 없이 전부 로컬 규칙
     .venv/Scripts/python -X utf8 -m app.admin.seed --reset                     # 최근 12건만 OpenAI(과금)
+    .venv/Scripts/python -X utf8 -m app.admin.seed --reset --storefront interior --openai-recent 0  # 가구 판매점
 
 "추가만" 방식(2026-11-24):
 - 손님·상담·메시지·부품·결제는 팀 테이블과 같은 칼럼의 로컬 사본(users·consultations·messages·parts·quotes·quote_items)에 쓴다.
@@ -17,7 +18,15 @@ import os
 import random
 from datetime import UTC, datetime, timedelta
 
-from app.admin import company_policy_rag, parts_source, pipeline, scenarios, security, store
+from app.admin import (
+    company_policy_rag,
+    parts_source,
+    pipeline,
+    scenarios,
+    security,
+    seed_interior,
+    store,
+)
 from app.admin.departments import seed_departments
 from app.core.config import REPO_ROOT
 
@@ -39,6 +48,9 @@ PURCHASE_TALK = [
     ("user", "견적 추천받은 구성 그대로 결제할게요."),
     ("assistant", "결제가 완료되었습니다. 출고 일정은 문자로 안내드리겠습니다."),
 ]
+# 팀 PC 상담이 저장하는 설문 모양(app/contracts/pc_consult.py 의 Survey)과 같은 칸만 쓴다.
+# 어드민의 "PC 용도와 예산" 표가 이 설문을 먼저 읽는다.
+SURVEY_PURPOSES = {"게이밍": ["gaming"], "작업용": ["image", "video"], "사무용": ["other"]}
 NEW_BUILD = ["cpu", "motherboard", "ram", "gpu", "storage", "psu", "case", "cooler"]
 UPGRADES = [
     ["gpu"],
@@ -52,6 +64,8 @@ UPGRADES = [
 
 # --reset 때 지우는 테이블 (로컬 시연 DB 파일 전용이므로 팀 테이블 사본도 함께 지운다)
 _ALL_TABLES = (
+    "admin_interior_records",
+    "admin_team_quote_map",
     "admin_events",
     "admin_settings",
     "admin_documents",
@@ -191,6 +205,22 @@ def progress_ticket(
             )
 
 
+def pc_survey(purpose: str, new_build: bool, rng: random.Random) -> dict:
+    """시연 상담에 담을 설문. 팀 설문과 같은 칸만 쓰고 보유 부품은 비워 둔다."""
+    kind = next((key for key in SURVEY_PURPOSES if key in purpose), "사무용")
+    return {
+        "mode": "new" if new_build else "replacement",
+        "budget": rng.choice([800_000, 1_500_000, 2_500_000] if new_build else [400_000, 900_000]),
+        "purposes": SURVEY_PURPOSES[kind],
+        "resolution": "qhd" if kind == "게이밍" else "fhd",
+        "frameRate": "144" if kind == "게이밍" else "60",
+        "workScale": "large" if kind == "작업용" else "basic",
+        "problems": [],
+        "problemNote": "",
+        "owned": {},
+    }
+
+
 def build_history(
     connection, shop: dict, spec: dict, openai_recent: int, rng: random.Random
 ) -> dict:
@@ -219,11 +249,12 @@ def build_history(
                     ["게이밍 PC 업그레이드", "작업용 PC 업그레이드", "사무용 PC 업그레이드"]
                 )
             )
+            survey = pc_survey(purpose, len(categories) > 4, rng)
             cid = pipeline.start_consultation(
                 connection,
                 user_id,
                 purpose,
-                {"categories": categories, "budget": rng.choice([800000, 1500000, 2500000])},
+                {"categories": categories, "budget": survey["budget"], "survey": survey},
                 started_at=iso(start),
             )
             for n, (role, text) in enumerate(PURCHASE_TALK):
@@ -238,6 +269,7 @@ def build_history(
                     scenarios.quote_items(categories, rng),
                     f"PAY-BW-{start:%m%d%H%M%S}-{rng.randint(10, 99)}",
                     paid_at=iso(start + timedelta(minutes=6)),
+                    goal=survey,
                 )
                 counts["quotes"] += 1
             ended = iso(start + timedelta(minutes=7))
@@ -301,15 +333,23 @@ def build_history(
 
 
 def build(
-    connection, *, spec: dict | None = None, openai_recent: int = 0, seed: str = "buildwise"
+    connection,
+    *,
+    spec: dict | None = None,
+    openai_recent: int = 0,
+    seed: str = "buildwise",
+    storefront: str = "pc",
 ) -> dict:
     """빈 DB 에 시연 데이터 전체를 만든다 (테스트도 이 함수를 쓴다)."""
     spec = {**DEFAULT_SPEC, **(spec or {})}
     rng = random.Random(seed)
     store.init_schema(connection)
-    load_parts(connection)
+    if storefront != "interior":
+        load_parts(connection)  # 가구 판매점은 PC 부품 표를 쓰지 않는다
     shop = make_staff(connection, spec, rng)
     add_documents(connection, shop)
+    if storefront == "interior":
+        return seed_interior.build_history(connection, shop, spec, rng, iso, datetime.now(UTC))
     return build_history(connection, shop, spec, openai_recent, rng)
 
 
@@ -319,12 +359,19 @@ def main() -> None:
         "--reset", action="store_true", help="로컬 시연 SQLite 데이터를 지우고 다시 만듦"
     )
     parser.add_argument(
+        "--storefront",
+        choices=("pc", "interior"),
+        default="pc",
+        help="어느 판매점의 시연 DB 를 만들지 (가구는 admin_interior_demo.sqlite3)",
+    )
+    parser.add_argument(
         "--openai-recent",
         type=int,
         default=12,
         help="가장 최근 지원 상담 몇 건을 OpenAI 에이전트로 처리할지 (0=과금 없음)",
     )
     args = parser.parse_args()
+    store.set_storefront(args.storefront)
     connection = store.connect()
     try:
         if args.reset:
@@ -333,7 +380,7 @@ def main() -> None:
         if connection.execute("SELECT COUNT(*) FROM admin_staff").fetchone()[0]:
             print("이미 데이터가 있습니다. 다시 만들려면 --reset 을 붙이세요.")
             return
-        counts = build(connection, openai_recent=args.openai_recent)
+        counts = build(connection, openai_recent=args.openai_recent, storefront=args.storefront)
         print(f"빌드와이즈: {counts}")
         print(f"완료 → {store.database_path()}")
     finally:

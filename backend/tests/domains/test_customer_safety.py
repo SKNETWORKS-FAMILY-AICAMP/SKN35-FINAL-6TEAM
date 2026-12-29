@@ -91,13 +91,22 @@ def team_file(tmp_path):
     path = tmp_path / "admin_team.sqlite3"
     database = sqlite3.connect(path)
     database.execute(
+        # blocked_until 은 실제 스키마(app/admin/sql/admin_schema.sql)에 있는 열이다.
+        # 여기 빠져 있어서 기간 만료를 보는 질의가 돌지 않았다 (이슈 #244).
         "CREATE TABLE admin_user_blocks (block_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL,"
-        " reason TEXT NOT NULL, blocked_at TEXT NOT NULL, unblocked_at TEXT)"
+        " reason TEXT NOT NULL, blocked_at TEXT NOT NULL, blocked_until TEXT, unblocked_at TEXT)"
     )
     database.executemany(
-        "INSERT INTO admin_user_blocks (user_id, reason, blocked_at, unblocked_at)"
-        " VALUES (?, 'fixture', '2026-12-28T00:00:00Z', ?)",
-        [(7, None), (8, "2026-12-28T01:00:00Z"), (9, "2026-12-28T01:00:00Z"), (9, None)],
+        "INSERT INTO admin_user_blocks (user_id, reason, blocked_at, blocked_until, unblocked_at)"
+        " VALUES (?, 'fixture', '2026-12-28T00:00:00Z', ?, ?)",
+        [
+            (7, None, None),
+            (8, None, "2026-12-28T01:00:00Z"),
+            (9, None, "2026-12-28T01:00:00Z"),
+            (9, None, None),
+            # 기간이 이미 지난 차단. 풀린 것으로 보아야 한다 (이슈 #244).
+            (10, "2026-12-28T02:00:00Z", None),
+        ],
     )
     database.commit()
     database.close()
@@ -148,7 +157,9 @@ def test_mysql_lookup_reads_the_storefront_schema_only(monkeypatch, storefront, 
     assert safety._blocked_in_mysql(storefront, 22) is False
     sql, params = cursor.execute.call_args.args
     assert sql.startswith(f"SELECT 1 FROM {schema}.admin_user_blocks WHERE user_id=%s")
-    assert "unblocked_at IS NULL" in sql and params == (22,)
+    assert "unblocked_at IS NULL" in sql and params[0] == 22
+    # 기간을 정한 차단은 그 때가 지나면 풀려야 한다 (이슈 #244). 지금 시각을 함께 넘긴다.
+    assert "blocked_until" in sql and len(params) == 2
     assert connection.close.call_count == 2
 
 

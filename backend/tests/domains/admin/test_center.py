@@ -43,7 +43,7 @@ def test_briefing_sales_at_kst_midnight(tmp_path, monkeypatch):
                 (at, at, amount, at),
             )
 
-        sales = center.briefing(db)["facts"]["판매·고객관리"]
+        sales = center.gather(db, ["sales"])[0]["판매 관리"]
 
     assert (sales["어제 결제"], sales["어제 매출(원)"]) == (1, 19000)
     assert (sales["오늘 결제"], sales["오늘 매출(원)"]) == (1, 42000)
@@ -58,7 +58,7 @@ def test_demo_sales_use_calendar_periods_and_one_conversion_per_payment(tmp_path
         db.execute("INSERT INTO users VALUES (21,'시험 고객',?)", (store.now(),))
         for n in range(3):
             db.execute(
-                "INSERT INTO consultations VALUES (?,21,'시험','{}','2026-12-31T15:00:00.000Z')",
+                "INSERT INTO consultations(consultation_id,user_id,purpose,requirements,created_at) VALUES (?,21,'시험','{}','2026-12-31T15:00:00.000Z')",
                 (n + 1,),
             )
         for ref in ("first", "second"):
@@ -171,7 +171,7 @@ def test_team_payment_scope_and_day_in_mysql(monkeypatch, storefront, tmp_path):
             )
             for n, session in enumerate(("s", "no-purchase", "other"), 1):
                 admin.execute(
-                    "INSERT INTO consultations VALUES (?,21,'시험','{}','2026-12-10T14:00:00.000Z')",
+                    "INSERT INTO consultations(consultation_id,user_id,purpose,requirements,created_at) VALUES (?,21,'시험','{}','2026-12-10T14:00:00.000Z')",
                     (n,),
                 )
                 admin.execute(

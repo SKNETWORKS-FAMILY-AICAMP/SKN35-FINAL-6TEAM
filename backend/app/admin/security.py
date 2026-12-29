@@ -98,6 +98,9 @@ def staff_for_token(connection, token: str | None) -> dict | None:
     )
     if not found or found["status"] != "ACTIVE":
         return None
+    # 역할은 나누지 않는다(2026-12-23 사용자 결정). 로그인한 사람은 모두 같은 권한이다.
+    # DB의 role 칸과 옛 값(AGENT)은 그대로 두고, 읽을 때 하나로 맞춘다.
+    found["role"] = "ADMIN"
     found["company_name"] = COMPANY_NAME
     expires = datetime.fromisoformat(found.pop("expires_at"))
     if expires.tzinfo is None:  # MySQL에서 읽은 옛 값은 UTC naive일 수 있다.
@@ -128,10 +131,4 @@ def current_staff(token: str = Depends(_staff_token), db=Depends(get_db)) -> dic
     staff = staff_for_token(db, token)
     if staff is None:
         raise HTTPException(401, "로그인이 필요합니다.")
-    return staff
-
-
-def require_admin(staff: dict = Depends(current_staff)) -> dict:
-    if staff["role"] != "ADMIN":
-        raise HTTPException(403, "관리자만 사용할 수 있습니다.")
     return staff

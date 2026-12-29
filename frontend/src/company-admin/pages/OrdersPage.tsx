@@ -1,9 +1,11 @@
-// 발주서(시안 v17): 목록 · 발주서 문서 미리보기 · 수량 계산 · 처리 이력. 보기 전용 — 결정은 승인함에서만 한다.
+// 발주서(시안 v17): 목록 · 발주서 문서 미리보기 · 수량 계산 · 처리 이력. 보기 전용 — 결정은 센터장 화면에서 한다.
+import { Say } from "../ui";
 import { useState } from "react";
 import type { PageProps } from "../AdminApp";
+import { decideInCenter } from "../history";
 import { api } from "../api";
 import { Chip, Seg } from "../components/v2";
-import { when, won } from "../format";
+import { deptText, when, won } from "../format";
 import { ledger, PO_STATUS, type LedgerOrder } from "../ledger";
 import { readable, STEP_KIND, type RunDetail } from "../runData";
 import { useData } from "../useData";
@@ -87,7 +89,9 @@ function Detail({
           </table>
         </div>
         <p className="sub2">
-          원가 자료가 없어 단가와 합계를 비웁니다. <b>참고 판매가는 원가가 아닙니다.</b>
+          <Say>
+            원가 자료가 없어 단가와 합계를 비웁니다. <b>참고 판매가는 원가가 아닙니다.</b>
+          </Say>
         </p>
       </div>
       <div className="poinfo">
@@ -106,7 +110,7 @@ function Detail({
             {history.map((s) => (
               <li key={s.step_id}>
                 <small>
-                  {when(s.created_at)} · {s.role} · {STEP_KIND[s.kind] ?? s.kind}
+                  {when(s.created_at)} · {deptText(s.role)} · {STEP_KIND[s.kind] ?? s.kind}
                 </small>
                 {readable(s.reason)}
               </li>
@@ -124,9 +128,13 @@ function Detail({
         <button
           type="button"
           className={`act${order.status === "DRAFT" ? " go" : ""}`}
-          onClick={() => go("approve", `?key=po:${order.run_id}`)}
+          onClick={() =>
+            order.status === "DRAFT"
+              ? decideInCenter(go, `po:${order.run_id}`)
+              : go("approve", `?key=po:${order.run_id}`)
+          }
         >
-          승인함에서 {order.status === "DRAFT" ? "결정하기" : "보기"}
+          {order.status === "DRAFT" ? "센터장에서 결정하기" : "처리 이력에서 보기"}
         </button>
         {order.lines.length === 1 && (
           <button
@@ -184,9 +192,11 @@ export function OrdersPage({ tick, go, onError }: PageProps) {
           />
         </div>
         <p className="stnote">
-          발주서는 재고가 모자랄 때 <b>초안이 자동으로</b> 만들어집니다. 승인해도{" "}
-          <b>외부로 보내지 않고 재고도 늘지 않습니다.</b> 거래처·납기·수정·발송·내려받기 기능은 아직
-          없습니다.
+          <Say>
+            발주서는 재고가 모자랄 때 <b>초안이 자동으로</b> 만들어집니다. 승인해도{" "}
+            <b>외부로 보내지 않고 재고도 늘지 않습니다.</b> 거래처·납기·수정·발송·내려받기 기능은
+            아직 없습니다.
+          </Say>
         </p>
         <div className="po">
           <section className="box" aria-label="발주서 목록">
@@ -219,11 +229,13 @@ export function OrdersPage({ tick, go, onError }: PageProps) {
               })}
               {!rows.length && (
                 <p className="empty">
-                  {data
-                    ? filter === "ALL"
-                      ? "만들어진 발주서가 없습니다. 재고가 안전재고보다 모자라면 초안이 만들어집니다."
-                      : "이 상태의 발주서가 없습니다."
-                    : "불러오는 중…"}
+                  <Say>
+                    {data
+                      ? filter === "ALL"
+                        ? "만들어진 발주서가 없습니다. 재고가 안전재고보다 모자라면 초안이 만들어집니다."
+                        : "이 상태의 발주서가 없습니다."
+                      : "불러오는 중…"}
+                  </Say>
                 </p>
               )}
             </div>

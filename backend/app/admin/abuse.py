@@ -89,7 +89,19 @@ LEXICON = (
     "븅",
     "ㅗ",
 )
-_SHORT_WORD_GUARD = {"애비", "애미", "니미", "대가리", "ㅗ", "븅", "색기"}
+# 공백을 지우고 찾기 때문에 "책상 두 개 새로", "서랍 한 개 색깔" 이 걸렸다 (QA 2026-12-28).
+# 이런 어근은 원문에서 붙어 있을 때만 인정한다.
+_SHORT_WORD_GUARD = {
+    "애비",
+    "애미",
+    "니미",
+    "대가리",
+    "ㅗ",
+    "븅",
+    "색기",
+    "개새",
+    "개색",
+}
 _STRIP = re.compile(r"[\s\d!-/:-@\[-`{-~·•…♡♥★☆​]+")
 _HANGUL_OR_JAMO = re.compile(r"[가-힣ㄱ-ㅎㅏ-ㅣ]")
 
@@ -100,16 +112,67 @@ def normalize(text: str) -> str:
 
 
 # 어근을 품은 일반 단어. 찾기 전에 지워서 오탐을 막는다(예: 전염병 → 염병).
-_HARMLESS = ("전염병", "시바견", "시바이누", "개새우", "새끼손가락", "새끼발가락", "애비뉴")
+_HARMLESS = (
+    "전염병",
+    "시바견",
+    "시바이누",
+    "개새우",
+    "새끼손가락",
+    "새끼발가락",
+    "애비뉴",
+    # PC·가구 상담에서 흔한 말이 욕설로 걸렸다 (QA 2026-12-28, 이슈 #171).
+    # 기기가 꺼지는 이야기
+    "자꾸꺼져",
+    "갑자기꺼져",
+    "계속꺼져",
+    "혼자꺼져",
+    "전원이꺼져",
+    "컴퓨터가꺼져",
+    "본체가꺼져",
+    "화면이꺼져",
+    "모니터가꺼져",
+    "노트북이꺼져",
+    "피시가꺼져",
+    # 때가 닥치다
+    "닥쳐서",
+    "닥쳐온",
+    "닥쳐옵",
+    # 부품의 머리 부분
+    "나사대가리",
+    "못대가리",
+    "볼트대가리",
+    "피스대가리",
+    # 그릇의 입구
+    "병주둥이",
+    "화병주둥이",
+    "주전자주둥이",
+    "컵주둥이",
+    # 사람 키만 한 크기를 뜻하는 말
+    "등신대",
+)
+
+
+# 같은 글자를 늘려 쓴 변형(시이발·개애새끼)을 되돌린다. 세 번 이상 이어지면 한 번으로.
+_STRETCHED = re.compile(r"(.)\1{2,}")
+# 모음만 끼워 늘린 변형(시이발 → 시발). 받침 없는 글자 뒤의 홑모음 글자를 지운다.
+_FILLER = re.compile(r"(?<=[가-힣])([아어오우으이애에야여요유])\1*(?=[가-힣])")
+
+
+def _unstretch(flat: str) -> str:
+    """늘려 쓴 글자를 줄인 꼴. 원문은 그대로 두고 찾기에만 쓴다 (2026-12-28)."""
+    return _STRETCHED.sub(r"\1", flat)
 
 
 def lexicon_hits(text: str) -> list[str]:
     flat = normalize(text)
     for word in _HARMLESS:
         flat = flat.replace(word, "")
+    # 늘려 쓴 변형도 함께 본다. 둘 중 하나에 걸리면 걸린 것으로 센다.
+    shrunk = _unstretch(flat)
+    filled = _FILLER.sub("", flat)
     hits = []
     for word in LEXICON:
-        if word not in flat:
+        if word not in flat and word not in shrunk and word not in filled:
             continue
         # 짧거나 다른 뜻이 있는 어근은 원문에서 단어 경계가 분명할 때만 인정
         if word in _SHORT_WORD_GUARD and not re.search(rf"(^|[\s\W]){re.escape(word)}", text):

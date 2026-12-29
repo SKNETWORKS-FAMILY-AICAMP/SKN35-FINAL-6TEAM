@@ -1,3 +1,5 @@
+import { noteServerTime } from "./clock";
+
 const entry = new URLSearchParams(window.location.search);
 export const adminStorefront = entry.get("storefront") === "interior" ? "interior" : "pc";
 export const adminMode = entry.get("mode") === "team" ? "team" : "demo";
@@ -27,6 +29,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  // 서버 시계를 기준으로 삼아, 관리자 PC의 시계를 바꿔도 표시 시각이 흔들리지 않게 한다 (이슈 #199)
+  noteServerTime(response.headers);
   if (response.status === 204) return undefined as T;
   const data: unknown = await response.json().catch(() => null);
   if (!response.ok) {

@@ -1,5 +1,5 @@
 // 공통 화면 조각: 카드·배지·모달·차트(SVG, 패키지 추가 없음 — 설계 9장)
-import { useEffect, type ReactNode } from "react";
+import { Children, Fragment, useEffect, type ReactNode } from "react";
 import { PRIORITY_LABEL, TYPE_LABEL } from "./format";
 import type { Priority, TicketType } from "./types";
 
@@ -276,5 +276,45 @@ export function HBars({
         </li>
       ))}
     </ol>
+  );
+}
+
+/** 여러 문장을 문장마다 줄을 바꿔 보여 준다. 안에 든 굵은 글씨 같은 요소는 그대로 둔다 */
+export function Say({ children }: { children: ReactNode }) {
+  return Children.map(children, (child) =>
+    typeof child === "string"
+      ? child.split(/(?<=[가-힣)'"][.?!]) +(?=\S)/).map((sentence, i) => (
+          <Fragment key={i}>
+            {i > 0 && <br />}
+            {sentence}
+          </Fragment>
+        ))
+      : child,
+  );
+}
+
+/** "1) … 2) … 근거: [코드]"로 붙여 저장된 처리 제안을 한 줄에 하나씩 보여 준다. sources가 있으면 근거를 문서 이름으로 적는다 */
+export function Suggestion({ text, sources }: { text: string; sources?: string[] }) {
+  const [body, codes] = text.split(/ 근거: (?=\[)/);
+  const steps = body
+    .split(/(?:^|\s)\d+\) /)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const names = [...new Set(sources)];
+  return (
+    <div className="suggestion">
+      {steps.length > 1 ? (
+        <ol>
+          {steps.map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+        </ol>
+      ) : (
+        <p>
+          <Say>{body}</Say>
+        </p>
+      )}
+      {codes && !!names.length && <small>근거: {names.join(", ")}</small>}
+    </div>
   );
 }
