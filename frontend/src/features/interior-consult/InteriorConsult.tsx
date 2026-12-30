@@ -735,6 +735,11 @@ export function InteriorConsult({
                 setLoaded({});
                 dispatch({ type: "GO", step: "pick" });
               }}
+              onChange={(next) => {
+                setTab(next);
+                setPeek(null);
+                dispatch({ type: "GO", step: "pick" });
+              }}
               onHome={restart}
               onConfirm={(quoteId) => {
                 if (stateRef.current !== state) return false;

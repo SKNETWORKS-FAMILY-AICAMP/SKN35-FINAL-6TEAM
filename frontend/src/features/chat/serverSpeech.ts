@@ -70,7 +70,11 @@ export interface ServerSpeechOptions {
 
 /** 서버가 받는 가장 긴 읽기 글. 넘으면 그 문장은 브라우저로 읽습니다. */
 export const MAX_SERVER_CHARS = 500;
-export const REQUEST_TIMEOUT_MS = 4000;
+/**
+ * 서버가 한 덩어리를 만드는 데 1~3초 걸립니다(2026-12-29 실측). 느린 인터넷에서 소리를 받는 시간까지 더했습니다.
+ * 넘기면 그 문장만 브라우저 목소리로 들립니다. 상담 도중에 목소리가 바뀌는 것보다 조금 더 기다리는 편이 낫습니다.
+ */
+export const REQUEST_TIMEOUT_MS = 6000;
 /** 이보다 긴 글은 한 글자에 이만큼씩 더 기다립니다. 2026-12-28 실측으로 50자는 1.7초, 135자는 3.3초 걸렸습니다. */
 const LONG_TEXT_CHARS = 60;
 const MS_PER_LONG_CHAR = 25;

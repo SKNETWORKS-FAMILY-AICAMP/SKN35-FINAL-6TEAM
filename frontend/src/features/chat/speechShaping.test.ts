@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MORE_ON_SCREEN, SPOKEN_LIMIT, cleanForSpeech, shapeForSpeech } from "./speechShaping";
+import { toSpoken } from "./speechText";
 
 // 2026-11-30 실서버 상담 답에서 가져온 꼴(되묻기·목록·근거 표시)을 그대로 둔 예시입니다.
 const CLARIFICATION =
@@ -27,6 +28,18 @@ describe("cleanForSpeech", () => {
     expect(cleanForSpeech("1080p/1440p 중 어느 쪽인가요?")).toBe("1080p, 1440p 중 어느 쪽인가요?");
     expect(cleanForSpeech("최고/중간 설정")).toBe("최고, 중간 설정.");
     expect(cleanForSpeech("12/03 에 도착해요.")).toBe("12/03 에 도착해요.");
+  });
+
+  it("괄호 내용을 읽으면 뒤 조사를 그 끝소리에 맞춘다", () => {
+    expect(cleanForSpeech("예산은 120만 원(배송비 별도)이에요.")).toBe(
+      "예산은 120만 원 배송비 별도예요.",
+    );
+    expect(cleanForSpeech("파워(80+ 골드)은 들어가요.")).toBe("파워 80+ 골드는 들어가요.");
+    // 괄호를 빼면 괄호 앞말에 맞춘 조사를 그대로 둡니다.
+    expect(cleanForSpeech("화면(작업용 모니터)은 두 대예요.")).toBe("화면은 두 대예요.");
+    // 단위는 읽는 말이 정해진 뒤에 맞춥니다.
+    const answer = cleanForSpeech("지금 구성은 RTX 3060(12GB)이라서 부족해요.");
+    expect(toSpoken(answer)).toBe("지금 구성은 알티엑스 삼천육십 십이 기가라서 부족해요.");
   });
 
   it("낱말 사이 더하기표는 쉼표로 읽고, 등급 이름의 더하기표는 남긴다", () => {
@@ -85,7 +98,7 @@ describe("검토에서 나온 경우", () => {
   it("모델 접미어와 조건 괄호는 남기고, 한글 뒤 약자 괄호만 뺀다", () => {
     expect(cleanForSpeech("RTX 5070 (Ti) 모델이에요.")).toBe("RTX 5070 Ti 모델이에요.");
     expect(cleanForSpeech("RTX 5080(품절)과 비교해요.")).toBe("RTX 5080 품절과 비교해요.");
-    expect(cleanForSpeech("케이스 89,000원(별도)이에요.")).toBe("케이스 89,000원 별도이에요.");
+    expect(cleanForSpeech("케이스 89,000원(별도)이에요.")).toBe("케이스 89,000원 별도예요.");
     expect(cleanForSpeech("운영체제(OS)는 빼요.")).toBe("운영체제는 빼요.");
   });
 

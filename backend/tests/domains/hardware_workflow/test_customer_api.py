@@ -391,3 +391,19 @@ def test_pc_guest_is_not_looked_up_in_the_block_list(client, monkeypatch):
     reply = client.post(f"{CONSULTATIONS}/{guest}/messages", json={"text": "씨발 뭐야"})
     assert reply.status_code == 200, reply.text
     assert reply.json()["text"] == safety.PROFANITY_NOTICE
+
+
+def test_pc_single_part_change_is_answered_with_the_replacement_guide(client, monkeypatch):
+    from app.domains.hardware.pc_consultation import advisor, intent
+
+    for module, name in ((intent, "predict"), (advisor, "advise")):
+        monkeypatch.setattr(module, name, lambda *_a, **_k: pytest.fail("모델을 부르면 안 됩니다."))
+    guest = client.post(CONSULTATIONS, headers=GUEST).json()["session_id"]
+    path = f"{CONSULTATIONS}/{guest}/messages"
+    reply = client.post(path, json={"text": "파워서플라이만 바꿔 주세요"})
+    assert reply.status_code == 200, reply.text
+    assert "기존 PC 부품 교체" in reply.json()["text"]
+    # 말과 안내가 대화 기록에 그대로 남는다.
+    history = client.get(path).json()
+    assert [row["role"] for row in history] == ["user", "assistant"]
+    assert history[0]["content"] == "파워서플라이만 바꿔 주세요"
