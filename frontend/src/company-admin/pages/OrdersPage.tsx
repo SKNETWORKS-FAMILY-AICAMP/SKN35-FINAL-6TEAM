@@ -1,11 +1,17 @@
-// 발주서(시안 v17): 목록 · 발주서 문서 미리보기 · 수량 계산 · 처리 이력. 보기 전용 — 결정은 센터장 화면에서 한다.
+// 발주·입고(시안 v17): 발주서 보기 + 서류로 돌아가는 입고 작업함 + 서류함.
+// 발주서는 보기 전용이고, 입고는 봇이 서류를 읽고 에이전트가 검수한 뒤 사람이 승인한다 (2026-12-30).
 import { Say } from "../ui";
 import { useState } from "react";
 import type { PageProps } from "../AdminApp";
 import { decideInCenter } from "../history";
 import { api } from "../api";
+import { OrdersBar } from "../components/AgentBar";
+import { PaperSheet, type Paper } from "../components/PaperSheet";
+import { ArchiveTab } from "./orders/ArchiveTab";
+import { InboundTab } from "./orders/InboundTab";
+import { PurchaseTab } from "./orders/PurchaseTab";
 import { Chip, Seg } from "../components/v2";
-import { deptText, when, won } from "../format";
+import { deptText, PART, when, won } from "../format";
 import { ledger, PO_STATUS, type LedgerOrder } from "../ledger";
 import { readable, STEP_KIND, type RunDetail } from "../runData";
 import { useData } from "../useData";
@@ -64,8 +70,8 @@ function Detail({
           <table>
             <thead>
               <tr>
-                <th className="r">부품ID</th>
-                <th>부품명</th>
+                <th className="r">{PART}ID</th>
+                <th>{PART}명</th>
                 <th className="r">수량</th>
                 <th className="r">단가</th>
                 <th className="r">합계</th>
@@ -163,7 +169,7 @@ function Detail({
   );
 }
 
-export function OrdersPage({ tick, go, onError }: PageProps) {
+function OrdersTab({ tick, go, onError }: PageProps) {
   const [filter, setFilter] = useState<Filter>("ALL");
   const [selected, setSelected] = useState<number | null>(
     () => Number(new URLSearchParams(window.location.search).get("run")) || null,
@@ -174,10 +180,10 @@ export function OrdersPage({ tick, go, onError }: PageProps) {
   const current = rows.find((o) => o.run_id === selected) ?? rows[0] ?? null;
 
   return (
-    <div className="v17 v2">
+    <>
       <div id="view-po" className="view">
         <div className="cshead">
-          <h1>발주서</h1>
+          <h2 className="cshead-sub">발주서</h2>
           <Seg<Filter>
             label="발주서 상태"
             value={filter}
@@ -193,9 +199,9 @@ export function OrdersPage({ tick, go, onError }: PageProps) {
         </div>
         <p className="stnote">
           <Say>
-            발주서는 재고가 모자랄 때 <b>초안이 자동으로</b> 만들어집니다. 승인해도{" "}
-            <b>외부로 보내지 않고 재고도 늘지 않습니다.</b> 거래처·납기·수정·발송·내려받기 기능은
-            아직 없습니다.
+            여기는 재고가 안전재고보다 모자랄 때 <b>저절로 생긴 초안</b>입니다. 직접 만든 발주서는
+            위 <b>발주 작업함</b>에 있습니다. 승인해도{" "}
+            <b>외부로 보내지 않고 재고도 늘지 않습니다.</b>
           </Say>
         </p>
         <div className="po">
@@ -259,6 +265,56 @@ export function OrdersPage({ tick, go, onError }: PageProps) {
           파일과 같습니다
         </p>
       </div>
+    </>
+  );
+}
+
+// ---------- 페이지 ----------
+
+type Tab = "purchase" | "inbound" | "archive";
+
+const TABS: [Tab, string][] = [
+  ["purchase", "발주 작업함"],
+  ["inbound", "입고 작업함"],
+  ["archive", "서류함"],
+];
+
+export function OrdersPage(props: PageProps) {
+  const [tab, setTab] = useState<Tab>("purchase");
+  const [topic, setTopic] = useState<{ label: string; question: string } | null>(null);
+  const [paper, setPaper] = useState<Paper | null>(null);
+  return (
+    <div className="v17 v2">
+      <div className="cshead">
+        <h1>발주·입고</h1>
+        <Seg<Tab> label="보는 것" value={tab} onPick={setTab} options={TABS} />
+      </div>
+      {tab === "purchase" && (
+        <>
+          <PurchaseTab
+            tick={props.tick}
+            onError={props.onError}
+            onAsk={setTopic}
+            onPaper={setPaper}
+          />
+          {/* 재고가 모자랄 때 저절로 생긴 발주 초안은 같은 탭 아래에 둔다 */}
+          <OrdersTab {...props} />
+        </>
+      )}
+      {tab === "inbound" && (
+        <InboundTab tick={props.tick} onError={props.onError} onAsk={setTopic} onPaper={setPaper} />
+      )}
+      {tab === "archive" && (
+        <ArchiveTab tick={props.tick} onError={props.onError} onAsk={setTopic} />
+      )}
+      <OrdersBar
+        tick={props.tick}
+        toast={props.toast}
+        onError={props.onError}
+        topic={topic}
+        onClearTopic={() => setTopic(null)}
+      />
+      {paper && <PaperSheet paper={paper} onClose={() => setPaper(null)} />}
     </div>
   );
 }

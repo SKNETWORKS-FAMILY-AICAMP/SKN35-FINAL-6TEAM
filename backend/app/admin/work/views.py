@@ -145,18 +145,23 @@ def stock_list(staff=Depends(current_staff), db=Depends(get_db)):
     # 수량은 어드민 입출고 기록이 있으면 그 합, 없으면 팀이 가진 수량을 쓴다.
     found = store.rows(
         db.execute(
-            """SELECT p.part_id, p.name, p.category,
+            """SELECT p.part_id, p.name, p.category, p.brand, p.model_number,
+                      p.current_price, p.image_url,
                       COALESCE(i.safety_stock, 0) AS safety_stock,
                       COALESCE(i.order_qty, 0) AS order_qty,
                       CASE WHEN EXISTS (SELECT 1 FROM admin_stock_moves m WHERE m.part_id = p.part_id)
                            THEN (SELECT COALESCE(SUM(m.delta), 0) FROM admin_stock_moves m
                                   WHERE m.part_id = p.part_id)
-                           ELSE p.stock_quantity END AS on_hand
+                           ELSE p.stock_quantity END AS on_hand,
+                      EXISTS (SELECT 1 FROM admin_focus_parts f
+                               WHERE f.part_id = p.part_id AND f.plan = '판매 중지'
+                                 AND f.removed_at IS NULL) AS paused
                  FROM parts p LEFT JOIN admin_stock_items i ON i.part_id = p.part_id
                 ORDER BY p.part_id"""
         )
     )
     for item in found:
+        item["paused"] = bool(item["paused"])
         item["po_status"] = (
             pending.get(item["part_id"]) if item["on_hand"] < item["safety_stock"] else None
         )

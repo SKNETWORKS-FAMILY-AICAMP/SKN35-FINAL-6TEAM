@@ -63,15 +63,15 @@ export const MENU_GROUPS: { title: string; open?: boolean; items: MenuItem[] }[]
     title: "재고 관리",
     open: true,
     items: [
-      { key: "stock", label: "재고 현황" },
-      { key: "orders", label: "발주서" },
+      { key: "stock", label: "상품 관리" },
+      { key: "orders", label: "발주·입고" },
     ],
   },
   {
     title: "운영 관리",
     items: [
-      { key: "documents", label: "상품·정책" },
-      { key: "runs", label: "실행 기록" },
+      { key: "documents", label: "정책 관리" },
+      { key: "runs", label: "작업 로그" },
       { key: "worktime", label: "업무 설정" },
     ],
   },
@@ -85,11 +85,10 @@ const HIDDEN: MenuItem[] = [
 ];
 
 const ALL = [...MENU_GROUPS.flatMap((g) => g.items), ...HIDDEN];
-// 없앤 화면의 예전 주소도 받는다. 사용자 관리(2026-12-23)는 업무 설정으로,
+// 없앤 화면의 예전 주소도 받는다. 직원 관리는 기능째 지웠다(2026-12-30 사용자 지시).
 // 고객 피드백(2026-12-24)은 판매 통계로 보낸다
 export const adminPagePaths = [
   "/admin",
-  "/admin/staff",
   "/admin/feedback",
   ...ALL.map(({ key }) => `/admin/${key}`),
 ];
@@ -98,7 +97,6 @@ export const findMenu = (key: PageKey): MenuItem => ALL.find((m) => m.key === ke
 
 export function pageFromPath(pathname: string): PageKey {
   const key = pathname.replace(/^\/admin\/?/, "").split("/")[0];
-  if (key === "staff") return "worktime";
   if (key === "feedback") return "sales";
   // 구매·견적은 판매 통계 안의 탭이 됐다 (2026-12-28). 옛 주소는 그리로 보낸다.
   if (key === "quotes") return "sales";
