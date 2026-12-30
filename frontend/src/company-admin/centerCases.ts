@@ -2,7 +2,7 @@
 // 건 번호는 하루 기준(한국 시각)이고 이 브라우저에 저장한다. 고객 이름은 저장하지 않는다.
 import { now } from "./clock";
 import { adminMode, adminStorefront } from "./api";
-import { kstDay, type DeptKey, type Step } from "./homeData";
+import { DEPT_NAME, kstDay, type DeptKey, type Step } from "./homeData";
 import { approvalTitle, inOrder, type ApprovalItem, type ApprovalKind } from "./ledger";
 import type { Ticket } from "./types";
 
@@ -144,12 +144,12 @@ export function caseSteps(c: Case, comment: string, result: string | null): Step
       end("sales", "판매 관리"),
     ];
   if (c.item)
-    return [report("cs", "고객 관리", "고객 확인 요청", comment), wait, end("cs", "고객 관리")];
+    return [report("cs", DEPT_NAME.cs, "고객 확인 요청", comment), wait, end("cs", DEPT_NAME.cs)];
   const moved: Step[] =
     c.dept === "sales"
       ? [
           {
-            who: "고객 관리 → 판매 관리",
+            who: `${DEPT_NAME.cs} → 판매 관리`,
             node: "sales",
             flows: ["cs>sales"],
             tone: "blue",
@@ -158,17 +158,11 @@ export function caseSteps(c: Case, comment: string, result: string | null): Step
           },
         ]
       : [];
-  const NAME: Record<DeptKey, string> = {
-    cs: "고객 관리",
-    sales: "판매 관리",
-    stock: "재고 관리",
-    doc: "운영 관리",
-  };
   return [
-    report("cs", "고객 관리", "이슈 보고", comment),
+    report("cs", DEPT_NAME.cs, "이슈 보고", comment),
     ...moved,
     wait,
-    end(c.dept, NAME[c.dept]),
+    end(c.dept, DEPT_NAME[c.dept]),
   ];
 }
 

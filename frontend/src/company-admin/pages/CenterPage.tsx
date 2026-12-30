@@ -4,6 +4,7 @@ import { now } from "../clock";
 import { Say } from "../ui";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { PageProps } from "../AdminApp";
+import type { PageKey } from "../menu";
 import { api } from "../api";
 import { briefs, briefTime, type Brief } from "../briefs";
 import {
@@ -22,6 +23,7 @@ import {
 import { ApprovalDetail } from "../components/ApprovalDetail";
 import { Briefing, type DeptNote } from "../components/Briefing";
 import { BriefText, PastBriefs } from "../components/BriefText";
+import { PART, won } from "../format";
 import { KIND_LABEL, nameOf, placeOf, resultOf, takeParcel, type HistoryItem } from "../history";
 import {
   countRuns,
@@ -78,14 +80,44 @@ interface Message {
   basis?: string[];
   /** 처리 이력에서 보낸 기록 */
   records?: HistoryItem[];
+  /** 이 답에서 센터장이 들른 부서 — 아래에 그 메뉴를 바로 열 수 있게 붙인다 */
+  depts?: DeptKey[];
 }
 
 const QUICK = [
+  "지금 이슈 뭐 있어?",
   "어제 상담 요약해 줘",
-  "판매 전략을 어떻게 바꿀까?",
-  "재고 부족한 거 있어?",
-  "내가 정할 일 뭐 있어?",
+  "재고 부족한 거 발주서 내줄 수 있어?",
+  "판매 분석에서 손볼 품목 있어?",
 ];
+
+/** 센터장이 말한 부서를 바로 열 수 있게 하는 메뉴 (2026-12-30 사용자 지시).
+ *  답 아래에 붙여, 직접 보셔야 하는 일은 그 화면에서 보고 정하시게 한다. */
+const DEPT_GO: Record<DeptKey, [string, PageKey][]> = {
+  cs: [
+    ["상담 관리", "issues"],
+    ["고객 관리", "customers"],
+  ],
+  sales: [
+    ["판매 통계", "sales"],
+    ["판매 분석", "marketing"],
+  ],
+  stock: [
+    ["상품 관리", "stock"],
+    ["발주·입고", "orders"],
+  ],
+  doc: [
+    ["정책 관리", "documents"],
+    ["작업 로그", "runs"],
+  ],
+};
+
+/** 센터장이 대신 처리해도 되는 갈래인지. 직접 보셔야 하는 일은 체크를 권하지 않는다. */
+const CAN_DELEGATE: Record<string, string> = {
+  po: "발주·입고 에이전트에게 발주 확정을 맡깁니다.",
+  block: "고객 관리 에이전트가 감지 기록을 한 번 더 보고 제한 검토로 올립니다.",
+  agent: "고객 관리 에이전트에게 정지 처리를 맡깁니다.",
+};
 
 const QUICK_RECORD = ["왜 이렇게 처리됐어?", "누가 처리했어?", "다시 처리할 수 있어?"];
 
@@ -224,6 +256,8 @@ export function CenterPage({ staff, tick, go, toast, refresh, onError }: PagePro
   const [listOpen, setListOpen] = useState(false);
   // 지금 조직도에 보이는 것: 건 하나, 방금 한 질문, 또는 없음
   const [active, setActive] = useState<Case | "ask" | null>(null);
+  // 센터장에게 맡기겠다고 체크한 건 (2026-12-30 사용자 지시)
+  const [trusted, setTrusted] = useState<string[]>([]);
   // 다시 처리해서 풀린 견적은 목록에서 사라지므로 여기 기억해 둔다
   const [solved, setSolved] = useState<Case[]>([]);
   // 처리 이력에서 보낸 건. 급하지 않은 이슈도 할 일에 넣고, 순서는 우선순위대로 한다
@@ -374,6 +408,11 @@ export function CenterPage({ staff, tick, go, toast, refresh, onError }: PagePro
   }
 
   function decided(c: Case, message: string) {
+    // 맡기기를 체크한 건은 센터장이 대신 처리한 것으로 적는다
+    if (trusted.includes(c.key)) {
+      message = `${message} (센터장이 담당 에이전트에게 맡아 처리)`;
+      setTrusted((list) => list.filter((other) => other !== c.key));
+    }
     recordResult(c.key, message);
     setActive(c);
     if (c.item?.kind === "hold") setSolved((list) => [...list.filter((d) => d.key !== c.key), c]);
@@ -432,6 +471,8 @@ export function CenterPage({ staff, tick, go, toast, refresh, onError }: PagePro
           by: r.by,
           basis: r.basis,
           records: show ? r.records : undefined,
+          // 센터장이 들른 부서의 메뉴를 답 아래에 붙인다 (직접 보실 일을 바로 열게)
+          depts: r.departments.filter((d): d is DeptKey => DEPT_KEYS.includes(d as DeptKey)),
         },
       ]);
       setTrace(r.trace);
@@ -480,25 +521,30 @@ export function CenterPage({ staff, tick, go, toast, refresh, onError }: PagePro
   const waitingOf = (kind: ApprovalKind) => waiting.filter((c) => c.item?.kind === kind).length;
   const notes: Record<DeptKey, DeptNote> = {
     cs: {
-      job: "고객 상담을 이슈로 정리하고 비속어를 알립니다.",
+      job: "상담을 이슈로 정리하고 이관·법령을 1차로 봅니다. 비속어는 고객 관리가 한 번 더 봅니다.",
       facts: [
         `끝나지 않은 상담 ${live.consultations_live}건`,
         `미완료 이슈 ${live.open_tickets}건, 급함 ${live.urgent_tickets}건`,
+        `제한 검토 ${live.abuse_open}건`,
       ],
     },
     sales: {
-      job: "결제 견적의 합계와 품목 금액을 맞춰 봅니다.",
-      facts: [`오늘 결제 ${live.orders_today}건`, `멈춘 견적 ${waitingOf("hold")}건`],
+      job: "판매 통계로 숫자를 맞추고, 판매 분석으로 품목에 손쓸 곳을 찾습니다.",
+      facts: [
+        `오늘 결제 ${live.orders_today}건`,
+        `오늘 매출 ${won(live.sales_today)}`,
+        `멈춘 견적 ${waitingOf("hold")}건`,
+      ],
     },
     stock: {
-      job: "팔린 수량을 빼고, 부족하면 발주 초안을 씁니다.",
-      facts: [`부족 부품 ${short.length}종`, `발주 승인 대기 ${waitingOf("po")}건`],
+      job: "상품 관리로 재고를 보고, 발주·입고로 서류를 발급하고 받습니다.",
+      facts: [`부족 ${PART} ${short.length}종`, `확정 전 발주 초안 ${waitingOf("po")}건`],
     },
     doc: {
-      job: "정책·규정 문서를 보관합니다.",
+      job: "정책 문서를 보관하고, 작업 로그에 처리 기록을 남깁니다.",
       facts: [
-        `등록 문서 ${docCount === undefined ? "-" : `${String(docCount)}건`}`,
-        "법령 점검은 준비 중",
+        `정책 문서 ${docCount === undefined ? "-" : `${String(docCount)}건`}`,
+        `오늘 작업 ${counts.today}건, 실패 ${counts.failed}건`,
       ],
     },
   };
@@ -606,6 +652,29 @@ export function CenterPage({ staff, tick, go, toast, refresh, onError }: PagePro
                         </button>
                       </div>
                     )}
+                    {/* 조회가 아니라 실제로 바꾸는 일은 한 번 확인을 받는다 (2026-12-30 사용자 지시).
+                        체크하면 센터장이 담당 에이전트에게 맡아 처리하고, 체크하지 않으면
+                        관리자님이 아래 단추로 직접 정하신다. */}
+                    {m.item.item && CAN_DELEGATE[m.item.item.kind] && (
+                      <label className="delegate">
+                        <input
+                          type="checkbox"
+                          checked={trusted.includes(m.item.key)}
+                          onChange={(e) => {
+                            const key = m.item!.key;
+                            setTrusted((list) =>
+                              e.target.checked
+                                ? [...list, key]
+                                : list.filter((other) => other !== key),
+                            );
+                          }}
+                        />
+                        <span>
+                          <b>센터장에게 맡기기</b>
+                          <small>{CAN_DELEGATE[m.item.item.kind]}</small>
+                        </span>
+                      </label>
+                    )}
                     {m.item.ticket ? (
                       <TicketCase
                         key={m.item.key}
@@ -637,6 +706,23 @@ export function CenterPage({ staff, tick, go, toast, refresh, onError }: PagePro
                     >
                       처리 현황에서 보기 ↓
                     </button>
+                  </div>
+                )}
+                {!!m.depts?.length && (
+                  <div className="deptgo">
+                    <small>직접 보시려면</small>
+                    {m.depts.flatMap((key) =>
+                      DEPT_GO[key].map(([label, page]) => (
+                        <button
+                          key={`${key}${page}`}
+                          type="button"
+                          className="textlink"
+                          onClick={() => go(page)}
+                        >
+                          {label} ›
+                        </button>
+                      )),
+                    )}
                   </div>
                 )}
                 {!!m.records?.length && (
@@ -766,10 +852,10 @@ export function CenterPage({ staff, tick, go, toast, refresh, onError }: PagePro
             <div className="dept">
               <h3>
                 <button type="button" className="textlink" onClick={() => go("issues")}>
-                  <mark className="cs">고객 관리</mark> ›
+                  <mark className="cs">{DEPT_NAME.cs}</mark> ›
                 </button>
                 <span>
-                  이슈 {dash.cards.open_tickets} · 비속어 {dash.cards.abuse_open}
+                  이슈 {dash.cards.open_tickets} · 제한 검토 {dash.cards.abuse_open}
                 </span>
               </h3>
               <ul>
@@ -781,7 +867,7 @@ export function CenterPage({ staff, tick, go, toast, refresh, onError }: PagePro
             </div>
             <div className="dept">
               <h3>
-                <button type="button" className="textlink" onClick={() => go("quotes")}>
+                <button type="button" className="textlink" onClick={() => go("sales")}>
                   <mark className="sales">판매 관리</mark> ›
                 </button>
                 <span>
@@ -792,7 +878,7 @@ export function CenterPage({ staff, tick, go, toast, refresh, onError }: PagePro
                 {held.slice(0, 2).map((r) => (
                   <li key={r.run_id}>
                     {r.source_ref.replace("quote:", "견적 ")}번{" "}
-                    {r.status === "ESCALATED" ? "사람 확인 필요" : "발주 승인 대기"}
+                    {r.status === "ESCALATED" ? "사람 확인 필요" : "발주 확정 대기"}
                   </li>
                 ))}
                 {!held.length && <li className="muted">멈춘 견적 없음</li>}
@@ -811,18 +897,25 @@ export function CenterPage({ staff, tick, go, toast, refresh, onError }: PagePro
                     {s.name} (남음 {s.on_hand} / 기준 {s.safety_stock})
                   </li>
                 ))}
-                {!short.length && <li className="muted">부족 부품 없음</li>}
+                {!short.length && <li className="muted">부족 {PART} 없음</li>}
               </ul>
             </div>
             <div className="dept">
               <h3>
-                <span className="plain">
-                  <mark className="doc">운영 관리</mark>
+                <button type="button" className="textlink" onClick={() => go("documents")}>
+                  <mark className="doc">운영 관리</mark> ›
+                </button>
+                <span>
+                  정책 {docCount === undefined ? "-" : String(docCount)} · 오늘 작업 {counts.today}
                 </span>
-                <span className="chip gray">준비 중</span>
               </h3>
               <ul>
-                <li className="muted">법령 점검·서류함은 아직 없습니다</li>
+                {counts.failed > 0 ? (
+                  <li>작업 실패 {counts.failed}건 — 작업 로그에서 확인해 주세요</li>
+                ) : (
+                  <li className="muted">실패한 작업 없음</li>
+                )}
+                <li className="muted">법령 점검은 아직 없습니다</li>
               </ul>
             </div>
           </section>

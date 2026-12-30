@@ -1,6 +1,6 @@
 // 고객 관리: 고객 조회 · 우수 고객 · 이용 제한 내역 · 고객 카드 팝업 (2026-12-28 개편)
 import { Say } from "../ui";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { PageProps } from "../AdminApp";
 import { api } from "../api";
 import { Chip, Seg, type ChipTone } from "../components/v2";
@@ -20,6 +20,7 @@ import type {
   InsightGroup,
   Message,
 } from "../types";
+import { AgentBar } from "../components/AgentBar";
 import { useData } from "../useData";
 
 // 용어는 콜센터 기준 (2026-12-28 사용자 결정): 차단 → 이용 제한.
@@ -50,133 +51,6 @@ function spanWords(how: "span" | "until" | "forever", n: number, unit: string, u
   if (how === "forever") return "풀 때까지";
   if (how === "until") return `${until.replace("T", " ")} 까지`;
   return `${n}${UNITS.find(([k]) => k === unit)?.[1] ?? ""}`;
-}
-
-/** 고객 관리 에이전트와 묻고 답하는 칸 (2026-12-28 사용자 요청).
-    고객 명단 전체를 자료로 주고 묻는다. 고객 한 사람에 대해 물으면 그 아이디를 적어 보낸다. */
-function CustomerChat({
-  onError,
-  toast,
-  tick,
-  about,
-  onClearAbout,
-}: {
-  onError: (e: unknown) => void;
-  toast: (m: string) => void;
-  /** 고객 카드에서 넘어오면 올라간다. 대화를 다시 읽는 신호다 (2026-12-28) */
-  tick: number;
-  /** 지금 이야기하는 고객의 아이디. 없으면 명단 전체 이야기다 */
-  about: string;
-  onClearAbout: () => void;
-}) {
-  const [lines, setLines] = useState<ChatLine[] | null>(null);
-  const [said, setSaid] = useState("");
-  const [busy, setBusy] = useState(false);
-  const { data } = useData(() => api.get<ChatLine[]>("/api/admin/customers/chat"), [tick], onError);
-  const shown = lines ?? data ?? [];
-  // 밖에서 새 말이 들어오면(고객 카드에서 넘어옴) 그것부터 보인다
-  useEffect(() => {
-    setLines(null);
-  }, [tick]);
-
-  const ask = async (text: string) => {
-    const word = text.trim();
-    if (!word || busy) return;
-    setBusy(true);
-    try {
-      setLines(await api.post<ChatLine[]>("/api/admin/customers/ask", { question: word }));
-      setSaid("");
-    } catch (e) {
-      onError(e);
-      toast("AI 가 답하지 못했습니다.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // 자주 묻는 말. 눌러서 바로 보낼 수 있다. 고객 하나를 보고 있으면 그에 맞게 바뀐다.
-  const HINTS = about
-    ? [
-        `${about} 고객에게 지금 무엇을 해 주면 좋을까요?`,
-        `${about} 고객의 비속어 기록은 이용 제한을 볼 만한가요?`,
-        `${about} 고객과 비슷한 고객이 또 있나요?`,
-      ]
-    : [
-        "지금 가장 눈여겨볼 고객 묶음은 어디인가요?",
-        "상담만 하고 안 산 고객에게 무엇을 해 보면 좋을까요?",
-        "제한 검토 대상 중 먼저 볼 고객은 누구인가요?",
-      ];
-
-  return (
-    <section className="box cuchat" aria-label="고객 관리 에이전트">
-      <h3 className="cuboxh">
-        고객 관리 에이전트
-        {about && (
-          <>
-            {" "}
-            <Chip tone="blue">{about} 고객을 보는 중</Chip>{" "}
-            <button type="button" className="lnk" onClick={onClearAbout}>
-              명단 전체로
-            </button>
-          </>
-        )}
-      </h3>
-      <ol className="cuchatlog">
-        {shown.map((c) => (
-          <li key={c.chat_id} className={c.role}>
-            <b>{c.role === "ai" ? "에이전트" : c.said_by}</b>
-            <p>{c.body}</p>
-            <small>{when(c.said_at)}</small>
-          </li>
-        ))}
-        {!shown.length && (
-          <li className="ai">
-            <b>에이전트</b>
-            <p>
-              고객 명단을 보고 있습니다. 어떤 고객을 먼저 챙길지, 왜 그런지 물어보세요. 이름·연락처
-              자료는 없습니다.
-            </p>
-          </li>
-        )}
-        {busy && (
-          <li className="ai">
-            <b>에이전트</b>
-            <p>생각하는 중…</p>
-          </li>
-        )}
-      </ol>
-      <div className="cuhints">
-        {HINTS.map((h) => (
-          <button type="button" key={h} className="pick" disabled={busy} onClick={() => ask(h)}>
-            {h}
-          </button>
-        ))}
-      </div>
-      <div className="cunote">
-        <input
-          value={said}
-          maxLength={1000}
-          placeholder={
-            about ? `${about} 고객에 대해 이어서 물어보세요` : "고객 관리에 대해 물어보세요"
-          }
-          aria-label="에이전트에게 묻기"
-          disabled={busy}
-          onChange={(e) => setSaid(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") ask(said);
-          }}
-        />
-        <button
-          type="button"
-          className="act"
-          disabled={busy || !said.trim()}
-          onClick={() => ask(said)}
-        >
-          보내기
-        </button>
-      </div>
-    </section>
-  );
 }
 
 /** 접었다 펴는 칸 (2026-12-28 사용자 지시: 팝업이 너무 길다). */
@@ -287,6 +161,24 @@ function Detail({ userId, go, onError, toast, onChanged, onAgent }: DetailProps)
   const [until, setUntil] = useState("");
   // 고객에게 붙이는 쪽지 (2026-12-28 사용자 요청)
   const [note, setNote] = useState("");
+  // 고객 관리 에이전트의 비속어 재검수 (2026-12-30)
+  const [checking, setChecking] = useState(false);
+  const [review, setReview] = useState<{
+    verdict: string;
+    summary: string;
+    reasons: string[];
+  } | null>(null);
+  async function doubleCheck() {
+    setChecking(true);
+    try {
+      setReview(await api.post(`/api/admin/customers/${userId}/review-abuse`, {}));
+      await reload();
+    } catch (error) {
+      onError(error);
+    } finally {
+      setChecking(false);
+    }
+  }
   const [message, setMessage] = useState("");
   // 이 고객 하나를 넘기거나 에이전트에 묻는다 (2026-12-28 사용자 지시)
   const [sending, setSending] = useState(false);
@@ -619,6 +511,23 @@ function Detail({ userId, go, onError, toast, onChanged, onAgent }: DetailProps)
           title="비속어·제한 기록"
           summary={`감지 ${data.flags.length}건 · 제한 ${data.blocks.length}건`}
         >
+          {/* 상담에서 올라온 감지를 고객 관리 에이전트가 한 번 더 본다 (2026-12-30 사용자 지시).
+              두 번 다 걸린 고객만 제한 검토로 올라간다. 차단은 사람이 정한다. */}
+          {data.flags.some((f) => f.status === "OPEN" || f.status === "REQUESTED") && (
+            <div className="cudouble">
+              <button type="button" className="act" disabled={checking} onClick={doubleCheck}>
+                {checking ? "에이전트가 다시 보는 중…" : "에이전트에게 다시 보게 하기"}
+              </button>
+              {review && (
+                <p className={`cuverdict ${review.verdict === "제한 검토" ? "warn" : ""}`}>
+                  <b>{review.verdict}</b> · {review.summary}
+                  {review.reasons.map((why) => (
+                    <small key={why}>· {why}</small>
+                  ))}
+                </p>
+              )}
+            </div>
+          )}
           <ul className="culist">
             {data.flags.map((f) => (
               <li key={f.flag_id}>
@@ -1288,15 +1197,6 @@ export function CustomersPage({ tick, go, toast, onError }: PageProps) {
           );
         })}
       </div>
-      {/* 에이전트는 기능이 하나라 탭 밖에 둔다. 어느 탭에서나 쓴다 (2026-12-28 사용자 지시) */}
-      <CustomerChat
-        onError={onError}
-        toast={toast}
-        tick={chatTick}
-        about={chatAbout}
-        onClearAbout={() => setChatAbout("")}
-      />
-
       <div className="cshead">
         <Seg<Board> label="보는 곳" value={board} onPick={setBoard} options={BOARDS} />
       </div>
@@ -1629,10 +1529,7 @@ export function CustomersPage({ tick, go, toast, onError }: PageProps) {
           onAgent={(who) => {
             setChatAbout(who);
             setChatTick((n) => n + 1);
-            toast(`'${who}' 명단을 에이전트 대화창으로 올렸습니다.`);
-            requestAnimationFrame(() =>
-              document.querySelector(".cuchat")?.scrollIntoView({ block: "start" }),
-            );
+            toast(`'${who}' 명단을 바닥 에이전트 띠로 올렸습니다.`);
           }}
         />
       ) : board === "sent" ? (
@@ -1650,17 +1547,42 @@ export function CustomersPage({ tick, go, toast, onError }: PageProps) {
           onError={onError}
           onChanged={reload}
           onAgent={(who) => {
-            // 카드를 닫고, 그 고객 이야기를 위 대화창으로 옮긴다 (2026-12-28 사용자 지시)
+            // 카드를 닫고, 그 고객 이야기를 바닥 에이전트 띠로 옮긴다 (2026-12-30)
             setOpen(null);
             setChatAbout(who);
             setChatTick((n) => n + 1);
-            toast(`${who} 고객을 에이전트 대화창으로 옮겼습니다.`);
-            requestAnimationFrame(() =>
-              document.querySelector(".cuchat")?.scrollIntoView({ block: "start" }),
-            );
+            toast(`${who} 고객을 바닥 에이전트 띠로 옮겼습니다.`);
           }}
         />
       )}
+
+      {/* 에이전트는 모든 화면과 같은 자리 — 바닥 띠다 (2026-12-30 사용자 지시) */}
+      <div className="slchatwrap">
+        <AgentBar
+          title="고객 관리 에이전트"
+          path="/api/admin/customers"
+          period=""
+          intro="고객 명단을 함께 봅니다. 카드의 '에이전트에게' 를 누르거나 바로 물어보세요."
+          hints={(t) =>
+            t
+              ? [
+                  `${t.label} 고객에게 지금 무엇을 해 주면 좋을까요?`,
+                  `${t.label} 고객의 비속어 기록은 이용 제한을 볼 만한가요?`,
+                  `${t.label} 고객과 비슷한 고객이 또 있나요?`,
+                ]
+              : [
+                  "지금 가장 눈여겨볼 고객 묶음은 어디인가요?",
+                  "상담만 하고 안 산 고객에게 무엇을 해 보면 좋을까요?",
+                  "제한 검토 대상 중 먼저 볼 고객은 누구인가요?",
+                ]
+          }
+          onError={onError}
+          toast={toast}
+          tick={chatTick}
+          topic={chatAbout ? { label: chatAbout, question: "" } : null}
+          onClearTopic={() => setChatAbout("")}
+        />
+      </div>
     </div>
   );
 }

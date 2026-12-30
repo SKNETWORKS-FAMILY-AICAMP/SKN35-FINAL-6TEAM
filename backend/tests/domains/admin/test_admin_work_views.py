@@ -223,7 +223,7 @@ def test_center_judgement_says_what_comes_first():
 
     def facts(urgent=0, stopped=0, orders=0, flags=0, short=0):
         return {
-            "고객 관리": {"급한 이슈": urgent},
+            "상담·고객관리": {"급한 이슈": urgent},
             "재고 관리": {"부족 부품": short, "승인 대기 발주서": orders},
             "사람 결정 대기": {
                 "발주 승인 대기": orders,
@@ -233,11 +233,11 @@ def test_center_judgement_says_what_comes_first():
         }
 
     assert center._judgement(facts(), "morning") == (
-        "센터장: 지금 급한 이슈와 정하실 일은 없습니다."
+        "센터장: 지금 급한 이슈와 처리할 이슈는 없습니다."
     )
     busy = facts(urgent=1, stopped=1, orders=2, flags=2, short=7)
     evening = center._judgement(busy, "evening", 9)
-    assert "오늘 9건을 끝냈고, 급한 이슈 1건 외에 정하실 일 5건이" in evening
+    assert "오늘 9건을 끝냈고, 급한 이슈 1건 외에 처리할 이슈 5건이" in evening
     assert "오늘 안에" in evening and "내일 이어서" in evening
     assert "가장 먼저" in center._judgement(busy, "morning")
-    assert "발주서가 없으니" in center._judgement(facts(short=3), "request")
+    assert "발주 초안이 없으니" in center._judgement(facts(short=3), "request")
