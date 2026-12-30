@@ -36,12 +36,6 @@ class LoginIn(BaseModel):
     password: str = Field(min_length=4, max_length=100)
 
 
-class SignupIn(LoginIn):
-    display_name: str = Field(min_length=1, max_length=30)
-    invite_code: str = Field(min_length=4, max_length=40)
-    password: str = Field(min_length=8, max_length=100)
-
-
 def _set_cookie(response: Response, token: str, *, secure: bool) -> None:
     response.set_cookie(
         security.session_cookie(),
@@ -95,44 +89,6 @@ def demo_login(body: DemoLoginIn, request: Request, response: Response, db=Depen
     secure = security.secure_cookie(request)
     _set_cookie(response, token, secure=secure)
     response.set_cookie("bw_admin_mode", "demo", samesite="lax", path="/", secure=secure)
-    return security.staff_for_token(db, token)
-
-
-@router.post("/api/auth/signup/staff", status_code=201)
-def signup(body: SignupIn, request: Request, response: Response, db=Depends(get_db)):
-    code = store.row(
-        db.execute(
-            "SELECT * FROM admin_invite_codes WHERE code = ?", (body.invite_code.strip().upper(),)
-        )
-    )
-    if not code or code["used_by"] or (code["expires_at"] and code["expires_at"] < store.now()):
-        raise HTTPException(422, "기업 인증번호가 맞지 않거나 이미 사용되었습니다.")
-    if db.execute(
-        "SELECT 1 FROM admin_staff WHERE login_id = ?", (body.login_id.strip(),)
-    ).fetchone():
-        raise HTTPException(409, "이미 사용 중인 아이디입니다.")
-    with store.transaction(db):
-        staff_id = db.execute(
-            """INSERT INTO admin_staff (login_id, password_hash, display_name, role, department_code, created_at)
-               VALUES (?, ?, ?, ?, ?, ?)""",
-            (
-                body.login_id.strip(),
-                security.hash_password(body.password),
-                body.display_name.strip(),
-                code["role"],
-                code["department_code"],
-                store.now(),
-            ),
-        ).lastrowid
-        db.execute(
-            "UPDATE admin_invite_codes SET used_by = ?, used_at = ? WHERE code = ?",
-            (staff_id, store.now(), code["code"]),
-        )
-        events.append(
-            db, "staff.updated", f"새 사용자 가입: {body.display_name.strip()}", actor="시스템"
-        )
-    token = security.create_session(db, staff_id)
-    _set_cookie(response, token, secure=security.secure_cookie(request))
     return security.staff_for_token(db, token)
 
 
@@ -427,6 +383,26 @@ class SalesAskBody(BaseModel):
     period: Literal["day", "week", "month"] = "day"
 
 
+class CenterBarAskBody(BaseModel):
+    """화면 바닥 띠에서 센터장에게 묻는 말 (2026-12-30 사용자 지시)."""
+
+    question: str = Field(max_length=4000)
+    # 어느 화면에서 물었는지. service.CENTER_BAR_AREAS 의 열쇠와 같아야 한다.
+    period: str = Field(default="", max_length=20)
+
+
+@router.get("/api/admin/center/bar/chat")
+def center_bar_chat(staff=Depends(current_staff), db=Depends(get_db)):
+    """센터장 띠와 주고받은 말. 운영 관리 화면들이 함께 쓴다."""
+    return service.center_bar_chat(db)
+
+
+@router.post("/api/admin/center/bar/ask")
+def center_bar_ask(payload: CenterBarAskBody, staff=Depends(current_staff), db=Depends(get_db)):
+    """화면 바닥에서 센터장에게 묻는다. 물을 때만 AI 를 부른다."""
+    return _handle(service.ask_center_bar, db, staff, payload.question, payload.period)
+
+
 @router.get("/api/admin/sales/chat")
 def sales_chat(staff=Depends(current_staff), db=Depends(get_db)):
     """판매 통계 에이전트와 주고받은 말 (2026-12-28 사용자 지시)."""
@@ -718,36 +694,6 @@ def policy_update(body: dict, staff=Depends(current_staff), db=Depends(get_db)):
     return _handle(service.update_policy, db, staff, body)
 
 
-# ---------- 직원 (관리자) ----------
-
-
-class StaffPatch(BaseModel):
-    role: Literal["ADMIN", "AGENT"] | None = None
-    status: Literal["ACTIVE", "INACTIVE"] | None = None
-    department: str | None = None
-
-
-class InviteIn(BaseModel):
-    role: Literal["ADMIN", "AGENT"] = "AGENT"
-    department: str
-    days: int = Field(default=7, ge=1, le=30)
-
-
-@router.get("/api/admin/staff")
-def staff_list(staff=Depends(current_staff), db=Depends(get_db)):
-    return service.staff_list(db, staff)
-
-
-@router.patch("/api/admin/staff/{user_id}")
-def staff_patch(user_id: int, body: StaffPatch, staff=Depends(current_staff), db=Depends(get_db)):
-    return _handle(service.update_staff, db, staff, user_id, body.model_dump(exclude_none=True))
-
-
-@router.post("/api/admin/invite-codes", status_code=201)
-def invite(body: InviteIn, staff=Depends(current_staff), db=Depends(get_db)):
-    return _handle(service.create_invite, db, staff, body.role, body.department, body.days)
-
-
 # ---------- 실시간 (SSE) ----------
 
 
@@ -764,6 +710,34 @@ async def stream(request: Request, after: int = 0, staff=Depends(current_staff))
 @router.get("/api/admin/events")
 def events_after(after: int = 0, staff=Depends(current_staff), db=Depends(get_db)):
     return events.after(db, after)
+
+
+@router.get("/api/admin/events/log")
+def events_log(
+    days: int = 7,
+    type: str = "",
+    since: str = "",
+    until: str = "",
+    staff=Depends(current_staff),
+    db=Depends(get_db),
+):
+    """작업 로그 (2026-12-30 사용자 지시로 실행 기록을 대신한다).
+
+    since·until('YYYY-MM-DD')을 주면 그 사이만 본다(기간 직접 설정). 없으면 days 로 본다.
+    PC 하드웨어와 인테리어는 DB 가 따로라, 지금 보고 있는 쪽 기록만 나온다.
+    """
+    days = max(0, min(days, 365))
+    since, until, kind = since.strip()[:10], until.strip()[:10], type.strip()
+    picked = (
+        events.between(db, since, until, kind)
+        if (since or until)
+        else events.in_days(db, days, kind)
+    )
+    return {
+        "rows": picked,
+        "days": events.day_counts(db, 30),
+        "storefront": store.current_storefront(),
+    }
 
 
 # ---------- 시연: 가상 손님 상담을 흘려 실시간 반영 확인 ----------
@@ -806,3 +780,9 @@ def demo_run(body: DemoIn, staff=Depends(current_staff)):
     )
     thread.start()
     return {"started": scenario["key"], "ai": body.ai, "speed": body.speed}
+
+
+@router.post("/api/admin/customers/{user_id}/review-abuse")
+def review_customer_abuse(user_id: int, staff=Depends(current_staff), db=Depends(get_db)):
+    """고객 관리 에이전트가 상담에서 올라온 비속어 감지를 한 번 더 본다 (2026-12-30)."""
+    return service.review_abuse(db, staff, user_id)

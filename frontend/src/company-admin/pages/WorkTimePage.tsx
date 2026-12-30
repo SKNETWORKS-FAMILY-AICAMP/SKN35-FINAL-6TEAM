@@ -1,5 +1,6 @@
 // 업무 설정(2026-12-23 사용자 결정): 내 업무 시작·종료 시각과 종료 브리핑이 나오는 때.
 // 업무 시각은 로그인한 사람마다 따로 저장한다. 대표 한 사람이 쓸 수도, 부서 담당자가 쓸 수도 있다.
+import { CenterBar } from "../components/AgentBar";
 import { Say } from "../ui";
 import { useState, type FormEvent } from "react";
 import type { PageProps } from "../AdminApp";
@@ -90,13 +91,21 @@ function MyWorkTime({ toast, onError }: Pick<PageProps, "toast" | "onError">) {
   );
 }
 
-export function WorkTimePage({ toast, onError }: PageProps) {
+export function WorkTimePage({ tick, toast, onError }: PageProps) {
   return (
     <div className="v17 v2">
       <div className="cshead">
         <h1>업무 설정</h1>
       </div>
       <MyWorkTime toast={toast} onError={onError} />
+      {/* 에이전트는 모든 화면과 같은 자리 — 바닥 띠다 (2026-12-30 사용자 지시) */}
+      <CenterBar
+        area="worktime"
+        intro="업무 시각과 오늘 할 일을 함께 봅니다. 궁금한 것을 물어보세요."
+        tick={tick}
+        toast={toast}
+        onError={onError}
+      />
     </div>
   );
 }

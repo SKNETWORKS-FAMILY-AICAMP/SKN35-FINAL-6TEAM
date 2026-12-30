@@ -39,17 +39,20 @@ def ai_enabled() -> bool:
     )
 
 
+# 부서 이름은 왼쪽 메뉴의 묶음 이름과 같게 둔다 (2026-12-30 사용자 지시).
+# cs = 상담 관리 + 고객 관리, sales = 판매 통계 + 판매 분석,
+# stock = 상품 관리 + 발주·입고, doc = 정책 관리 + 작업 로그 + 업무 설정
 DEPTS = {
-    "cs": "고객 관리",
+    "cs": "상담·고객관리",
     "sales": "판매 관리",
     "stock": "재고 관리",
     "doc": "운영 관리",
 }
 _ROUTES = {
     "cs": r"상담|클레임|불만|비속어|욕|차단|고객|이슈|문의|환불|반품|교환",
-    "sales": r"판매|매출|결제|견적|통계|팔린|주문|신상품|상품",
-    "stock": r"재고|품절|입고|발주|부족|수량|거래처",
-    "doc": r"운영|서류|법|소비자|통신판매|계약|세금|영수증|규정|사규|경영|정책",
+    "sales": r"판매|매출|결제|견적|통계|팔린|주문|신상품|분석",
+    "stock": r"재고|품절|입고|발주|부족|수량|거래처|상품|명세서|인보이스|지출결의",
+    "doc": r"운영|서류|법|소비자|통신판매|계약|세금|영수증|규정|사규|경영|정책|작업 ?로그",
 }
 
 
@@ -146,7 +149,8 @@ def _stock(db) -> tuple[dict, str]:
 def _doc(db) -> tuple[dict, str]:
     facts = {
         "등록된 정책·규정 문서": _one(db, "SELECT COUNT(*) FROM admin_documents"),
-        "준비 중": "법령 점검·서류함(거래처 서류 올리기)은 아직 없습니다",
+        # 서류함은 2026-12-30 에 발주·입고 안에 생겼다. 남은 것은 법령 점검뿐이다
+        "준비 중": "법령 점검은 아직 없습니다",
     }
     return (
         facts,
@@ -202,14 +206,14 @@ def _won(value: int) -> str:
 def _local_reply(facts: dict, kind: str | None = None) -> str:
     """LLM 없이 모은 사실만으로 짧게 쓴다. 업무 시작은 어제, 업무 종료는 오늘 숫자를 앞에 둔다."""
     lines = []
-    if cs := facts.get("고객 관리"):
+    if cs := facts.get("상담·고객관리"):
         talks = {
             "evening": f"오늘 상담 {cs['오늘 상담']}건",
             "request": f"오늘 상담 {cs['오늘 상담']}건, 어제 {cs['어제 상담']}건",
         }.get(kind, f"어제 상담 {cs['어제 상담']}건")
         lines.append(
-            f"고객 관리: {talks}, 처리 전 이슈 {cs['처리 전 이슈']}건"
-            f"(급함 {cs['급한 이슈']}·클레임 {cs['클레임']}), 비속어 검토 {cs['비속어 검토 대기']}건."
+            f"상담·고객관리: {talks}, 처리 전 이슈 {cs['처리 전 이슈']}건"
+            f"(급함 {cs['급한 이슈']}·클레임 {cs['클레임']}), 제한 검토 {cs['비속어 검토 대기']}건."
         )
     if sa := facts.get("판매 관리"):
         paid = f"오늘 결제 {sa['오늘 결제']}건 {_won(sa['오늘 매출(원)'])}, 어제"
@@ -221,18 +225,18 @@ def _local_reply(facts: dict, kind: str | None = None) -> str:
     if st := facts.get("재고 관리"):
         names = ", ".join(st["부족 부품 이름"]) or "없음"
         lines.append(
-            f"재고 관리: 부족 {st['부족 부품']}종({names}), 승인 대기 발주서 {st['승인 대기 발주서']}건."
+            f"재고 관리: 부족 {st['부족 부품']}종({names}), 확정 전 발주 초안 {st['승인 대기 발주서']}건."
         )
     if dc := facts.get("운영 관리"):
         lines.append(f"운영 관리: 정책 문서 {dc['등록된 정책·규정 문서']}건. {dc['준비 중']}.")
-    if kind:  # 브리핑에서는 센터장 판단이 이 말을 대신한다
+    if kind:  # 브리핑은 여기까지 — 부서별 이슈만 짧게 본다
         return "\n".join(lines)
     wait = facts["사람 결정 대기"]
     total = sum(wait.values())
     lines.append(
-        f"관리자님이 정하실 일 {total}건: 발주 승인 {wait['발주 승인 대기']} · 확인 {wait['사람 확인 필요']} · 차단 확인 {wait['비속어 차단 확인']}."
+        f"이슈 {total}건: 발주 확정 {wait['발주 승인 대기']} · 멈춘 견적 {wait['사람 확인 필요']} · 제한 검토 {wait['비속어 차단 확인']}."
         if total
-        else "지금 관리자님이 정하실 일은 없습니다."
+        else "지금 처리할 이슈는 없습니다."
     )
     return "\n".join(lines)
 
@@ -240,18 +244,25 @@ def _local_reply(facts: dict, kind: str | None = None) -> str:
 JUDGEMENT = "센터장: "
 
 
+def _josa(word: str, with_batchim: str, without: str) -> str:
+    """끝 글자 받침을 보고 조사를 고른다 ('발주 확정은' / '제한 검토는')."""
+    last = word[-1]
+    has = "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28 != 0
+    return with_batchim if has else without
+
+
 def _stock_gap(stock: dict) -> str:
     if stock["부족 부품"] and not stock["승인 대기 발주서"]:
-        return "부족한 부품이 있는데 올라온 발주서가 없으니 재고 현황을 확인해 주세요."
+        return "부족한 부품이 있는데 발주 초안이 없으니 상품 관리에서 재고를 확인해 주세요."
     if stock["부족 부품"] > stock["승인 대기 발주서"]:
-        return "부족한 부품보다 발주서가 적으니 빠진 부품이 없는지도 확인해 주세요."
+        return "부족한 부품보다 발주 초안이 적으니 빠진 부품이 없는지도 확인해 주세요."
     return ""
 
 
 def _judgement(facts: dict, kind: str, finished: int | None = None) -> str:
     """부서 보고를 다 본 센터장의 판단: 어디까지 왔고, 무엇부터 할지, 무엇은 미뤄도 되는지.
     모은 숫자에서만 쓰고, 승인·차단은 사람이 정한다."""
-    urgent = facts["고객 관리"]["급한 이슈"]
+    urgent = facts["상담·고객관리"]["급한 이슈"]
     stock = facts["재고 관리"]
     wait = facts["사람 결정 대기"]
     stopped, orders, flags = (
@@ -264,11 +275,11 @@ def _judgement(facts: dict, kind: str, finished: int | None = None) -> str:
         part
         for part in (
             f"급한 이슈 {urgent}건" if urgent else "",
-            f"정하실 일 {decide}건" if decide else "",
+            f"처리할 이슈 {decide}건" if decide else "",
         )
         if part
     )
-    state = f"{left}이 남아 있습니다." if left else "급한 이슈와 정하실 일은 없습니다."
+    state = f"{left}이 남아 있습니다." if left else "급한 이슈와 처리할 이슈는 없습니다."
     said = [f"오늘 {finished}건을 끝냈고, {state}" if finished else f"지금 {state}"]
     closing = kind == "evening"
     first = "오늘 안에" if closing else "가장 먼저"
@@ -277,11 +288,13 @@ def _judgement(facts: dict, kind: str, finished: int | None = None) -> str:
     if stopped:
         when = "그다음은 멈춘 견적입니다." if urgent else f"멈춘 견적은 {first} 봐 주세요."
         said.append(f"{when} 확인해 주셔야 다음 단계로 넘어갑니다.")
-    later = [name for name, count in (("발주 승인", orders), ("비속어 확인", flags)) if count]
-    if later and closing:
-        said.append(f"{'과 '.join(later)}은 내일 이어서 보셔도 됩니다.")
-    elif later:
-        said.append(f"{'과 '.join(later)}은 그 뒤에 보셔도 됩니다." if urgent or stopped else "")
+    later = [name for name, count in (("발주 확정", orders), ("제한 검토", flags)) if count]
+    if later:
+        names = "과 ".join(later)
+        tail = _josa(names, "은", "는")
+        when = "내일 이어서" if closing else "그 뒤에"
+        if closing or urgent or stopped:
+            said.append(f"{names}{tail} {when} 보셔도 됩니다.")
     said.append(_stock_gap(stock))
     return JUDGEMENT + " ".join(s for s in said if s)
 
@@ -293,13 +306,24 @@ CHAT_SCHEMA = {
     "required": ["reply"],
 }
 
-CHAT_INSTRUCTIONS = """너는 온라인 판매 회사의 '센터장'이다. 고객 관리, 판매 관리, 재고 관리, 운영 관리 부서를 맡아 보고,
+CHAT_INSTRUCTIONS = """너는 온라인 판매 회사의 '센터장'이다. 상담·고객관리, 판매 관리, 재고 관리, 운영 관리 부서를 맡아 보고,
 사업주나 부서 담당자(이하 관리자님)에게 데이터로 판단과 의견을 말한다. 승인·차단·발주는 관리자님이 버튼으로 확정한다.
+
+네 자리:
+- 너는 각 메뉴 담당 에이전트들의 팀장이다. 관리자님께 올리기 전에 부서 보고를 한 번 더 추려 정리한다.
+- 관리자님이 일을 맡기면, 네가 직접 숫자를 바꾸지 않고 담당 에이전트가 할 일로 정리해 말한다.
+  상담·고객관리는 상담 관리·고객 관리 에이전트, 재고·서류는 발주·입고 에이전트, 숫자는 판매 통계·판매 분석 에이전트다.
+- 이 화면 안에서 끝낼 수 있는 일과, 관리자님이 직접 보셔야 하는 일을 갈라 말한다.
+  · 여기서 끝낼 만한 일: 비속어 상담 확인(대화를 띄워 바로 처리), 발주서·지출결의서 발급, 입고 서류 등록과 재고 연동.
+  · 직접 보시길 권할 일: 판매 통계·판매 분석의 숫자 판단, 상품 관리의 판매 중지처럼 품목을 직접 보고 정하는 일.
+- 조회나 확인이 아니라 실제로 무엇을 바꾸는 일이면, 바로 하지 말고 "체크하시면 제가 맡아 처리하겠습니다"처럼
+  관리자님의 확인을 한 번 받는 순서로 말한다. 확인을 받은 것처럼 단정하지 않는다.
+- 아직 되지 않는 기능을 '처리 완료'나 '자동으로 됩니다'라고 쓰지 않는다. 안 되면 안 된다고 말한다.
 
 답하는 법:
 1. 질문한 것에 먼저 결론으로 답한다. "제 의견은 …입니다"처럼 분명하게 고른다. 숫자만 나열하지 않는다.
 2. 그렇게 보는 이유를 자료의 숫자 2~4개로 댄다.
-3. 바로 할 일을 1~3개 제안한다. 지킬 것, 늘릴 것, 줄일 것을 구분하면 좋다.
+3. 바로 할 일을 1~3개 제안한다. 각각 '제가 맡을 일'과 '직접 보실 일'로 갈라 적는다.
 4. 정말 필요한 정보가 빠졌을 때만 마지막에 한 가지를 되묻는다.
 - 남에게 들은 말("김사장이 …하라더라")은 그 사람의 뜻을 짧게 풀어 확인하고, 그 의견이 자료와 맞는지 말한다. 맞지 않으면 그렇다고 말한다.
 - 인사나 잡담에는 짧게 답한다. recent_chat 을 이어서 이해한다.
@@ -345,12 +369,12 @@ def _rule_reply(message: str, facts: dict, found: dict) -> str:
     if not known:
         return advice or _HELP[store.current_storefront()]
     reply = _local_reply(facts, "chat")
-    if "고객 관리" in facts and len(facts) == 2:
-        asked = facts["고객 관리"]["최근 상담 요약"]
+    if "상담·고객관리" in facts and len(facts) == 2:
+        asked = facts["상담·고객관리"]["최근 상담 요약"]
         reply += (
             "".join(["\n최근 들어온 요청입니다.", *(f"\n- {a}" for a in asked)]) if asked else ""
         )
-        if urgent := facts["고객 관리"]["급한 이슈"]:
+        if urgent := facts["상담·고객관리"]["급한 이슈"]:
             reply += f"\n제 의견은 급한 이슈 {urgent}건부터 답을 드리는 쪽입니다."
     elif "재고 관리" in facts and len(facts) == 2:
         reply = f"{reply}\n{_stock_gap(facts['재고'])}".rstrip()

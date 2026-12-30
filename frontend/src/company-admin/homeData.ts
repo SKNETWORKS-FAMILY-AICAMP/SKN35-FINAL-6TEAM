@@ -63,8 +63,9 @@ export interface Step {
 }
 
 export const DEPT_KEYS: DeptKey[] = ["cs", "sales", "stock", "doc"];
+// 왼쪽 메뉴의 묶음 이름과 같게 둔다 (2026-12-30 사용자 지시)
 export const DEPT_NAME: Record<DeptKey, string> = {
-  cs: "고객 관리",
+  cs: "상담·고객관리",
   sales: "판매 관리",
   stock: "재고 관리",
   doc: "운영 관리",

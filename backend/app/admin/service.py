@@ -8,7 +8,6 @@
 담당 직원=assignee_id, 손님 표시 번호=login_id).
 """
 
-import secrets
 from collections import Counter, defaultdict, deque
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
@@ -1656,6 +1655,8 @@ _SALES_CHAT_RULE = """너는 판매 숫자를 함께 보는 유통 MD 동료다.
 - 매출은 견적 총액, 품목군 금액은 단가×수량이라 두 값은 원래 다르다. 이것을 오류라 하지 않는다.
 - 광고비·경쟁사·시장 자료는 우리에게 없다. 물으면 "그 자료는 없습니다" 라고 말한다.
 - 무엇을 하라고 정하지 않는다. 해 볼 만한 것은 '~해 볼 수 있습니다' 로 말한다.
+- 보는_화면이 '발주·입고' 면 너는 센터장이 아니라 그 일을 맡은 발주·입고 담당이다.
+  거래처·발주 수량·납기·입고 서류·재고 연동을 중심으로 답한다.
 - 짧게, 한국어로. 길어도 대여섯 줄."""
 
 
@@ -3207,7 +3208,39 @@ def departments_overview(db, staff: dict) -> list[dict]:
 # ---------- 문서·정책 ----------
 
 
+def _seed_documents(db, staff: dict) -> None:
+    """정책 문서가 하나도 없으면 기본 정책 네 가지를 한 번 깐다 (2026-12-30).
+
+    시드는 시연 DB 에만 넣어서, 직접 로그인한 팀 모드에서는 정책 관리가 비어
+    보였다. 사람이 지운 뒤에 다시 생기지 않도록 '한 건도 없을 때' 만 깐다.
+    """
+    import contextlib
+    import json
+
+    from app.admin import company_policy_rag
+    from app.admin.seed import DOCS
+
+    if not staff.get("staff_id"):
+        return
+    try:
+        docs = json.loads(DOCS.read_text(encoding="utf-8"))["buildwise-demo"]
+    except OSError, ValueError, KeyError:
+        return
+    for doc in docs:
+        with store.transaction(db):
+            doc_id = db.execute(
+                "INSERT INTO admin_documents (title, kind, content, uploaded_by, updated_at)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (doc["title"], doc["kind"], doc["content"], staff["staff_id"], store.now()),
+            ).lastrowid
+        # 색인은 선택 — 색인이 안 되어도 문서 자체는 보여야 한다
+        with contextlib.suppress(Exception):
+            company_policy_rag.index_document(db, doc_id)
+
+
 def documents(db, staff: dict) -> list[dict]:
+    if not db.execute("SELECT 1 FROM admin_documents LIMIT 1").fetchone():
+        _seed_documents(db, staff)
     return store.rows(
         db.execute(
             """SELECT d.doc_id, d.title, d.kind, d.version, d.status, d.chunk_count, d.updated_at, s.display_name AS uploaded_by_name,
@@ -3367,95 +3400,6 @@ def update_policy(db, staff: dict, changes: dict) -> dict:
 # ---------- 직원 ----------
 
 
-def staff_list(db, staff: dict) -> dict:
-    members = store.rows(
-        db.execute(
-            """SELECT s.staff_id AS user_id, s.display_name, s.login_id, s.role, s.status, s.created_at,
-                  s.department_code, d.name AS department_name,
-                  (SELECT COUNT(*) FROM admin_tickets t WHERE t.assignee_staff_id = s.staff_id AND t.status != 'DONE') AS open_tickets,
-                  (SELECT COUNT(*) FROM admin_tickets t WHERE t.assignee_staff_id = s.staff_id AND t.status = 'DONE') AS done_tickets
-           FROM admin_staff s LEFT JOIN admin_departments d ON d.code = s.department_code
-           ORDER BY s.role, s.staff_id"""
-        )
-    )
-    codes = store.rows(
-        db.execute(
-            """SELECT c.code, c.role, c.expires_at, c.used_at, c.created_at, d.name AS department_name, u.display_name AS used_by_name
-           FROM admin_invite_codes c LEFT JOIN admin_departments d ON d.code = c.department_code
-           LEFT JOIN admin_staff u ON u.staff_id = c.used_by ORDER BY c.created_at DESC"""
-        )
-    )
-    return {"members": members, "invite_codes": codes}
-
-
-def update_staff(db, staff: dict, user_id: int, changes: dict) -> dict:
-    member = db.execute(
-        "SELECT role, status FROM admin_staff WHERE staff_id = ?", (user_id,)
-    ).fetchone()
-    if not member:
-        raise NotFound("사용자를 찾을 수 없습니다.")
-    if user_id == staff["user_id"] and (
-        changes.get("role", "ADMIN") != "ADMIN" or changes.get("status", "ACTIVE") != "ACTIVE"
-    ):
-        raise Invalid("자기 자신의 관리자 권한이나 활성 상태는 바꿀 수 없습니다.")
-    sets, args = [], []
-    if "role" in changes:
-        if changes["role"] not in ("ADMIN", "AGENT"):
-            raise Invalid("역할은 ADMIN 또는 AGENT 입니다.")
-        sets.append("role = ?")
-        args.append(changes["role"])
-    if "status" in changes:
-        if changes["status"] not in ("ACTIVE", "INACTIVE"):
-            raise Invalid("상태는 ACTIVE 또는 INACTIVE 입니다.")
-        sets.append("status = ?")
-        args.append(changes["status"])
-    if "department" in changes:
-        if not db.execute(
-            "SELECT 1 FROM admin_departments WHERE code = ?", (changes["department"],)
-        ).fetchone():
-            raise Invalid("부서를 찾을 수 없습니다.")
-        sets.append("department_code = ?")
-        args.append(changes["department"])
-    if not sets:
-        raise Invalid("바꿀 내용이 없습니다.")
-    with store.transaction(db):
-        db.execute(f"UPDATE admin_staff SET {', '.join(sets)} WHERE staff_id = ?", (*args, user_id))
-        if changes.get("status") == "INACTIVE":
-            db.execute("DELETE FROM admin_sessions WHERE staff_id = ?", (user_id,))
-        events.append(
-            db, "staff.updated", f"사용자 정보 변경 (#{user_id})", actor=staff["display_name"]
-        )
-    return staff_list(db, staff)
-
-
-def create_invite(db, staff: dict, role: str, department: str, days: int = 7) -> dict:
-    if role not in ("ADMIN", "AGENT"):
-        raise Invalid("역할은 ADMIN 또는 AGENT 입니다.")
-    if not db.execute("SELECT 1 FROM admin_departments WHERE code = ?", (department,)).fetchone():
-        raise Invalid("부서를 찾을 수 없습니다.")
-    # 같은 역할·부서에 아직 쓸 수 있는 번호가 있으면 새로 만들지 않고 그 번호를 알려 준다.
-    unused = db.execute(
-        """SELECT code FROM admin_invite_codes
-           WHERE role = ? AND department_code = ? AND used_at IS NULL
-             AND (expires_at IS NULL OR expires_at >= ?)
-           ORDER BY created_at DESC LIMIT 1""",
-        (role, department, store.now()),
-    ).fetchone()
-    if unused:
-        return {**staff_list(db, staff), "reused_code": unused["code"]}
-    code = "BW-" + "-".join(secrets.token_hex(2).upper() for _ in range(2))
-    expires = _iso(datetime.now(UTC) + timedelta(days=max(1, min(days, 30))))
-    db.execute(
-        """INSERT INTO admin_invite_codes (code, role, department_code, created_by, expires_at, created_at)
-           VALUES (?, ?, ?, ?, ?, ?)""",
-        (code, role, department, staff["user_id"], expires, store.now()),
-    )
-    return staff_list(db, staff)
-
-
-# ---------- 2D 오피스 ----------
-
-
 def office(db, staff: dict) -> dict:
     rooms = departments_overview(db, staff)
     desks = store.rows(
@@ -3478,4 +3422,504 @@ def office(db, staff: dict) -> dict:
         "live_consultations": live,
         "events": events.recent(db, 25),
         "last_seq": events.last_seq(db),
+    }
+
+
+# ---------- 센터장 띠 (화면 바닥에서 바로 묻는 곳) ----------
+#
+# 2026-12-30 사용자 지시: 에이전트를 쓰는 자리를 화면 바닥 띠 하나로 맞춘다.
+# 운영 관리 화면들은 부서 에이전트를 따로 만들지 않고 센터장에게 바로 묻는다.
+# 센터장 화면의 /chat 은 그대로 두고, 띠 전용 통로만 하나 더 둔다.
+CENTER_BAR_CHAT_ID = -3
+
+_CENTER_BAR_RULE = """너는 이 고객센터를 함께 보는 센터장이다.
+관리자가 지금 보고 있는 화면을 두고 묻는 말에 답한다.
+- 주어진 자료에서만 가져온다. 없는 것을 지어내지 않는다.
+- 어느 화면에서 물었는지(보는_화면)를 먼저 헤아려 그 일에 맞게 답한다.
+- 숫자를 그대로 읊지 말고, 무엇이 눈에 띄는지와 다음에 무엇을 보면 좋을지 말한다.
+- 사람 이름·연락처는 자료에 있는 대로만 쓰고, 없으면 쓰지 않는다.
+- 무엇을 하라고 정하지 않는다. 해 볼 만한 것은 '~해 볼 수 있습니다' 로 말한다.
+- 보는_화면이 '발주·입고' 면 너는 센터장이 아니라 그 일을 맡은 발주·입고 담당이다.
+  거래처·발주 수량·납기·입고 서류·재고 연동을 중심으로 답한다.
+- 짧게, 한국어로. 길어도 대여섯 줄."""
+
+# 띠를 띄운 화면 이름. 프런트의 area 값과 같아야 한다.
+CENTER_BAR_AREAS = {
+    "runs": "운영 관리 › 작업 로그",
+    "documents": "운영 관리 › 정책 관리",
+    "worktime": "운영 관리 › 업무 설정",
+    "home": "기업 홈",
+    "orders": "재고 관리 › 발주·입고",
+}
+
+
+def _orders_board(db) -> dict:
+    """발주·입고 화면에서 띠가 함께 보는 것 (2026-12-30)."""
+    from app.admin.work import inbound as inbound_work
+    from app.admin.work import purchase as purchase_work
+
+    shop = store.current_storefront()
+    return {
+        "입고_작업함": [
+            {
+                "거래": row["transaction_id"],
+                "공급처": row["supplier"],
+                "상태": row["status"],
+                "품목": row["items"],
+                "정상": row["accepted"],
+                "건_요약": row["memo"],
+            }
+            for row in inbound_work.listing(db)[:15]
+        ],
+        "발주_작업함": [
+            {
+                "서류": row["doc_no"],
+                "종류": "발주서" if row["kind"] == "PO" else "지출결의서",
+                "거래처": row["supplier_name"],
+                "상태": row["status"],
+                "품목": row["items"],
+                "금액": row["total"],
+            }
+            for row in purchase_work.listing(db, shop)[:15]
+        ],
+        "저장된_거래처": [row["name"] for row in purchase_work.suppliers(db, shop)[:20]],
+    }
+
+
+def center_bar_chat(db, limit: int = 40) -> list[dict]:
+    """센터장 띠에서 주고받은 말."""
+    rows = store.rows(
+        db.execute(
+            """SELECT chat_id, role, body, said_by, said_at
+                FROM admin_consultation_chat WHERE consultation_id = ?
+                ORDER BY chat_id DESC LIMIT ?""",
+            (CENTER_BAR_CHAT_ID, limit),
+        )
+    )
+    return list(reversed(rows))
+
+
+def ask_center_bar(db, staff: dict, question: str, area: str = "") -> list[dict]:
+    """화면 바닥 띠에서 센터장에게 묻는다.
+
+    묻지 않으면 AI 를 부르지 않으므로, 띠를 띄워 두는 것만으로는 요금이 들지 않는다.
+    """
+    question = (question or "").strip()[:4000]
+    if not question:
+        raise Invalid("물어볼 말을 적어 주세요.")
+    if llm.provider() != "openai":
+        raise llm.AgentModelError(
+            "AI 가 꺼져 있습니다. .env 의 BUILDWISE_ADMIN_AGENT_PROVIDER 를 openai 로 두세요."
+        )
+
+    payload = {
+        "보는_화면": CENTER_BAR_AREAS.get(area, "어드민"),
+        **(_orders_board(db) if area == "orders" else {}),
+        "오늘": today_board(db, staff),
+        "최근_작업_로그": [
+            {"때": e["occurred_at"], "종류": e["type"], "누가": e["actor"], "일": e["message"]}
+            for e in events.in_days(db, 7, limit=25)
+        ],
+        "정책_문서": [
+            {"제목": d["title"], "올린_때": d.get("created_at")} for d in documents(db, staff)[:20]
+        ],
+        "지금까지_주고받은_말": [
+            {"누가": c["role"], "말": str(c["body"])[:400]} for c in center_bar_chat(db, limit=12)
+        ],
+        "관리자_질문": question,
+    }
+
+    result, by = llm.structured(
+        "center_bar", _CENTER_BAR_RULE, payload, _CHAT_SCHEMA, max_tokens=1200
+    )
+    answer = str(result.get("answer") or "").strip()[:1200] or "답을 만들지 못했습니다."
+
+    with store.transaction(db):
+        db.execute(
+            """INSERT INTO admin_consultation_chat (consultation_id, role, body, said_by, said_at)
+                VALUES (?, 'staff', ?, ?, ?)""",
+            (
+                CENTER_BAR_CHAT_ID,
+                question[:1000],
+                str(staff.get("display_name") or "")[:50],
+                store.now(),
+            ),
+        )
+        db.execute(
+            """INSERT INTO admin_consultation_chat (consultation_id, role, body, said_by, said_at)
+                VALUES (?, 'ai', ?, ?, ?)""",
+            (CENTER_BAR_CHAT_ID, answer, by[:50], store.now()),
+        )
+    return center_bar_chat(db)
+
+
+# ---------- 입고 검수 에이전트 (2026-12-30) ----------
+
+_INBOUND_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["verdict", "summary", "points"],
+    "properties": {
+        "verdict": {"type": "string", "enum": ["승인", "일부 승인", "보류", "반려"]},
+        "summary": {"type": "string", "maxLength": 500},
+        "points": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {"type": "string", "maxLength": 200},
+        },
+    },
+}
+
+_INBOUND_RULE = """너는 입고 서류를 함께 보는 검수 담당이다.
+봇이 서류에서 읽어 낸 숫자와 차이 목록을 받아, 관리자가 바로 판단할 수 있게 풀어 준다.
+- 숫자를 새로 만들거나 고치지 않는다. 주어진 값만 쓴다.
+- 차이가 없으면 그대로 승인을 권한다. 없는 문제를 만들지 않는다.
+- 격리·미납·초과는 재고에 들어가지 않는다는 것을 알고 말한다.
+- 명세 수량이나 단가가 발주·검수와 어긋나면 지급은 따로 막아야 한다고 짚는다.
+- 봇이 못 읽은 서류가 있으면 무엇을 확인해야 하는지 알려 준다.
+- verdict 는 승인 / 일부 승인 / 보류 / 반려 중 하나.
+- points 는 한 줄에 한 가지씩, 줄바꿈 없이 한 문장으로. 많아야 다섯 줄.
+- 한국어로, 짧게."""
+
+
+def review_inbound(db, staff: dict, inbound_id: int) -> dict:
+    """에이전트가 입고 건을 검수한다. 의견은 작업 기록에 남는다.
+
+    봇이 낸 숫자와 차이만 주고, 설명과 권고만 받는다. 재고와 승인은 건드리지 않는다.
+    """
+    from app.admin.work import audit
+    from app.admin.work import inbound as inbound_work
+
+    found = inbound_work.detail(db, inbound_id)
+    payload = {
+        "거래_번호": found.get("transaction_id"),
+        "공급처": found.get("supplier"),
+        "케이스": found.get("memo"),
+        "합계": found.get("totals"),
+        "봇이_찾은_차이": [g["text"] for g in found.get("gaps", [])],
+        "품목": [
+            {
+                "이름": line.get("name"),
+                "발주": line.get("ordered"),
+                "실수령": line.get("received"),
+                "정상": line.get("accepted"),
+                "격리": line.get("rejected"),
+                "상품_연결": "됨" if line.get("part_id") else "안 됨",
+            }
+            for line in found.get("lines", [])[:30]
+        ],
+        "못_읽은_서류": [
+            f"{f['label']} ({f['result']})" for f in found.get("files", []) if f["result"] != "ok"
+        ],
+    }
+    answer, model = llm.structured("inbound_review", _INBOUND_RULE, payload, _INBOUND_SCHEMA)
+    note = f"[{answer['verdict']}] {answer['summary']}"
+    with store.transaction(db):
+        run_id = found.get("run_id")
+        if not run_id:
+            run_id, _ = audit.open_run(db, "INBOUND", "EVENT", f"inbound:{inbound_id}")
+            db.execute(
+                "UPDATE admin_inbound SET run_id = ? WHERE inbound_id = ?", (run_id, inbound_id)
+            )
+        audit.add_step(db, run_id, "AI", "REVIEW", "OK", output=answer, reason=note[:300])
+        if found["status"] == "DRAFT":
+            db.execute(
+                "UPDATE admin_inbound SET status = 'REVIEWED' WHERE inbound_id = ?", (inbound_id,)
+            )
+    return answer | {"model": model}
+
+
+def reread_paper(db, inbound_id: int, file_id: int) -> dict:
+    """봇이 못 읽은 서류를 다시 돌린다. 그래도 안 되면 에이전트가 표를 되살린다.
+
+    되살린 값은 '확인 필요' 로 표시해 두고, 사람이 확인해야 확정된다.
+    """
+    from pathlib import Path
+
+    from app.admin.work import inbound as inbound_work
+    from app.admin.work import papers
+
+    row = db.execute(
+        "SELECT kind, filename, path, detail FROM admin_inbound_files WHERE file_id = ? AND inbound_id = ?",
+        (file_id, inbound_id),
+    ).fetchone()
+    if row is None:
+        raise ValueError("그 서류가 없습니다.")
+    item = dict(row)
+    data = Path(item["path"]).read_bytes()
+    again = papers.read(item["filename"], data)
+    if again["rows"]:
+        with store.transaction(db):
+            db.execute(
+                "UPDATE admin_inbound_files SET result = 'ok', detail = ? WHERE file_id = ?",
+                (store.dumps({**store.loads(item["detail"], {}), **again}), file_id),
+            )
+            inbound_work._fill_lines(db, inbound_id)
+        return {"result": "ok", "rows": len(again["rows"]), "by": "봇"}
+
+    raw = (store.loads(item["detail"], {}) or {}).get("raw") or again.get("raw") or ""
+    if not raw.strip():
+        return {"result": "failed", "rows": 0, "by": "봇", "note": "읽을 글자가 없습니다."}
+    answer, model = llm.structured(
+        "paper_rows",
+        _PAPER_RULE,
+        {"서류_종류": papers.KIND_LABEL.get(item["kind"], item["kind"]), "거친_글자": raw[:2500]},
+        _PAPER_SCHEMA,
+        max_tokens=4000,
+    )
+    rows = [
+        {
+            "item_key": str(line.get("item_key") or ""),
+            "name": line.get("name") or "",
+            "spec": "",
+            "ordered": int(line.get("ordered") or 0),
+            "received": int(line.get("received") or 0),
+            "accepted": int(line.get("accepted") or 0),
+            "rejected": int(line.get("rejected") or 0),
+            "unit": int(line.get("unit") or 0),
+            "invoiced": int(line.get("invoiced") or 0),
+            "where": "에이전트가 되살림 · 확인 필요",
+        }
+        for line in answer.get("rows", [])
+    ]
+    # 숫자를 하나도 못 읽은 줄은 버린다. 그대로 두면 발주에 없는 유령 품목이 생긴다.
+    rows = [
+        r
+        for r in rows
+        if any(r[k] for k in ("ordered", "received", "accepted", "rejected", "unit", "invoiced"))
+    ]
+    with store.transaction(db):
+        db.execute(
+            "UPDATE admin_inbound_files SET result = ?, detail = ? WHERE file_id = ?",
+            (
+                "partial" if rows else "failed",
+                store.dumps(
+                    {
+                        **store.loads(item["detail"], {}),
+                        "rows": rows,
+                        "restored": True,
+                        "note": "에이전트가 되살린 값입니다. 원본과 맞대어 확인해 주세요.",
+                    }
+                ),
+                file_id,
+            ),
+        )
+        if rows:
+            inbound_work._fill_lines(db, inbound_id)
+    return {
+        "result": "partial" if rows else "failed",
+        "rows": len(rows),
+        "by": "에이전트",
+        "model": model,
+        "note": answer.get("note", ""),
+    }
+
+
+_PAPER_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["rows", "note"],
+    "properties": {
+        "note": {"type": "string", "maxLength": 300},
+        "rows": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": [
+                    "item_key",
+                    "name",
+                    "ordered",
+                    "received",
+                    "accepted",
+                    "rejected",
+                    "unit",
+                    "invoiced",
+                ],
+                "properties": {
+                    "item_key": {"type": "string", "maxLength": 60},
+                    "name": {"type": "string", "maxLength": 200},
+                    "ordered": {"type": "integer"},
+                    "received": {"type": "integer"},
+                    "accepted": {"type": "integer"},
+                    "rejected": {"type": "integer"},
+                    "unit": {"type": "integer"},
+                    "invoiced": {"type": "integer"},
+                },
+            },
+        },
+    },
+}
+
+_PAPER_RULE = """너는 서류에서 글자가 흐트러진 채로 나온 표를 되살린다.
+- 주어진 거친 글자에 실제로 보이는 숫자와 이름만 쓴다. 없는 줄을 만들지 않는다.
+- 확실하지 않은 칸은 0 으로 둔다. 짐작해서 채우지 않는다.
+- 품목 키는 서류에 적힌 숫자·코드를 그대로.
+- note 에 무엇이 확실하지 않은지 한국어로 짧게 적는다.
+- 글자가 너무 깨져 알아볼 수 없으면 rows 를 비우고 note 에 그렇게 적는다."""
+
+
+_PURCHASE_RULE = """너는 발주서와 지출결의서를 함께 보는 발주·입고 담당이다.
+사람이 만든 서류를 받아, 보내기 전에 빠진 것과 어긋난 것을 짚는다.
+- 주어진 값만 쓴다. 숫자를 새로 만들거나 고치지 않는다.
+- 거래처·납기·품목·수량·단가 중 비어 있거나 이상한 것을 찾는다.
+- 수량이 0 이거나 단가가 0 인 품목은 반드시 짚는다.
+- 재고가 모자라 넣은 줄이면 그 수량이 모자란 만큼을 채우는지 본다.
+- 금액이 평소보다 큰지 작은지는 알 수 없으니 말하지 않는다.
+- verdict 는 보내도 됨 / 고칠 것 있음 / 다시 봐야 함 중 하나.
+- points 는 한 줄에 한 가지씩, 줄바꿈 없이. 많아야 다섯 줄. 한국어로 짧게."""
+
+_PURCHASE_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["verdict", "summary", "points"],
+    "properties": {
+        "verdict": {"type": "string", "enum": ["보내도 됨", "고칠 것 있음", "다시 봐야 함"]},
+        "summary": {"type": "string", "maxLength": 500},
+        "points": {"type": "array", "maxItems": 8, "items": {"type": "string", "maxLength": 200}},
+    },
+}
+
+
+def review_purchase(db, staff: dict, purchase_id: int) -> dict:
+    """발주·입고 에이전트가 만든 서류를 검수한다. 결과는 작업 기록에 남는다."""
+    from app.admin.work import audit
+    from app.admin.work import purchase as purchase_work
+
+    found = purchase_work.detail(db, purchase_id)
+    payload = {
+        "서류": found["kind_label"],
+        "서류_번호": found["doc_no"],
+        "거래처": found.get("supplier_name") or "안 고름",
+        "담당자": found.get("person") or "",
+        "납품_장소": found.get("place") or "",
+        "결제_조건": found.get("terms") or "",
+        "납기일": found.get("due_on") or "안 적음",
+        "대상_기간": found.get("period") or "안 적음",
+        "재고에서_자동으로_채움": bool(found.get("from_stock")),
+        "합계": found["totals"],
+        "품목": [
+            {
+                "이름": line.get("name"),
+                "규격": line.get("spec"),
+                "수량": line.get("quantity"),
+                "단가": line.get("unit"),
+                "금액": line.get("amount"),
+                "지금_재고": line.get("on_hand"),
+                "메모": line.get("memo"),
+            }
+            for line in found["lines"][:40]
+        ],
+    }
+    answer, model = llm.structured("purchase_review", _PURCHASE_RULE, payload, _PURCHASE_SCHEMA)
+    note = f"[{answer['verdict']}] {answer['summary']}"
+    with store.transaction(db):
+        run_id = found.get("run_id")
+        if not run_id:
+            run_id, _ = audit.open_run(db, "PURCHASE", "EVENT", f"purchase:{purchase_id}")
+            db.execute(
+                "UPDATE admin_purchase SET run_id = ? WHERE purchase_id = ?", (run_id, purchase_id)
+            )
+        audit.add_step(db, run_id, "AI", "REVIEW", "OK", output=answer, reason=note[:300])
+        if found["status"] == "DRAFT":
+            db.execute(
+                "UPDATE admin_purchase SET status = 'REVIEWED' WHERE purchase_id = ?",
+                (purchase_id,),
+            )
+    return answer | {"model": model}
+
+
+# --- 비속어 더블체크: 상담 → 고객 관리 (2026-12-30 사용자 지시) -------------------
+# 왜 필요했나: 상담에서 사전·분류기로 걸린 말이 그대로 '제한 검토 고객' 이 되어,
+# '게이밍' 같은 말이 섞여 들어왔다. 고객 관리 에이전트가 한 번 더 보고, 두 번 다 걸린
+# 고객만 제한 검토로 올린다. 차단 자체는 사람이 정한다 — 에이전트는 올리거나 내릴 뿐.
+
+_ABUSE_REVIEW_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "verdict": {"type": "string", "enum": ["제한 검토", "그냥 둠", "사람이 봐야 함"]},
+        "summary": {"type": "string"},
+        "reasons": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["verdict", "summary", "reasons"],
+}
+
+_ABUSE_REVIEW_RULE = """너는 고객센터에서 고객 관리를 맡은 동료다.
+상담 쪽에서 '비속어로 보인다' 고 올린 말을 한 번 더 본다. 이 한 번이 마지막 자동 검수다.
+
+- 받은 말은 이미 가려진 글(*)이다. 가려진 자리를 네 마음대로 채우지 않는다.
+- '제한 검토': 사람을 향한 욕이나 모욕이 되풀이되어, 사람이 이용 제한을 볼 만한 경우.
+- '그냥 둠': 제품 이름이나 흔한 말이 사전에 잘못 걸린 경우('게이밍', '빡세다' 같은 말), 또는 한 번뿐인 감탄.
+- '사람이 봐야 함': 가려진 글만으로는 가를 수 없는 경우.
+- 네가 차단하거나 푸는 것이 아니다. 어디로 올릴지만 고른다.
+- 숫자와 사실은 받은 자료에 있는 것만 쓴다. summary 는 두 줄 안쪽, reasons 는 두세 개, 한국어 존댓말."""
+
+
+def review_abuse(db, staff: dict, user_id: int) -> dict:
+    """고객 관리 에이전트가 상담에서 올라온 감지를 다시 본다. 표시만 바꾸고 차단은 않는다."""
+    customer = _customer_row(db, staff, user_id)
+    flags = store.rows(
+        db.execute(
+            """SELECT flag_id, kind, matched_text, score, status, created_at
+                 FROM admin_abuse_flags
+                WHERE user_id = ? AND status IN ('OPEN', 'REQUESTED')
+                ORDER BY flag_id DESC LIMIT 20""",
+            (user_id,),
+        )
+    )
+    if not flags:
+        raise NotFound("다시 볼 감지 기록이 없습니다.")
+    talks = db.execute(
+        """SELECT COUNT(DISTINCT consultation_id) FROM admin_abuse_flags
+            WHERE user_id = ? AND consultation_id IS NOT NULL""",
+        (user_id,),
+    ).fetchone()[0]
+    answer, model = llm.structured(
+        "abuse_review",
+        _ABUSE_REVIEW_RULE,
+        {
+            "고객": customer["display_name"],
+            "걸린_말": [
+                {
+                    "갈래": "사전에 걸림" if f["kind"] == "PROFANITY" else "분류기만 걸림",
+                    "가린_글": f["matched_text"],
+                    "점수": f["score"],
+                    "때": f["created_at"],
+                }
+                for f in flags
+            ],
+            "걸린_상담_수": talks,
+            "지금_상태": flags[0]["status"],
+        },
+        _ABUSE_REVIEW_SCHEMA,
+        max_tokens=900,
+    )
+    verdict = answer.get("verdict") or "사람이 봐야 함"
+    note = " / ".join([answer.get("summary", ""), *answer.get("reasons", [])]).strip(" /")
+    with store.transaction(db):
+        if verdict == "제한 검토":
+            db.execute(
+                """UPDATE admin_abuse_flags SET status = 'REQUESTED', requested_by = ?
+                    WHERE user_id = ? AND status = 'OPEN'""",
+                (staff["user_id"], user_id),
+            )
+        events.append(
+            db,
+            "abuse.flagged" if verdict == "제한 검토" else "abuse.reviewed",
+            f"고객 관리 에이전트 재검수 · {customer['display_name']} · {verdict}",
+            actor="고객 관리 에이전트",
+            department="CLAIM",
+            ref_kind="user",
+            ref_id=user_id,
+        )
+    return {
+        "user_id": user_id,
+        "verdict": verdict,
+        "summary": answer.get("summary", ""),
+        "reasons": answer.get("reasons", []),
+        "note": note,
+        "flags": len(flags),
+        "by": model,
     }

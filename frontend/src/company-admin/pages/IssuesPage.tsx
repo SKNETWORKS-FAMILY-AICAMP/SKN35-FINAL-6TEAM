@@ -12,6 +12,7 @@ import {
   TYPE_LABEL,
   when,
   won,
+  PART,
 } from "../format";
 import type {
   CustomerDetail,
@@ -23,6 +24,7 @@ import type {
   TicketType,
 } from "../types";
 import { Modal, PriorityBadge, TypeBadge, Say, Suggestion } from "../ui";
+import { AgentBar } from "../components/AgentBar";
 import { useData } from "../useData";
 
 const COLUMNS: TicketStatus[] = ["NEW", "CLASSIFIED", "IN_PROGRESS", "DONE"];
@@ -585,7 +587,7 @@ type Quote = {
 
 const BUILD_LABEL: Record<string, string> = {
   NEW_BUILD: "새로 맞춤",
-  UPGRADE: "부품 바꿈",
+  UPGRADE: `${PART} 바꿈`,
   REPAIR: "고장 수리",
 };
 
@@ -638,109 +640,6 @@ function QuoteFold({ quote }: { quote: Quote | null }) {
         </tbody>
       </table>
     </Fold>
-  );
-}
-
-/** 이 상담을 두고 AI 와 주고받는 칸 (2026-12-28).
-
-    사용자 말 그대로: "메세지를 보내는게 버튼처럼 호출이다".
-    보내기 한 번이 AI 호출 한 번이라 요금이 든다. 자동으로 부르지 않는다. */
-const ASK_HINTS = [
-  "이 고객이 왜 안 샀을까?",
-  "견적을 이렇게만 한 까닭은?",
-  "다음에 뭘 하면 좋을까?",
-  "이 상담 요약해 줘",
-];
-
-function AiChat({
-  rows,
-  busy,
-  error,
-  onAsk,
-}: {
-  rows: ChatRow[];
-  busy: boolean;
-  error: string;
-  onAsk: (body: string) => void;
-}) {
-  const [text, setText] = useState("");
-  // 팝업으로 띄운다. 말을 보내면 열린 채로 둔다 (2026-12-28 사용자 요청).
-  const [open, setOpen] = useState(false);
-  const send = (body: string) => {
-    const said = body.trim();
-    if (!said || busy) return;
-    setText("");
-    onAsk(said);
-  };
-  if (!open) {
-    // 평소에는 띠 한 줄만. 자리를 거의 안 먹는다 (2026-12-28 사용자 요청).
-    return (
-      <button type="button" className="box aibar" onClick={() => setOpen(true)}>
-        <b>상담 관리 에이전트</b>
-        <small>
-          {rows.length ? `주고받은 말 ${rows.length / 2}번` : "이 상담을 보고 답해 줍니다"}
-        </small>
-        <span className="act">열기</span>
-      </button>
-    );
-  }
-  return (
-    <div className="aiwrap" role="dialog" aria-label="상담 관리 에이전트">
-      <button type="button" className="aiveil" aria-label="닫기" onClick={() => setOpen(false)} />
-      <section className="box aichat">
-        <h4>
-          상담 관리 에이전트 <small>이 상담을 보고 답하고, 할 일을 알려 줍니다</small>
-          <button type="button" className="aiclose" onClick={() => setOpen(false)}>
-            닫기
-          </button>
-        </h4>
-        {/* 나눈 말이 없으면 이 칸을 아예 그리지 않는다. 머리말과 입력칸만 남아 작다
-          (2026-12-28 사용자 요청). */}
-        {(rows.length > 0 || busy) && (
-          <div className="aitalk">
-            {rows.map((c) => (
-              <p key={c.chat_id} className={c.role === "staff" ? "mine" : "theirs"}>
-                <small>
-                  {c.role === "staff" ? c.said_by || "직원" : "AI"} · {when(c.said_at)}
-                </small>
-                <span>{c.body}</span>
-              </p>
-            ))}
-            {busy && <p className="theirs waiting">살펴보는 중…</p>}
-          </div>
-        )}
-        {error && (
-          <p className="pad">
-            <small className="bad">{error}</small>
-          </p>
-        )}
-        <div className="aihints">
-          {ASK_HINTS.map((h) => (
-            <button key={h} type="button" disabled={busy} onClick={() => send(h)}>
-              {h}
-            </button>
-          ))}
-        </div>
-        <form
-          className="aisend"
-          onSubmit={(e) => {
-            e.preventDefault();
-            send(text);
-          }}
-        >
-          <input
-            value={text}
-            disabled={busy}
-            aria-label="AI 에게 물어보기"
-            placeholder="이 상담에 대해 물어보세요 (예: 이 고객이 왜 안 샀을까?)"
-            onChange={(e) => setText(e.target.value)}
-          />
-          <button type="submit" className="act" disabled={busy || !text.trim()}>
-            {busy ? "…" : "보내기"}
-          </button>
-        </form>
-      </section>
-    </div>
   );
 }
 
@@ -961,21 +860,6 @@ function ConsultPane({
     await api.post(`/api/admin/consultations/${row.consultation_id}/notes`, { body });
     reload();
   };
-  // 보내기 한 번이 AI 호출 한 번이다. 요금이 들어 자동으로 부르지 않는다 (2026-12-28).
-  const [busy, setBusy] = useState(false);
-  const [aiError, setAiError] = useState("");
-  const ask = async (body: string) => {
-    setBusy(true);
-    setAiError("");
-    try {
-      await api.post(`/api/admin/consultations/${row.consultation_id}/ask`, { body });
-      reload();
-    } catch (error) {
-      setAiError(error instanceof Error ? error.message : "AI 를 부르지 못했습니다.");
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
     <>
       <div className="csmid">
@@ -1009,7 +893,6 @@ function ConsultPane({
             )}
           </ul>
         </section>
-        <AiChat rows={more?.chat ?? []} busy={busy} error={aiError} onAsk={ask} />
         {/* 고객 대화가 길면 지난 상담이 화면 밖으로 밀린다. 그때는 오른쪽으로 보낸다
             (2026-12-28 사용자 선택). 기준은 주고받은 말 6줄. */}
         {!longTalk && <PastBar rows={more?.past ?? []} onOpen={onOpen} />}
@@ -1747,6 +1630,44 @@ export function IssuesPage({ tick, go, toast, onError }: PageProps) {
           onChanged={reload}
         />
       )}
+
+      {/* 에이전트는 모든 화면과 같은 자리 — 바닥 띠다 (2026-12-30 사용자 지시).
+          고른 상담이 '보는 중' 으로 잡혀, 그 상담을 두고 이어서 물을 수 있다.
+          보내기 한 번이 AI 호출 한 번이다. 묻지 않으면 요금이 들지 않는다. */}
+      <div className="slchatwrap">
+        <AgentBar
+          title="상담 관리 에이전트"
+          path=""
+          period=""
+          intro="상담을 고르고 물어보세요. 고른 상담의 대화·설문·견적을 보고 답합니다."
+          hints={() => [
+            "이 고객이 왜 안 샀을까?",
+            "견적을 이렇게만 한 까닭은?",
+            "다음에 뭘 하면 좋을까?",
+            "이 상담 요약해 줘",
+          ]}
+          onError={onError}
+          toast={toast}
+          tick={version}
+          topic={picked ? { label: `상담 ${picked.consultation_id}`, question: "" } : null}
+          onClearTopic={() => setSelected(null)}
+          read={async () =>
+            current === null
+              ? []
+              : ((await api.get<{ chat?: ChatRow[] }>(`/api/admin/consultations/${current}/detail`))
+                  ?.chat ?? [])
+          }
+          send={async (question) => {
+            if (current === null) throw new Error("먼저 상담을 고르세요.");
+            const out = await api.post<{ chat?: ChatRow[] }>(
+              `/api/admin/consultations/${current}/ask`,
+              { body: question },
+            );
+            setVersion((n) => n + 1);
+            return out?.chat ?? [];
+          }}
+        />
+      </div>
     </div>
   );
 }

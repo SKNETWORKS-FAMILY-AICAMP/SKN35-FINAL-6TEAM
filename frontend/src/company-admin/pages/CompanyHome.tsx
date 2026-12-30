@@ -11,7 +11,7 @@ import { decideInCenter } from "../history";
 import { adminMode, adminStorefront, api } from "../api";
 import { kst, now } from "../clock";
 import { Chip } from "../components/v2";
-import { DEPT_SHORT, STATUS_LABEL, won } from "../format";
+import { DEPT_SHORT, PART, STATUS_LABEL, won } from "../format";
 import { countRuns, kstDay, type WorkRun } from "../homeData";
 import {
   ledger,
@@ -19,14 +19,20 @@ import {
   QUOTE_STATE,
   quoteKey,
   stockState,
-  type ApprovalKind,
   type LedgerOrder,
   type LedgerQuote,
   type LedgerStock,
   type Payment,
 } from "../ledger";
 import { quoteNo, RUN_STATUS, runTitle, type Tone } from "../runData";
-import type { Dashboard, DocumentRow, SalesStats, Ticket, TicketStatus } from "../types";
+import type {
+  CustomerCounts,
+  Dashboard,
+  DocumentRow,
+  SalesStats,
+  Ticket,
+  TicketStatus,
+} from "../types";
 import { useData } from "../useData";
 import { TicketModal } from "./IssuesPage";
 
@@ -226,10 +232,11 @@ function StockBox({
       title="재고 관리"
       onOpen={() => go("stock")}
       figures={[
-        ["관리 부품", count(stock?.length, "종")],
+        [`관리 ${PART}`, count(stock?.length, "종")],
         ["부족", count(stock?.filter((s) => s.on_hand < s.safety_stock).length, "종")],
         ["품절", count(stock?.filter((s) => s.on_hand <= 0).length, "종")],
-        ["발주 승인 대기", count(orders?.filter((o) => o.status === "DRAFT").length, "건")],
+        // 발주·입고로 바뀌며 '승인' 단계가 없어졌다. 아직 확정하지 않은 발주 초안 수다
+        ["발주 초안", count(orders?.filter((o) => o.status === "DRAFT").length, "건")],
       ]}
     >
       <StockRows stock={stock} orders={orders} go={go} />
@@ -263,7 +270,7 @@ function PcStockBox({
       title="재고 관리"
       onOpen={() => go("stock")}
       figures={[
-        ["전체 부품", text(() => total)],
+        [`전체 ${PART}`, text(() => total)],
         ["재고 있음", text(() => available)],
         ["품절", text(() => known - available)],
         ["수량 미확인", text(() => total - known)],
@@ -309,7 +316,9 @@ function StockRows({
       side: `${s.on_hand}개 / 안전 ${s.safety_stock}개`,
       open: () => go("stock", `?part=${s.part_id}`),
     }));
-  return <RowList rows={[...short, ...recent]} empty="부족한 부품과 최근 발주서가 없습니다." />;
+  return (
+    <RowList rows={[...short, ...recent]} empty={`부족한 ${PART}와 최근 발주서가 없습니다.`} />
+  );
 }
 
 export function CompanyHome({ tick, go, toast, onError, onAccessLost }: PageProps) {
@@ -356,6 +365,12 @@ export function CompanyHome({ tick, go, toast, onError, onAccessLost }: PageProp
     [tick],
     onError,
   );
+  // 신규 고객은 고객 관리 화면과 같은 정의(가입한 지 이레 안)를 쓴다 (2026-12-30)
+  const { data: people } = useData<CustomerCounts | null>(
+    () => api.get("/api/admin/customers/counts"),
+    [tick],
+    onError,
+  );
   const [ticket, setTicket] = useState<number | null>(null);
   const [past, setPast] = useState(false);
   const [making, setMaking] = useState(false);
@@ -375,9 +390,15 @@ export function CompanyHome({ tick, go, toast, onError, onAccessLost }: PageProp
   const counts = countRuns(runs);
   // 서버가 실행 기록을 최근 50건까지만 주므로, 50건이 모두 오늘 것이면 '이상'으로 적는다
   const runsCut = runs.length >= 50 && kstDay(runs[runs.length - 1].created_at) === kstDay(now());
+  // 재고는 조회 시점 기준이다. 자료가 아직 없으면 0 이 아니라 '조회 중' 으로 적어
+  // 실제 0 종과 미집계를 구분한다 (2026-12-30 사용자 지시).
+  const shortRows = stock?.filter((s) => s.on_hand < s.safety_stock);
+  const shortCount = shortRows ? count(shortRows.length, "종") : "조회 중";
+  const shortHint = shortRows
+    ? `품절 ${stock?.filter((s) => s.on_hand <= 0).length ?? 0}종 · 조회 시점 기준`
+    : "재고를 불러오는 중";
+
   const waiting = approvals?.filter((a) => a.open);
-  const waitingOf = (kind: ApprovalKind) =>
-    count(waiting?.filter((a) => a.kind === kind).length, "건");
 
   // 센터장: 사람이 정할 일
   const decide =
@@ -521,16 +542,23 @@ export function CompanyHome({ tick, go, toast, onError, onAccessLost }: PageProp
             <BriefText text={brief.text} deptOnly />
           </div>
         )}
+        {/* 홈 요약은 상담·판매·신규 고객·재고 네 가지다 (2026-12-30 사용자 지시).
+            앞서 있던 발주 승인·보류 견적·비속어·이용 정지 건수는 아래 '이슈' 목록과
+            처리 이력에서 보므로 여기서 뺐다. 오늘 수치는 KST 오늘, 재고는 조회 시점. */}
         <div className="figs">
           {(
             [
-              ["발주 승인", waitingOf("po")],
-              ["보류 견적 확인", waitingOf("hold")],
-              ["비속어 확인", waitingOf("block")],
-              ["이용 정지 확인", waitingOf("agent")],
+              ["오늘 상담", count(cards.consultations_today, "건"), "오늘(KST) 시작한 상담"],
+              ["오늘 판매", won(cards.sales_today), `결제 ${count(cards.orders_today, "건")}`],
+              [
+                "신규 고객",
+                count(people?.fresh, "명"),
+                people ? "가입한 지 이레 안" : "불러오는 중",
+              ],
+              ["재고 부족", shortCount, shortHint],
             ] as const
-          ).map(([label, value]) => (
-            <p key={label}>
+          ).map(([label, value, hint]) => (
+            <p key={label} title={hint}>
               {label}
               <b>{value}</b>
             </p>
@@ -538,7 +566,7 @@ export function CompanyHome({ tick, go, toast, onError, onAccessLost }: PageProp
         </div>
         <div className="cols">
           <div>
-            <h3>관리자님이 정할 일</h3>
+            <h3>이슈</h3>
             <RowList
               loading={approvalsLoading}
               rows={decide}
@@ -555,13 +583,14 @@ export function CompanyHome({ tick, go, toast, onError, onAccessLost }: PageProp
       <div className="works">
         <WorkBox
           icon="talk"
-          title="고객 관리"
+          title="상담·고객관리"
           onOpen={() => go("issues")}
           figures={[
             ["오늘 상담", count(cards.consultations_today, "건")],
             ["끝나지 않은 상담", count(cards.consultations_live, "건")],
             ["미완료 이슈", count(cards.open_tickets, "건")],
-            ["급한 이슈", count(cards.urgent_tickets, "건")],
+            // '신규 가입' 은 고객 관리 화면 위 숫자와 같은 값이다
+            ["신규 가입", count(people?.fresh, "명")],
           ]}
         >
           <RowList loading={ticketsLoading} rows={issueRows} empty="아직 접수된 이슈가 없습니다." />
@@ -581,7 +610,8 @@ export function CompanyHome({ tick, go, toast, onError, onAccessLost }: PageProp
                 "건",
               ),
             ],
-            ["보류 견적", waitingOf("hold")],
+            // 판매 통계와 같은 기준(오늘)으로만 둔다. 보류 견적은 견적 화면 몫이라 뺐다
+            ["건당 평균", stats ? won(stats.summary.average_order) : "집계 중"],
           ]}
         >
           <RowList
@@ -602,12 +632,12 @@ export function CompanyHome({ tick, go, toast, onError, onAccessLost }: PageProp
           title="운영 관리"
           onOpen={() => go("documents")}
           figures={[
-            ["정책·규정 문서", count(docs?.length, "건")],
-            ["오늘 업무 실행", `${count(counts.today, "건")}${runsCut ? " 이상" : ""}`],
-            ["오늘 실행 실패", count(counts.failed, "건")],
+            ["정책 문서", count(docs?.length, "건")],
+            ["오늘 작업", `${count(counts.today, "건")}${runsCut ? " 이상" : ""}`],
+            ["오늘 실패", count(counts.failed, "건")],
           ]}
         >
-          <RowList rows={officeRows} empty="최근에 고친 문서나 실행 기록이 없습니다." />
+          <RowList rows={officeRows} empty="최근에 고친 정책 문서나 작업 기록이 없습니다." />
         </WorkBox>
       </div>
 

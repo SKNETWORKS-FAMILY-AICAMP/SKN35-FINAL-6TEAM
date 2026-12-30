@@ -60,7 +60,6 @@ def test_admin_sees_every_menu(client):
         "/api/admin/departments",
         "/api/admin/documents",
         "/api/admin/policy",
-        "/api/admin/staff",
         "/api/admin/office",
     ):
         assert client.get(path).status_code == 200, path
@@ -73,7 +72,6 @@ def test_every_account_has_the_same_rights(client):
         "/api/admin/stats/sales",
         "/api/admin/documents",
         "/api/admin/policy",
-        "/api/admin/staff",
     ):
         assert client.get(path).status_code == 200, path
     target = client.get("/api/admin/customers?status=ACTIVE").json()[0]["user_id"]
@@ -131,25 +129,6 @@ def test_event_sequence_has_no_gaps(client):
     assert seqs == list(range(1, len(seqs) + 1))
     tail = client.get(f"/api/admin/events?after={seqs[-3]}").json()
     assert [e["seq"] for e in tail] == seqs[-2:]
-
-
-def test_signup_with_invite_code_once(client):
-    client.cookies.clear()
-    body = {
-        "login_id": "new_tech",
-        "password": "new-pass-1234",
-        "display_name": "신입 기술",
-        "invite_code": "BW-DEMO-AGENT",
-    }
-    first = client.post("/api/auth/signup/staff", json=body)
-    assert (
-        first.status_code == 201
-        and first.json()["role"] == "ADMIN"
-        and first.json()["department_code"] == "CONSULT"
-    )
-    client.cookies.clear()
-    again = client.post("/api/auth/signup/staff", json={**body, "login_id": "new_tech2"})
-    assert again.status_code == 422
 
 
 def test_document_upload_indexes_and_is_searchable(client):

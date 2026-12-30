@@ -1,173 +1,19 @@
-// 상품·정책(시안 v17, 관리자): 상품(API 없음) · 판매 정책 · 기업 문서
+// 정책 관리(관리자): 기업 문서를 올리고 고쳐 상담·이슈 처리의 근거로 쓴다.
+// 2026-12-30 사용자 지시로 '상품' 탭(빈 화면, 상품 관리와 겹침)과 '판매 정책' 탭
+// (저장만 되고 고객 견적은 data/fixtures/companies.json 을 읽어 연결되지 않음)을 없앴다.
+import { CenterBar } from "../components/AgentBar";
 import { useState, type FormEvent } from "react";
 import type { PageProps } from "../AdminApp";
-import { adminStorefront, api } from "../api";
-import { Chip, Seg } from "../components/v2";
-import { STOREFRONT_CATEGORY_LABEL, when } from "../format";
-import {
-  checkPolicy,
-  policyChanges,
-  policyDraft,
-  POLICY_FIELDS,
-  type PolicyDraft,
-} from "../policy";
-import type { DocumentDetail, DocumentRow, Evidence, Policy } from "../types";
+import { api } from "../api";
+import { Chip } from "../components/v2";
+import { when } from "../format";
+import type { DocumentDetail, DocumentRow, Evidence } from "../types";
 import { useData } from "../useData";
 
-type Tab = "items" | "policy" | "docs";
 const KIND_LABEL = { POLICY: "정책", MANUAL: "매뉴얼", FAQ: "FAQ" } as const;
-const NOTE: Record<Tab, string> = {
-  items: "어드민에서 상품이나 판매가를 보거나 바꾸는 API는 아직 없습니다.",
-  policy:
-    "여기서 저장한 값을 견적 계산에 쓰는 코드를 찾지 못했습니다. 저장한 값은 어드민 정책 화면에서만 다시 읽습니다. 실제 반영은 팀과 확인해야 합니다.",
-  docs: "올린 문서는 이슈 처리 제안의 근거를 찾을 때 쓰입니다. 문서를 지우는 API는 없습니다.",
-};
+const NOTE =
+  "올린 문서는 센터장 조언과 이슈 처리 제안의 근거를 찾을 때 쓰입니다. 문서를 지우는 API는 없습니다.";
 type Common = Pick<PageProps, "onError" | "toast">;
-
-function PolicyTab({ onError, toast }: Common) {
-  const { data, setData } = useData(() => api.get<Policy>("/api/admin/policy"), [], onError);
-  const [edit, setEdit] = useState<PolicyDraft | null>(null);
-  const [asking, setAsking] = useState<Policy | null>(null);
-  const [message, setMessage] = useState("");
-  if (!data) return <p className="empty">불러오는 중…</p>;
-  const draft = edit ?? policyDraft(data);
-  const change = (next: PolicyDraft) => {
-    setEdit(next);
-    setAsking(null);
-    setMessage("");
-  };
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    const { next, errors } = checkPolicy(draft);
-    if (errors.length) {
-      setMessage(errors.join(" / "));
-      return;
-    }
-    if (!policyChanges(data!, next).length) {
-      setMessage("바꾼 내용이 없습니다.");
-      return;
-    }
-    setAsking(next);
-    setMessage("");
-  }
-  async function save() {
-    try {
-      setData(await api.put<Policy>("/api/admin/policy", asking));
-      setEdit(null);
-      setAsking(null);
-      setMessage("저장했습니다.");
-      toast("판매 정책을 바꿨습니다.");
-    } catch (e) {
-      onError(e);
-    }
-  }
-  return (
-    <div className="pdgrid">
-      <section className="box">
-        <div className="slhead">
-          <h2>판매 정책</h2>
-        </div>
-        <form onSubmit={submit} noValidate>
-          <div className="pdfields">
-            {POLICY_FIELDS.map((f) => (
-              <label key={f.key}>
-                {f.label}
-                <span>
-                  <input
-                    inputMode="decimal"
-                    value={draft.values[f.key]}
-                    onChange={(e) =>
-                      change({ ...draft, values: { ...draft.values, [f.key]: e.target.value } })
-                    }
-                  />
-                  <i>{f.unit}</i>
-                </span>
-                <small>
-                  {f.min.toLocaleString()}~{f.max.toLocaleString()}
-                  {f.unit}
-                  {f.key === "return_days" ? " (법정 7일 이상)" : ""}
-                </small>
-              </label>
-            ))}
-          </div>
-          <fieldset className="pdcats">
-            <legend>취급 분야</legend>
-            {Object.entries(STOREFRONT_CATEGORY_LABEL[adminStorefront]).map(([key, label]) => (
-              <label key={key}>
-                <input
-                  type="checkbox"
-                  checked={draft.categories.includes(key)}
-                  onChange={(e) =>
-                    change({
-                      ...draft,
-                      categories: e.target.checked
-                        ? [...draft.categories, key]
-                        : draft.categories.filter((c) => c !== key),
-                    })
-                  }
-                />{" "}
-                {label}
-              </label>
-            ))}
-          </fieldset>
-          <div className="pdacts">
-            {asking ? (
-              <div className="pdconfirm">
-                <b>아래 내용을 저장할까요?</b>
-                <ul>
-                  {policyChanges(data, asking).map(([name, before, after]) => (
-                    <li key={name}>
-                      {name}: {before} → <b>{after}</b>
-                    </li>
-                  ))}
-                </ul>
-                <button type="button" className="act go" onClick={save}>
-                  저장 확정
-                </button>{" "}
-                <button type="button" className="act" onClick={() => setAsking(null)}>
-                  취소
-                </button>
-              </div>
-            ) : (
-              <>
-                <button type="submit" className="act go">
-                  저장
-                </button>{" "}
-                <button
-                  type="button"
-                  className="act"
-                  onClick={() => {
-                    setEdit(null);
-                    setMessage("");
-                  }}
-                >
-                  되돌리기
-                </button>
-              </>
-            )}
-            <p className="msg" role="status">
-              {message}
-            </p>
-          </div>
-        </form>
-      </section>
-      <section className="box">
-        <div className="slhead">
-          <h2>저장된 값</h2>
-        </div>
-        <dl className="info pdsaved">
-          {policyChanges(data).map(([name, value]) => (
-            <div key={name} style={{ display: "contents" }}>
-              <dt>{name}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-    </div>
-  );
-}
 
 type EditState = {
   doc: DocumentDetail | null;
@@ -409,7 +255,6 @@ function DocsTab({
 }
 
 export function DocumentsPage({ tick, toast, onError }: PageProps) {
-  const [tab, setTab] = useState<Tab>("policy");
   const { data, reload } = useData(
     () => api.get<DocumentRow[]>("/api/admin/documents"),
     [tick],
@@ -418,30 +263,21 @@ export function DocumentsPage({ tick, toast, onError }: PageProps) {
   return (
     <div className="v17 v2">
       <div className="cshead">
-        <h1>상품·정책</h1>
-        <Seg<Tab>
-          label="상품·정책 종류"
-          value={tab}
-          onPick={setTab}
-          options={[
-            ["items", "상품"],
-            ["policy", "판매 정책"],
-            ["docs", `기업 문서 ${data?.length ?? ""}`],
-          ]}
-        />
+        <h1>정책 관리</h1>
+        <p className="csnum">
+          기업 문서 <b>{data?.length ?? 0}건</b>
+        </p>
       </div>
-      <p className="stnote">{NOTE[tab]}</p>
-      {tab === "policy" ? (
-        <PolicyTab onError={onError} toast={toast} />
-      ) : tab === "docs" ? (
-        <DocsTab docs={data} reload={reload} onError={onError} toast={toast} />
-      ) : (
-        <section className="box">
-          <p className="empty">
-            <Chip tone="amber">화면 준비 중</Chip> 상품 목록은 API가 생긴 뒤에 넣습니다.
-          </p>
-        </section>
-      )}
+      <p className="stnote">{NOTE}</p>
+      <DocsTab docs={data} reload={reload} onError={onError} toast={toast} />
+      {/* 에이전트는 모든 화면과 같은 자리 — 바닥 띠다 (2026-12-30 사용자 지시) */}
+      <CenterBar
+        area="documents"
+        intro="올라온 기업 문서를 함께 봅니다. 빠진 정책이 있는지 물어보세요."
+        tick={tick}
+        toast={toast}
+        onError={onError}
+      />
     </div>
   );
 }

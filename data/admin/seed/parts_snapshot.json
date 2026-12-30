@@ -4,783 +4,1119 @@
   "category": "cpu",
   "brand": "AMD",
   "name": "AMD Ryzen 7 9800X3D",
-  "price": 614893
+  "price": 614893,
+  "model_number": "Ryzen 7 9800X3D",
+  "stock": 50,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/7e2d17b7b777f8b56e1b5119aa97be20.256p.jpg"
  },
  {
   "part_id": 42,
   "category": "cpu",
   "brand": "AMD",
   "name": "AMD Ryzen 5 5500",
-  "price": 101079
+  "price": 101079,
+  "model_number": "Ryzen 5 5500",
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/49fca908d8863ded4df790bd3af6bc12.256p.jpg"
  },
  {
   "part_id": 48,
   "category": "cpu",
   "brand": "Intel",
   "name": "Intel Core i9-14900K",
-  "price": 597870
+  "price": 597870,
+  "model_number": "Core i9-14900K",
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/c9117c605854e9387e57cd69ebca2415.256p.jpg"
  },
  {
   "part_id": 54,
   "category": "cpu",
   "brand": "AMD",
   "name": "AMD Ryzen 9 9900X",
-  "price": 488919
+  "price": 488919,
+  "model_number": "Ryzen 9 9900X",
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/8148c56c91723188e32a508682fa9854.256p.jpg"
  },
  {
   "part_id": 60,
   "category": "cpu",
   "brand": "AMD",
   "name": "AMD Ryzen 7 5800XT",
-  "price": 190665
+  "price": 190665,
+  "model_number": "Ryzen 7 5800XT",
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/ce5ffddc2c5a21f074f6abcc6e972249.256p.jpg"
  },
  {
   "part_id": 66,
   "category": "cpu",
   "brand": "Intel",
   "name": "Intel Core i5-13400F",
-  "price": 206285
+  "price": 206285,
+  "model_number": "Core i5-13400F",
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/17d82d241bff0efdd1c32fbcf9822c14.256p.jpg"
  },
  {
   "part_id": 72,
   "category": "cpu",
   "brand": "AMD",
   "name": "AMD Ryzen 5 8500G",
-  "price": 207688
+  "price": 207688,
+  "model_number": "Ryzen 5 8500G",
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/2a87a9a2a5a34b013ae637285470d93a.256p.jpg"
  },
  {
   "part_id": 78,
   "category": "cpu",
   "brand": "Intel",
   "name": "Intel Core i3-12100F",
-  "price": 108202
+  "price": 108202,
+  "model_number": "Core i3-12100F",
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/c67d8f42c0e57b268f068172e9a3f571.256p.jpg"
  },
  {
   "part_id": 84,
   "category": "cpu",
   "brand": "Intel",
   "name": "Intel Core i7-14700KF",
-  "price": 427565
+  "price": 427565,
+  "model_number": "Core i7-14700KF",
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/92061d6108d4c4bf0deb77943506df11.256p.jpg"
  },
  {
   "part_id": 90,
   "category": "cpu",
   "brand": "Intel",
   "name": "Intel Core i9-14900KF",
-  "price": 571953
+  "price": 571953,
+  "model_number": "Core i9-14900KF",
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/c9117c605854e9387e57cd69ebca2415.256p.jpg"
  },
  {
   "part_id": 96,
   "category": "cpu",
   "brand": "AMD",
   "name": "AMD Ryzen 5 5600GT",
-  "price": 183855
+  "price": 183855,
+  "model_number": "Ryzen 5 5600GT",
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/7a6babfed0885332f51c70772687fcd1.256p.jpg"
  },
  {
   "part_id": 102,
   "category": "cpu",
   "brand": "Intel",
   "name": "Intel Core i7-8700K",
-  "price": 243778
+  "price": 243778,
+  "model_number": "Core i7-8700K",
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/4c66195cca0b7d335a79c8649245abfa.256p.jpg"
  },
  {
   "part_id": 108,
   "category": "cpu",
   "brand": "Intel",
   "name": "Intel Core i9-9900K",
-  "price": 543394
+  "price": 543394,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/76f85d74fb4d0e2cc31f940bee5905c4.256p.jpg"
  },
  {
   "part_id": 114,
   "category": "cpu",
   "brand": "Intel",
   "name": "Intel Core i7-7700K",
-  "price": 206585
+  "price": 206585,
+  "model_number": "Core i7-7700K",
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/193949e9182e432fc45535b8a557b977.256p.jpg"
  },
  {
   "part_id": 528,
   "category": "motherboard",
   "brand": "ASUS",
   "name": "Asus PRIME B650-PLUS WIFI",
-  "price": 217889
+  "price": 217889,
+  "model_number": "PRIME B650-PLUS WIFI",
+  "stock": 29,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/3ed831f2c6b1c74abe73d5c4d40bd306.256p.jpg"
  },
  {
   "part_id": 534,
   "category": "motherboard",
   "brand": "ASUS",
   "name": "Asus TUF GAMING B850-PLUS WIFI",
-  "price": 296878
+  "price": 296878,
+  "model_number": "TUF GAMING B850-PLUS WIFI",
+  "stock": 19,
+  "image_url": "https://m.media-amazon.com/images/I/51FhIr30MjL.jpg"
  },
  {
   "part_id": 540,
   "category": "motherboard",
   "brand": "Gigabyte",
   "name": "Gigabyte B550M K",
-  "price": 136175
+  "price": 136175,
+  "model_number": "B550M K",
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/f52a9a0b2a28f096b5b1e5bf02707224.256p.jpg"
  },
  {
   "part_id": 546,
   "category": "motherboard",
   "brand": "Gigabyte",
   "name": "Gigabyte X870 EAGLE WIFI7",
-  "price": 313221
+  "price": 313221,
+  "model_number": "X870 EAGLE WIFI7",
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/a06aef05389e93f5e4de5dc26d807abe.256p.jpg"
  },
  {
   "part_id": 552,
   "category": "motherboard",
   "brand": "MSI",
   "name": "MSI MAG B850 TOMAHAWK MAX WIFI",
-  "price": 299602
+  "price": 299602,
+  "model_number": "MAG B850 TOMAHAWK MAX WIFI",
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/fe0743e587416e7fa161bfd0dca8237f.256p.jpg"
  },
  {
   "part_id": 558,
   "category": "motherboard",
   "brand": "Gigabyte",
   "name": "Gigabyte B650 GAMING X AX V2",
-  "price": 251255
+  "price": 251255,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://m.media-amazon.com/images/I/51FV8n5IuGL.jpg"
  },
  {
   "part_id": 564,
   "category": "motherboard",
   "brand": "MSI",
   "name": "MSI B450M-A PRO MAX II",
-  "price": 132226
+  "price": 132226,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/a1a4552c218bc30c1738a3642c5691dd.256p.jpg"
  },
  {
   "part_id": 570,
   "category": "motherboard",
   "brand": "MSI",
   "name": "MSI PRO B760M-P DDR4",
-  "price": 136175
+  "price": 136175,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/bc24eb1e51b0165c40c5fa45e30055ce.256p.jpg"
  },
  {
   "part_id": 576,
   "category": "motherboard",
   "brand": "ASRock",
   "name": "ASRock B850M Pro-A WiFi",
-  "price": 191999
+  "price": 191999,
+  "model_number": "B850M Pro-A WiFi",
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/e114446516cb565272b30e82624774be.256p.jpg"
  },
  {
   "part_id": 582,
   "category": "motherboard",
   "brand": "ASUS",
   "name": "Asus ROG STRIX B850-A GAMING WIFI",
-  "price": 325492
+  "price": 325492,
+  "model_number": "ROG STRIX B850-A GAMING WIFI",
+  "stock": 30,
+  "image_url": "https://m.media-amazon.com/images/I/515foeFWRnL.jpg"
  },
  {
   "part_id": 588,
   "category": "motherboard",
   "brand": "Gigabyte",
   "name": "Gigabyte B850 GAMING WIFI6",
-  "price": 245127
+  "price": 245127,
+  "model_number": "B850 GAMING WIFI6",
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/3138eb73b8a80dfd7e279a4c1d7ab934.256p.jpg"
  },
  {
   "part_id": 594,
   "category": "motherboard",
   "brand": "ASRock",
   "name": "ASRock B850M Pro RS WiFi",
-  "price": 204270
+  "price": 204270,
+  "model_number": "B850M Pro RS WiFi",
+  "stock": 30,
+  "image_url": "https://m.media-amazon.com/images/I/41Eyw5EG+4L.jpg"
  },
  {
   "part_id": 600,
   "category": "motherboard",
   "brand": "MSI",
   "name": "MSI B650M GAMING PLUS WIFI",
-  "price": 298948
+  "price": 298948,
+  "model_number": "B650M GAMING PLUS WIFI",
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/69431e8d4900acff3cc388ff5f5f3ea7.256p.jpg"
  },
  {
   "part_id": 606,
   "category": "motherboard",
   "brand": "Gigabyte",
   "name": "Gigabyte B550 GAMING X V2",
-  "price": 177032
+  "price": 177032,
+  "model_number": "B550 GAMING X V2",
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/09d3314474cf5fefa2bd5c5941bb33b5.256p.jpg"
  },
  {
   "part_id": 1479,
   "category": "ram",
   "brand": "Corsair",
   "name": "Corsair Vengeance RGB 32 GB [9ba0629c5ab7]",
-  "price": 129366
+  "price": 129366,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://fr.pcpartpicker.com/static/forever/img/no-image.png"
  },
  {
   "part_id": 1485,
   "category": "ram",
   "brand": "Crucial",
   "name": "Crucial Pro Overclocking 32 GB [a9b173d73dff]",
-  "price": 115747
+  "price": 115747,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/9fdbfba897aab27f8669458508239fe1.256p.jpg"
  },
  {
   "part_id": 1491,
   "category": "ram",
   "brand": "Corsair",
   "name": "Corsair Vengeance RGB Pro 32 GB [cb8642ffd110]",
-  "price": 141623
+  "price": 141623,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://fr.pcpartpicker.com/static/forever/img/no-image.png"
  },
  {
   "part_id": 1497,
   "category": "ram",
   "brand": "Kingston",
   "name": "Kingston FURY Beast 32 GB [5439a0df32d7]",
-  "price": 167499
+  "price": 167499,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://fr.pcpartpicker.com/static/forever/img/no-image.png"
  },
  {
   "part_id": 1503,
   "category": "ram",
   "brand": "Corsair",
   "name": "Corsair Vengeance RGB Pro 16 GB [b69b3354999d]",
-  "price": 74890
+  "price": 74890,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://fr.pcpartpicker.com/static/forever/img/no-image.png"
  },
  {
   "part_id": 1509,
   "category": "ram",
   "brand": "Corsair",
   "name": "Corsair Vengeance RGB 32 GB [a6f27f4b8807]",
-  "price": 170223
+  "price": 170223,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://fr.pcpartpicker.com/static/forever/img/no-image.png"
  },
  {
   "part_id": 1515,
   "category": "ram",
   "brand": "Corsair",
   "name": "Corsair Vengeance 64 GB [2e529f7f76b3]",
-  "price": 272364
+  "price": 272364,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://fr.pcpartpicker.com/static/forever/img/no-image.png"
  },
  {
   "part_id": 1521,
   "category": "ram",
   "brand": "Corsair",
   "name": "Corsair Vengeance RGB 32 GB [2c8b830b84e9]",
-  "price": 129366
+  "price": 129366,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/2d3753cee2dbfa61874918b8d3f9cf93.256p.jpg"
  },
  {
   "part_id": 1527,
   "category": "ram",
   "brand": "Crucial",
   "name": "Crucial Pro 32 GB [bb9f0e33cb37]",
-  "price": 107562
+  "price": 107562,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/235358800a11d646358ccb734e9efde5.256p.jpg"
  },
  {
   "part_id": 1533,
   "category": "ram",
   "brand": "Unknown",
   "name": "Silicon Power XPOWER Zenith Gaming 32 GB [14fd55222b79]",
-  "price": 118471
+  "price": 118471,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://m.media-amazon.com/images/I/41OxIR2UurL.jpg"
  },
  {
   "part_id": 1539,
   "category": "ram",
   "brand": "G.Skill",
   "name": "G.Skill Trident Z5 RGB 32 GB [8cf9aeb4f47c]",
-  "price": 159328
+  "price": 159328,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://fr.pcpartpicker.com/static/forever/img/no-image.png"
  },
  {
   "part_id": 1545,
   "category": "ram",
   "brand": "Corsair",
   "name": "Corsair Vengeance 16 GB [bf7f43fd1b86]",
-  "price": 88496
+  "price": 88496,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/c61cf578206c7afb06eb1af27edb1f7b.256p.jpg"
  },
  {
   "part_id": 1551,
   "category": "ram",
   "brand": "Crucial",
   "name": "Crucial Pro 32 GB [e1a43049f14b]",
-  "price": 111661
+  "price": 111661,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/749157446fcdcc5fe5abbb0e8d37ed08.256p.jpg"
  },
  {
   "part_id": 1557,
   "category": "ram",
   "brand": "TeamGroup",
   "name": "TEAMGROUP T-Create Classic 32 GB [c840505bb15a]",
-  "price": 102128
+  "price": 102128,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://fr.pcpartpicker.com/static/forever/img/no-image.png"
  },
  {
   "part_id": 4138,
   "category": "gpu",
   "brand": "MSI",
   "name": "MSI GeForce RTX 3060 Ventus 2X 12G",
-  "price": 408526
+  "price": 408526,
+  "model_number": "GeForce RTX 3060 VENTUS 2X 12G",
+  "stock": 29,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/dbc81b89efc82ce66fb2e3ab7e0f0658.256p.jpg"
  },
  {
   "part_id": 4144,
   "category": "gpu",
   "brand": "Gigabyte",
   "name": "Gigabyte GAMING OC [a6acaf4a946e]",
-  "price": 994166
+  "price": 994166,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/c667996432f428a46dd9e6286ff95b5f.256p.jpg"
  },
  {
   "part_id": 4150,
   "category": "gpu",
   "brand": "MSI",
   "name": "MSI VENTUS 2X BLACK OC [bcd50aa12a58]",
-  "price": 612837
+  "price": 612837,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/c89cc9ea2051206aebd4189ddf05f76b.256p.jpg"
  },
  {
   "part_id": 4156,
   "category": "gpu",
   "brand": "Intel",
   "name": "Intel Limited Edition [c79dc601738f]",
-  "price": 394934
+  "price": 394934,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/4d6582f8f760f3da54b0dc4f85a816d4.256p.jpg"
  },
  {
   "part_id": 4162,
   "category": "gpu",
   "brand": "ASUS",
   "name": "Asus TUF GAMING OC [6dc9131a7070]",
-  "price": 2131344
+  "price": 2131344,
+  "model_number": "TUF-RTX5080-O16G-GAMING",
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/a5d521869c682b9b728f2a33f3c555ac.256p.jpg"
  },
  {
   "part_id": 4168,
   "category": "gpu",
   "brand": "Gigabyte",
   "name": "Gigabyte WINDFORCE SFF [5aef2e4d6fe6]",
-  "price": 1321033
+  "price": 1321033,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/e7c2e56f9ec5d4486076d654d8237afe.256p.jpg"
  },
  {
   "part_id": 4174,
   "category": "gpu",
   "brand": "XFX",
   "name": "XFX GTS XXX",
-  "price": 217889
+  "price": 217889,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/7a8d66854d65f497aca573e84772d861.256p.jpg"
  },
  {
   "part_id": 4180,
   "category": "gpu",
   "brand": "ASUS",
   "name": "Asus DUAL OC [e07dec6bfcd4]",
-  "price": 653694
+  "price": 653694,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/59667fe806af75adbdce293b8f5fb626.256p.jpg"
  },
  {
   "part_id": 4186,
   "category": "gpu",
   "brand": "Gigabyte",
   "name": "Gigabyte WINDFORCE [f316e35bc170]",
-  "price": 682321
+  "price": 682321,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/e11670c2172661fcce6e0ace11c1cb47.256p.jpg"
  },
  {
   "part_id": 4192,
   "category": "gpu",
   "brand": "Gigabyte",
   "name": "Gigabyte WINDFORCE OC SFF [3691d33ed6e3]",
-  "price": 1184831
+  "price": 1184831,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/01f288f2abde496dcb1620b0da58df50.256p.jpg"
  },
  {
   "part_id": 4198,
   "category": "gpu",
   "brand": "ASUS",
   "name": "Asus DUAL OC V2",
-  "price": 503886
+  "price": 503886,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/8036ae79e5083fcd854c3d552bac6865.256p.jpg"
  },
  {
   "part_id": 4204,
   "category": "gpu",
   "brand": "ASUS",
   "name": "Asus DUAL EVO OC [0a16219aca6c]",
-  "price": 374506
+  "price": 374506,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://m.media-amazon.com/images/I/414SnAcfbtL.jpg"
  },
  {
   "part_id": 4210,
   "category": "gpu",
   "brand": "NVIDIA",
   "name": "NVIDIA Founders Edition [639171c44231]",
-  "price": 4080209
+  "price": 4080209,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/07ff8dc03a65e34edc811c97d838af9a.256p.jpg"
  },
  {
   "part_id": 4216,
   "category": "gpu",
   "brand": "ASUS",
   "name": "Asus PRIME [1dadc7361c6f]",
-  "price": 408553
+  "price": 408553,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/6bbae69221cd801a3152c8f12e7c27af.256p.jpg"
  },
  {
   "part_id": 5408,
   "category": "storage",
   "brand": "Samsung",
   "name": "Samsung 990 Pro [df641dbaaec5]",
-  "price": 204270
+  "price": 204270,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/55fb148a837f9e33dfdb095188af8a74.256p.jpg"
  },
  {
   "part_id": 5414,
   "category": "storage",
   "brand": "Samsung",
   "name": "Samsung 990 EVO Plus [6ac000b6b975]",
-  "price": 177032
+  "price": 177032,
+  "model_number": null,
+  "stock": 29,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/e04f7c7b9bb44e66f4518b2d99d5798d.256p.jpg"
  },
  {
   "part_id": 5420,
   "category": "storage",
   "brand": "Unknown",
   "name": "Klevv CRAS C910 [b5bd6458eb5c]",
-  "price": 78976
+  "price": 78976,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://m.media-amazon.com/images/I/31dtu8k-RkL.jpg"
  },
  {
   "part_id": 5426,
   "category": "storage",
   "brand": "Western Digital",
   "name": "Western Digital WD_Black SN850X [c7dd327e71b5]",
-  "price": 365463
+  "price": 365463,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/8e6dbae8a0f3c6572216c8758ce5a0b5.256p.jpg"
  },
  {
   "part_id": 5432,
   "category": "storage",
   "brand": "Western Digital",
   "name": "Western Digital Blue SN580 [20d211f3dc0c]",
-  "price": 88509
+  "price": 88509,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/f3d3390c0b08de6bbdfecbac012c639b.256p.jpg"
  },
  {
   "part_id": 5438,
   "category": "storage",
   "brand": "SK Hynix",
   "name": "SK Hynix Platinum P41 [b02a6f4ce1a6]",
-  "price": 156604
+  "price": 156604,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://m.media-amazon.com/images/I/31TAUSyRkcL.jpg"
  },
  {
   "part_id": 5444,
   "category": "storage",
   "brand": "Samsung",
   "name": "Samsung 870 Evo [c0ecd9a16f35]",
-  "price": 360901
+  "price": 360901,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/2c576ecaedba7428ac231ac4f1e12a4d.256p.jpg"
  },
  {
   "part_id": 5450,
   "category": "storage",
   "brand": "Kingston",
   "name": "Kingston NV2 [c916877eba9d]",
-  "price": 89572
+  "price": 89572,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/7aa3028d0fc04e0ee3323f474bd349bd.256p.jpg"
  },
  {
   "part_id": 5456,
   "category": "storage",
   "brand": "Samsung",
   "name": "Samsung 9100 PRO [b1125ce1582b]",
-  "price": 211079
+  "price": 211079,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/01ad6b516b12c519dfb76ed08a2a7ef3.256p.jpg"
  },
  {
   "part_id": 5462,
   "category": "storage",
   "brand": "Samsung",
   "name": "Samsung 870 Evo [31cdbbfb3fd2]",
-  "price": 74890
+  "price": 74890,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/2c576ecaedba7428ac231ac4f1e12a4d.256p.jpg"
  },
  {
   "part_id": 5468,
   "category": "storage",
   "brand": "Samsung",
   "name": "Samsung 870 QVO [f66a6ea79a13]",
-  "price": 857977
+  "price": 857977,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/29b838814626cac9b060a2d2c0a293cd.256p.jpg"
  },
  {
   "part_id": 5474,
   "category": "storage",
   "brand": "Kingston",
   "name": "Kingston Fury Renegade [955891c6cd25]",
-  "price": 209731
+  "price": 209731,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/f53b8d7adbe5755ba2e272aa945f3517.256p.jpg"
  },
  {
   "part_id": 5480,
   "category": "storage",
   "brand": "Samsung",
   "name": "Samsung 970 Evo Plus [e95fe3a2c5c8]",
-  "price": 258691
+  "price": 258691,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/13eff9fb98909107806f62c493d3775f.256p.jpg"
  },
  {
   "part_id": 5486,
   "category": "storage",
   "brand": "Crucial",
   "name": "Crucial T705 [a95b318985f7]",
-  "price": 531123
+  "price": 531123,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/26411ed56b8f23776f841818083ed115.256p.jpg"
  },
  {
   "part_id": 7401,
   "category": "psu",
   "brand": "MSI",
   "name": "MSI MAG A750GL PCIE5",
-  "price": 149794
+  "price": 149794,
+  "model_number": null,
+  "stock": 29,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/d8f4d13ba49891eb3929bdddc3d87b4b.256p.jpg"
  },
  {
   "part_id": 7407,
   "category": "psu",
   "brand": "MSI",
   "name": "MSI MAG A550BN",
-  "price": 74890
+  "price": 74890,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://m.media-amazon.com/images/I/51VZJ8DVX-L.jpg"
  },
  {
   "part_id": 7413,
   "category": "psu",
   "brand": "Corsair",
   "name": "Corsair SF750 (2024)",
-  "price": 245127
+  "price": 245127,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/e297517330e5a91ec38e95b9377df1a0.256p.jpg"
  },
  {
   "part_id": 7419,
   "category": "psu",
   "brand": "MSI",
   "name": "MSI MAG A850GL PCIE5 [36839b151d47]",
-  "price": 181118
+  "price": 181118,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/eef1b2e0ab31f6cbcbe01d162f44b952.256p.jpg"
  },
  {
   "part_id": 7425,
   "category": "psu",
   "brand": "be quiet!",
   "name": "be quiet! Pure Power 12 M [af7e67278cf0]",
-  "price": 134691
+  "price": 134691,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/2ca5468038b7443022cee1bb7474a477.256p.jpg"
  },
  {
   "part_id": 7431,
   "category": "psu",
   "brand": "Lian Li",
   "name": "Lian Li SP",
-  "price": 174308
+  "price": 174308,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/7a9dedea22aa3c48ba0ae4effe9b21a3.256p.jpg"
  },
  {
   "part_id": 7437,
   "category": "psu",
   "brand": "Corsair",
   "name": "Corsair HX1500i (2023)",
-  "price": 352716
+  "price": 352716,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/f577f1660a609f8936a38ce0193993b2.256p.jpg"
  },
  {
   "part_id": 7443,
   "category": "psu",
   "brand": "Montech",
   "name": "Montech CENTURY II [6f1c355e4281]",
-  "price": 149672
+  "price": 149672,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/c04beca6c6820e5b4fe612ab1850b8cd.256p.jpg"
  },
  {
   "part_id": 7449,
   "category": "psu",
   "brand": "Gigabyte",
   "name": "Gigabyte P650G",
-  "price": 95319
+  "price": 95319,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/27cd6b6053ee53ff751d09ab574ecd46.256p.jpg"
  },
  {
   "part_id": 7455,
   "category": "psu",
   "brand": "NZXT",
   "name": "NZXT C850 (2024)",
-  "price": 170223
+  "price": 170223,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/c0060ae80a7b71686da1ca92324d0f68.256p.jpg"
  },
  {
   "part_id": 7461,
   "category": "psu",
   "brand": "Seasonic",
   "name": "SeaSonic Focus GX V4 ATX 3 (2024) [815559582989]",
-  "price": 217889
+  "price": 217889,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/5595266ca881fcc6e5296037a601f47d.256p.jpg"
  },
  {
   "part_id": 7467,
   "category": "psu",
   "brand": "Silverstone",
   "name": "Silverstone HELA",
-  "price": 736769
+  "price": 736769,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/9c9639e52f92dce6daf30dc4423b1cda.256p.jpg"
  },
  {
   "part_id": 7473,
   "category": "psu",
   "brand": "be quiet!",
   "name": "be quiet! Dark Power Pro 13 [c9d278e1eb33]",
-  "price": 612714
+  "price": 612714,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/e0a34fbe10acaf519ea2ed36a8e7fc2e.256p.jpg"
  },
  {
   "part_id": 7479,
   "category": "psu",
   "brand": "Unknown",
   "name": "Apevia Galaxy [493a0d06ddab]",
-  "price": 95305
+  "price": 95305,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://m.media-amazon.com/images/I/41nPDROdGZS.jpg"
  },
  {
   "part_id": 7967,
   "category": "case",
   "brand": "Montech",
   "name": "Montech XR [e23928f591e6]",
-  "price": 113840
+  "price": 113840,
+  "model_number": null,
+  "stock": 27,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/dfa4f5783baf38a029b75e60cb883d12.256p.jpg"
  },
  {
   "part_id": 7973,
   "category": "case",
   "brand": "Lian Li",
   "name": "Lian Li Lancool 207 [268ea93931a1]",
-  "price": 111661
+  "price": 111661,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/393f3d73165045839334a1621040ee20.256p.jpg"
  },
  {
   "part_id": 7979,
   "category": "case",
   "brand": "Lian Li",
   "name": "Lian Li A3-mATX [546402b226e9]",
-  "price": 99391
+  "price": 99391,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/e2090d6841bfea8c2ec3aee350b4a3ab.256p.jpg"
  },
  {
   "part_id": 7985,
   "category": "case",
   "brand": "Lian Li",
   "name": "Lian Li A3-mATX [4e2d69d22bd2]",
-  "price": 122556
+  "price": 122556,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/4b279bc4cdfb4a3e52c9bfa879746ab5.256p.jpg"
  },
  {
   "part_id": 7991,
   "category": "case",
   "brand": "Montech",
   "name": "Montech AIR 903 BASE [92db1dd4c280]",
-  "price": 88496
+  "price": 88496,
+  "model_number": null,
+  "stock": 25,
+  "image_url": "https://m.media-amazon.com/images/I/51HK6wbkmnL.jpg"
  },
  {
   "part_id": 7997,
   "category": "case",
   "brand": "Antec",
   "name": "Antec C5 ARGB [6fcddabca968]",
-  "price": 156604
+  "price": 156604,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/47f5f80539aa5e8cc9f4d5ebe8cd1dd2.256p.jpg"
  },
  {
   "part_id": 8003,
   "category": "case",
   "brand": "Cooler Master",
   "name": "Cooler Master MasterBox NR200 [1cfca92a3bec]",
-  "price": 91642
+  "price": 91642,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/d31150b26d756cc5e2221e63f264e8d6.256p.jpg"
  },
  {
   "part_id": 8009,
   "category": "case",
   "brand": "Unknown",
   "name": "MUSETEX Y6",
-  "price": 116414
+  "price": 116414,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://m.media-amazon.com/images/I/513aAkRAd0L.jpg"
  },
  {
   "part_id": 8015,
   "category": "case",
   "brand": "Montech",
   "name": "Montech X3 Mesh [c2adaf5e43ba]",
-  "price": 74890
+  "price": 74890,
+  "model_number": null,
+  "stock": 24,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/9e7790ee9397346b4c023cc04296fb5e.256p.jpg"
  },
  {
   "part_id": 8021,
   "category": "case",
   "brand": "Montech",
   "name": "Montech XR Wood [a7d18d42c34a]",
-  "price": 108815
+  "price": 108815,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/9a598fd3a5d247f76f4ba3f913d914db.256p.jpg"
  },
  {
   "part_id": 8027,
   "category": "case",
   "brand": "NZXT",
   "name": "NZXT H6 Flow RGB [8d8184f3e06b]",
-  "price": 183814
+  "price": 183814,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/36fe212ae1df2ee3ea86f193354e27fb.256p.jpg"
  },
  {
   "part_id": 8033,
   "category": "case",
   "brand": "Antec",
   "name": "Antec FLUX PRO [3768492a4cf6]",
-  "price": 224698
+  "price": 224698,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/b76da1b61903db1a3a2ae31295d52f6f.256p.jpg"
  },
  {
   "part_id": 8039,
   "category": "case",
   "brand": "Fractal Design",
   "name": "Fractal Design North XL [cbe2160d6309]",
-  "price": 265528
+  "price": 265528,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/5bab30acac2072bec11c308f85697dc9.256p.jpg"
  },
  {
   "part_id": 8045,
   "category": "case",
   "brand": "Fractal Design",
   "name": "Fractal Design North [ead06adf5acf]",
-  "price": 190651
+  "price": 190651,
+  "model_number": "North White TG",
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/b27a7e4bc53387580b31da81c7df34ab.256p.jpg"
  },
  {
   "part_id": 9015,
   "category": "cooler",
   "brand": "Thermalright",
   "name": "Thermalright Peerless Assassin 120 SE [f22b7ccffcc8]",
-  "price": 47530
+  "price": 47530,
+  "model_number": "Peerless Assassin 120 SE",
+  "stock": 30,
+  "image_url": "https://m.media-amazon.com/images/I/41hFTmi5aUL.jpg"
  },
  {
   "part_id": 9021,
   "category": "cooler",
   "brand": "NZXT",
   "name": "NZXT Kraken 360",
-  "price": 245127
+  "price": 245127,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/e71bea262e634ec0decd5847c6e4d0a1.256p.jpg"
  },
  {
   "part_id": 9027,
   "category": "cooler",
   "brand": "Thermalright",
   "name": "Thermalright Phantom Spirit 120 SE",
-  "price": 48892
+  "price": 48892,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://m.media-amazon.com/images/I/51kJe8EOqjL.jpg"
  },
  {
   "part_id": 9033,
   "category": "cooler",
   "brand": "AMD",
   "name": "AMD Wraith Prism",
-  "price": 84914
+  "price": 84914,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/00979205bfe0f63cf50f396392775b9f.256p.jpg"
  },
  {
   "part_id": 9039,
   "category": "cooler",
   "brand": "be quiet!",
   "name": "be quiet! Dark Rock Pro 5",
-  "price": 136053
+  "price": 136053,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/a0191a4cb06d0077eab9a260cc759c8b.256p.jpg"
  },
  {
   "part_id": 9045,
   "category": "cooler",
   "brand": "Corsair",
   "name": "Corsair iCUE LINK TITAN 360 RX LCD [445f337fd598]",
-  "price": 265555
+  "price": 265555,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/34813b9b3153ddbea54e46dfe496930e.256p.jpg"
  },
  {
   "part_id": 9051,
   "category": "cooler",
   "brand": "Noctua",
   "name": "Noctua NH-L9A-AM5",
-  "price": 68026
+  "price": 68026,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/e34aa9b26728023fbd3919e021729b44.256p.jpg"
  },
  {
   "part_id": 9057,
   "category": "cooler",
   "brand": "Lian Li",
   "name": "Lian Li Hydroshift LCD 360S [7740e4652051]",
-  "price": 245127
+  "price": 245127,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/47f6e66e2ffc069e7958649020d76c4c.256p.jpg"
  },
  {
   "part_id": 9063,
   "category": "cooler",
   "brand": "NZXT",
   "name": "NZXT Kraken 240 RGB [82c6f60fa050]",
-  "price": 156604
+  "price": 156604,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/ebd0dcafaf707dc2d772c44585ea8e10.256p.jpg"
  },
  {
   "part_id": 9069,
   "category": "cooler",
   "brand": "Thermalright",
   "name": "Thermalright Assassin Spirit 120 EVO",
-  "price": 34578
+  "price": 34578,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://m.media-amazon.com/images/I/41595fJKAOL.jpg"
  },
  {
   "part_id": 9075,
   "category": "cooler",
   "brand": "Corsair",
   "name": "Corsair iCUE LINK TITAN 360 RX LCD [84e66339d941]",
-  "price": 299602
+  "price": 299602,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/f06b7a0e60de10e6d1be7bbc0e98d299.256p.jpg"
  },
  {
   "part_id": 9081,
   "category": "cooler",
   "brand": "Noctua",
   "name": "Noctua NH-D15 G2",
-  "price": 245072
+  "price": 245072,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/842c59679e64a6502bd922204c4d8a24.256p.jpg"
  },
  {
   "part_id": 9087,
   "category": "cooler",
   "brand": "Arctic",
   "name": "ARCTIC Liquid Freezer III 280",
-  "price": 177032
+  "price": 177032,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://cdna.pcpartpicker.com/static/forever/images/product/8b7c238a1a688b69e07a422b29d8490c.256p.jpg"
  },
  {
   "part_id": 9093,
   "category": "cooler",
   "brand": "Unknown",
   "name": "ID-COOLING SE-214-XT ARGB [d390f67cb0bd]",
-  "price": 24487
+  "price": 24487,
+  "model_number": null,
+  "stock": 30,
+  "image_url": "https://m.media-amazon.com/images/I/51bTXt-wzEL.jpg"
  }
 ]
