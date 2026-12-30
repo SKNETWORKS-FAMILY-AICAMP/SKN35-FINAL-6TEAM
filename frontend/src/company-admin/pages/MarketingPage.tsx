@@ -9,7 +9,7 @@ import type { PageProps } from "../AdminApp";
 import { api } from "../api";
 import { Chip, Seg } from "../components/v2";
 import { AgentBar, More, type Topic } from "../components/AgentBar";
-import { CATEGORY_LABEL, won } from "../format";
+import { CATEGORY_LABEL, PART, won } from "../format";
 import type { Merchandising, PartCard, SkewRow } from "../types";
 import { useData } from "../useData";
 
@@ -221,7 +221,7 @@ export function MarketingPage({ tick, toast, onError }: PageProps) {
                 잘 나가는 것은 고회전, 안 나가는 것은 저회전, 재고 부족은 결품,
                 재고에 묶인 돈은 재고 자산이다. */}
             {[
-              ["취급 품목", `${sums.kinds.toLocaleString()}종`, "등록된 부품 전체"],
+              ["취급 품목", `${sums.kinds.toLocaleString()}종`, `등록된 ${PART} 전체`],
               [
                 "고회전 품목",
                 `${sums.used.toLocaleString()}종`,

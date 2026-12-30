@@ -5,7 +5,7 @@ import { useState } from "react";
 import type { PageProps } from "../AdminApp";
 import { api } from "../api";
 import { Chip } from "./v2";
-import { deptText, won } from "../format";
+import { deptText, PART, won } from "../format";
 import {
   AGENT_ACTION,
   ledger,
@@ -200,7 +200,7 @@ function PoDetail({
           <table>
             <thead>
               <tr>
-                <th>부품</th>
+                <th>{PART}</th>
                 <th className="r">현재고</th>
                 <th className="r">안전재고</th>
                 <th className="r">발주 수량</th>
@@ -288,7 +288,7 @@ function PoDetail({
 
 const RETRY_RESULT: Record<string, string> = {
   COMPLETED: "다시 처리해 재고 반영까지 마쳤습니다.",
-  WAITING_APPROVAL: "다시 처리했고, 부족한 부품의 발주 승인이 필요합니다.",
+  WAITING_APPROVAL: `다시 처리했고, 부족한 ${PART}의 발주 승인이 필요합니다.`,
   ESCALATED: "다시 처리했지만 같은 단계에서 또 멈췄습니다.",
   FAILED: "다시 처리했지만 실행에 실패했습니다.",
 };
