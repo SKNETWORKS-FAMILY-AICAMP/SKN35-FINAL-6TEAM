@@ -42,13 +42,20 @@ def _tidb_settings() -> dict:
 def fetch_from_tidb(per_category: int = 14) -> list[dict]:
     import mysql.connector
 
-    connection = mysql.connector.connect(**_tidb_settings())
+    try:
+        connection = mysql.connector.connect(**_tidb_settings())
+    except RuntimeError:
+        # .env 에 TiDB 설정이 없으면 팀 공용 연결 설정을 쓴다 (읽기만) — 2026-12-30
+        from app.db.connection import get_connection
+
+        connection = get_connection()
     try:
         cursor = connection.cursor(dictionary=True)
         found = []
         for category in CATEGORIES:
             cursor.execute(
-                """SELECT part_id, category, brand, name, current_price FROM parts
+                """SELECT part_id, category, brand, name, model_number,
+                          current_price, stock_quantity, image_url FROM parts
                    WHERE category = %s AND current_price IS NOT NULL AND current_price > 0
                    ORDER BY part_id LIMIT %s""",
                 (category, per_category * 6),
@@ -63,6 +70,11 @@ def fetch_from_tidb(per_category: int = 14) -> list[dict]:
                 "brand": r["brand"],
                 "name": r["name"],
                 "price": int(r["current_price"]),
+                # 2026-12-30: 사진·모델번호·재고도 팀 표에서 그대로 가져온다.
+                # 전에는 다섯 칸만 퍼 와서 상품 관리 화면에 사진이 없고 재고가 늘 0이었다.
+                "model_number": r.get("model_number"),
+                "stock": int(r["stock_quantity"] or 0),
+                "image_url": r.get("image_url"),
             }
             for r in found
         ]

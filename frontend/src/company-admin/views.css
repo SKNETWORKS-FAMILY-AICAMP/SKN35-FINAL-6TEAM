@@ -4727,3 +4727,956 @@
   position: relative;
   font-size: 12px;
 }
+
+/* 상품 관리 (옛 재고 현황) — 2026-12-30 사용자 요청으로 사진 목록·칩 검색·분류별 막대를 더함 */
+.bw .v2 .pmphoto {
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
+  object-fit: contain;
+  background: #fff;
+  border: 1px solid #e3e6ea;
+  display: inline-block;
+  vertical-align: middle;
+}
+.bw .v2 .pmphoto-none {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #f1f3f5;
+  color: #868e96;
+  font-size: 11px;
+  letter-spacing: -0.03em;
+}
+
+.bw .v2 .pmbulk {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bw .v2 .pmtable td.c,
+.bw .v2 .pmtable th.c {
+  text-align: center;
+  width: 46px;
+}
+.bw .v2 .pmtable td.c {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.bw .v2 .pmform {
+  margin: 0 0 12px;
+  border: 1px solid #c7d6cd;
+  background: #f7fbf9;
+}
+.bw .v2 .pmformtop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+}
+.bw .v2 .pmformtop small {
+  display: block;
+  font-size: 11px;
+  color: #6e7781;
+}
+.bw .v2 .pmfields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin: 0 0 6px;
+}
+.bw .v2 .pmfields > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bw .v2 .pmfields dt,
+.bw .v2 .pmfields dd {
+  margin: 0;
+  font-size: 12px;
+}
+.bw .v2 .pmfields input {
+  width: 86px;
+}
+.bw .v2 .pmerr {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #b42318;
+  min-height: 1em;
+}
+
+/* 상품 관리 2차 — 요약 카드·쪽 나누기 (2026-12-30 사용자 지적 반영) */
+.bw .v2 .pmtop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 10px;
+}
+.bw .v2 .pmcards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bw .v2 .pmcard {
+  display: block;
+  min-width: 108px;
+  text-align: left;
+  padding: 7px 14px;
+  border: 1px solid #e3e6ea;
+  border-radius: 8px;
+  background: #fff;
+}
+.bw .v2 .pmcard.on {
+  border-color: #245d46;
+  box-shadow: inset 0 0 0 1px #245d46;
+}
+.bw .v2 .pmcard small {
+  display: block;
+  font-size: 11px;
+  color: #6e7781;
+}
+.bw .v2 .pmcard b {
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+.bw .v2 .pmcard b.bad {
+  color: #b42318;
+}
+.bw .v2 .pmcat small {
+  display: block;
+  font-size: 11px;
+  color: #6e7781;
+}
+.bw .v2 .pmbars h2 small {
+  font-size: 11px;
+  font-weight: 400;
+  color: #6e7781;
+  margin-left: 6px;
+}
+.bw .v2 .pmfields {
+  align-items: flex-end;
+}
+.bw .v2 .pmfields .act {
+  margin-left: 4px;
+}
+
+/* 상품 관리 3차 — 도표 모양 검색판·누적 띠·개별 처리 (2026-12-30 사용자 지적) */
+.bw .v2 .pmreload {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid #d7dbe0;
+  background: #fff;
+  color: #3a4149;
+  font-size: 16px;
+  line-height: 1;
+  flex: none;
+}
+.bw .v2 .pmreload:hover {
+  background: #f1f3f5;
+}
+.bw .v2 .pmcards {
+  flex: 1 1 auto;
+}
+.bw .v2 .pmcards li {
+  flex: 1 1 0;
+}
+.bw .v2 .pmcard {
+  width: 100%;
+}
+
+/* 검색판을 표처럼: 왼쪽 이름 칸은 회색, 값 칸은 흰색, 줄로 나눈다 */
+
+/* 분류별 재고자산: 누적 띠 하나와 범례 */
+.bw .v2 .pmstack {
+  display: flex;
+  height: 14px;
+  border-radius: 7px;
+  overflow: hidden;
+  margin: 2px 0 10px;
+  background: #eef1f4;
+}
+.bw .v2 .pmstack i {
+  display: block;
+  height: 100%;
+}
+.bw .v2 .pmlegend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 2px 8px;
+}
+.bw .v2 .pmchip {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1px 7px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  text-align: left;
+}
+.bw .v2 .pmchip:hover {
+  background: #f4f6f8;
+}
+.bw .v2 .pmchip.on {
+  border-color: #245d46;
+  background: #f1f7f4;
+}
+.bw .v2 .pmchip em {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  flex: none;
+}
+.bw .v2 .pmchip span {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bw .v2 .pmchip b {
+  font-size: 12px;
+  text-align: right;
+}
+.bw .v2 .pmchip small {
+  grid-column: 2 / 4;
+  font-size: 11px;
+  color: #6e7781;
+}
+
+/* 사진 */
+.bw .v2 .pmphoto {
+  width: 40px;
+  height: 40px;
+  padding: 2px;
+  border-radius: 6px;
+  object-fit: contain;
+  background: #fff;
+  border: 1px solid #e3e6ea;
+  display: inline-block;
+  vertical-align: middle;
+}
+.bw .v2 .pmphoto.is-big {
+  width: 64px;
+  height: 64px;
+}
+
+/* 오른쪽 상세의 개별 처리 줄 */
+.bw .v2 .pmone {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 0 10px;
+  border-bottom: 1px solid #eef1f4;
+  margin-bottom: 10px;
+}
+.bw .v2 .pmonetxt {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.bw .v2 .pmonetxt b {
+  display: block;
+  font-size: 12px;
+}
+.bw .v2 .pmonetxt small {
+  display: block;
+  font-size: 11px;
+  color: #6e7781;
+}
+
+/* 발주 입고 받기 상자 (2026-12-30 사용자 요청) */
+.bw .v2 .pmcard.warn {
+  border-color: #b54708;
+  background: #fffaf0;
+}
+.bw .v2 .pmcard.warn small {
+  color: #b54708;
+}
+.bw .v2 .pmcard:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.bw .v2 .pmrecv {
+  margin: 0 0 12px;
+  border: 1px solid #e3b887;
+  background: #fffaf0;
+}
+.bw .v2 .pmrecvtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 8px;
+}
+.bw .v2 .pmqty {
+  width: 70px;
+  text-align: right;
+}
+
+/* 발주 입고 팝업 안의 영수증 요약 (2026-12-30 사용자 지시) */
+.bw .v2 .pmrecv h2 {
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+.bw .v2 .pmrecvsum {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: 0;
+  margin: 0 0 10px;
+  border: 1px solid #e3e6ea;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #fafbfc;
+}
+.bw .v2 .pmrecvsum > div {
+  padding: 7px 11px;
+  border-right: 1px solid #e3e6ea;
+}
+.bw .v2 .pmrecvsum > div:last-child {
+  border-right: 0;
+}
+.bw .v2 .pmrecvsum dt {
+  font-size: 11px;
+  color: #6e7781;
+  margin: 0 0 2px;
+}
+.bw .v2 .pmrecvsum dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* 에이전트 띠 맨 위의 '먼저 처리' 알림 (2026-12-30 사용자 요청) */
+.bw .v2 .slchatnotice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 0 8px;
+  padding: 8px 11px;
+  border: 1px solid #e3b887;
+  border-radius: 8px;
+  background: #fffaf0;
+  font-size: 13px;
+}
+.bw .v2 .slchatnotice span {
+  flex: 1 1 220px;
+}
+.bw .v2 .act.is-warn {
+  color: #fff;
+  background: #b54708;
+  border-color: #b54708;
+}
+.bw .v2 .act.is-warn:hover {
+  background: #93380a;
+}
+
+/* 입고 팝업 표: 상품명과 상품코드를 두 줄로 (2026-12-30) */
+.bw .v2 .pmrecv .sttable td b {
+  display: block;
+}
+.bw .v2 .pmrecv .sttable td small {
+  display: block;
+  color: #6e7781;
+  font-size: 11px;
+}
+
+/* 입고 팝업 아래 안내 (2026-12-30) */
+.bw .v2 .pmrecvhint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: #6e7781;
+}
+
+/* 작업 로그 (2026-12-30 사용자 지시로 실행 기록을 바꿨다) */
+.bw .v2 .cshead-sub {
+  padding-top: 0;
+}
+.bw .v2 .lgbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 0 8px;
+}
+.bw .v2 .lgshop {
+  margin-left: auto;
+  font-size: 12px;
+  color: #6e7781;
+}
+.bw .v2 .lgday {
+  margin: 0 0 10px;
+}
+.bw .v2 .lgday h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.bw .v2 .lgday h3 small {
+  margin-left: 6px;
+  font-weight: 400;
+  color: #6e7781;
+}
+.bw .v2 .lglist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.bw .v2 .lglist li {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 6px 0;
+  border-top: 1px solid #f0f2f4;
+}
+.bw .v2 .lglist li:first-child {
+  border-top: 0;
+}
+.bw .v2 .lglist p {
+  margin: 0;
+  font-size: 13px;
+}
+.bw .v2 .lglist small {
+  color: #6e7781;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.bw .v2 .lgday > summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+.bw .v2 .lgday > summary small {
+  margin-left: 6px;
+  font-weight: 400;
+  color: #6e7781;
+}
+.bw .v2 .lglist details > summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+.bw .v2 .lglist details p {
+  margin: 6px 0 0;
+  color: #57606a;
+}
+.bw .v2 .lgwhen {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bw .v2 .lgwhen input {
+  padding: 5px 8px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.bw .v2 .lgwhen em {
+  color: #6e7781;
+  font-style: normal;
+}
+.bw .v2 .lgday > summary .askmore {
+  margin-left: 8px;
+}
+
+/* 내용이 짧은 화면에서도 띠가 바닥에 붙게 한다 (2026-12-30 사용자 지시: 에이전트 자리 통일).
+   .v2 는 세로 flex 라, 칸을 창 높이만큼 늘리고 띠만 아래로 민다. */
+.bw .adm-content:has(.slchatwrap) {
+  /* 머리줄(46px) 아래를 다 쓰게 해야 그 안의 띠가 창 바닥까지 내려간다 */
+  min-height: calc(100vh - 46px);
+}
+.bw .adm-content:has(.slchatwrap) > .v2 {
+  min-height: 100%;
+}
+.bw .v2 > .slchatwrap {
+  margin-top: auto;
+}
+
+/* 발주·입고 입고 작업함 (2026-12-30 사용자 지시: 서류로 돌아가는 입고) */
+.bw .v2 .inpick input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.bw .v2 .inpick {
+  position: relative;
+  display: inline-flex;
+}
+.bw .v2 .inpick:focus-within .act {
+  outline: 2px solid var(--focus, #9cc7b0);
+  outline-offset: 2px;
+}
+.bw .v2 .inlist {
+  display: grid;
+  gap: 10px;
+}
+.bw .v2 .incard {
+  padding: 0;
+  overflow: hidden;
+}
+.bw .v2 .inhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.bw .v2 .incard.on .inhead {
+  border-bottom: 1px solid var(--line, #e3e7ea);
+}
+.bw .v2 .inmemo {
+  color: var(--muted, #6e7781);
+}
+.bw .v2 .inwhen {
+  margin-left: auto;
+  color: var(--muted, #6e7781);
+  font-size: 0.85em;
+}
+.bw .v2 .inbody {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+.bw .v2 .infiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bw .v2 .infile {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--line, #e3e7ea);
+  border-radius: 999px;
+  font-size: 0.88em;
+}
+.bw .v2 .infile.partial,
+.bw .v2 .infile.failed {
+  border-color: #d9a441;
+  background: #fdf6e7;
+}
+.bw .v2 .infile em {
+  color: #8a5d00;
+  font-style: normal;
+}
+.bw .v2 .act.tiny {
+  padding: 2px 8px;
+  font-size: 0.9em;
+}
+.bw .v2 .intable {
+  width: 100%;
+  border-collapse: collapse;
+}
+.bw .v2 .intable caption {
+  margin-bottom: 6px;
+  color: var(--muted, #6e7781);
+  text-align: left;
+  font-size: 0.9em;
+}
+.bw .v2 .intable th,
+.bw .v2 .intable td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--line, #e3e7ea);
+  text-align: right;
+}
+.bw .v2 .intable thead th,
+.bw .v2 .intable tbody th {
+  text-align: left;
+}
+.bw .v2 .intable tbody th small {
+  display: block;
+  color: var(--muted, #6e7781);
+}
+.bw .v2 .intable tr.odd {
+  background: #fdf6e7;
+}
+.bw .v2 .intable input[type="number"] {
+  width: 64px;
+  padding: 3px 6px;
+  text-align: right;
+}
+.bw .v2 .inwhere {
+  color: var(--muted, #6e7781);
+  font-size: 0.85em;
+}
+.bw .v2 .ingaps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fdf6e7;
+  list-style: none;
+}
+.bw .v2 .ingaps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bw .v2 .inreview {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--accent, #28674f);
+  background: #f3f7f4;
+}
+.bw .v2 .insum {
+  margin: 0;
+  line-height: 1.7;
+}
+.bw .v2 .insum .warn {
+  color: #b4303b;
+}
+.bw .v2 .inact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bw .v2 .inact input[type="text"] {
+  flex: 1 1 180px;
+  min-width: 140px;
+  padding: 6px 10px;
+}
+.bw .v2 .act.go {
+  border-color: var(--accent, #28674f);
+  background: var(--accent, #28674f);
+  color: #fff;
+}
+
+/* 발급 서류 인쇄판 (2026-12-30) */
+.bw .pprwrap {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow: auto;
+  background: #f4f6f7;
+}
+.bw .pprbar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line, #e3e7ea);
+  background: #fff;
+}
+.bw .pprbar b {
+  margin-right: auto;
+}
+.bw .ppr {
+  max-width: 820px;
+  margin: 20px auto 40px;
+  padding: 32px 36px;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 8%);
+  color: #1f2328;
+}
+.bw .ppr header {
+  margin-bottom: 20px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid #1f2328;
+}
+.bw .ppr h1 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-size: 1.7rem;
+}
+.bw .ppr header p {
+  margin: 4px 0 0;
+  color: #6e7781;
+}
+.bw .pprstamp {
+  padding: 2px 10px;
+  border: 2px solid #b4303b;
+  border-radius: 4px;
+  color: #b4303b;
+  font-size: 0.9rem;
+}
+.bw .ppr table {
+  width: 100%;
+  margin-bottom: 18px;
+  border-collapse: collapse;
+}
+.bw .pprhead th,
+.bw .pprhead td {
+  padding: 7px 10px;
+  border: 1px solid #d5dade;
+  text-align: left;
+}
+.bw .pprhead th {
+  width: 18%;
+  background: #f6f8f9;
+}
+.bw .pprlines th,
+.bw .pprlines td {
+  padding: 7px 8px;
+  border: 1px solid #d5dade;
+  text-align: right;
+}
+.bw .pprlines thead th,
+.bw .pprlines tbody th {
+  text-align: left;
+}
+.bw .pprlines thead th {
+  background: #f6f8f9;
+}
+.bw .pprlines tfoot th,
+.bw .pprlines tfoot td {
+  background: #f6f8f9;
+  font-weight: 700;
+}
+.bw .ppr .bad {
+  color: #b4303b;
+}
+.bw .pprnote {
+  margin-bottom: 18px;
+}
+.bw .pprnote h2 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+.bw .pprnote ul,
+.bw .pprnote p {
+  margin: 0;
+  padding-left: 18px;
+}
+.bw .pprsign td {
+  height: 56px;
+  border: 1px solid #d5dade;
+}
+.bw .pprsign th {
+  width: 14%;
+  padding: 7px 10px;
+  border: 1px solid #d5dade;
+  background: #f6f8f9;
+  text-align: left;
+}
+.bw .pprfoot {
+  margin: 0;
+  color: #6e7781;
+  font-size: 0.85em;
+}
+
+@media print {
+  .bw .no-print,
+  .bw .adm-side,
+  .bw .adm-top,
+  .bw .slchatwrap {
+    display: none !important;
+  }
+  .bw .pprwrap {
+    position: static;
+    background: #fff;
+  }
+  .bw .ppr {
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+  }
+}
+
+/* 발주 작업함·서류함 (2026-12-30 사용자 지시) */
+.bw .v2 .csacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bw .v2 .pubox {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.bw .v2 .puform {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
+.bw .v2 .puform label,
+.bw .v2 .arfind label {
+  display: grid;
+  gap: 4px;
+}
+.bw .v2 .puform span,
+.bw .v2 .arfind span {
+  color: var(--muted, #6e7781);
+  font-size: 0.88em;
+}
+.bw .v2 .puform input,
+.bw .v2 .puform select,
+.bw .v2 .arfind input,
+.bw .v2 .arfind select {
+  padding: 6px 10px;
+  border: 1px solid var(--line, #e3e7ea);
+  border-radius: 6px;
+  font: inherit;
+}
+.bw .v2 .pufrom {
+  margin: 0;
+  color: var(--muted, #6e7781);
+  font-size: 0.9em;
+}
+.bw .v2 .pucheck {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f3f7f4;
+}
+.bw .v2 .pucheck span {
+  display: grid;
+  gap: 2px;
+}
+.bw .v2 .pucheck small {
+  color: var(--muted, #6e7781);
+}
+.bw .v2 .puadd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bw .v2 .puadd input[type="text"] {
+  flex: 1 1 160px;
+  min-width: 120px;
+}
+.bw .v2 .puadd input {
+  padding: 6px 10px;
+  border: 1px solid var(--line, #e3e7ea);
+  border-radius: 6px;
+  font: inherit;
+}
+.bw .v2 .puadd input[type="number"] {
+  width: 96px;
+}
+
+/* 서류 끌어다 놓기 */
+.bw .v2 .indrop {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 22px 16px;
+  border: 2px dashed var(--line, #e3e7ea);
+  text-align: center;
+}
+.bw .v2 .indrop.over {
+  border-color: var(--accent, #28674f);
+  background: #f3f7f4;
+}
+.bw .v2 .indrop small {
+  color: var(--muted, #6e7781);
+}
+.bw .v2 .inrow {
+  display: flex;
+  align-items: stretch;
+}
+.bw .v2 .inpickone {
+  display: flex;
+  align-items: center;
+  padding: 0 4px 0 12px;
+}
+.bw .v2 .infile .inname {
+  color: var(--muted, #6e7781);
+  font-style: normal;
+  font-size: 0.92em;
+}
+
+/* 서류함 */
+.bw .v2 .arfind {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr auto;
+  align-items: end;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.bw .v2 .arfindact {
+  display: flex;
+  gap: 8px;
+}
+.bw .v2 .arcount {
+  margin: 0 0 8px;
+  color: var(--muted, #6e7781);
+}
+.bw .v2 .arlist tbody th small {
+  display: block;
+  color: var(--muted, #6e7781);
+  font-weight: 400;
+}
+@media (width <= 900px) {
+  .bw .v2 .arfind {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.bw .v2 .inpair {
+  display: inline-flex;
+  gap: 2px;
+}
+.bw .v2 a.act {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+/* 센터장: 위임 체크와 부서 메뉴 바로 열기 (2026-12-30 사용자 지시) */
+.bw .v2 .delegate {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #f3f7f4;
+}
+.bw .v2 .delegate span {
+  display: grid;
+  gap: 2px;
+}
+.bw .v2 .delegate small {
+  color: var(--muted, #6e7781);
+}
+.bw .v17 .deptgo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 6px;
+}
+.bw .v17 .deptgo small {
+  color: var(--muted, #6e7781);
+}
+/* 고객 관리: 비속어 재검수 */
+.bw .v2 .cudouble {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.bw .v2 .cuverdict {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f4f6f8;
+}
+.bw .v2 .cuverdict.warn {
+  background: #fdf3e6;
+}
+.bw .v2 .cuverdict small {
+  color: var(--muted, #6e7781);
+}
