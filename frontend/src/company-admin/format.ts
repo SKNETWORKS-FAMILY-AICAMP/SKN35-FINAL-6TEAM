@@ -11,6 +11,9 @@ const DOMAIN =
       ? "interior"
       : "pc";
 export const PART = DOMAIN === "interior" ? "가구" : "부품";
+/** 받침에 맞는 조사를 고른다 ('부품와' 처럼 어긋나지 않게, 2026-12-30) */
+export const josa = (word: string, withBatchim: string, without: string) =>
+  (word.charCodeAt(word.length - 1) - 0xac00) % 28 > 0 ? withBatchim : without;
 
 export const TYPE_LABEL: Record<TicketType, string> = {
   INQUIRY: "문의",

@@ -11,7 +11,7 @@ import { decideInCenter } from "../history";
 import { adminMode, adminStorefront, api } from "../api";
 import { kst, now } from "../clock";
 import { Chip } from "../components/v2";
-import { DEPT_SHORT, PART, STATUS_LABEL, won } from "../format";
+import { DEPT_SHORT, PART, STATUS_LABEL, won, josa } from "../format";
 import { countRuns, kstDay, type WorkRun } from "../homeData";
 import {
   ledger,
@@ -317,7 +317,10 @@ function StockRows({
       open: () => go("stock", `?part=${s.part_id}`),
     }));
   return (
-    <RowList rows={[...short, ...recent]} empty={`부족한 ${PART}와 최근 발주서가 없습니다.`} />
+    <RowList
+      rows={[...short, ...recent]}
+      empty={`부족한 ${PART}${josa(PART, "과", "와")} 최근 발주서가 없습니다.`}
+    />
   );
 }
 
