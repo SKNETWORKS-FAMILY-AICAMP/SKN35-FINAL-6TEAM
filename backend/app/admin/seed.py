@@ -231,8 +231,10 @@ def make_staff(connection, spec: dict, rng: random.Random) -> dict:
     return {"staff": staff, "customers": customers}
 
 
-def add_documents(connection, shop: dict) -> None:
-    docs = json.loads(DOCS.read_text(encoding="utf-8"))["buildwise-demo"]
+def add_documents(connection, shop: dict, storefront: str = "pc") -> None:
+    """회사 문서를 넣는다. 가구 판매점은 가구 낱말로 쓴 제 문서를 쓴다 (2026-12-30)."""
+    key = "buildwise-interior" if storefront == "interior" else "buildwise-demo"
+    docs = json.loads(DOCS.read_text(encoding="utf-8"))[key]
     for doc in docs:
         with store.transaction(connection):
             doc_id = connection.execute(
@@ -432,7 +434,7 @@ def build(
         load_parts(connection)  # 가구 판매점은 PC 부품 표를 쓰지 않는다
         seed_stock_settings(connection)
     shop = make_staff(connection, spec, rng)
-    add_documents(connection, shop)
+    add_documents(connection, shop, storefront)
     if storefront == "interior":
         return seed_interior.build_history(connection, shop, spec, rng, iso, datetime.now(UTC))
     return build_history(connection, shop, spec, openai_recent, rng)
