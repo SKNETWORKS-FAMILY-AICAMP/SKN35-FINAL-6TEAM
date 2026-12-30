@@ -811,6 +811,18 @@ function StockLedger({ tick, go, toast, onError }: PageProps) {
           </button>
         </div>
 
+        {/* 하나도 등록돼 있지 않으면 '재고 부족 0' 이 괜찮다는 뜻으로 읽힌다.
+            실제로는 아직 아무것도 보고 있지 않은 것이라 따로 알린다 (2026-12-30 고침) */}
+        {count("ALL") > 0 && count("NEW") === count("ALL") && (
+          <p className="pmnotice">
+            <Say>
+              상품 {count("ALL").toLocaleString()}종이 모두 <b>미등록</b>입니다. 안전재고를 정해야
+              재고 부족·부족 임박을 셀 수 있습니다. 위 '재고 부족 0종'은 괜찮다는 뜻이 아니라 아직
+              보고 있지 않다는 뜻입니다.
+            </Say>
+          </p>
+        )}
+
         {/* 상품 조회. 고객 관리와 같은 상세검색 모양으로 맞춘다 (2026-12-30 사용자 지시) */}
         <section className="box cubox pmsearch" aria-label="상품 조회">
           <h3 className="cuboxh">상품 조회</h3>

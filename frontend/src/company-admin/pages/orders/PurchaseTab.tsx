@@ -423,7 +423,16 @@ function MakeBox({
                 memo,
                 from_stock: fromStock,
               });
-              if (made) onMade(made.purchase_id);
+              if (made) {
+                // 자동 채우기를 켰는데 한 줄도 안 들어오면 왜 비었는지 알린다.
+                // 전에는 품목 0개 발주서가 말없이 생겨 고장처럼 보였다 (2026-12-30).
+                if (fromStock && made.lines.length === 0) {
+                  onError(
+                    "모자란 품목이 없어 빈 발주서로 만들었습니다. 품목을 손으로 더하거나, 상품 관리에서 안전재고를 먼저 정해 주세요.",
+                  );
+                }
+                onMade(made.purchase_id);
+              }
             } catch (error) {
               onError(error instanceof Error ? error.message : "만들지 못했습니다.");
             }
