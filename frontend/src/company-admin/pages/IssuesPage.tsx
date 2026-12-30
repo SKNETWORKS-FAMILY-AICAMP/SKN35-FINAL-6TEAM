@@ -1345,7 +1345,9 @@ function TicketPane({ id, go, toast, onError, onChanged }: PaneProps & { id: num
 }
 
 export function IssuesPage({ tick, go, toast, onError }: PageProps) {
-  const [filter, setFilter] = useState<ConsultFilter>("live");
+  // '응대 중'은 지금 말이 오가는 상담만이라 평소 0건이고, 그러면 상담 화면이 빈
+  // 목록으로 열려 내역이 없는 것처럼 보였다. 전체를 먼저 보여 준다 (2026-12-30 사용자 지적).
+  const [filter, setFilter] = useState<ConsultFilter>("");
   // 고객 피드백에서 '이슈 보기'로 들어오면 /admin/issues?ticket=번호
   const [fromTicket] = useState<number | null>(
     () => Number(new URLSearchParams(window.location.search).get("ticket")) || null,
