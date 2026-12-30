@@ -1,4 +1,8 @@
-// 실행 기록(시안 v17): 실행 목록 · 요약(멈춘 이유)과 단계·담당 요청·조회 근거·만든 서류. 보기 전용.
+// 작업 로그(2026-12-30 사용자 지시로 '실행 기록'을 바꿨다).
+// 첫 탭 = 어드민에서 일어난 모든 일을 날짜로 보는 곳(admin_events).
+// 둘째 탭 = 발주·재고 절차 하나를 단계까지 펼쳐 보는 곳(옛 실행 기록).
+// PC 하드웨어와 인테리어는 DB 가 따로라, 지금 보고 있는 쪽 기록만 나온다. 보기 전용.
+import { CenterBar, More, type AskFn, type Topic } from "../components/AgentBar";
 import { now } from "../clock";
 import { Say } from "../ui";
 import { useState, type ReactNode } from "react";
@@ -188,8 +192,220 @@ function RunView({ id, tick, onError }: { id: number } & Pick<PageProps, "tick" 
   );
 }
 
-export function RunsPage({ tick, onError }: PageProps) {
-  // 고객 정보에서 '처리 상태 보기'로 들어오면 /admin/runs?quote=번호
+/** 작업 종류를 사람 말로 (admin_events.type) */
+const LOG_LABEL: Record<string, [string, Tone]> = {
+  "consultation.started": ["상담 시작", "blue"],
+  "consultation.ended": ["상담 종료", "gray"],
+  "handoff.created": ["사람에게 넘김", "amber"],
+  "ticket.created": ["이슈 접수", "amber"],
+  "ticket.classified": ["이슈 분류", "blue"],
+  "ticket.updated": ["이슈 처리", "green"],
+  "abuse.flagged": ["욕설 표시", "red"],
+  "abuse.dismissed": ["욕설 해제", "gray"],
+  "abuse.reviewed": ["감지 재검수", "gray"],
+  "quote.paid": ["결제", "green"],
+  "customer.blocked": ["고객 차단", "red"],
+  "customer.unblocked": ["차단 해제", "gray"],
+  "document.indexed": ["문서 등록", "blue"],
+  "policy.updated": ["정책 변경", "amber"],
+  "staff.updated": ["직원 변경", "amber"],
+  "center.briefing": ["센터장 브리핑", "gray"],
+  "stock.registered": ["재고 등록", "green"],
+  "stock.updated": ["재고 기준 수정", "blue"],
+  "stock.paused": ["판매 중지·재개", "amber"],
+  "stock.received": ["발주 입고", "green"],
+  "stock.rejected": ["입고 반려", "red"],
+  "stock.dropped": ["재고 관리 해제", "gray"],
+};
+const DAYS: [number, string][] = [
+  [1, "오늘"],
+  [7, "7일"],
+  [30, "30일"],
+  [0, "전체"],
+  // -1 은 날짜 두 개를 직접 고르는 자리다 (2026-12-30 사용자 요청)
+  [-1, "직접"],
+];
+const SHOP = { pc: "PC 하드웨어", interior: "인테리어" } as const;
+
+interface LogRow {
+  seq: number;
+  type: string;
+  actor: string;
+  message: string;
+  occurred_at: string;
+  ref_kind: string | null;
+  ref_id: number | null;
+}
+
+function LogTab({ tick, onError, onAsk }: Pick<PageProps, "tick" | "onError"> & { onAsk: AskFn }) {
+  const [days, setDays] = useState(30);
+  const [kind, setKind] = useState("");
+  // 기간을 직접 고를 때 쓰는 두 날짜 (2026-12-30 사용자 요청). 둘 다 비면 days 로 본다.
+  const [since, setSince] = useState("");
+  const [until, setUntil] = useState("");
+  const custom = days === -1;
+  // 날짜 묶음은 다 닫은 채로 연다 (2026-12-30 사용자 지시). 이 값이 올라가면 다 펼친다.
+  const [spread, setSpread] = useState(0);
+  const { data } = useData(
+    () =>
+      api.get<{ rows: LogRow[]; days: { day: string; count: number }[]; storefront: string }>(
+        custom
+          ? `/api/admin/events/log?since=${since}&until=${until}`
+          : `/api/admin/events/log?days=${days}`,
+      ),
+    [tick, days, since, until],
+    onError,
+  );
+  if (!data) return <p className="empty">불러오는 중…</p>;
+  const rows = data.rows.filter((r) => !kind || r.type === kind);
+  // 종류 고르개는 지금 기간에 실제로 있는 것만 보여 준다
+  const kinds = [...new Set(data.rows.map((r) => r.type))].sort(
+    (a, b) =>
+      data.rows.filter((r) => r.type === b).length - data.rows.filter((r) => r.type === a).length,
+  );
+  const byDay = new Map<string, LogRow[]>();
+  for (const row of rows) {
+    const day = kstDay(row.occurred_at);
+    byDay.set(day, [...(byDay.get(day) ?? []), row]);
+  }
+  const label = (type: string) => LOG_LABEL[type] ?? [type, "gray" as Tone];
+
+  return (
+    <>
+      <div className="lgbar">
+        <Seg
+          label="기간"
+          value={String(days)}
+          onPick={(v) => setDays(Number(v))}
+          options={DAYS.map(([d, text]) => [String(d), text] as [string, string])}
+        />
+        {custom && (
+          <span className="lgwhen">
+            <input
+              type="date"
+              value={since}
+              max={until || undefined}
+              aria-label="시작 날짜"
+              onChange={(e) => setSince(e.target.value)}
+            />
+            <em>~</em>
+            <input
+              type="date"
+              value={until}
+              min={since || undefined}
+              aria-label="끝 날짜"
+              onChange={(e) => setUntil(e.target.value)}
+            />
+          </span>
+        )}
+        <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="작업 종류">
+          <option value="">모든 종류 {data.rows.length}건</option>
+          {kinds.map((k) => (
+            <option key={k} value={k}>
+              {label(k)[0]} {data.rows.filter((r) => r.type === k).length}건
+            </option>
+          ))}
+        </select>
+        <button type="button" className="pick" onClick={() => setSpread((n) => n + 1)}>
+          다 펼치기
+        </button>
+        <span className="lgshop">
+          {SHOP[data.storefront as keyof typeof SHOP] ?? data.storefront} 기록
+        </span>
+      </div>
+      <p className="stnote">
+        <Say>
+          이 어드민에서 일어난 일을 시각 순으로 쌓아 둔 기록입니다. PC 하드웨어와 인테리어는 자료가
+          따로 있어 서로 섞이지 않습니다.
+        </Say>
+      </p>
+      {!rows.length ? (
+        <p className="empty">이 기간에 쌓인 기록이 없습니다.</p>
+      ) : (
+        [...byDay.entries()].map(([day, list]) => (
+          <details className="box lgday" key={`${day}:${spread}`} open={spread > 0}>
+            <summary>
+              {day} <small>{list.length}건</small>
+              {/* 이 날짜 치를 센터장에게 넘긴다. 줄이 많을 수 있어 요약만 보낸다 */}
+              <More
+                ask={onAsk}
+                label={`${day} 작업 로그`}
+                question={`${day} 작업 로그 ${list.length}건입니다. 그날 무슨 일이 있었는지 정리해 주세요.
+종류별 건수: ${[...new Set(list.map((r) => r.type))]
+                  .map((t) => `${label(t)[0]} ${list.filter((r) => r.type === t).length}건`)
+                  .join(", ")}
+${list
+  .slice(0, 20)
+  .map((r) => `- ${r.occurred_at.slice(11, 16)} ${r.actor}: ${r.message.slice(0, 120)}`)
+  .join("\n")}`}
+              />
+            </summary>
+            <ol className="lglist">
+              {list.map((row) => (
+                <li key={row.seq}>
+                  <Chip tone={label(row.type)[1]}>{label(row.type)[0]}</Chip>
+                  {row.message.length > 90 ? (
+                    <details>
+                      <summary>{row.message.slice(0, 88)}…</summary>
+                      <p>{row.message}</p>
+                    </details>
+                  ) : (
+                    <p>{row.message}</p>
+                  )}
+                  <small>
+                    {row.actor} · {when(row.occurred_at)}
+                  </small>
+                </li>
+              ))}
+            </ol>
+          </details>
+        ))
+      )}
+    </>
+  );
+}
+
+export function RunsPage(props: PageProps) {
+  // 고객 정보에서 '처리 상태 보기'로 들어오면 /admin/runs?quote=번호 — 그때는 절차 탭으로 연다
+  const [tab, setTab] = useState<"log" | "runs">(() =>
+    new URLSearchParams(window.location.search).get("quote") ? "runs" : "log",
+  );
+  // 날짜 줄의 '›' 로 넘어온 물음. 바닥 띠가 받아 센터장에게 보낸다 (2026-12-30).
+  const [topic, setTopic] = useState<Topic | null>(null);
+  return (
+    <div className="v17 v2">
+      <div className="cshead">
+        <h1>작업 로그</h1>
+        <Seg<"log" | "runs">
+          label="보기"
+          value={tab}
+          onPick={setTab}
+          options={[
+            ["log", "작업 로그"],
+            ["runs", "절차 기록"],
+          ]}
+        />
+      </div>
+      {tab === "log" ? (
+        <LogTab tick={props.tick} onError={props.onError} onAsk={setTopic} />
+      ) : (
+        <RunsTab {...props} />
+      )}
+      {/* 에이전트는 모든 화면과 같은 자리 — 바닥 띠다 (2026-12-30 사용자 지시) */}
+      <CenterBar
+        area="runs"
+        intro="어드민에 쌓인 작업 기록을 함께 봅니다. 날짜 줄의 › 를 누르면 그날 치를 정리해 줍니다."
+        tick={props.tick}
+        toast={props.toast}
+        onError={props.onError}
+        topic={topic}
+        onClearTopic={() => setTopic(null)}
+      />
+    </div>
+  );
+}
+
+function RunsTab({ tick, onError }: PageProps) {
   const [query, setQuery] = useState(() => {
     const quote = new URLSearchParams(window.location.search).get("quote");
     return quote ? `견적 ${quote}` : "";
@@ -206,9 +422,8 @@ export function RunsPage({ tick, onError }: PageProps) {
   const current = rows.some((r) => r.run_id === selected) ? selected : (rows[0]?.run_id ?? null);
 
   return (
-    <div className="v17 v2">
-      <div className="cshead">
-        <h1>실행 기록</h1>
+    <>
+      <div className="cshead cshead-sub">
         <Seg
           label="실행 상태"
           value={status}
@@ -286,6 +501,6 @@ export function RunsPage({ tick, onError }: PageProps) {
           )}
         </section>
       </div>
-    </div>
+    </>
   );
 }

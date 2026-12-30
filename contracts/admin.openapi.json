@@ -233,6 +233,74 @@
         "title": "ArtifactRef",
         "type": "object"
       },
+      "AskBody": {
+        "properties": {
+          "question": {
+            "maxLength": 1000,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "AskBody",
+        "type": "object"
+      },
+      "AskIn": {
+        "description": "직원이 AI 에게 보내는 말.",
+        "properties": {
+          "body": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Body",
+            "type": "string"
+          }
+        },
+        "required": [
+          "body"
+        ],
+        "title": "AskIn",
+        "type": "object"
+      },
+      "BlockIn": {
+        "description": "이용 제한 (2026-12-28 사용자 지시: 기간을 숫자로 직접 넣는다).\n\namount·unit 으로 \"30 분\"·\"7 일\" 을 주거나, until 로 끝 시각을 바로 준다.\n둘 다 비면 풀 때까지 이어진다.",
+        "properties": {
+          "amount": {
+            "default": 0,
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 300,
+            "title": "Reason",
+            "type": "string"
+          },
+          "unit": {
+            "default": "day",
+            "enum": [
+              "minute",
+              "hour",
+              "day"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "until": {
+            "default": "",
+            "maxLength": 30,
+            "title": "Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "BlockIn",
+        "type": "object"
+      },
       "Candidate": {
         "properties": {
           "cooling_mode": {
@@ -558,8 +626,34 @@
         ],
         "type": "string"
       },
+      "CenterBarAskBody": {
+        "description": "화면 바닥 띠에서 센터장에게 묻는 말 (2026-12-30 사용자 지시).",
+        "properties": {
+          "period": {
+            "default": "",
+            "maxLength": 20,
+            "title": "Period",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 4000,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "CenterBarAskBody",
+        "type": "object"
+      },
       "ChatIn": {
         "properties": {
+          "asked": {
+            "default": false,
+            "title": "Asked",
+            "type": "boolean"
+          },
           "history": {
             "items": {
               "additionalProperties": true,
@@ -574,6 +668,14 @@
             "minLength": 1,
             "title": "Message",
             "type": "string"
+          },
+          "records": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Records",
+            "type": "array"
           }
         },
         "required": [
@@ -1249,6 +1351,18 @@
         "title": "DocumentIn",
         "type": "object"
       },
+      "DoneBody": {
+        "properties": {
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "title": "DoneBody",
+        "type": "object"
+      },
       "EventError": {
         "properties": {
           "code": {
@@ -1536,6 +1650,42 @@
           "uncollected"
         ],
         "title": "FeedbackSummaryOut",
+        "type": "object"
+      },
+      "FocusBody": {
+        "properties": {
+          "plan": {
+            "default": "",
+            "maxLength": 50,
+            "title": "Plan",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "title": "FocusBody",
+        "type": "object"
+      },
+      "FollowupIn": {
+        "properties": {
+          "due_on": {
+            "default": "",
+            "maxLength": 10,
+            "title": "Due On",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "title": "FollowupIn",
         "type": "object"
       },
       "FurnitureAnswerOut": {
@@ -2599,6 +2749,18 @@
         "title": "HealthOut",
         "type": "object"
       },
+      "InboundDecisionIn": {
+        "properties": {
+          "note": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "title": "InboundDecisionIn",
+        "type": "object"
+      },
       "InteriorAdminSessionOut": {
         "properties": {
           "catalog_item_count": {
@@ -2621,35 +2783,6 @@
           "catalog_item_count"
         ],
         "title": "InteriorAdminSessionOut",
-        "type": "object"
-      },
-      "InviteIn": {
-        "properties": {
-          "days": {
-            "default": 7,
-            "maximum": 30.0,
-            "minimum": 1.0,
-            "title": "Days",
-            "type": "integer"
-          },
-          "department": {
-            "title": "Department",
-            "type": "string"
-          },
-          "role": {
-            "default": "AGENT",
-            "enum": [
-              "ADMIN",
-              "AGENT"
-            ],
-            "title": "Role",
-            "type": "string"
-          }
-        },
-        "required": [
-          "department"
-        ],
-        "title": "InviteIn",
         "type": "object"
       },
       "IssueOut": {
@@ -2847,6 +2980,57 @@
         "title": "IssueUpdateIn",
         "type": "object"
       },
+      "LineFixIn": {
+        "properties": {
+          "accepted": {
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Accepted",
+            "type": "integer"
+          },
+          "line_id": {
+            "title": "Line Id",
+            "type": "integer"
+          },
+          "rejected": {
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Rejected",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "line_id",
+          "accepted",
+          "rejected"
+        ],
+        "title": "LineFixIn",
+        "type": "object"
+      },
+      "LinkManyIn": {
+        "properties": {
+          "inbound_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Inbound Ids",
+            "type": "array"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "inbound_ids"
+        ],
+        "title": "LinkManyIn",
+        "type": "object"
+      },
       "LoginIn": {
         "properties": {
           "login_id": {
@@ -2867,6 +3051,32 @@
           "password"
         ],
         "title": "LoginIn",
+        "type": "object"
+      },
+      "MerchAskBody": {
+        "description": "재고·상품 구성을 두고 묻는 말.",
+        "properties": {
+          "period": {
+            "default": "all",
+            "enum": [
+              "7d",
+              "30d",
+              "90d",
+              "all"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 1000,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "MerchAskBody",
         "type": "object"
       },
       "MessageIn": {
@@ -2991,6 +3201,35 @@
         "maximum": 1000000000.0,
         "minimum": 0.0,
         "type": "integer"
+      },
+      "NoteBody": {
+        "properties": {
+          "body": {
+            "maxLength": 1000,
+            "title": "Body",
+            "type": "string"
+          }
+        },
+        "required": [
+          "body"
+        ],
+        "title": "NoteBody",
+        "type": "object"
+      },
+      "NoteIn": {
+        "properties": {
+          "body": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Body",
+            "type": "string"
+          }
+        },
+        "required": [
+          "body"
+        ],
+        "title": "NoteIn",
+        "type": "object"
       },
       "OwnedPart": {
         "additionalProperties": false,
@@ -3274,6 +3513,24 @@
         "title": "PcStockUpdate",
         "type": "object"
       },
+      "PickPartIn": {
+        "properties": {
+          "line_id": {
+            "title": "Line Id",
+            "type": "integer"
+          },
+          "part_id": {
+            "title": "Part Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "line_id",
+          "part_id"
+        ],
+        "title": "PickPartIn",
+        "type": "object"
+      },
       "PlanIn": {
         "additionalProperties": false,
         "properties": {
@@ -3338,20 +3595,59 @@
         "maximum": 9007199254740991.0,
         "type": "integer"
       },
-      "PurchaseIn": {
-        "additionalProperties": false,
+      "PurchaseLineIn": {
         "properties": {
-          "quote_id": {
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Quote Id",
+          "item_key": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Item Key",
             "type": "string"
+          },
+          "memo": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Memo",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          },
+          "part_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part Id"
+          },
+          "quantity": {
+            "default": 0,
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "spec": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Spec",
+            "type": "string"
+          },
+          "unit": {
+            "default": 0,
+            "maximum": 100000000.0,
+            "minimum": 0.0,
+            "title": "Unit",
+            "type": "integer"
           }
         },
-        "required": [
-          "quote_id"
-        ],
-        "title": "PurchaseIn",
+        "title": "PurchaseLineIn",
         "type": "object"
       },
       "PurchaseOut": {
@@ -4078,6 +4374,50 @@
         "title": "ReceiptOut",
         "type": "object"
       },
+      "ReceiveIn": {
+        "description": "확정된 발주서가 들어왔을 때 상품 관리에서 입고를 찍는다 (2026-12-30 사용자 요청).",
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiveLine"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run_id",
+          "lines"
+        ],
+        "title": "ReceiveIn",
+        "type": "object"
+      },
+      "ReceiveLine": {
+        "properties": {
+          "part_id": {
+            "title": "Part Id",
+            "type": "integer"
+          },
+          "quantity": {
+            "maximum": 100000.0,
+            "minimum": 1.0,
+            "title": "Quantity",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "part_id",
+          "quantity"
+        ],
+        "title": "ReceiveLine",
+        "type": "object"
+      },
       "RecorderStatus": {
         "description": "이 서버 프로세스의 상담 기록기 상태. 꺼져 있으면 enabled 만 false 로 온다.",
         "properties": {
@@ -4154,6 +4494,26 @@
           "enabled"
         ],
         "title": "RecorderStatus",
+        "type": "object"
+      },
+      "RejectIn": {
+        "description": "발주서를 다시 서류 확인으로 돌려보낸다 (2026-12-30 사용자 요청).",
+        "properties": {
+          "reason": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Reason",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "title": "RejectIn",
         "type": "object"
       },
       "ReplyOut": {
@@ -4322,6 +4682,31 @@
         "title": "RunRow",
         "type": "object"
       },
+      "SalesAskBody": {
+        "description": "관리자가 판매 숫자를 두고 묻는 말. period 는 화면에서 보고 있는 기간이다.",
+        "properties": {
+          "period": {
+            "default": "day",
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 1000,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "SalesAskBody",
+        "type": "object"
+      },
       "Selection": {
         "additionalProperties": {
           "$ref": "#/components/schemas/PositiveId"
@@ -4358,6 +4743,49 @@
         "title": "SelectionIn",
         "type": "object"
       },
+      "SendBody": {
+        "properties": {
+          "group_key": {
+            "default": "",
+            "maxLength": 20,
+            "title": "Group Key",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Note",
+            "type": "string"
+          },
+          "target": {
+            "enum": [
+              "SALES",
+              "CENTER"
+            ],
+            "title": "Target",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 120,
+            "title": "Title",
+            "type": "string"
+          },
+          "user_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 500,
+            "title": "User Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "target",
+          "title"
+        ],
+        "title": "SendBody",
+        "type": "object"
+      },
       "SessionOut": {
         "properties": {
           "session_id": {
@@ -4369,42 +4797,6 @@
           "session_id"
         ],
         "title": "SessionOut",
-        "type": "object"
-      },
-      "SignupIn": {
-        "properties": {
-          "display_name": {
-            "maxLength": 30,
-            "minLength": 1,
-            "title": "Display Name",
-            "type": "string"
-          },
-          "invite_code": {
-            "maxLength": 40,
-            "minLength": 4,
-            "title": "Invite Code",
-            "type": "string"
-          },
-          "login_id": {
-            "maxLength": 40,
-            "minLength": 3,
-            "title": "Login Id",
-            "type": "string"
-          },
-          "password": {
-            "maxLength": 100,
-            "minLength": 8,
-            "title": "Password",
-            "type": "string"
-          }
-        },
-        "required": [
-          "login_id",
-          "password",
-          "display_name",
-          "invite_code"
-        ],
-        "title": "SignupIn",
         "type": "object"
       },
       "Source": {
@@ -4477,57 +4869,163 @@
         "title": "SpeechStatusOut",
         "type": "object"
       },
-      "StaffPatch": {
+      "StockBulkIn": {
+        "description": "고른 상품 여럿의 재고 관리 값을 한 번에 고친다 (2026-12-30 사용자 요청).",
         "properties": {
-          "department": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Department"
+          "order_qty": {
+            "maximum": 100000.0,
+            "minimum": 1.0,
+            "title": "Order Qty",
+            "type": "integer"
           },
-          "role": {
-            "anyOf": [
-              {
-                "enum": [
-                  "ADMIN",
-                  "AGENT"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Role"
+          "part_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Part Ids",
+            "type": "array"
           },
-          "status": {
-            "anyOf": [
-              {
-                "enum": [
-                  "ACTIVE",
-                  "INACTIVE"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Status"
+          "safety_stock": {
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Safety Stock",
+            "type": "integer"
           }
         },
-        "title": "StaffPatch",
+        "required": [
+          "part_ids",
+          "safety_stock",
+          "order_qty"
+        ],
+        "title": "StockBulkIn",
+        "type": "object"
+      },
+      "StockIn": {
+        "properties": {
+          "initial": {
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Initial",
+            "type": "integer"
+          },
+          "order_qty": {
+            "maximum": 100000.0,
+            "minimum": 1.0,
+            "title": "Order Qty",
+            "type": "integer"
+          },
+          "part_id": {
+            "title": "Part Id",
+            "type": "integer"
+          },
+          "safety_stock": {
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Safety Stock",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "part_id",
+          "safety_stock",
+          "order_qty",
+          "initial"
+        ],
+        "title": "StockIn",
+        "type": "object"
+      },
+      "StockPauseIn": {
+        "description": "고른 상품 여럿의 판매를 멈추거나 다시 연다 (2026-12-30 사용자 요청).\n\n팀 parts 표는 읽기만 하므로, 중지 표시는 어드민 표(admin_focus_parts)에 남긴다.",
+        "properties": {
+          "part_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Part Ids",
+            "type": "array"
+          },
+          "paused": {
+            "title": "Paused",
+            "type": "boolean"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "part_ids",
+          "paused"
+        ],
+        "title": "StockPauseIn",
         "type": "object"
       },
       "StockQuantity": {
         "maximum": 4294967295.0,
         "minimum": 0.0,
         "type": "integer"
+      },
+      "SupplierIn": {
+        "properties": {
+          "address": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Address",
+            "type": "string"
+          },
+          "biz_no": {
+            "default": "",
+            "maxLength": 20,
+            "title": "Biz No",
+            "type": "string"
+          },
+          "contact": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Contact",
+            "type": "string"
+          },
+          "memo": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Memo",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "title": "Name",
+            "type": "string"
+          },
+          "person": {
+            "default": "",
+            "maxLength": 50,
+            "title": "Person",
+            "type": "string"
+          },
+          "place": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Place",
+            "type": "string"
+          },
+          "terms": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Terms",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "SupplierIn",
+        "type": "object"
       },
       "Survey": {
         "additionalProperties": false,
@@ -5074,6 +5572,44 @@
         "title": "TranscriptionOut",
         "type": "object"
       },
+      "UploadFileIn": {
+        "properties": {
+          "content": {
+            "maxLength": 11000000,
+            "title": "Content",
+            "type": "string"
+          },
+          "filename": {
+            "maxLength": 200,
+            "title": "Filename",
+            "type": "string"
+          }
+        },
+        "required": [
+          "filename",
+          "content"
+        ],
+        "title": "UploadFileIn",
+        "type": "object"
+      },
+      "UploadIn": {
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/UploadFileIn"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "title": "UploadIn",
+        "type": "object"
+      },
       "ValidationCheck": {
         "properties": {
           "code": {
@@ -5321,6 +5857,79 @@
         "title": "WorkStatus",
         "type": "string"
       },
+      "WorkTimeIn": {
+        "properties": {
+          "end": {
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "title": "End",
+            "type": "string"
+          },
+          "lead": {
+            "exclusiveMaximum": 1440.0,
+            "minimum": 0.0,
+            "title": "Lead",
+            "type": "integer"
+          },
+          "start": {
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "lead"
+        ],
+        "title": "WorkTimeIn",
+        "type": "object"
+      },
+      "app__admin__work__api__PurchaseIn": {
+        "properties": {
+          "due_on": {
+            "default": "",
+            "maxLength": 20,
+            "title": "Due On",
+            "type": "string"
+          },
+          "from_stock": {
+            "default": false,
+            "title": "From Stock",
+            "type": "boolean"
+          },
+          "kind": {
+            "default": "PO",
+            "maxLength": 10,
+            "title": "Kind",
+            "type": "string"
+          },
+          "memo": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Memo",
+            "type": "string"
+          },
+          "period": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Period",
+            "type": "string"
+          },
+          "supplier_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Id"
+          }
+        },
+        "title": "PurchaseIn",
+        "type": "object"
+      },
       "app__admin__work__api__QuoteIn": {
         "properties": {
           "quote_id": {
@@ -5332,6 +5941,22 @@
           "quote_id"
         ],
         "title": "QuoteIn",
+        "type": "object"
+      },
+      "app__contracts__pc_consult__PurchaseIn": {
+        "additionalProperties": false,
+        "properties": {
+          "quote_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Quote Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "quote_id"
+        ],
+        "title": "PurchaseIn",
         "type": "object"
       },
       "app__contracts__pc_consult__QuoteIn": {
@@ -5439,6 +6064,26 @@
           }
         },
         "summary": "Dismiss",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/abuse/scan": {
+      "post": {
+        "description": "DB 전체에서 욕설을 찾는다 (2026-12-28 사용자 지시).\n\n상담을 열어야만 검사가 돌면 안 본 상담은 영영 안 걸린다. 이 주소는 전부 훑고,\n확실한 욕설이 나온 상담에는 클레임 이슈를 연다.",
+        "operationId": "abuse_scan_all_api_admin_abuse_scan_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Abuse Scan All",
         "tags": [
           "admin"
         ]
@@ -5672,8 +6317,69 @@
         ]
       }
     },
+    "/api/admin/center/bar/ask": {
+      "post": {
+        "description": "화면 바닥에서 센터장에게 묻는다. 물을 때만 AI 를 부른다.",
+        "operationId": "center_bar_ask_api_admin_center_bar_ask_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CenterBarAskBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Center Bar Ask",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/center/bar/chat": {
+      "get": {
+        "description": "센터장 띠와 주고받은 말. 운영 관리 화면들이 함께 쓴다.",
+        "operationId": "center_bar_chat_api_admin_center_bar_chat_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Center Bar Chat",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/admin/center/briefing": {
       "get": {
+        "description": "가장 최근 브리핑. 이 시간대 것이 아직 없으면 지금 만들어 남긴다. facts 는 지금 숫자다.",
         "operationId": "get_briefing_api_admin_center_briefing_get",
         "responses": {
           "200": {
@@ -5686,6 +6392,43 @@
           }
         },
         "summary": "Get Briefing",
+        "tags": [
+          "admin-center"
+        ]
+      }
+    },
+    "/api/admin/center/briefings": {
+      "get": {
+        "operationId": "get_briefings_api_admin_center_briefings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Briefings",
+        "tags": [
+          "admin-center"
+        ]
+      },
+      "post": {
+        "description": "브리핑 하기: 지금 숫자로 새로 만들어 남긴다.",
+        "operationId": "post_briefing_api_admin_center_briefings_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Post Briefing",
         "tags": [
           "admin-center"
         ]
@@ -5730,6 +6473,468 @@
         ]
       }
     },
+    "/api/admin/center/work-time": {
+      "get": {
+        "operationId": "get_work_time_api_admin_center_work_time_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Work Time",
+        "tags": [
+          "admin-center"
+        ]
+      },
+      "put": {
+        "description": "내 업무 시각. 로그인한 사람마다 따로 저장한다.",
+        "operationId": "put_work_time_api_admin_center_work_time_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkTimeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Work Time",
+        "tags": [
+          "admin-center"
+        ]
+      }
+    },
+    "/api/admin/consultations": {
+      "get": {
+        "description": "상담 목록과 탭 수치. 고객 관리는 이슈가 아니라 상담 전체를 다룬다.",
+        "operationId": "consultation_list_api_admin_consultations_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "",
+              "enum": [
+                "",
+                "live",
+                "stalled",
+                "quoted",
+                "purchased",
+                "done",
+                "unanswered",
+                "blank",
+                "issue",
+                "issue:CLAIM",
+                "issue:INQUIRY",
+                "issue:ISSUE",
+                "issue:ERROR",
+                "issue:SALES",
+                "issue:ABUSE",
+                "today",
+                "quote",
+                "quote:BOUGHT",
+                "quote:NOT"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Since",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Until",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oldest",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Oldest",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "default": "",
+              "enum": [
+                "",
+                "priority",
+                "suggest"
+              ],
+              "title": "Order",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Consultation List",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/consultations/find": {
+      "get": {
+        "description": "아이디나 대화 내용으로 상담을 찾는다 (2026-12-28 사용자 지시).",
+        "operationId": "consultation_find_api_admin_consultations_find_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 12,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Consultation Find",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/consultations/{consultation_id}/analysis": {
+      "post": {
+        "description": "이 상담을 AI 로 분석한다.\n\n요금이 들어 직원이 눌렀을 때만 부르고, 한 번 한 것은 저장해 다시 부르지 않는다.\nagain=true 면 다시 부른다. AI 가 꺼져 있으면 503 으로 알린다.",
+        "operationId": "consultation_analyze_api_admin_consultations__consultation_id__analysis_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "consultation_id",
+            "required": true,
+            "schema": {
+              "title": "Consultation Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "again",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Again",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Consultation Analyze",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/consultations/{consultation_id}/ask": {
+      "post": {
+        "description": "이 상담을 두고 AI 에게 묻는다.\n\n보내기 한 번이 AI 호출 한 번이다(요금이 든다). 오간 말은 쌓아 둔다.",
+        "operationId": "consultation_ask_api_admin_consultations__consultation_id__ask_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "consultation_id",
+            "required": true,
+            "schema": {
+              "title": "Consultation Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Consultation Ask",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/consultations/{consultation_id}/detail": {
+      "get": {
+        "description": "설문, 이 고객의 지난 상담, 재연락, 메모 이력.",
+        "operationId": "consultation_detail_api_admin_consultations__consultation_id__detail_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "consultation_id",
+            "required": true,
+            "schema": {
+              "title": "Consultation Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Consultation Detail",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/consultations/{consultation_id}/followup": {
+      "put": {
+        "description": "재연락 날짜를 잡거나 고친다. 날짜를 비우면 지운다.",
+        "operationId": "consultation_followup_set_api_admin_consultations__consultation_id__followup_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "consultation_id",
+            "required": true,
+            "schema": {
+              "title": "Consultation Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowupIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Consultation Followup Set",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/consultations/{consultation_id}/followup/done": {
+      "post": {
+        "description": "재연락을 마쳤다고 표시한다.",
+        "operationId": "consultation_followup_done_api_admin_consultations__consultation_id__followup_done_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "consultation_id",
+            "required": true,
+            "schema": {
+              "title": "Consultation Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Consultation Followup Done",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/admin/consultations/{consultation_id}/messages": {
       "get": {
         "operationId": "consultation_messages_api_admin_consultations__consultation_id__messages_get",
@@ -5770,6 +6975,57 @@
         ]
       }
     },
+    "/api/admin/consultations/{consultation_id}/notes": {
+      "post": {
+        "description": "메모를 한 줄 쌓는다. 앞의 메모를 덮어쓰지 않는다.",
+        "operationId": "consultation_note_add_api_admin_consultations__consultation_id__notes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "consultation_id",
+            "required": true,
+            "schema": {
+              "title": "Consultation Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Consultation Note Add",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/admin/customers": {
       "get": {
         "operationId": "customers_api_admin_customers_get",
@@ -5792,6 +7048,103 @@
               "default": "",
               "title": "Status",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "grade",
+            "required": false,
+            "schema": {
+              "default": "",
+              "enum": [
+                "",
+                "vip",
+                "buyer",
+                "talker",
+                "blocked"
+              ],
+              "title": "Grade",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Since",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Until",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bought",
+            "required": false,
+            "schema": {
+              "default": "",
+              "enum": [
+                "",
+                "yes",
+                "no"
+              ],
+              "title": "Bought",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "only",
+            "required": false,
+            "schema": {
+              "default": "",
+              "enum": [
+                "",
+                "fresh",
+                "watch",
+                "big"
+              ],
+              "title": "Only",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "",
+              "enum": [
+                "",
+                "joined",
+                "talked",
+                "bought",
+                "spent",
+                "orders",
+                "watch"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "asc",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Asc",
+              "type": "boolean"
             }
           }
         ],
@@ -5816,6 +7169,272 @@
           }
         },
         "summary": "Customers",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/customers/ask": {
+      "post": {
+        "description": "고객 명단을 두고 AI 에 묻는다.",
+        "operationId": "ask_about_customers_api_admin_customers_ask_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ask About Customers",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/customers/blocks": {
+      "get": {
+        "description": "이용 제한 내역 (2026-12-28 사용자 요청).",
+        "operationId": "customer_blocks_api_admin_customers_blocks_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Customer Blocks",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/customers/chat": {
+      "get": {
+        "description": "고객 관리 에이전트와 주고받은 말 (2026-12-28 사용자 요청).",
+        "operationId": "customer_chat_api_admin_customers_chat_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Customer Chat",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/customers/counts": {
+      "get": {
+        "description": "고객 관리 화면 위 숫자 (2026-12-28 사용자 지시).",
+        "operationId": "customer_count_list_api_admin_customers_counts_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Customer Count List",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/customers/handoffs": {
+      "get": {
+        "description": "고객을 판매 관리·센터장에 넘긴 이력 (2026-12-28 사용자 요청).",
+        "operationId": "customer_handoffs_api_admin_customers_handoffs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "target",
+            "required": false,
+            "schema": {
+              "default": "",
+              "enum": [
+                "",
+                "SALES",
+                "CENTER"
+              ],
+              "title": "Target",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "open_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Open Only",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Customer Handoffs",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "description": "고른 고객을 다른 자리로 넘긴다.",
+        "operationId": "send_customers_api_admin_customers_handoffs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send Customers",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/customers/handoffs/{handoff_id}/done": {
+      "post": {
+        "description": "넘긴 건을 처리했다고 표시한다.",
+        "operationId": "finish_handoff_api_admin_customers_handoffs__handoff_id__done_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "handoff_id",
+            "required": true,
+            "schema": {
+              "title": "Handoff Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DoneBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Finish Handoff",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/customers/insight": {
+      "get": {
+        "description": "고객 관리 에이전트가 짚어 주는 명단 (2026-12-28 사용자 요청).",
+        "operationId": "customer_insight_api_admin_customers_insight_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Customer Insight",
         "tags": [
           "admin"
         ]
@@ -5879,7 +7498,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReasonIn"
+                "$ref": "#/components/schemas/BlockIn"
               }
             }
           },
@@ -5956,6 +7575,98 @@
           }
         },
         "summary": "Block Request",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/customers/{user_id}/notes": {
+      "post": {
+        "description": "고객 쪽지를 남긴다 (2026-12-28 사용자 요청).",
+        "operationId": "add_customer_note_api_admin_customers__user_id__notes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Customer Note",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/customers/{user_id}/review-abuse": {
+      "post": {
+        "description": "고객 관리 에이전트가 상담에서 올라온 비속어 감지를 한 번 더 본다 (2026-12-30).",
+        "operationId": "review_customer_abuse_api_admin_customers__user_id__review_abuse_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Customer Abuse",
         "tags": [
           "admin"
         ]
@@ -6340,6 +8051,78 @@
         ]
       }
     },
+    "/api/admin/events/log": {
+      "get": {
+        "description": "작업 로그 (2026-12-30 사용자 지시로 실행 기록을 대신한다).\n\nsince·until('YYYY-MM-DD')을 주면 그 사이만 본다(기간 직접 설정). 없으면 days 로 본다.\nPC 하드웨어와 인테리어는 DB 가 따로라, 지금 보고 있는 쪽 기록만 나온다.",
+        "operationId": "events_log_api_admin_events_log_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "title": "Days",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Since",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Until",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Events Log",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/admin/events/stream": {
       "get": {
         "operationId": "stream_api_admin_events_stream_get",
@@ -6418,21 +8201,30 @@
         "summary": "Records"
       }
     },
-    "/api/admin/invite-codes": {
-      "post": {
-        "operationId": "invite_api_admin_invite_codes_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InviteIn"
-              }
+    "/api/admin/merchandising": {
+      "get": {
+        "description": "중점 관리·판매 상위·저회전·재고 부족 품목과 품목 편중. period 로 기간을 좁힌다.",
+        "operationId": "merchandising_api_admin_merchandising_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "7d",
+                "30d",
+                "90d",
+                "all"
+              ],
+              "title": "Period",
+              "type": "string"
             }
-          },
-          "required": true
-        },
+          }
+        ],
         "responses": {
-          "201": {
+          "200": {
             "content": {
               "application/json": {
                 "schema": {}
@@ -6451,7 +8243,158 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Invite",
+        "summary": "Merchandising",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/merchandising/ask": {
+      "post": {
+        "description": "재고·상품 구성을 두고 AI 에 묻는다. 물을 때만 부른다.",
+        "operationId": "ask_about_merch_api_admin_merchandising_ask_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MerchAskBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ask About Merch",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/merchandising/chat": {
+      "get": {
+        "description": "판매 분석 에이전트와 주고받은 말 (2026-12-28 사용자 지시).",
+        "operationId": "merch_chat_api_admin_merchandising_chat_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Merch Chat",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/merchandising/focus/{part_id}": {
+      "post": {
+        "description": "에이전트가 추천한 품목을 관리자가 중점 관리로 확정한다.",
+        "operationId": "add_focus_api_admin_merchandising_focus__part_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "part_id",
+            "required": true,
+            "schema": {
+              "title": "Part Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FocusBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Focus",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/merchandising/focus/{part_id}/drop": {
+      "post": {
+        "operationId": "drop_focus_api_admin_merchandising_focus__part_id__drop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "part_id",
+            "required": true,
+            "schema": {
+              "title": "Part Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Drop Focus",
         "tags": [
           "admin"
         ]
@@ -6534,6 +8477,66 @@
         ]
       }
     },
+    "/api/admin/sales/ask": {
+      "post": {
+        "description": "판매 숫자를 두고 AI 에 묻는다. 물을 때만 부르므로 화면만 열어 두면 요금이 없다.",
+        "operationId": "ask_about_sales_api_admin_sales_ask_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesAskBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ask About Sales",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/sales/chat": {
+      "get": {
+        "description": "판매 통계 에이전트와 주고받은 말 (2026-12-28 사용자 지시).",
+        "operationId": "sales_chat_api_admin_sales_chat_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Sales Chat",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/admin/search": {
       "get": {
         "operationId": "search_api_admin_search_get",
@@ -6575,49 +8578,32 @@
         ]
       }
     },
-    "/api/admin/staff": {
+    "/api/admin/stats/calendar": {
       "get": {
-        "operationId": "staff_list_api_admin_staff_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Staff List",
-        "tags": [
-          "admin"
-        ]
-      }
-    },
-    "/api/admin/staff/{user_id}": {
-      "patch": {
-        "operationId": "staff_patch_api_admin_staff__user_id__patch",
+        "description": "일별 구매 달력과 고른 날 하루의 구매 목록 (2026-12-28 사용자 지시).",
+        "operationId": "sales_calendar_api_admin_stats_calendar_get",
         "parameters": [
           {
-            "in": "path",
-            "name": "user_id",
-            "required": true,
+            "in": "query",
+            "name": "month",
+            "required": false,
             "schema": {
-              "title": "User Id",
-              "type": "integer"
+              "default": "",
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Date",
+              "type": "string"
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StaffPatch"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "content": {
@@ -6638,7 +8624,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Staff Patch",
+        "summary": "Sales Calendar",
         "tags": [
           "admin"
         ]
@@ -6685,6 +8671,25 @@
           }
         },
         "summary": "Sales",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/stats/today": {
+      "get": {
+        "operationId": "sales_today_api_admin_stats_today_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Sales Today",
         "tags": [
           "admin"
         ]
@@ -6898,6 +8903,684 @@
         ]
       }
     },
+    "/api/admin/work/history": {
+      "get": {
+        "operationId": "history_api_admin_work_history_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "History",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/inbound": {
+      "get": {
+        "description": "입고 작업함 목록.",
+        "operationId": "inbound_list_api_admin_work_inbound_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Status",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inbound List",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/inbound/link": {
+      "post": {
+        "description": "체크리스트로 고른 입고 건을 한꺼번에 재고에 연동한다.",
+        "operationId": "inbound_link_many_api_admin_work_inbound_link_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkManyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inbound Link Many",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/inbound/upload": {
+      "post": {
+        "description": "서류를 올린다. 봇이 읽어 거래별로 묶는다. 재고는 아직 바뀌지 않는다.\n\n파일은 base64 로 받는다. multipart 를 쓰려면 바깥 라이브러리가 하나 더 필요한데,\n서류가 한 장에 수십 KB 라 그럴 까닭이 없다.",
+        "operationId": "inbound_upload_api_admin_work_inbound_upload_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inbound Upload",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/inbound/{inbound_id}": {
+      "get": {
+        "description": "입고 건 하나. 읽은 값·확정 값·차이·합계를 모두 담아 보낸다.",
+        "operationId": "inbound_detail_api_admin_work_inbound__inbound_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inbound_id",
+            "required": true,
+            "schema": {
+              "title": "Inbound Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inbound Detail",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/inbound/{inbound_id}/confirm": {
+      "post": {
+        "description": "'이상없음' — 입고 서류로 등록한다. 재고는 아직 안 바뀐다.",
+        "operationId": "inbound_confirm_api_admin_work_inbound__inbound_id__confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inbound_id",
+            "required": true,
+            "schema": {
+              "title": "Inbound Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InboundDecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inbound Confirm",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/inbound/{inbound_id}/enroll/{line_id}": {
+      "post": {
+        "description": "서류에서 읽은 품목을 상품 목록에 올린다 (가구처럼 상품 자료가 없을 때).",
+        "operationId": "inbound_enroll_api_admin_work_inbound__inbound_id__enroll__line_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inbound_id",
+            "required": true,
+            "schema": {
+              "title": "Inbound Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "line_id",
+            "required": true,
+            "schema": {
+              "title": "Line Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inbound Enroll",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/inbound/{inbound_id}/excel/{kind}": {
+      "get": {
+        "description": "입고 서류를 엑셀 파일로 내려받는다.",
+        "operationId": "inbound_excel_api_admin_work_inbound__inbound_id__excel__kind__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inbound_id",
+            "required": true,
+            "schema": {
+              "title": "Inbound Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "title": "Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inbound Excel",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/inbound/{inbound_id}/line": {
+      "post": {
+        "description": "사람이 정상·격리 수를 고친다.",
+        "operationId": "inbound_fix_line_api_admin_work_inbound__inbound_id__line_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inbound_id",
+            "required": true,
+            "schema": {
+              "title": "Inbound Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LineFixIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inbound Fix Line",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/inbound/{inbound_id}/link": {
+      "post": {
+        "description": "재고 현황에 연동한다. 정상 수량만 들어간다.",
+        "operationId": "inbound_link_api_admin_work_inbound__inbound_id__link_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inbound_id",
+            "required": true,
+            "schema": {
+              "title": "Inbound Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InboundDecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inbound Link",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/inbound/{inbound_id}/paper/{kind}": {
+      "get": {
+        "description": "발급할 서류의 내용. 화면이 서식대로 그려 인쇄한다.",
+        "operationId": "inbound_paper_api_admin_work_inbound__inbound_id__paper__kind__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inbound_id",
+            "required": true,
+            "schema": {
+              "title": "Inbound Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "title": "Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inbound Paper",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/inbound/{inbound_id}/part": {
+      "post": {
+        "description": "봇이 못 맞춘 품목을 사람이 고른다.",
+        "operationId": "inbound_pick_part_api_admin_work_inbound__inbound_id__part_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inbound_id",
+            "required": true,
+            "schema": {
+              "title": "Inbound Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PickPartIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inbound Pick Part",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/inbound/{inbound_id}/reject": {
+      "post": {
+        "description": "반려한다. 재고는 건드리지 않는다.",
+        "operationId": "inbound_reject_api_admin_work_inbound__inbound_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inbound_id",
+            "required": true,
+            "schema": {
+              "title": "Inbound Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InboundDecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inbound Reject",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/inbound/{inbound_id}/reread/{file_id}": {
+      "post": {
+        "description": "봇이 못 읽은 서류를 다시 돌린다. 그래도 안 되면 에이전트가 표를 되살린다.",
+        "operationId": "inbound_reread_api_admin_work_inbound__inbound_id__reread__file_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inbound_id",
+            "required": true,
+            "schema": {
+              "title": "Inbound Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inbound Reread",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/inbound/{inbound_id}/review": {
+      "post": {
+        "description": "에이전트가 차이를 풀어 주고 승인·반려를 권한다. 숫자는 바꾸지 않는다.",
+        "operationId": "inbound_review_api_admin_work_inbound__inbound_id__review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inbound_id",
+            "required": true,
+            "schema": {
+              "title": "Inbound Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inbound Review",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
     "/api/admin/work/orders": {
       "get": {
         "operationId": "orders_api_admin_work_orders_get",
@@ -6912,6 +9595,629 @@
           }
         },
         "summary": "Orders",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/papers": {
+      "get": {
+        "description": "서류함 — 날짜·서류 종류·부품·회사명으로 찾는다 (2026-12-30 사용자 지시).",
+        "operationId": "paper_search_api_admin_work_papers_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Since",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Until",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Paper Search",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/purchase": {
+      "get": {
+        "description": "발주 작업함 목록.",
+        "operationId": "purchase_list_api_admin_work_purchase_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Status",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Purchase List",
+        "tags": [
+          "admin-work"
+        ]
+      },
+      "post": {
+        "description": "서류 한 장을 연다. 자동 연동을 고르면 모자란 품목이 바로 채워진다.",
+        "operationId": "purchase_open_api_admin_work_purchase_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__admin__work__api__PurchaseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Purchase Open",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/purchase/{purchase_id}": {
+      "get": {
+        "operationId": "purchase_detail_api_admin_work_purchase__purchase_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_id",
+            "required": true,
+            "schema": {
+              "title": "Purchase Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Purchase Detail",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/purchase/{purchase_id}/cancel": {
+      "post": {
+        "operationId": "purchase_cancel_api_admin_work_purchase__purchase_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_id",
+            "required": true,
+            "schema": {
+              "title": "Purchase Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InboundDecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Purchase Cancel",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/purchase/{purchase_id}/excel": {
+      "get": {
+        "description": "발주서·지출결의서를 엑셀 파일로 내려받는다.",
+        "operationId": "purchase_excel_api_admin_work_purchase__purchase_id__excel_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_id",
+            "required": true,
+            "schema": {
+              "title": "Purchase Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Purchase Excel",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/purchase/{purchase_id}/finish": {
+      "post": {
+        "description": "검수까지 끝난 서류를 확정한다.",
+        "operationId": "purchase_finish_api_admin_work_purchase__purchase_id__finish_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_id",
+            "required": true,
+            "schema": {
+              "title": "Purchase Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InboundDecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Purchase Finish",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/purchase/{purchase_id}/line": {
+      "post": {
+        "operationId": "purchase_add_line_api_admin_work_purchase__purchase_id__line_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_id",
+            "required": true,
+            "schema": {
+              "title": "Purchase Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchaseLineIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Purchase Add Line",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/purchase/{purchase_id}/line/{line_id}": {
+      "delete": {
+        "operationId": "purchase_drop_line_api_admin_work_purchase__purchase_id__line__line_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_id",
+            "required": true,
+            "schema": {
+              "title": "Purchase Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "line_id",
+            "required": true,
+            "schema": {
+              "title": "Line Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Purchase Drop Line",
+        "tags": [
+          "admin-work"
+        ]
+      },
+      "post": {
+        "operationId": "purchase_fix_line_api_admin_work_purchase__purchase_id__line__line_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_id",
+            "required": true,
+            "schema": {
+              "title": "Purchase Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "line_id",
+            "required": true,
+            "schema": {
+              "title": "Line Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchaseLineIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Purchase Fix Line",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/purchase/{purchase_id}/paper": {
+      "get": {
+        "description": "만든 발주서·지출결의서를 인쇄판으로 받는다.",
+        "operationId": "purchase_paper_api_admin_work_purchase__purchase_id__paper_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_id",
+            "required": true,
+            "schema": {
+              "title": "Purchase Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Purchase Paper",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/purchase/{purchase_id}/refill": {
+      "post": {
+        "description": "재고에서 다시 채운다.",
+        "operationId": "purchase_refill_api_admin_work_purchase__purchase_id__refill_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_id",
+            "required": true,
+            "schema": {
+              "title": "Purchase Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Purchase Refill",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/purchase/{purchase_id}/review": {
+      "post": {
+        "description": "발주·입고 에이전트가 서류를 검수한다.",
+        "operationId": "purchase_review_api_admin_work_purchase__purchase_id__review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_id",
+            "required": true,
+            "schema": {
+              "title": "Purchase Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Purchase Review",
         "tags": [
           "admin-work"
         ]
@@ -7213,6 +10519,246 @@
         ]
       }
     },
+    "/api/admin/work/stock/bulk": {
+      "post": {
+        "description": "안전재고·발주 단위만 바꾼다. 수량은 건드리지 않는다(입출고 기록으로만 움직인다).",
+        "operationId": "bulk_stock_settings_api_admin_work_stock_bulk_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockBulkIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bulk Stock Settings",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/stock/pause": {
+      "post": {
+        "operationId": "pause_stock_api_admin_work_stock_pause_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockPauseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pause Stock",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/stock/receive": {
+      "post": {
+        "description": "발주서 품목을 입고로 기록한다. 판매자가 수량을 고쳐 보낼 수 있다.\n\n같은 발주서의 같은 상품은 한 번만 들어간다(source_ref 가 UNIQUE).\n재고 관리에 올리지 않은 상품은 먼저 등록해야 입고할 수 있다.",
+        "operationId": "receive_stock_api_admin_work_stock_receive_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Receive Stock",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/stock/register": {
+      "post": {
+        "description": "재고에 없는 상품을 등록한다. 이미 있으면 바꾸지 않는다(수량은 재고 현황에서 고친다).",
+        "operationId": "register_stock_api_admin_work_stock_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Register Stock",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/stock/reject": {
+      "post": {
+        "description": "입고를 반려한다. 발주서를 '결정 대기(DRAFT)' 로 되돌려 다시 서류를 보게 한다.\n\n이미 입고를 찍은 발주서는 되돌리지 않는다(입출고 기록이 남아 있기 때문).",
+        "operationId": "reject_order_api_admin_work_stock_reject_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reject Order",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/stock/{part_id}": {
+      "delete": {
+        "description": "재고 관리에서 뺀다 (2026-12-30).\n\n팀 상품 자료는 지우지 않는다. 어드민이 정한 안전재고·발주 단위만 없애\n'미등록'으로 되돌린다. 입출고 기록은 그대로 남는다.",
+        "operationId": "unregister_stock_api_admin_work_stock__part_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "part_id",
+            "required": true,
+            "schema": {
+              "title": "Part Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unregister Stock",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
     "/api/admin/work/stock/{part_id}/moves": {
       "get": {
         "operationId": "stock_moves_api_admin_work_stock__part_id__moves_get",
@@ -7248,6 +10794,104 @@
           }
         },
         "summary": "Stock Moves",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/suppliers": {
+      "get": {
+        "description": "저장된 거래처 양식.",
+        "operationId": "supplier_list_api_admin_work_suppliers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Supplier List",
+        "tags": [
+          "admin-work"
+        ]
+      },
+      "post": {
+        "description": "거래처를 더하거나 고친다.",
+        "operationId": "supplier_add_api_admin_work_suppliers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Supplier Add",
+        "tags": [
+          "admin-work"
+        ]
+      }
+    },
+    "/api/admin/work/suppliers/{supplier_id}": {
+      "delete": {
+        "operationId": "supplier_drop_api_admin_work_suppliers__supplier_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "supplier_id",
+            "required": true,
+            "schema": {
+              "title": "Supplier Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Supplier Drop",
         "tags": [
           "admin-work"
         ]
@@ -7360,45 +11004,6 @@
           }
         },
         "summary": "Me",
-        "tags": [
-          "admin"
-        ]
-      }
-    },
-    "/api/auth/signup/staff": {
-      "post": {
-        "operationId": "signup_api_auth_signup_staff_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SignupIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Signup",
         "tags": [
           "admin"
         ]
@@ -10685,7 +14290,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PurchaseIn"
+                "$ref": "#/components/schemas/app__contracts__pc_consult__PurchaseIn"
               }
             }
           },

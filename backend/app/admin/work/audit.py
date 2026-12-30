@@ -19,6 +19,35 @@ def init_schema(db) -> None:
         store.init_schema(db)
         return
     db.executescript(SCHEMA.read_text(encoding="utf-8"))
+    _widen_inbound_status(db)
+
+
+def _widen_inbound_status(db) -> None:
+    """1차에 만들어진 admin_inbound 는 CHECK 가 옛 상태라 CONFIRMED·LINKED 를 막는다.
+
+    SQLite 는 CHECK 를 고칠 수 없어 표를 새로 만들어 옮긴다 (2026-12-30).
+    """
+    found = db.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'admin_inbound'"
+    ).fetchone()
+    if not found or "CONFIRMED" in (found[0] or ""):
+        return
+    body = SCHEMA.read_text(encoding="utf-8")
+    at = body.index("CREATE TABLE IF NOT EXISTS admin_inbound (")
+    create = body[at : body.index(");", at) + 2].replace(
+        "admin_inbound (", "admin_inbound_new (", 1
+    )
+    cols = [row[1] for row in db.execute("PRAGMA table_info(admin_inbound)").fetchall()]
+    names = ", ".join(cols)
+    db.execute("PRAGMA foreign_keys = OFF")
+    db.executescript(
+        f"{create}\n"
+        f"INSERT INTO admin_inbound_new ({names}) SELECT {names} FROM admin_inbound;\n"
+        "DROP TABLE admin_inbound;\n"
+        "ALTER TABLE admin_inbound_new RENAME TO admin_inbound;"
+    )
+    db.execute("PRAGMA foreign_keys = ON")
+    db.commit()
 
 
 def open_run(db, procedure: str, entry: str, source_ref: str) -> tuple[int, bool]:

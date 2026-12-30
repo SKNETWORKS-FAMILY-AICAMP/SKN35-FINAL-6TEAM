@@ -2,6 +2,15 @@
 import type { DeptCode, Priority, TicketStatus, TicketType } from "./types";
 import { ROLE_LABELS } from "../features/interior-consult/types";
 import { kst, nowMs } from "./clock";
+/** PC 도메인은 '부품', 가구 도메인은 '가구'로 부른다 (2026-12-30). 화면 문구에만 쓴다.
+ *  api.ts 를 끌어오면 이 가벼운 모듈이 window 에 매이므로 주소를 직접, 안전하게 읽는다 */
+const DOMAIN =
+  typeof window === "undefined"
+    ? "pc"
+    : new URLSearchParams(window.location.search).get("storefront") === "interior"
+      ? "interior"
+      : "pc";
+export const PART = DOMAIN === "interior" ? "가구" : "부품";
 
 export const TYPE_LABEL: Record<TicketType, string> = {
   INQUIRY: "문의",
@@ -50,12 +59,33 @@ const PC_CATEGORY_LABEL: Record<string, string> = {
   cooler: "쿨러",
 };
 
-export const CATEGORY_LABEL: Record<string, string> = { ...ROLE_LABELS, ...PC_CATEGORY_LABEL };
+// 가구 카탈로그에만 있는 분류 (2026-12-30). 고객 화면의 ROLE_LABELS 는 6가지뿐이라 어드민에서 채운다
+const FURNITURE_CATEGORY_LABEL: Record<string, string> = {
+  wardrobe: "옷장",
+  other_storage: "기타 수납",
+  shelving: "선반",
+  kitchen_bathroom: "주방·욕실",
+  accessory: "부속품",
+  media_storage: "거실 수납",
+  table: "테이블",
+  desk: "책상",
+  chair_stool_bench: "의자·스툴·벤치",
+  bed: "침대",
+  dressing_changing_table: "화장대·기저귀 갈이대",
+  other_module: "기타 모듈",
+  sofa: "소파",
+};
+
+export const CATEGORY_LABEL: Record<string, string> = {
+  ...ROLE_LABELS,
+  ...FURNITURE_CATEGORY_LABEL,
+  ...PC_CATEGORY_LABEL,
+};
 
 // 취급 분야는 지금 보고 있는 판매점의 것만 고르게 한다(#187).
 export const STOREFRONT_CATEGORY_LABEL: Record<"pc" | "interior", Record<string, string>> = {
   pc: PC_CATEGORY_LABEL,
-  interior: ROLE_LABELS,
+  interior: { ...ROLE_LABELS, ...FURNITURE_CATEGORY_LABEL },
 };
 
 export const won = (value: number) => `${Math.round(value).toLocaleString("ko-KR")}원`;

@@ -6,6 +6,7 @@ from typing import Any
 
 from mysql.connector.abstracts import MySQLConnectionAbstract
 
+from app.db.sale_pause import paused_part_ids
 from app.domains.hardware.ingestion.common import compatibility_sources
 
 
@@ -39,9 +40,13 @@ def list_parts(
     with connection.cursor(dictionary=True) as cursor:
         cursor.execute(query + " ORDER BY part_id", tuple(params))
         rows = cursor.fetchall()
+    # 어드민이 판매를 멈춘 부품은 품절로 보인다 (2026-12-30). 표가 없으면 빈 집합이라 그대로다
+    paused = paused_part_ids(connection)
     for row in rows:
         if isinstance(row["specs"], (str, bytes)):
             row["specs"] = json.loads(row["specs"])
+        if row["part_id"] in paused:
+            row["stock_quantity"] = 0
     return rows
 
 

@@ -10,7 +10,6 @@ import { kstDay } from "./homeData";
 import { ledger } from "./ledger";
 import type { AdminEvent, Staff } from "./types";
 import { useAdminEvents } from "./useAdminEvents";
-import { LoginPage } from "./pages/LoginPage";
 import { CenterPage } from "./pages/CenterPage";
 import { CompanyHome } from "./pages/CompanyHome";
 import { PendingPage } from "./pages/PendingPage";
@@ -220,7 +219,12 @@ export function AdminApp() {
       </div>
     );
   }
-  if (!staff) return <LoginPage onLogin={setStaff} />;
+  // 로그인 화면은 메인(손님 상담 시작 화면) 하나로 모았다 (2026-12-30 사용자 지시).
+  // 어드민에 따로 두지 않고, 로그인하지 않은 사람은 메인으로 보낸다.
+  if (!staff) {
+    window.location.replace("/");
+    return null;
+  }
 
   const menu = findMenu(page);
   const refresh = () => setTick((t) => t + 1);

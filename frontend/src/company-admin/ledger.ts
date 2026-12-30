@@ -5,6 +5,7 @@ import type { HistoryItem } from "./history";
 import { api } from "./api";
 import type { Tone } from "./runData";
 import type { Quote } from "./types";
+import { PART } from "./format";
 
 export interface Payment extends Quote {
   user_id: number;
@@ -46,6 +47,13 @@ export interface LedgerStock {
   part_id: number;
   name: string;
   category: string | null;
+  /** 아래 넷은 팀 parts 표에서 그대로 읽는다. 시연 DB는 비어 있을 수 있다 */
+  brand: string | null;
+  model_number: string | null;
+  current_price: number | null;
+  image_url: string | null;
+  /** 어드민에서 판매를 멈춘 상품 (팀 parts 는 읽기만 하므로 어드민 표에 표시한다) */
+  paused: boolean;
   safety_stock: number;
   order_qty: number;
   on_hand: number;
@@ -140,6 +148,26 @@ export const ledger = {
     api.post(`/api/admin/work/runs/${runId}/decision`, { approve, note }),
   reprocess: (quoteId: number) =>
     api.post<{ run_id: number; status: string }>("/api/admin/work/s1", { quote_id: quoteId }),
+  /** 고른 상품 여럿의 안전재고·발주 단위를 한 번에 고친다 (2026-12-30) */
+  bulkStock: (part_ids: number[], safety_stock: number, order_qty: number) =>
+    api.post("/api/admin/work/stock/bulk", { part_ids, safety_stock, order_qty }),
+  /** 확정된 발주서 품목을 입고로 찍는다 (2026-12-30) */
+  receiveStock: (run_id: number, lines: { part_id: number; quantity: number }[]) =>
+    api.post<{ run_id: number; received: number }>("/api/admin/work/stock/receive", {
+      run_id,
+      lines,
+    }),
+  /** 입고를 반려해 발주서를 다시 서류 확인으로 돌려보낸다 (2026-12-30) */
+  rejectOrder: (run_id: number, reason = "") =>
+    api.post<{ run_id: number; status: string }>("/api/admin/work/stock/reject", {
+      run_id,
+      reason,
+    }),
+  /** 어드민 재고 관리에서 뺀다. 팀 상품 자료는 그대로 (2026-12-30) */
+  unregisterStock: (partId: number) => api.del(`/api/admin/work/stock/${partId}`),
+  /** 고른 상품 여럿의 판매를 멈추거나 다시 연다 (2026-12-30) */
+  pauseStock: (part_ids: number[], paused: boolean) =>
+    api.post("/api/admin/work/stock/pause", { part_ids, paused }),
   registerStock: (item: {
     part_id: number;
     initial: number;
@@ -234,7 +262,7 @@ export function approvalTitle(item: ApprovalItem): string {
     const lines = item.lines ?? [];
     return lines.length === 1
       ? `${lines[0].name} ${lines[0].quantity}개 발주`
-      : `부품 ${lines.length}종 발주`;
+      : `${PART} ${lines.length}종 발주`;
   }
   if (item.kind === "hold") return `견적 ${item.quote_id ?? "?"}번 처리 멈춤`;
   if (item.kind === "agent")

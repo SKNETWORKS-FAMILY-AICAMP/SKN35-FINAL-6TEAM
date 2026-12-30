@@ -109,14 +109,98 @@ def reset(connection) -> None:
     connection.executescript(f"PRAGMA foreign_keys = OFF; {drops} PRAGMA foreign_keys = ON;")
 
 
+# 시연 안전재고 기준 (2026-12-30). 화면 설명과 같은 값을 쓴다.
+MIN_SAFETY_STOCK = 10
+SAFETY_COVER = 3
+
+
 def load_parts(connection) -> None:
     """팀 parts 사본에 TiDB 부품 스냅샷을 넣는다 (quote_items.part_id 가 가리킬 대상)."""
     parts, _ = parts_source.load()
     with store.transaction(connection):
         connection.executemany(
-            """INSERT OR IGNORE INTO parts (part_id, category, brand, name, specs, current_price, stock_quantity)
-               VALUES (?, ?, ?, ?, '{}', ?, 0)""",
-            [(p["part_id"], p["category"], p["brand"], p["name"], p["price"]) for p in parts],
+            """INSERT OR IGNORE INTO parts
+                   (part_id, category, brand, name, model_number, specs,
+                    current_price, stock_quantity, image_url)
+               VALUES (?, ?, ?, ?, ?, '{}', ?, ?, ?)""",
+            [
+                (
+                    p["part_id"],
+                    p["category"],
+                    p["brand"],
+                    parts_source.display_name(p["name"]),
+                    p.get("model_number"),
+                    p["price"],
+                    p.get("stock", 0),
+                    p.get("image_url"),
+                )
+                for p in parts
+            ],
+        )
+
+
+def seed_stock_settings(connection) -> None:
+    """시연용 안전재고·발주 단위 (2026-12-30 사용자 지적으로 다시 잡음).
+
+    팀 parts 표에는 안전재고 칸이 없어, 어드민이 정하기 전에는 모든 상품이 '미등록'이다.
+    기준은 판매점에서 흔히 쓰는 식을 따른다. 판매가 많은 상품일수록 더 쌓아 둔다.
+
+        안전재고 = 최근 판매 수량 × 3 (최소 10개)
+        발주 단위 = 안전재고를 10개 단위로 올림 (최소 10개)
+
+    재고 변동 기록도 함께 넣는다. 팀 parts.stock_quantity 는 거의 모두 30 인 기본값이라
+    그대로 쓰면 모든 상품이 같은 수량이 된다. 그래서 '처음 입고 → 판매 차감 → 실사 조정'
+    순서로 어드민 입출고를 남기고, 화면의 현재고는 그 합으로 읽는다.
+
+    전에는 '현재고 + 8'처럼 부족을 억지로 만들었는데, 현재고를 보고 안전재고를 정하는 것은
+    거꾸로라 기준이 될 수 없다. 이제는 판매량만 보고 정하고, 부족 여부는 그 결과로 드러난다.
+    세 번째마다 한 종은 일부러 등록하지 않아, 상품 관리 화면의 등록 흐름을 보여 준다.
+    """
+    # 재고 표(admin_stock_items)는 업무 표라 따로 만든다.
+    from app.admin.work import audit
+
+    audit.init_schema(connection)
+    sold = {
+        row["part_id"]: int(row["qty"] or 0)
+        for row in connection.execute(
+            "SELECT part_id, SUM(quantity) AS qty FROM quote_items GROUP BY part_id"
+        ).fetchall()
+    }
+    rows = connection.execute(
+        "SELECT part_id, stock_quantity FROM parts ORDER BY part_id"
+    ).fetchall()
+    items, moves = [], []
+    when = store.now()
+    for index, row in enumerate(rows):
+        if index % 3 == 2:
+            continue  # 미등록으로 남긴다
+        part_id = row["part_id"]
+        sold_qty = sold.get(part_id, 0)
+        safety = max(MIN_SAFETY_STOCK, sold_qty * SAFETY_COVER)
+        items.append((part_id, safety, max(10, -(-safety // 10) * 10)))
+
+        # 처음 입고: 팀이 가진 수량을 그대로 받은 것으로 본다.
+        opened = int(row["stock_quantity"] or 0)
+        if opened:
+            moves.append((part_id, opened, "처음 입고", f"seed:open:{part_id}", when))
+        # 결제된 견적만큼 빠져나간 기록.
+        if sold_qty:
+            moves.append((part_id, -sold_qty, "결제 견적 출고", f"seed:sold:{part_id}", when))
+        # 실사 조정: 상품마다 다른 사유로 수량이 흩어진 상태를 만든다.
+        adjust = (part_id * 7) % 31 - 12
+        if adjust:
+            reason = "재고 실사 조정" if adjust > 0 else "불량 반품 폐기"
+            moves.append((part_id, adjust, reason, f"seed:adjust:{part_id}", when))
+    with store.transaction(connection):
+        connection.executemany(
+            "INSERT OR IGNORE INTO admin_stock_items (part_id, safety_stock, order_qty) VALUES (?, ?, ?)",
+            items,
+        )
+        connection.executemany(
+            """INSERT OR IGNORE INTO admin_stock_moves
+                   (part_id, delta, reason, source_ref, created_at)
+               VALUES (?, ?, ?, ?, ?)""",
+            moves,
         )
 
 
@@ -346,6 +430,7 @@ def build(
     store.init_schema(connection)
     if storefront != "interior":
         load_parts(connection)  # 가구 판매점은 PC 부품 표를 쓰지 않는다
+        seed_stock_settings(connection)
     shop = make_staff(connection, spec, rng)
     add_documents(connection, shop)
     if storefront == "interior":
