@@ -87,14 +87,15 @@ export const OUTPUT_STATUS: Record<string, [string, Tone]> = {
   REJECTED: ["반려", "gray"],
 };
 
-export const runTitle = (procedure: string) =>
-  procedure === "S1"
-    ? "결제 견적 처리"
-    : procedure === "DEMO_STOCK"
-      ? "시연용 재고 등록"
-      : procedure === "STOCK_REGISTER"
-        ? "재고 등록"
-        : procedure;
+/** 절차 코드를 작업 로그에 보일 우리말로 (2026-12-30: 발주·입고 두 가지를 더함) */
+const RUN_TITLE: Record<string, string> = {
+  S1: "결제 견적 처리",
+  DEMO_STOCK: "시연용 재고 등록",
+  STOCK_REGISTER: "재고 등록",
+  INBOUND: "입고 서류 처리",
+  PURCHASE: "발주 서류 만들기",
+};
+export const runTitle = (procedure: string) => RUN_TITLE[procedure] ?? procedure;
 export const quoteNo = (sourceRef: string) => /^quote:(\d+)$/.exec(sourceRef)?.[1] ?? null;
 
 /** 단계 사유에 들어 있는 폼 이름(QUOTE_CHECK 등)을 사람이 읽는 이름으로 바꾼다 */
