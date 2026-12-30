@@ -267,9 +267,9 @@ function Detail({
 
 export function StockPage(props: PageProps) {
   // 견적과 발주서에서 넘어온 부품 링크는 해당 거래의 변동 기록을 연다.
-  const [tab, setTab] = useState<"parts" | "ledger">(() =>
-    new URLSearchParams(window.location.search).has("part") ? "ledger" : "parts",
-  );
+  // 상품 목록(검색·분류별 재고자산·판매 중지)을 기본으로 둔다. 수량만 빠르게 고칠 때
+  // 쓰는 옛 표는 두 번째 탭에 남긴다 (2026-12-30 사용자 지시).
+  const [tab, setTab] = useState<"parts" | "ledger">("ledger");
   const showParts = adminMode === "team";
   const furniture = adminStorefront === "interior";
 
@@ -282,8 +282,8 @@ export function StockPage(props: PageProps) {
             <Seg<"parts" | "ledger">
               label="재고 조회 기준"
               options={[
-                ["parts", furniture ? "가구 재고" : "부품 재고"],
-                ["ledger", furniture ? "상품 정보" : "발주·변동 기록"],
+                ["ledger", "상품 목록"],
+                ["parts", "재고 수량 수정"],
               ]}
               value={tab}
               onPick={setTab}
