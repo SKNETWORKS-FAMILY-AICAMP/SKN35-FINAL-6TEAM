@@ -4,6 +4,7 @@ from contextlib import closing
 
 from app.db.connection import get_connection
 from app.db.reference_quotes import ReferenceQuoteConflict
+from app.db.sale_pause import paused_with_cursor
 from app.domains.hardware.pc_consultation.parts_db import SHOP_COMPANY_ID, SHOP_SOURCE
 
 _SCOPE = """
@@ -20,7 +21,13 @@ class StockConflict(Exception):
 
 def deduct_purchase_stock(cursor, company_id: int, items):
     """Use the receipt transaction and lock overlapping baskets in the same order."""
+    # 어드민이 판매를 멈춘 부품은 재고가 남아 있어도 팔지 않는다 (2026-12-30)
+    paused = paused_with_cursor(cursor)
     for item in sorted(items, key=lambda line: line.part_id):
+        if item.part_id in paused:
+            raise ReferenceQuoteConflict(
+                f"{item.part_name_snapshot}은(는) 현재 판매하지 않습니다. 부품을 다시 선택해 주세요."
+            )
         if item.quantity < 1:
             raise ReferenceQuoteConflict("구매 수량을 확인해 주세요.")
         # Only bundled and reused CPU coolers have a zero price in a server quote.
